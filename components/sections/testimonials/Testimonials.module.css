@@ -11,13 +11,21 @@
   min-width: 0;
 }
 
-/* Card outer frame: 1.5px border, 10px padding, square corners, brackets */
+/* Card outer frame: 1.5px border, 10px padding, square corners, brackets.
+   Framer draws the border as an overlay that takes no layout space. */
 .frame {
   position: relative;
   display: flex;
   flex: 1;
   margin: 0;
   padding: 10px;
+}
+
+.frame::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
   border: 1.5px solid var(--color-border);
 }
 
@@ -29,14 +37,13 @@
   gap: 32px;
   min-height: 240px;
   padding: 24px;
-  border: 1px solid transparent;
   border-radius: var(--radius-lg);
 }
 
 .raised {
   background: var(--color-white);
-  border-color: var(--color-border);
   box-shadow:
+    inset 0 0 0 1px var(--color-border),
     0 0 0 1px var(--color-shadow-3),
     0 16px 24px -12px var(--color-shadow-3),
     0 32px 32px -20px var(--color-shadow-3),

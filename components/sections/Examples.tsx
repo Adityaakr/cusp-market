@@ -53,7 +53,7 @@ const examples = [
 
 export function Examples() {
   return (
-    <Section id={sectionIds.examples} label="Examples" className={styles.section} innerClassName={sectionFrameInner}>
+    <Section id={sectionIds.examples} label="Examples" lines="both" innerClassName={sectionFrameInner}>
       <SectionFrame />
       <div className={styles.content}>
         <SectionHeader

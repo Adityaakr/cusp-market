@@ -22,7 +22,7 @@ const standards = [
 
 export function Integrations() {
   return (
-    <Section id={sectionIds.integrations} label="Integrations" className={styles.section} borderTop={false} innerClassName={sectionFrameInner}>
+    <Section id={sectionIds.integrations} label="Integrations" className={styles.section} lines="all" innerClassName={sectionFrameInner}>
       <SectionFrame stars={false} />
       <div className={styles.content}>
         <p className={`t-body-15 ${styles.label}`}>Built on Solana rails and open standards</p>

@@ -17,18 +17,26 @@
   flex-direction: row-reverse;
 }
 
+/* Left / Right cell: 50% wide, the white surface flush inside it (no inset, no shadow).
+   Framer draws the cell's 1.5px border and the surface's 1px border as overlays. */
 .textCell {
+  position: relative;
   width: 50%;
   flex: none;
   display: flex;
-  padding: 10px;
-  border: 1.5px solid var(--color-border);
-  border-right: 0;
 }
 
-.reverse .textCell {
-  border-right: 1.5px solid var(--color-border);
-  border-left: 0;
+.textCell::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  border: 1.5px solid var(--color-border);
+}
+
+.reverse .textCell::after {
+  border-left-width: 0;
 }
 
 .text {
@@ -36,15 +44,11 @@
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  gap: 24px;
+  gap: 32px;
   padding: 24px;
   background: var(--color-white);
   border-radius: var(--radius-lg);
-  box-shadow:
-    0 0 0 1px var(--color-shadow-3),
-    0 16px 24px -12px var(--color-shadow-3),
-    0 32px 32px -20px var(--color-shadow-3),
-    0 40px 48px -20px var(--color-shadow-2);
+  box-shadow: inset 0 0 0 1px var(--color-border);
 }
 
 .iconRow {
@@ -63,10 +67,6 @@
 .body {
   color: var(--color-black);
   text-wrap: pretty;
-}
-
-.tags {
-  margin-top: auto;
 }
 
 .imageCell {
@@ -120,7 +120,9 @@
   .textCell,
   .reverse .textCell {
     width: 100%;
-    border: 1.5px solid var(--color-border);
-    border-bottom: 0;
+  }
+  .textCell::after,
+  .reverse .textCell::after {
+    border-width: 1.5px 1.5px 0;
   }
 }

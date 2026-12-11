@@ -1,8 +1,4 @@
 /* Examples (template spxyNbBOB) and Open Marketplace share this shell. */
-.section {
-  border-bottom: var(--section-border) solid var(--color-border);
-}
-
 .content {
   position: relative;
   z-index: 1;

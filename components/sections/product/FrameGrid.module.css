@@ -5,12 +5,31 @@
   height: 100%;
 }
 
+/* Framer draws every border here as an overlay that takes no layout space. */
+.caption::after,
+.grid::after,
+.side::after,
+.center::after,
+.cell::after,
+.imageCell::after,
+.panel::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  border: 0 solid var(--color-border);
+  border-radius: inherit;
+}
+
 .caption {
   position: relative;
   padding: 12px;
-  border: 1.5px solid var(--color-border);
-  border-bottom: 0;
   text-align: center;
+}
+
+.caption::after {
+  border-width: 1.5px 1.5px 0;
 }
 
 .captionText {
@@ -22,13 +41,18 @@
 }
 
 .grid {
+  position: relative;
   flex: 1;
   display: flex;
   min-height: 0;
-  border: 1.5px solid var(--color-border);
+}
+
+.grid::after {
+  border-width: 1.5px;
 }
 
 .col {
+  position: relative;
   display: flex;
   flex-direction: column;
   min-width: 0;
@@ -37,33 +61,45 @@
 .side {
   width: 15%;
   flex: none;
-  border-right: 1px solid var(--color-border);
 }
 
-.last {
-  border-right: 0;
+.side::after,
+.center::after {
+  border-right-width: 1px;
+}
+
+.last::after {
+  border-right-width: 0;
 }
 
 .center {
   flex: 1;
-  border-right: 1px solid var(--color-border);
 }
 
 .cell {
   position: relative;
   display: flex;
   padding: 10px;
-  border-bottom: 1px solid var(--color-border);
 }
 
-.cell:last-child {
-  border-bottom: 0;
+.cell::after,
+.imageCell::after {
+  border-bottom-width: 1px;
+}
+
+.cell:last-child::after,
+.imageCell:last-child::after {
+  border-bottom-width: 0;
 }
 
 .panel {
+  position: relative;
   flex: 1;
-  border: 1px solid var(--color-border);
   border-radius: var(--radius-lg);
+}
+
+.panel::after {
+  border-width: 1px;
 }
 
 .sFill {
@@ -77,11 +113,6 @@
   display: flex;
   padding: 10px;
   background: rgba(255, 255, 255, 0.2);
-  border-bottom: 1px solid var(--color-border);
-}
-
-.imageCell:last-child {
-  border-bottom: 0;
 }
 
 .image {
@@ -146,8 +177,8 @@
   .cBottom {
     display: none;
   }
-  .center {
-    border-right: 0;
+  .center::after {
+    border-right-width: 0;
   }
   .steps .imageCell {
     min-height: 0;

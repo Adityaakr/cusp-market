@@ -1,8 +1,6 @@
 /**
- * FAQ (template section FgN_P_asw): two columns of FAQ cards. The first six
- * questions are the CUSP Framer copy; four more cover the planned add-ons
- * (payment channels, gateway, verification and reputation, funding open-source
- * model developers). Cards appear in view: y 50, spring 0.7s / bounce 0.1.
+ * FAQ (template section FgN_P_asw): two columns of three FAQ cards, with the
+ * CUSP Framer project's six questions. Cards appear in view: y 50, spring 0.7s / bounce 0.1.
  */
 import { Section } from "@/components/ui/Section";
 import { SectionHeader } from "@/components/ui/SectionHeader";
@@ -20,6 +18,7 @@ export function Faq() {
     <Section
       id={sectionIds.faq}
       label="Frequently asked questions"
+      lines="both"
       className={`${frame.section} ${styles.section}`}
       innerClassName={frame.inner}
     >

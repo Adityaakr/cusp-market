@@ -54,27 +54,31 @@ const variantSpring = { type: "spring", duration: 0.4, bounce: 0.2 } as const;
 
 export function HowItWorks() {
   const sectionRef = useRef<HTMLDivElement>(null);
-  const trackRef = useRef<HTMLDivElement>(null);
+  const markerRefs = useRef<(HTMLDivElement | null)[]>([]);
   const [active, setActive] = useState(0);
   const reduce = useReducedMotion();
 
-  // The three step markers in the template are 50vh frames below the sticky panel;
-  // here the same hand-off is read from the scroll progress through the track.
-  const { scrollYProgress } = useScroll({ target: trackRef, offset: ["start end", "end end"] });
-  useMotionValueEvent(scrollYProgress, "change", (p) => {
+  // The template's scroll-variant effect: three 50vh marker frames sit below the sticky panel,
+  // and step n becomes active once marker n's top passes the middle of the viewport
+  // (threshold 0.5, replayed in both directions). Step 1 is the default.
+  const { scrollY } = useScroll();
+  useMotionValueEvent(scrollY, "change", () => {
     if (window.matchMedia("(max-width: 809.98px)").matches) return;
-    const next = p < 1 / 3 ? 0 : p < 2 / 3 ? 1 : 2;
+    const line = window.innerHeight * 0.5;
+    let next = 0;
+    markerRefs.current.forEach((marker, i) => {
+      if (marker && marker.getBoundingClientRect().top <= line) next = i;
+    });
     setActive((prev) => (prev === next ? prev : next));
   });
 
   const select = (index: number) => {
     setActive(index);
-    // On tablet and desktop, scroll to the point where that step is active.
+    // On tablet and desktop, scroll so that step's marker sits a quarter of the way down the viewport.
     if (window.matchMedia("(max-width: 809.98px)").matches) return;
-    const track = trackRef.current;
-    if (!track) return;
-    const rect = track.getBoundingClientRect();
-    const top = window.scrollY + rect.top - window.innerHeight + (rect.height * (index + 0.5)) / 3;
+    const marker = markerRefs.current[index];
+    if (!marker) return;
+    const top = window.scrollY + marker.getBoundingClientRect().top - window.innerHeight * 0.25;
     window.scrollTo({ top, behavior: reduce ? "auto" : "smooth" });
   };
 
@@ -84,6 +88,7 @@ export function HowItWorks() {
     <Section
       id={sectionIds.howItWorks}
       label="How It Works"
+      lines="bottom"
       className={styles.section}
       innerClassName={styles.inner}
     >
@@ -168,11 +173,16 @@ export function HowItWorks() {
           </div>
         </div>
 
-        <div ref={trackRef} className={styles.track} aria-hidden="true">
-          <span />
-          <span />
-          <span />
-        </div>
+        {steps.map((s, i) => (
+          <div
+            key={s.badge}
+            ref={(el) => {
+              markerRefs.current[i] = el;
+            }}
+            className={styles.marker}
+            aria-hidden="true"
+          />
+        ))}
       </div>
     </Section>
   );

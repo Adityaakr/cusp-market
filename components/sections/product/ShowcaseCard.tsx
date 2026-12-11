@@ -48,7 +48,7 @@ export function ShowcaseCard({
           </div>
           <div className={styles.copy}>
             <Heading className="t-title-24">{title}</Heading>
-            <div className={`t-body-16 ${styles.body}`}>{body}</div>
+            <div className={`t-body-15 ${styles.body}`}>{body}</div>
           </div>
           <p className={`t-body-12 ${styles.tags}`}>
             {tags.map((tag, i) => (
