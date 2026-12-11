@@ -1,0 +1,17 @@
+{
+  "about": "Models the registry pins for the launch catalogue: the December 2026 open-weight volume leaders named in the synthesis (section 4.1, MKT 444-446), the four models SUP 3.4 asks to benchmark, and the two small models the local measurements run. Regenerate launch-catalogue.json with: npx tsx src/registry/cli.ts catalogue",
+  "models": [
+    { "slug": "deepseek-v4.1-flash-1017", "repo": "deepseek-ai/DeepSeek-V4.1-Flash-1017", "note": "launch catalogue; SUP 3.4 benchmark model" },
+    { "slug": "glm-5.3", "repo": "zai-org/GLM-5.3", "note": "launch catalogue" },
+    { "slug": "glm-5.3-flash", "repo": "zai-org/GLM-5.3-Flash", "note": "SUP 3.4 benchmark model" },
+    { "slug": "kimi-k3", "repo": "moonshotai/Kimi-K3", "note": "launch catalogue" },
+    { "slug": "minimax-m3", "repo": "MiniMaxAI/MiniMax-M3", "note": "launch catalogue" },
+    { "slug": "nemotron-3-ultra", "repo": "nvidia/NVIDIA-Nemotron-3-Ultra-550B-A55B-BF16", "note": "launch catalogue" },
+    { "slug": "nemotron-3-ultra-nvfp4", "repo": "nvidia/NVIDIA-Nemotron-3-Ultra-550B-A55B-NVFP4", "note": "quantized variant; its base_model link names the BF16 repo" },
+    { "slug": "gpt-oss-120b", "repo": "openai/gpt-oss-120b", "note": "SUP 3.4 benchmark model" },
+    { "slug": "qwen4-35b-a3b", "repo": "Qwen/Qwen4-35B-A3B", "note": "SUP 3.4 benchmark model" },
+    { "slug": "qwen4-35b-a3b-fp8", "repo": "Qwen/Qwen4-35B-A3B-FP8", "note": "fp8 variant of the above" },
+    { "slug": "qwen3-8b", "repo": "Qwen/Qwen3-8B", "revision": "b968826d9c46dd6066d109eabc6255188de91218", "note": "local measurements (E2, E3); commit as in SUP appendix E5" },
+    { "slug": "qwen3-8b-gguf-q4km", "repo": "Qwen/Qwen3-8B-GGUF", "gguf": "Qwen3-8B-Q4_K_M.gguf", "note": "a GGUF variant, to show per-file pinning" }
+  ]
+}
