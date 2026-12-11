@@ -1,0 +1,62 @@
+.badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 14px;
+  letter-spacing: 0;
+  white-space: nowrap;
+}
+
+.icon {
+  display: inline-flex;
+}
+
+.mono {
+  font-family: var(--font-mono);
+  font-weight: 400;
+}
+
+/* Segmented tab */
+.tab {
+  padding: 4px 8px;
+  border-radius: var(--radius-xs);
+  border: 1px solid transparent;
+  color: var(--color-text-muted);
+}
+
+.tab.active {
+  background: var(--color-white);
+  border-color: var(--color-border);
+  color: var(--color-black);
+}
+
+/* Tinted tag */
+.tag {
+  padding: 3px 8px;
+  border-radius: var(--radius-xs);
+  background: var(--color-bg-alt);
+  color: var(--color-black);
+}
+
+.outline {
+  padding: 4px 10px;
+  border-radius: var(--radius-xs);
+  border: 1px solid var(--color-border);
+  background: var(--color-white);
+  color: var(--color-black);
+}
+
+/* Tones: the icon takes the full colour; tag backgrounds take a soft tint. */
+.tone-blue .icon { color: rgb(58, 141, 222); }
+.tone-green .icon { color: rgb(98, 186, 84); }
+.tone-yellow .icon { color: rgb(240, 170, 0); }
+.tone-violet .icon { color: rgb(124, 119, 240); }
+.tone-red .icon { color: var(--color-red); }
+
+.tag.tone-blue { background: rgba(194, 225, 255, 0.7); }
+.tag.tone-green { background: rgba(162, 225, 152, 0.45); }
+.tag.tone-yellow { background: rgba(255, 204, 64, 0.35); }
+.tag.tone-violet { background: rgba(174, 171, 255, 0.4); }
+.tag.tone-red { background: rgba(236, 107, 94, 0.25); }

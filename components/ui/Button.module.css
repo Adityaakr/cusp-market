@@ -1,0 +1,72 @@
+.button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  height: 48px;
+  padding: 14px 16px;
+  border-radius: var(--radius-xs);
+  border: 1px solid transparent;
+  font-size: 15px;
+  letter-spacing: var(--tracking-tight);
+  line-height: 20px;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background-color 0.2s ease,
+    border-color 0.2s ease;
+}
+
+.primary {
+  background: var(--color-black);
+  color: var(--color-white);
+}
+
+.primary:hover {
+  background: var(--color-black-hover);
+}
+
+.secondary {
+  background: var(--color-white);
+  color: var(--color-black);
+  border-color: var(--color-black);
+  padding: 14px 26px;
+}
+
+.secondary:hover {
+  border-color: var(--color-text-secondary);
+}
+
+.full {
+  width: 100%;
+}
+
+/* Text roll: a 20px window over two stacked copies of the label. */
+.roll {
+  display: block;
+  height: 20px;
+  overflow: hidden;
+}
+
+.track {
+  display: flex;
+  flex-direction: column;
+  transition: transform 0.45s var(--ease-out-quart);
+}
+
+.line {
+  display: block;
+  height: 20px;
+  line-height: 20px;
+}
+
+.button:hover .track,
+.button:focus-visible .track {
+  transform: translateY(-20px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .track {
+    transition: none;
+  }
+}

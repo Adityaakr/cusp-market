@@ -1,0 +1,117 @@
+/*
+ * CUSP design tokens.
+ * Extracted read-only from the Verseo Framer template (project uLN7GjiGrGQYOwtSEZCZ):
+ * colour styles, text styles, button/section/nav/footer components.
+ * Breakpoints (Framer): Desktop >= 1200px, Tablet 810px-1199.98px, Phone <= 809.98px.
+ * CSS custom properties cannot be used inside @media, so the breakpoint values are
+ * also exported from lib/tokens.ts and written literally in media queries.
+ */
+:root {
+  /* ---- Colour ---- */
+  --color-black: rgb(24, 24, 24);            /* Black / Black Surface / text primary */
+  --color-black-hover: rgb(51, 54, 55);      /* primary button + link hover */
+  --color-white: rgb(255, 255, 255);         /* White Surface / White Text */
+  --color-main-grey: rgb(249, 249, 249);     /* page background */
+  --color-bg-alt: rgb(246, 246, 246);        /* tab groups, quiet fills */
+  --color-border: rgb(237, 237, 237);
+  --color-border-strong: rgb(195, 196, 196);
+  --color-text-secondary: rgb(104, 104, 104);
+  --color-text-muted: rgb(133, 133, 133);
+  --color-violet: rgb(174, 171, 255);
+  --color-red: rgb(236, 107, 94);
+  --color-yellow: rgb(255, 204, 64);
+  --color-green: rgb(162, 225, 152);
+  --color-blue: rgb(194, 225, 255);
+  --color-white-50: rgba(255, 255, 255, 0.5);
+  --color-white-90: rgba(255, 255, 255, 0.9);
+  --color-grey-30: rgba(249, 249, 249, 0.3);
+  --color-shadow-3: rgba(0, 0, 0, 0.03);
+  --color-shadow-2: rgba(0, 0, 0, 0.02);
+  --color-shadow-warm-6: rgba(97, 74, 68, 0.06);
+
+  /* Footer sky gradient stops (template footer background) */
+  --color-sky-1: rgb(218, 227, 237);
+  --color-sky-2: rgb(183, 202, 224);
+
+  /* ---- Fonts (next/font variables set on <html>) ---- */
+  --font-sans: var(--font-inter), "Inter", system-ui, -apple-system, sans-serif;
+  --font-display: var(--font-space-grotesk), "Space Grotesk", var(--font-sans);
+  --font-mono: var(--font-jetbrains-mono), "JetBrains Mono", ui-monospace, monospace;
+  --font-features: "cv03", "cv04", "cv09", "cv11";
+
+  /* ---- Type scale (desktop; tablet/phone overrides below) ---- */
+  --fs-h1: 60px;
+  --fs-h2: 48px;
+  --fs-h3: 32px;
+  --fs-body-18: 18px;
+  --fs-body-16: 16px;
+  --fs-body-15: 15px;
+  --fs-body-14: 14px;
+  --fs-body-12: 12px;
+  --fs-title-20: 20px;
+  --fs-title-24: 24px;
+  --fs-title-28: 28px;
+  --tracking-heading: -0.03em;
+  --tracking-body: -0.02em;
+  --tracking-tight: -0.01em;
+
+  /* ---- Radii ---- */
+  --radius-xs: 4px;   /* buttons, tabs */
+  --radius-sm: 5px;   /* inputs, tab groups, icon buttons */
+  --radius-md: 6px;   /* footer panels, inner card halves */
+  --radius-lg: 12px;  /* inner card surfaces */
+  --radius-xl: 16px;  /* glass card shell */
+
+  /* ---- Shadows ---- */
+  --shadow-card:
+    0 0.6px 1.6px -1.5px var(--color-shadow-3),
+    0 2.3px 6px -3px var(--color-shadow-3),
+    0 10px 26px -4.5px var(--color-shadow-2);
+  --shadow-float:
+    0 0.7px 0.7px -0.6px rgba(0, 0, 0, 0.04),
+    0 1.8px 1.8px -1.25px rgba(0, 0, 0, 0.04),
+    0 3.6px 3.6px -1.9px rgba(0, 0, 0, 0.04),
+    0 6.9px 6.9px -2.5px rgba(0, 0, 0, 0.04),
+    0 13.6px 13.6px -3.1px rgba(0, 0, 0, 0.03),
+    0 30px 30px -3.75px rgba(0, 0, 0, 0.02);
+  --shadow-dashboard: 0 4px 50px var(--color-shadow-warm-6);
+
+  /* ---- Layout + spacing ---- */
+  --page-max: 1440px;           /* nav inner max width */
+  --content-max: 1360px;        /* footer content max width */
+  --edge-inset: 11px;           /* vertical edge lines from viewport sides */
+  --gutter: 40px;               /* horizontal page padding */
+  --section-pad-y: 120px;
+  --section-border: 1.5px;
+  --nav-height: 76px;           /* 14px + 48px button + 14px */
+  --header-width: 768px;        /* Section Header width */
+
+  /* ---- Motion ---- */
+  --ease-out-quart: cubic-bezier(0.25, 1, 0.5, 1);
+  --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+/* Tablet */
+@media (max-width: 1199.98px) {
+  :root {
+    --fs-h1: 52px;
+    --fs-h2: 42px;
+    --nav-height: 60px;
+  }
+}
+
+/* Phone */
+@media (max-width: 809.98px) {
+  :root {
+    --fs-h1: 42px;
+    --fs-h2: 34px;
+    --fs-body-18: 16px;
+    --fs-body-16: 15px;
+    --fs-body-15: 14px;
+    --fs-title-20: 18px;
+    --fs-title-24: 20px;
+    --fs-title-28: 24px;
+    --gutter: 20px;
+    --section-pad-y: 80px;
+  }
+}

@@ -1,0 +1,108 @@
+.nav {
+  position: fixed;
+  inset: 0 0 auto 0;
+  z-index: 10;
+  background: var(--color-main-grey);
+  backdrop-filter: blur(2px);
+  -webkit-backdrop-filter: blur(2px);
+  border-bottom: 1px solid var(--color-border);
+}
+
+.inner {
+  position: relative;
+  max-width: var(--page-max);
+  margin-inline: auto;
+  padding: 14px var(--gutter);
+}
+
+.bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.logo {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.links {
+  display: flex;
+  align-items: center;
+  gap: 22px;
+}
+
+.link {
+  color: var(--color-black);
+  transition: color 0.2s ease;
+}
+
+.link:hover {
+  color: var(--color-black-hover);
+}
+
+.toggle {
+  display: none;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+  color: var(--color-black);
+}
+
+.drawer {
+  display: none;
+  overflow: hidden;
+}
+
+.drawerLinks {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 32px;
+  padding-top: 44px;
+}
+
+.drawerLink {
+  display: block;
+  color: var(--color-black);
+}
+
+.drawer > div:last-child {
+  display: flex;
+  justify-content: center;
+  padding: 44px 0 32px;
+}
+
+/* Tablet + Phone: hamburger bar, links move into the drawer */
+@media (max-width: 1199.98px) {
+  .inner {
+    padding: 18px var(--gutter);
+  }
+
+  .nav[data-open] .inner {
+    padding-bottom: 0;
+  }
+
+  .links,
+  .cta {
+    display: none;
+  }
+
+  .toggle {
+    display: inline-flex;
+  }
+
+  .drawer {
+    display: block;
+  }
+}
+
+@media (max-width: 809.98px) {
+  .drawerLinks {
+    gap: 26px;
+  }
+}

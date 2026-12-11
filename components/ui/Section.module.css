@@ -1,0 +1,19 @@
+.section {
+  position: relative;
+  width: 100%;
+}
+
+.padded {
+  padding: var(--section-pad-y) var(--gutter);
+}
+
+.borderTop {
+  border-top: var(--section-border) solid var(--color-border);
+}
+
+.inner {
+  position: relative;
+  width: 100%;
+  max-width: var(--content-max);
+  margin-inline: auto;
+}

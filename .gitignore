@@ -1,0 +1,21 @@
+# dependencies
+node_modules/
+
+# build output
+.next/
+out/
+build/
+dist/
+
+# typescript
+*.tsbuildinfo
+next-env.d.ts
+
+# env and logs
+.env*
+!.env.example
+npm-debug.log*
+.DS_Store
+
+# local agent settings
+.claude/settings.local.json

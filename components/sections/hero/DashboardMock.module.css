@@ -1,0 +1,300 @@
+/* Laid out at the template's 956x320 size; coordinates measured from the template screenshot. */
+.box {
+  position: relative;
+  overflow: visible;
+}
+
+.perspective {
+  width: 100%;
+  height: 100%;
+  transform-origin: 50% 0%;
+}
+
+.canvas {
+  position: absolute;
+  top: 0;
+  left: 0;
+  transform-origin: 0 0;
+}
+
+.window {
+  width: 956px;
+  height: 320px;
+  background: rgb(252, 252, 252);
+  border: 1px solid rgb(232, 232, 232);
+  border-bottom: 0;
+  border-radius: 12px 12px 0 0;
+  box-shadow: var(--shadow-dashboard);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+.chrome {
+  position: relative;
+  height: 44px;
+  flex: none;
+}
+
+.lights {
+  position: absolute;
+  left: 14px;
+  top: 17px;
+  display: flex;
+  gap: 4px;
+}
+
+.lights i {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+}
+
+.tab {
+  position: absolute;
+  left: 74px;
+  top: 11px;
+  width: 184px;
+  height: 33px;
+  border: 1px solid rgb(232, 232, 232);
+  border-bottom: 0;
+  border-radius: 8px 8px 0 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 8px;
+}
+
+.tabIcon {
+  width: 14px;
+  height: 14px;
+  border: 1px solid rgb(220, 220, 220);
+  border-radius: 3px;
+}
+
+.urlPill {
+  border-radius: 6px;
+  background: transparent !important;
+  border: 1px solid rgb(232, 232, 232);
+}
+
+.app {
+  flex: 1;
+  margin: 0 14px;
+  border: 1px solid rgb(232, 232, 232);
+  border-bottom: 0;
+  border-radius: 8px 8px 0 0;
+  background: rgb(253, 253, 253);
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.appHeader {
+  height: 41px;
+  flex: none;
+  display: flex;
+  align-items: center;
+  padding: 0 20px;
+  border-bottom: 1px solid rgb(236, 236, 236);
+  position: relative;
+}
+
+.headLeft {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.headCenter {
+  position: absolute;
+  left: 346px;
+  display: flex;
+  gap: 8px;
+}
+
+.headRight {
+  margin-left: auto;
+  border-radius: 10px !important;
+}
+
+.body {
+  flex: 1;
+  display: flex;
+  min-height: 0;
+}
+
+.sidebar {
+  width: 204px;
+  flex: none;
+  border-right: 1px solid rgb(236, 236, 236);
+}
+
+.sideTop {
+  height: 50px;
+  display: flex;
+  align-items: center;
+  padding: 0 20px;
+  border-bottom: 1px solid rgb(236, 236, 236);
+  margin-bottom: 20px;
+}
+
+.row {
+  display: flex;
+  gap: 8px;
+  padding: 0 20px;
+  height: 45px;
+}
+
+.rowIcon {
+  width: 11px;
+  height: 11px;
+  border-radius: 2px;
+  background: rgb(214, 214, 214);
+}
+
+.rowLines {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding-top: 1px;
+}
+
+.main {
+  flex: 1;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.outgoing {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 5px;
+  padding: 15px 140px 0 0;
+}
+
+.incoming {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  padding: 12px 0 0 140px;
+}
+
+.lineRow {
+  display: flex;
+  gap: 4px;
+}
+
+.composer {
+  margin-top: auto;
+  height: 45px;
+  display: flex;
+  border-top: 1px solid rgb(236, 236, 236);
+}
+
+.composerCell {
+  width: 132px;
+  flex: none;
+}
+
+.composerCell + .composerCell {
+  border-left: 1px solid rgb(236, 236, 236);
+}
+
+.composerMid {
+  flex: 1;
+  width: auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 8px;
+  border-right: 1px solid rgb(236, 236, 236);
+}
+
+.composer > .composerCell:last-child {
+  width: 140px;
+  border-left: 0;
+}
+
+.composerGroup {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.sk {
+  display: block;
+  flex: none;
+  border-radius: 4px;
+  background: rgb(232, 232, 232);
+}
+
+.square {
+  width: 18px;
+  height: 18px;
+  border-radius: 4px;
+  background: rgb(232, 232, 232);
+}
+
+.squareLg {
+  width: 26px;
+  height: 26px;
+  border-radius: 4px;
+  background: rgb(232, 232, 232);
+}
+
+.tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 8px;
+  border-radius: 3px;
+  background: rgb(214, 232, 252);
+  color: rgb(40, 40, 40);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  line-height: 14px;
+  letter-spacing: 0;
+}
+
+.tagLg {
+  font-size: 12px;
+  line-height: 16px;
+  padding: 2px 8px;
+}
+
+.bubble {
+  max-width: 300px;
+  padding: 4px 8px;
+  margin-bottom: 4px;
+  border-radius: 3px;
+  background: rgb(214, 232, 252);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  line-height: 13px;
+  letter-spacing: 0;
+  color: rgb(40, 40, 40);
+}
+
+.status {
+  margin-top: 14px;
+}
+
+.statusIcon {
+  display: inline-flex;
+  gap: 1px;
+  padding: 2px 3px;
+  border-radius: 2px;
+  background: var(--color-white);
+}
+
+.statusIcon i {
+  width: 2px;
+  height: 2px;
+  border-radius: 1px;
+  background: rgb(120, 160, 210);
+}

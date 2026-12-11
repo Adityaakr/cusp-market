@@ -1,0 +1,392 @@
+/* ===== Hero: desktop (>= 1200px) is the template's fixed 993px frame ===== */
+.hero {
+  position: relative;
+  height: 993px;
+  background: linear-gradient(180deg, var(--color-main-grey) 0%, rgba(249, 249, 249, 0) 100%);
+}
+
+/* Layer 1: scroll area (clouds + surface gradient), bleeds below the hero */
+.scrollArea {
+  position: absolute;
+  inset: 0 0 auto 0;
+  height: 3466px;
+  z-index: 0;
+  pointer-events: none;
+}
+
+.clouds {
+  position: absolute;
+  inset: 0 0 auto 0;
+  width: 100%;
+  height: 1828px;
+}
+
+.surface {
+  position: absolute;
+  inset: 0 0 auto 0;
+  height: 1838px;
+  background: linear-gradient(
+    180deg,
+    var(--color-main-grey) 7%,
+    rgba(255, 255, 255, 0) 52.26%,
+    var(--color-main-grey) 76%
+  );
+}
+
+.edges {
+  z-index: 1;
+}
+
+/* Layer 2: grid */
+.gridLayer {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.grid {
+  position: absolute;
+  top: 65px;
+  left: var(--edge-inset);
+  right: var(--edge-inset);
+  height: 518px;
+  opacity: 0.7;
+}
+
+.gridV,
+.gridH {
+  position: absolute;
+  background: var(--color-border);
+}
+
+.gridV {
+  top: 0;
+  bottom: 0;
+  width: 1px;
+}
+
+.gridH {
+  left: calc(-1 * var(--edge-inset));
+  right: calc(-1 * var(--edge-inset));
+  height: 1px;
+}
+
+.stars {
+  position: absolute;
+  inset: 0;
+}
+
+.star {
+  position: absolute;
+  width: 9px;
+  height: 9px;
+  margin: -4px 0 0 -4px;
+  color: var(--color-white);
+}
+
+.pixels {
+  position: absolute;
+  inset: 0;
+  max-width: 1200px;
+  margin-inline: auto;
+}
+
+.cluster {
+  position: absolute;
+}
+
+.pixel {
+  position: absolute;
+  width: 8px;
+  height: 8px;
+  background: rgb(231, 231, 231);
+}
+
+/* Layer 3: text block */
+.textBlock {
+  position: absolute;
+  z-index: 2;
+  top: 153px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 56%;
+  max-width: 808px;
+}
+
+.corner {
+  position: absolute;
+  top: -18px;
+}
+
+.cornerLeft {
+  left: -18px;
+}
+
+.cornerRight {
+  right: -18px;
+}
+
+.textInner {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  padding: 38px 30px 44px;
+}
+
+.titleGroup {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+}
+
+.title {
+  text-wrap: balance;
+}
+
+.titleLine {
+  display: block;
+}
+
+.description {
+  margin-top: 14px;
+  color: var(--color-black);
+  text-wrap: pretty;
+}
+
+.buttons {
+  display: flex;
+  gap: 12px;
+  margin-top: 32px;
+}
+
+.heroButton {
+  padding-inline: 0;
+}
+
+/* Layer 4: illustration (input card + dashboard) */
+.illustration {
+  position: absolute;
+  z-index: 2;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 412px;
+}
+
+.chatWrap {
+  position: absolute;
+  z-index: 3;
+  top: -50px;
+  left: 50%;
+  width: 573px;
+  margin-left: -286.5px;
+}
+
+.frame {
+  position: relative;
+  width: 84%;
+  height: 350px;
+  margin: 0 auto;
+  padding: 30px 30px 0;
+  background: var(--color-grey-30);
+  border: 1.5px solid var(--color-border);
+  border-top-width: 0;
+  border-radius: 0 0 5px 5px;
+  display: flex;
+  justify-content: center;
+  overflow: hidden;
+}
+
+.dashDesktop {
+  flex: none;
+}
+
+.dashTablet,
+.dashPhone {
+  display: none !important;
+}
+
+/* Input card */
+.chat {
+  background: var(--color-grey-30);
+  border-radius: var(--radius-xl);
+  padding: 8px;
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+  box-shadow: var(--shadow-float);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.chatTop {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 12px 12px 24px;
+  background: var(--color-white);
+  border: 1px solid var(--color-border);
+  border-radius: 12px 12px 6px 6px;
+}
+
+.chatSparkle {
+  margin-top: 4px;
+  color: var(--color-black);
+}
+
+.chatPlaceholder {
+  color: var(--color-text-muted);
+  line-height: 1.2em;
+}
+
+.chatBottom {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 12px;
+  background: var(--color-white);
+  border-radius: 6px 6px 12px 12px;
+}
+
+.tabs {
+  display: flex;
+  gap: 2px;
+  padding: 2px;
+  border-radius: var(--radius-sm);
+  background: var(--color-bg-alt);
+}
+
+.voice {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: var(--radius-sm);
+  background: var(--color-black);
+  color: var(--color-white);
+}
+
+/* ===== Tablet (810px - 1199.98px): stacked, fluid ===== */
+@media (max-width: 1199.98px) {
+  .hero {
+    height: auto;
+    padding-top: 175px;
+    overflow: clip;
+  }
+
+  .grid {
+    top: 62px;
+    height: 520px;
+  }
+
+  .pixels,
+  .corner {
+    display: none;
+  }
+
+  .textBlock {
+    position: relative;
+    top: auto;
+    left: auto;
+    transform: none;
+    width: 80%;
+    max-width: none;
+    margin: 0 auto;
+  }
+
+  .textInner {
+    padding: 0 0 44px;
+  }
+
+  .illustration {
+    position: relative;
+    height: auto;
+    padding: 0 30px 132px;
+  }
+
+  .chatWrap {
+    position: relative;
+    top: auto;
+    left: auto;
+    width: 69%;
+    margin: 0 auto -2px;
+  }
+
+  .frame {
+    width: 100%;
+    height: auto;
+    padding: 0;
+    border: 0;
+    background: none;
+    border-radius: 0;
+    overflow: visible;
+  }
+
+  .dashDesktop {
+    display: none !important;
+  }
+
+  .dashTablet {
+    display: block !important;
+  }
+}
+
+/* ===== Phone (<= 809.98px) ===== */
+@media (max-width: 809.98px) {
+  .hero {
+    padding: 120px 0 0;
+  }
+
+  .gridLayer {
+    display: none;
+  }
+
+  .textBlock {
+    width: auto;
+    margin: 0 24px;
+  }
+
+  .textInner {
+    padding: 0;
+  }
+
+  .buttons {
+    flex-direction: column;
+    gap: 6px;
+    width: 100%;
+  }
+
+  .heroButton {
+    width: 100% !important;
+  }
+
+  .illustration {
+    padding: 40px 0 0 24px;
+  }
+
+  .chatWrap {
+    width: auto;
+    margin: 0 24px 40px 0;
+  }
+
+  .tabLabel {
+    display: none;
+  }
+
+  .dashTablet {
+    display: none !important;
+  }
+
+  .dashPhone {
+    display: block !important;
+  }
+
+  .frame {
+    justify-content: flex-start;
+  }
+}
