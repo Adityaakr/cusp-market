@@ -19,27 +19,26 @@ fn resale_board() {
     env.exec(&seller, ix).unwrap();
     assert_eq!(env.balance(&ata(&seller.pubkey(), &b.claim_mint)), 60 * M);
     // Price limit and size.
-    let ix = env.ix_buy_resale(&b, &buyer.pubkey(), &seller.pubkey(), 0, &m.dev_usdc, 10 * M, 349_999);
+    let ix = env.ix_buy_resale(&b, &buyer.pubkey(), &seller.pubkey(), 0, 10 * M, 349_999);
     expect_err(env.exec(&buyer, ix), "PriceAboveLimit");
-    let ix = env.ix_buy_resale(&b, &buyer.pubkey(), &seller.pubkey(), 0, &m.dev_usdc, 41 * M, 350_000);
+    let ix = env.ix_buy_resale(&b, &buyer.pubkey(), &seller.pubkey(), 0, 41 * M, 350_000);
     expect_err(env.exec(&buyer, ix), "ListingTooSmall");
     let seller_before = env.usdc_of(&seller.pubkey());
     let treasury_before = env.balance(&env.treasury.clone());
-    let dev_before = env.balance(&m.dev_usdc);
-    let ix = env.ix_buy_resale(&b, &buyer.pubkey(), &seller.pubkey(), 0, &m.dev_usdc, 30 * M, 350_000);
+    let ix = env.ix_buy_resale(&b, &buyer.pubkey(), &seller.pubkey(), 0, 30 * M, 350_000);
     env.exec(&buyer, ix).unwrap();
-    // $10.50 paid; the 1% fee of $0.105 is split 90/10 between the treasury and the developer.
+    // $10.50 paid; the 1% fee of $0.105 goes to the treasury, a tenth of it owed to the developer.
     assert_eq!(env.usdc_of(&buyer.pubkey()), 100 * USDC - 10_500_000);
     assert_eq!(env.usdc_of(&seller.pubkey()) - seller_before, 10_395_000);
-    assert_eq!(env.balance(&env.treasury.clone()) - treasury_before, 94_500);
-    assert_eq!(env.balance(&m.dev_usdc) - dev_before, 10_500);
+    assert_eq!(env.balance(&env.treasury.clone()) - treasury_before, 105_000);
+    let model: cusp::state::ModelEntry = env.load(&m.key);
+    assert_eq!(model.dev_owed, 10_500 + 150_000, "resale share + a tenth of the $1.50 primary fee");
     assert_eq!(env.balance(&ata(&buyer.pubkey(), &b.claim_mint)), 30 * M);
     let blk = env.block(&b);
     assert_eq!((blk.resale_volume, blk.resale_usdc, blk.last_resale_price), (30 * M, 10_500_000, 350_000));
-    // Only the seller cancels; the remainder comes back and the listing closes.
-    let mut ix = env.ix_cancel_resale(&b, &seller.pubkey(), 0);
-    ix.accounts[0].pubkey = buyer.pubkey();
-    assert!(env.exec(&buyer, ix).is_err());
+    // Only the seller cancels before settlement; the remainder comes back and the listing closes.
+    let ix = env.ix_cancel_resale_by(&b, &buyer.pubkey(), &seller.pubkey(), 0, true);
+    expect_err(env.exec(&buyer, ix), "WrongAccount");
     let ix = env.ix_cancel_resale(&b, &seller.pubkey(), 0);
     env.exec(&seller, ix).unwrap();
     assert_eq!(env.balance(&ata(&seller.pubkey(), &b.claim_mint)), 70 * M);
@@ -58,7 +57,7 @@ fn resale_closes_with_window() {
     env.exec(&seller, ix).unwrap();
     let end = env.block(&b).window_end;
     env.warp(end);
-    let ix = env.ix_buy_resale(&b, &buyer.pubkey(), &seller.pubkey(), 7, &m.dev_usdc, M, 300_000);
+    let ix = env.ix_buy_resale(&b, &buyer.pubkey(), &seller.pubkey(), 7, M, 300_000);
     expect_err(env.exec(&buyer, ix), "WindowClosed");
     let ix = env.ix_list_resale(&b, &seller.pubkey(), 8, M, 300_000);
     expect_err(env.exec(&seller, ix), "WindowClosed");
@@ -125,7 +124,8 @@ fn slash_with_delivery_below_advance() {
     assert_eq!(blk.bond_slashed, 60 * USDC, "the whole locked bond");
     assert_eq!((blk.refund_pool, blk.refund_part, blk.penalty_part), (270 * USDC, 270 * USDC, 0));
     let prov = env.provider(&p.key);
-    assert_eq!((prov.bond_total, prov.bond_locked, prov.blocks_slashed), (20 * USDC, 0, 1));
+    // $80 bond + $75 advance credited at sale - $60 slashed.
+    assert_eq!((prov.bond_total, prov.bond_locked, prov.blocks_slashed), (95 * USDC, 0, 1));
     assert_eq!(prov.score_bps, 2_500, "0% delivered");
     let before = env.usdc_of(&buyer.pubkey());
     let ix = env.ix_claim_refund(&b, &buyer.pubkey());
@@ -148,7 +148,7 @@ fn refund_is_pro_rata_across_channels() {
     env.reveal(&b, &x, 300_000, 50 * M, sx).unwrap();
     env.reveal(&b, &y, 300_000, 50 * M, sy).unwrap();
     env.to_clear(&b);
-    env.clear(&b, &m.dev_usdc).unwrap();
+    env.clear(&b).unwrap();
     env.settle_bid(&b, &x.pubkey()).unwrap();
     env.settle_bid(&b, &y.pubkey()).unwrap();
     let att = env.attestor.insecure_clone();

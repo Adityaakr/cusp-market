@@ -1,5 +1,5 @@
-//! init_config, update_config, withdraw_treasury, register_model, update_model, register_provider, top_up_bond,
-//! withdraw_bond, update_provider, attest_provider.
+//! register_model, update_model, verify_model, claim_dev_fees, register_provider, top_up_bond, withdraw_bond,
+//! update_provider, attest_provider. Governance instructions are in governance.rs.
 
 mod common;
 
@@ -8,50 +8,6 @@ use {
     cusp::{math::model_hash, state::*, AttestationInput},
     solana_signer::Signer,
 };
-
-#[test]
-fn config_admin_only_and_validated() {
-    let mut env = Env::new();
-    let c: Config = env.load(&env.config.clone());
-    assert_eq!((c.primary_fee_bps, c.resale_fee_bps, c.advance_bps, c.bond_bps, c.penalty_bps), (500, 100, 3_000, 2_000, 5_000));
-    // Init runs once.
-    let ix = env.ix_init_config(default_params(env.attestor.pubkey()));
-    assert!(env.exec(&env.admin.insecure_clone(), ix).is_err());
-    let mallory = env.wallet(1);
-    let ix = env.ix_update_config(&mallory.pubkey(), default_params(mallory.pubkey()), None);
-    expect_err(env.exec(&mallory, ix), "WrongAccount");
-    let mut bad = default_params(env.attestor.pubkey());
-    bad.advance_bps = 400; // below the 5% fee that is paid out of it
-    let ix = env.ix_update_config(&env.admin.pubkey(), bad, None);
-    expect_err(env.exec(&env.admin.insecure_clone(), ix), "AdvanceBelowFee");
-    let mut bad = default_params(env.attestor.pubkey());
-    bad.penalty_bps = 10_001;
-    let ix = env.ix_update_config(&env.admin.pubkey(), bad, None);
-    expect_err(env.exec(&env.admin.insecure_clone(), ix), "InvalidBps");
-    let mut ok = default_params(env.attestor.pubkey());
-    ok.resale_fee_bps = 50;
-    let ix = env.ix_update_config(&env.admin.pubkey(), ok, Some(mallory.pubkey()));
-    env.exec(&env.admin.insecure_clone(), ix).unwrap();
-    let c: Config = env.load(&env.config.clone());
-    assert_eq!((c.resale_fee_bps, c.admin), (50, mallory.pubkey()));
-}
-
-#[test]
-fn treasury_withdrawal() {
-    let mut env = Env::new();
-    let m = env.model("m", 0);
-    let p = env.provider_with_bond(100);
-    let buyer = env.wallet(100);
-    sold_block(&mut env, &p, &m, &buyer, 100 * M, 400_000);
-    assert_eq!(env.balance(&env.treasury.clone()), 2 * USDC);
-    let dest = env.wallet(0);
-    let dest_usdc = ata(&dest.pubkey(), &env.usdc);
-    let ix = env.ix_withdraw_treasury(&dest.pubkey(), &dest_usdc, USDC);
-    expect_err(env.exec(&dest, ix), "WrongAccount");
-    let ix = env.ix_withdraw_treasury(&env.admin.pubkey(), &dest_usdc, 2 * USDC);
-    env.exec(&env.admin.insecure_clone(), ix).unwrap();
-    assert_eq!(env.balance(&dest_usdc), 2 * USDC);
-}
 
 #[test]
 fn model_registry() {
@@ -83,6 +39,54 @@ fn model_registry() {
     env.exec(&dev, ix).unwrap();
     let entry: ModelEntry = env.load(&key);
     assert_eq!((entry.developer, entry.dev_share_bps), (new_dev.pubkey(), 2_500));
+}
+
+#[test]
+fn squatted_model_earns_nothing_until_verified() {
+    // Fixed: anyone could register a popular model id under their own address and collect its developer's share
+    // of every fee. The share is now paid only on models the admin has verified.
+    let mut env = Env::new();
+    let squatter = env.wallet(0);
+    let key = pda(&[ModelEntry::SEED, &model_hash("popular-model")]);
+    let ix = env.ix_register_model(&squatter.pubkey(), "popular-model", [1; 32], squatter.pubkey(), 5_000);
+    env.exec(&squatter, ix).unwrap();
+    let ix = env.ix_verify_model(&squatter.pubkey(), &key, true);
+    expect_err(env.exec(&squatter, ix), "NotAdmin");
+    let p = env.provider_with_bond(100);
+    let buyer = env.wallet(100);
+    let m = Model { key, developer: squatter.insecure_clone(), dev_usdc: ata(&squatter.pubkey(), &env.usdc) };
+    sold_block(&mut env, &p, &m, &buyer, 100 * M, 400_000);
+    let entry: ModelEntry = env.load(&key);
+    assert_eq!((entry.verified, entry.dev_owed), (false, 0));
+    let ix = env.ix_claim_dev_fees(&key, &m.dev_usdc);
+    expect_err(env.exec(&squatter, ix), "NothingToClaim");
+    assert_eq!(env.balance(&env.treasury.clone()), 2 * USDC, "the whole fee stays with the protocol");
+}
+
+#[test]
+fn developer_fees_are_pulled_by_the_developer_only() {
+    let mut env = Env::new();
+    let m = env.model("m", 5_000);
+    let p = env.provider_with_bond(100);
+    let buyer = env.wallet(100);
+    sold_block(&mut env, &p, &m, &buyer, 100 * M, 400_000);
+    let entry: ModelEntry = env.load(&m.key);
+    assert_eq!(entry.dev_owed, USDC, "half of the $2 fee");
+    // The claim can only pay an account the developer owns.
+    let mallory = env.wallet(0);
+    let ix = env.ix_claim_dev_fees(&m.key, &ata(&mallory.pubkey(), &env.usdc));
+    expect_err(env.exec(&mallory, ix), "WrongAccount");
+    // Moving the payout address clears verification, so a hijacked developer key cannot redirect fees unchecked.
+    let new_dev = env.wallet(0);
+    let ix = env.ix_update_model(&m.developer.pubkey(), &m.key, new_dev.pubkey(), 5_000);
+    env.exec(&m.developer.insecure_clone(), ix).unwrap();
+    let entry: ModelEntry = env.load(&m.key);
+    assert!(!entry.verified);
+    let ix = env.ix_claim_dev_fees(&m.key, &ata(&new_dev.pubkey(), &env.usdc));
+    env.exec(&mallory, ix).unwrap();
+    assert_eq!(env.usdc_of(&new_dev.pubkey()), USDC, "fees already accrued follow the developer record");
+    let ix = env.ix_claim_dev_fees(&m.key, &ata(&new_dev.pubkey(), &env.usdc));
+    expect_err(env.exec(&mallory, ix), "NothingToClaim");
 }
 
 #[test]

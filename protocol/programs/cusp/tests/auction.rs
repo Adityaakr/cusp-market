@@ -50,9 +50,11 @@ fn commit_and_reveal_failures() {
     let (mut env, m, p) = setup();
     let b = env.list(&p, &m.key, 100 * M, 300_000);
     let alice = env.wallet(100);
-    // Zero deposit.
+    // Zero deposit, and deposits below the protocol minimum.
     let ix = env.ix_commit_bid(&b, &alice.pubkey(), [0; 32], 0);
     expect_err(env.exec(&alice, ix), "ZeroAmount");
+    let ix = env.ix_commit_bid(&b, &alice.pubkey(), [0; 32], MIN_BID_DEPOSIT - 1);
+    expect_err(env.exec(&alice, ix), "DepositBelowMinimum");
     let salt = env.commit(&b, &alice, 300_000, 50 * M, 20 * USDC);
     // One bid per bidder per block.
     let ix = env.ix_commit_bid(&b, &alice.pubkey(), [1; 32], USDC);
@@ -101,7 +103,7 @@ fn late_reveal_fails_and_is_refunded_in_full() {
     env.to_clear(&b);
     // The reveal phase is over: a late reveal fails even with the right salt.
     expect_err(env.reveal(&b, &late, 500_000, 40 * M, s2), "RevealClosed");
-    env.clear(&b, &m.dev_usdc).unwrap();
+    env.clear(&b).unwrap();
     let blk = env.block(&b);
     assert_eq!((blk.sold, blk.clearing_price), (60 * M, 300_000), "the unrevealed bid takes no part");
     env.settle_bid(&b, &late.pubkey()).unwrap();
@@ -125,12 +127,12 @@ fn clear_timing_and_partial_fill() {
     env.reveal(&b, &w[0], 400_000, 50 * M, s0).unwrap();
     env.reveal(&b, &w[1], 300_000, 80 * M, s1).unwrap();
     env.reveal(&b, &w[2], 260_000, 30 * M, s2).unwrap();
-    expect_err(env.clear(&b, &m.dev_usdc), "AuctionNotOver");
+    expect_err(env.clear(&b), "AuctionNotOver");
     env.to_clear(&b);
     // Settling before clearing is not possible.
     expect_err(env.settle_bid(&b, &w[0].pubkey()), "WrongBlockState");
-    env.clear(&b, &m.dev_usdc).unwrap();
-    expect_err(env.clear(&b, &m.dev_usdc), "WrongBlockState");
+    env.clear(&b).unwrap();
+    expect_err(env.clear(&b), "WrongBlockState");
     let blk = env.block(&b);
     // 50M at $0.40 fill, then 50M of the 80M at $0.30: the marginal price is the clearing price.
     assert_eq!((blk.sold, blk.clearing_price, blk.proceeds), (100 * M, 300_000, 30 * USDC));
@@ -155,14 +157,17 @@ fn undersubscribed_block_resizes_bond() {
     env.to_reveal(&b);
     env.reveal(&b, &w, 250_000, 200 * M, s).unwrap();
     env.to_clear(&b);
-    env.clear(&b, &m.dev_usdc).unwrap();
+    env.clear(&b).unwrap();
     let blk = env.block(&b);
     assert_eq!((blk.sold, blk.proceeds, blk.bond_locked), (200 * M, 50 * USDC, 10 * USDC));
     assert_eq!(env.provider(&p.key).bond_locked, 10 * USDC, "excess bond unlocked");
 }
 
 #[test]
-fn clear_needs_bond_for_actual_proceeds() {
+fn provider_cannot_back_out_of_a_sale() {
+    // Fixed: clearing used to fail with InsufficientBond when proceeds beat the reserve, so a provider who saw the
+    // revealed bids could withdraw its free bond and let the auction lapse. Now the advance is credited to the vault
+    // first and locked as bond, so clearing always goes through.
     let (mut env, m, p) = setup();
     // Reserve $0.10: lock $20 of the $100 bond. Bids clear at $1.00, so proceeds of $1,000 need a $200 bond.
     let b = env.list(&p, &m.key, 1_000 * M, 100_000);
@@ -171,11 +176,38 @@ fn clear_needs_bond_for_actual_proceeds() {
     env.to_reveal(&b);
     env.reveal(&b, &w, 1_000_000, 1_000 * M, s).unwrap();
     env.to_clear(&b);
-    expect_err(env.clear(&b, &m.dev_usdc), "InsufficientBond");
-    let ix = env.ix_top_up_bond(&p, 100 * USDC);
+    let ix = env.ix_withdraw_bond(&p, 80 * USDC);
     env.exec(&p.kp, ix).unwrap();
-    env.clear(&b, &m.dev_usdc).unwrap();
-    assert_eq!(env.provider(&p.key).bond_locked, 200 * USDC);
+    env.clear(&b).unwrap();
+    let (blk, prov) = (env.block(&b), env.provider(&p.key));
+    assert_eq!(blk.state, BlockState::Cleared);
+    assert_eq!((blk.bond_locked, blk.bond_shortfall), (200 * USDC, 0));
+    // $20 left + $250 advance credited ($300 less the $50 fee); $200 of it locked.
+    assert_eq!((prov.bond_total, prov.bond_locked, prov.earned), (270 * USDC, 200 * USDC, 250 * USDC));
+}
+
+#[test]
+fn clear_records_bond_shortfall() {
+    // With a bond requirement above the advance, clearing still succeeds and records what could not be locked.
+    let mut env = Env::new();
+    let mut params = env.params();
+    params.bond_bps = 5_000;
+    let ix = env.ix_update_config(&env.admin.pubkey(), params);
+    env.exec(&env.admin.insecure_clone(), ix).unwrap();
+    let m = env.model("m", 0);
+    let p = env.provider_with_bond(100);
+    let b = env.list(&p, &m.key, 1_000 * M, 100_000);
+    assert_eq!(env.block(&b).bond_locked, 50 * USDC);
+    let w = env.wallet(2_000);
+    let s = env.commit(&b, &w, 1_000_000, 1_000 * M, 1_000 * USDC);
+    env.to_reveal(&b);
+    env.reveal(&b, &w, 1_000_000, 1_000 * M, s).unwrap();
+    env.to_clear(&b);
+    env.clear(&b).unwrap();
+    // Needs $500; $50 locked + ($50 free + $250 advance) = $350, short $150.
+    let blk = env.block(&b);
+    assert_eq!((blk.bond_locked, blk.bond_shortfall), (350 * USDC, 150 * USDC));
+    assert_eq!(env.provider(&p.key).free_bond(), 0);
 }
 
 #[test]
@@ -185,7 +217,7 @@ fn nothing_revealed_cancels_on_clear() {
     let w = env.wallet(100);
     env.commit(&b, &w, 300_000, 10 * M, 3 * USDC);
     env.to_clear(&b);
-    env.clear(&b, &m.dev_usdc).unwrap();
+    env.clear(&b).unwrap();
     assert_eq!(env.block(&b).state, BlockState::Cancelled);
     assert_eq!(env.provider(&p.key).bond_locked, 0);
     env.settle_bid(&b, &w.pubkey()).unwrap();
@@ -214,7 +246,7 @@ fn cancel_rules() {
     env.reveal(&b1, &w, 300_000, 10 * M, s).unwrap();
     let deadline = env.block(&b1).reveal_end + GRACE + 1;
     env.warp(deadline);
-    expect_err(env.clear(&b1, &m.dev_usdc), "ClearDeadlinePassed");
+    expect_err(env.clear(&b1), "ClearDeadlinePassed");
     let ix = env.ix_cancel_block(&b1, &stranger.pubkey());
     env.exec(&stranger, ix).unwrap();
     assert_eq!(env.provider(&p.key).bond_locked, 0);

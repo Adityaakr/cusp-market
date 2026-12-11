@@ -128,16 +128,23 @@ pub struct Blk {
 
 pub struct Env {
     pub svm: LiteSVM,
+    /// The program's upgrade authority, which initializes the config and stays its admin in these tests.
     pub admin: Keypair,
+    pub guardian: Keypair,
     pub attestor: Keypair,
+    pub fee_recipient: Keypair,
     pub usdc: Pubkey,
     pub config: Pubkey,
     pub treasury: Pubkey,
 }
 
-pub fn default_params(attestor: Pubkey) -> ConfigParams {
+pub const MIN_BID_DEPOSIT: u64 = USDC;
+
+pub fn default_params(guardian: Pubkey, attestor: Pubkey, fee_recipient: Pubkey) -> ConfigParams {
     ConfigParams {
+        guardian,
         attestor,
+        fee_recipient,
         primary_fee_bps: 500,
         resale_fee_bps: 100,
         advance_bps: 3_000,
@@ -145,27 +152,70 @@ pub fn default_params(attestor: Pubkey) -> ConfigParams {
         penalty_bps: 5_000,
         max_dev_share_bps: 5_000,
         min_provider_bond: 10 * USDC,
+        min_bid_deposit: MIN_BID_DEPOSIT,
         channel_dispute_secs: 3_600,
         settle_grace_secs: GRACE,
         clear_grace_secs: GRACE,
     }
 }
 
+pub fn program_data_address() -> Pubkey {
+    Pubkey::find_program_address(&[cusp::id().as_ref()], &solana_sdk_ids::bpf_loader_upgradeable::ID).0
+}
+
 impl Env {
-    pub fn new() -> Env {
+    /// The program deployed with `admin` as its upgrade authority, a local 6-decimal USDC mint, no config yet.
+    pub fn deployed() -> Env {
         let mut svm = LiteSVM::new().with_precompiles();
         let bytes = include_bytes!(concat!(env!("CARGO_TARGET_TMPDIR"), "/../deploy/cusp.so"));
         svm.add_program(cusp::id(), bytes).unwrap();
         let admin = Keypair::new();
+        let guardian = Keypair::new();
         let attestor = Keypair::new();
-        svm.airdrop(&admin.pubkey(), 1_000_000_000_000).unwrap();
-        svm.airdrop(&attestor.pubkey(), 1_000_000_000_000).unwrap();
-        let mut env = Env { svm, admin, attestor, usdc: Pubkey::default(), config: pda(&[Config::SEED]), treasury: pda(&[Config::TREASURY_SEED]) };
+        let fee_recipient = Keypair::new();
+        for k in [&admin, &guardian, &attestor, &fee_recipient] {
+            svm.airdrop(&k.pubkey(), 1_000_000_000_000).unwrap();
+        }
+        let mut env = Env {
+            svm,
+            admin,
+            guardian,
+            attestor,
+            fee_recipient,
+            usdc: Pubkey::default(),
+            config: pda(&[Config::SEED]),
+            treasury: pda(&[Config::TREASURY_SEED]),
+        };
+        let authority = env.admin.pubkey();
+        env.set_upgrade_authority(Some(authority));
         env.warp(T0);
         env.usdc = env.create_mint(6);
-        let ix = env.ix_init_config(default_params(env.attestor.pubkey()));
+        env
+    }
+
+    pub fn new() -> Env {
+        let mut env = Env::deployed();
+        let ix = env.ix_init_config(&env.admin.pubkey(), env.admin.pubkey(), env.params());
         env.exec(&env.admin.insecure_clone(), ix).unwrap();
         env
+    }
+
+    pub fn params(&self) -> ConfigParams {
+        default_params(self.guardian.pubkey(), self.attestor.pubkey(), self.fee_recipient.pubkey())
+    }
+
+    /// LiteSVM deploys with no upgrade authority; rewrite the ProgramData header (bincode: u32 tag, u64 slot,
+    /// Option<Pubkey>) the way `solana program deploy` or `set-upgrade-authority` would leave it.
+    pub fn set_upgrade_authority(&mut self, authority: Option<Pubkey>) {
+        let key = program_data_address();
+        let mut acct = self.svm.get_account(&key).unwrap();
+        assert_eq!(u32::from_le_bytes(acct.data[..4].try_into().unwrap()), 3, "not a ProgramData account");
+        acct.data[12..45].fill(0);
+        if let Some(a) = authority {
+            acct.data[12] = 1;
+            acct.data[13..45].copy_from_slice(a.as_ref());
+        }
+        self.svm.set_account(key, acct).unwrap();
     }
 
     // Time.
@@ -262,10 +312,13 @@ impl Env {
 
     // Setup shortcuts.
 
+    /// A registered model whose developer route the admin has verified.
     pub fn model(&mut self, model_id: &str, dev_share_bps: u16) -> Model {
         let developer = self.wallet(0);
         let key = pda(&[ModelEntry::SEED, &model_hash(model_id)]);
         let ix = self.ix_register_model(&self.admin.pubkey(), model_id, [7; 32], developer.pubkey(), dev_share_bps);
+        self.exec(&self.admin.insecure_clone(), ix).unwrap();
+        let ix = self.ix_verify_model(&self.admin.pubkey(), &key, true);
         self.exec(&self.admin.insecure_clone(), ix).unwrap();
         let dev_usdc = ata(&developer.pubkey(), &self.usdc);
         Model { key, developer, dev_usdc }
@@ -344,8 +397,8 @@ impl Env {
         self.warp(at);
     }
 
-    pub fn clear(&mut self, b: &Blk, dev_usdc: &Pubkey) -> Result<(), String> {
-        let ix = self.ix_clear_auction(b, dev_usdc);
+    pub fn clear(&mut self, b: &Blk) -> Result<(), String> {
+        let ix = self.ix_clear_auction(b);
         self.exec(&self.admin.insecure_clone(), ix)
     }
 
@@ -365,12 +418,14 @@ impl Env {
 
     // Instruction builders, one per instruction.
 
-    pub fn ix_init_config(&self, params: ConfigParams) -> Instruction {
+    pub fn ix_init_config(&self, authority: &Pubkey, admin: Pubkey, params: ConfigParams) -> Instruction {
         Instruction::new_with_bytes(
             cusp::id(),
-            &cusp::instruction::InitConfig { params }.data(),
+            &cusp::instruction::InitConfig { admin, params }.data(),
             cusp::accounts::InitConfig {
-                admin: self.admin.pubkey(),
+                authority: *authority,
+                program: cusp::id(),
+                program_data: program_data_address(),
                 config: self.config,
                 usdc_mint: self.usdc,
                 treasury: self.treasury,
@@ -381,11 +436,35 @@ impl Env {
         )
     }
 
-    pub fn ix_update_config(&self, admin: &Pubkey, params: ConfigParams, new_admin: Option<Pubkey>) -> Instruction {
+    pub fn ix_update_config(&self, admin: &Pubkey, params: ConfigParams) -> Instruction {
         Instruction::new_with_bytes(
             cusp::id(),
-            &cusp::instruction::UpdateConfig { params, new_admin }.data(),
-            cusp::accounts::UpdateConfig { admin: *admin, config: self.config }.to_account_metas(None),
+            &cusp::instruction::UpdateConfig { params }.data(),
+            cusp::accounts::AdminOnly { admin: *admin, config: self.config }.to_account_metas(None),
+        )
+    }
+
+    pub fn ix_propose_admin(&self, admin: &Pubkey, new_admin: Pubkey) -> Instruction {
+        Instruction::new_with_bytes(
+            cusp::id(),
+            &cusp::instruction::ProposeAdmin { new_admin }.data(),
+            cusp::accounts::AdminOnly { admin: *admin, config: self.config }.to_account_metas(None),
+        )
+    }
+
+    pub fn ix_accept_admin(&self, pending_admin: &Pubkey) -> Instruction {
+        Instruction::new_with_bytes(
+            cusp::id(),
+            &cusp::instruction::AcceptAdmin {}.data(),
+            cusp::accounts::AcceptAdmin { pending_admin: *pending_admin, config: self.config }.to_account_metas(None),
+        )
+    }
+
+    pub fn ix_set_paused(&self, signer: &Pubkey, paused: bool) -> Instruction {
+        Instruction::new_with_bytes(
+            cusp::id(),
+            &cusp::instruction::SetPaused { paused }.data(),
+            cusp::accounts::SetPaused { signer: *signer, config: self.config }.to_account_metas(None),
         )
     }
 
@@ -399,6 +478,30 @@ impl Env {
                 usdc_mint: self.usdc,
                 treasury: self.treasury,
                 destination: *destination,
+                token_program: token_program(),
+            }
+            .to_account_metas(None),
+        )
+    }
+
+    pub fn ix_verify_model(&self, admin: &Pubkey, model: &Pubkey, verified: bool) -> Instruction {
+        Instruction::new_with_bytes(
+            cusp::id(),
+            &cusp::instruction::VerifyModel { verified }.data(),
+            cusp::accounts::VerifyModel { admin: *admin, config: self.config, model: *model }.to_account_metas(None),
+        )
+    }
+
+    pub fn ix_claim_dev_fees(&self, model: &Pubkey, developer_usdc: &Pubkey) -> Instruction {
+        Instruction::new_with_bytes(
+            cusp::id(),
+            &cusp::instruction::ClaimDevFees {}.data(),
+            cusp::accounts::ClaimDevFees {
+                config: self.config,
+                usdc_mint: self.usdc,
+                model: *model,
+                treasury: self.treasury,
+                developer_usdc: *developer_usdc,
                 token_program: token_program(),
             }
             .to_account_metas(None),
@@ -514,11 +617,11 @@ impl Env {
         Instruction::new_with_bytes(
             cusp::id(),
             &cusp::instruction::RevealBid { price, qty, salt }.data(),
-            cusp::accounts::RevealBid { bidder: *bidder, block: b.key, bid: pda(&[Bid::SEED, b.key.as_ref(), bidder.as_ref()]), book: b.book }.to_account_metas(None),
+            cusp::accounts::RevealBid { bidder: *bidder, config: self.config, block: b.key, bid: pda(&[Bid::SEED, b.key.as_ref(), bidder.as_ref()]), book: b.book }.to_account_metas(None),
         )
     }
 
-    pub fn ix_clear_auction(&self, b: &Blk, dev_usdc: &Pubkey) -> Instruction {
+    pub fn ix_clear_auction(&self, b: &Blk) -> Instruction {
         Instruction::new_with_bytes(
             cusp::id(),
             &cusp::instruction::ClearAuction {}.data(),
@@ -527,13 +630,12 @@ impl Env {
                 config: self.config,
                 usdc_mint: self.usdc,
                 provider: b.provider,
+                bond_vault: pda(&[Provider::BOND_SEED, b.provider.as_ref()]),
                 model: b.model,
                 block: b.key,
                 book: b.book,
                 escrow: b.escrow,
                 treasury: self.treasury,
-                provider_usdc: ata(&b.authority, &self.usdc),
-                developer_usdc: *dev_usdc,
                 token_program: token_program(),
             }
             .to_account_metas(None),
@@ -579,6 +681,7 @@ impl Env {
             &cusp::instruction::OpenChannel { amount, signer }.data(),
             cusp::accounts::OpenChannel {
                 owner: *owner,
+                config: self.config,
                 block: b.key,
                 channel,
                 channel_vault: pda(&[Channel::VAULT_SEED, channel.as_ref()]),
@@ -598,6 +701,7 @@ impl Env {
             &cusp::instruction::FundChannel { amount }.data(),
             cusp::accounts::FundChannel {
                 owner: *owner,
+                config: self.config,
                 block: b.key,
                 channel,
                 channel_vault: pda(&[Channel::VAULT_SEED, channel.as_ref()]),
@@ -618,13 +722,13 @@ impl Env {
                 config: self.config,
                 usdc_mint: self.usdc,
                 provider: b.provider,
+                bond_vault: pda(&[Provider::BOND_SEED, b.provider.as_ref()]),
                 model: b.model,
                 block: b.key,
                 channel: *channel,
                 channel_vault: pda(&[Channel::VAULT_SEED, channel.as_ref()]),
                 claim_mint: b.claim_mint,
                 escrow: b.escrow,
-                provider_usdc: ata(&b.authority, &self.usdc),
                 instructions: solana_sdk_ids::sysvar::instructions::ID,
                 token_program: token_program(),
             }
@@ -641,18 +745,23 @@ impl Env {
     }
 
     pub fn ix_close_channel(&self, b: &Blk, owner: &Pubkey) -> Instruction {
+        self.ix_close_channel_by(b, owner, owner, true)
+    }
+
+    /// `closer` may differ from the owner once the block is settled; `return_claims` passes the owner's claim account.
+    pub fn ix_close_channel_by(&self, b: &Blk, closer: &Pubkey, owner: &Pubkey, return_claims: bool) -> Instruction {
         let channel = self.channel_key(b, owner);
         Instruction::new_with_bytes(
             cusp::id(),
             &cusp::instruction::CloseChannel {}.data(),
             cusp::accounts::CloseChannel {
+                closer: *closer,
                 owner: *owner,
-                config: self.config,
                 block: b.key,
                 channel,
                 channel_vault: pda(&[Channel::VAULT_SEED, channel.as_ref()]),
                 claim_mint: b.claim_mint,
-                owner_claims: ata(owner, &b.claim_mint),
+                owner_claims: return_claims.then(|| ata(owner, &b.claim_mint)),
                 token_program: token_program(),
             }
             .to_account_metas(None),
@@ -686,6 +795,7 @@ impl Env {
             &cusp::instruction::ListResale { listing_id: id, qty, price }.data(),
             cusp::accounts::ListResale {
                 seller: *seller,
+                config: self.config,
                 block: b.key,
                 listing,
                 listing_vault: pda(&[Listing::VAULT_SEED, listing.as_ref()]),
@@ -699,7 +809,7 @@ impl Env {
     }
 
     #[allow(clippy::too_many_arguments)]
-    pub fn ix_buy_resale(&self, b: &Blk, buyer: &Pubkey, seller: &Pubkey, id: u64, dev_usdc: &Pubkey, qty: u64, max_price: u64) -> Instruction {
+    pub fn ix_buy_resale(&self, b: &Blk, buyer: &Pubkey, seller: &Pubkey, id: u64, qty: u64, max_price: u64) -> Instruction {
         let listing = self.listing_key(b, seller, id);
         Instruction::new_with_bytes(
             cusp::id(),
@@ -717,7 +827,6 @@ impl Env {
                 buyer_usdc: ata(buyer, &self.usdc),
                 seller_usdc: ata(seller, &self.usdc),
                 treasury: self.treasury,
-                developer_usdc: *dev_usdc,
                 token_program: token_program(),
                 associated_token_program: spl_associated_token_account::program::ID,
                 system_program: system_program::ID,
@@ -727,17 +836,22 @@ impl Env {
     }
 
     pub fn ix_cancel_resale(&self, b: &Blk, seller: &Pubkey, id: u64) -> Instruction {
+        self.ix_cancel_resale_by(b, seller, seller, id, true)
+    }
+
+    pub fn ix_cancel_resale_by(&self, b: &Blk, closer: &Pubkey, seller: &Pubkey, id: u64, return_claims: bool) -> Instruction {
         let listing = self.listing_key(b, seller, id);
         Instruction::new_with_bytes(
             cusp::id(),
             &cusp::instruction::CancelResale {}.data(),
             cusp::accounts::CancelResale {
+                closer: *closer,
                 seller: *seller,
                 block: b.key,
                 listing,
                 listing_vault: pda(&[Listing::VAULT_SEED, listing.as_ref()]),
                 claim_mint: b.claim_mint,
-                seller_claims: ata(seller, &b.claim_mint),
+                seller_claims: return_claims.then(|| ata(seller, &b.claim_mint)),
                 token_program: token_program(),
             }
             .to_account_metas(None),
@@ -756,7 +870,6 @@ impl Env {
                 bond_vault: pda(&[Provider::BOND_SEED, b.provider.as_ref()]),
                 block: b.key,
                 escrow: b.escrow,
-                provider_usdc: ata(&b.authority, &self.usdc),
                 token_program: token_program(),
             }
             .to_account_metas(None),
@@ -764,11 +877,15 @@ impl Env {
     }
 
     pub fn ix_claim_refund(&self, b: &Blk, owner: &Pubkey) -> Instruction {
+        self.ix_claim_refund_by(b, owner, owner)
+    }
+
+    pub fn ix_claim_refund_by(&self, b: &Blk, cranker: &Pubkey, owner: &Pubkey) -> Instruction {
         Instruction::new_with_bytes(
             cusp::id(),
             &cusp::instruction::ClaimRefund {}.data(),
             cusp::accounts::ClaimRefund {
-                owner: *owner,
+                cranker: *cranker,
                 config: self.config,
                 usdc_mint: self.usdc,
                 block: b.key,
@@ -780,6 +897,36 @@ impl Env {
             .to_account_metas(None),
         )
     }
+
+    pub fn ix_close_block(&self, b: &Blk) -> Instruction {
+        Instruction::new_with_bytes(
+            cusp::id(),
+            &cusp::instruction::CloseBlock {}.data(),
+            cusp::accounts::CloseBlock {
+                cranker: self.admin.pubkey(),
+                config: self.config,
+                usdc_mint: self.usdc,
+                provider_authority: b.authority,
+                block: b.key,
+                book: b.book,
+                escrow: b.escrow,
+                treasury: self.treasury,
+                token_program: token_program(),
+            }
+            .to_account_metas(None),
+        )
+    }
+
+    pub fn pause(&mut self, paused: bool) {
+        let admin = self.admin.insecure_clone();
+        let ix = self.ix_set_paused(&admin.pubkey(), paused);
+        self.exec(&admin, ix).unwrap();
+    }
+
+    /// The provider's free bond, which is where its sale proceeds land.
+    pub fn free_bond(&self, p: &Prov) -> u64 {
+        self.provider(&p.key).free_bond()
+    }
 }
 
 /// A block of `quantity` tokens sold entirely to `buyer` at `price`: listed, bid, cleared, settled.
@@ -790,7 +937,7 @@ pub fn sold_block(env: &mut Env, p: &Prov, m: &Model, buyer: &Keypair, quantity:
     env.to_reveal(&b);
     env.reveal(&b, buyer, price, quantity, salt).unwrap();
     env.to_clear(&b);
-    env.clear(&b, &m.dev_usdc).unwrap();
+    env.clear(&b).unwrap();
     env.settle_bid(&b, &buyer.pubkey()).unwrap();
     b
 }

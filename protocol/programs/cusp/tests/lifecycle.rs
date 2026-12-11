@@ -18,7 +18,6 @@ fn worked_example_end_to_end() {
     let b_ = env.wallet(1_000);
     let c = env.wallet(1_000);
     let d = env.wallet(1_000);
-    let provider_start = env.usdc_of(&p.kp.pubkey());
 
     // List at a $0.25 reserve: the bond locked at listing is 20% of the reserve value.
     let b = env.list(&p, &m.key, 1_000 * M, 250_000);
@@ -33,7 +32,7 @@ fn worked_example_end_to_end() {
     env.reveal(&b, &b_, 300_000, 400 * M, sb).unwrap();
     env.reveal(&b, &c, 280_000, 300 * M, sc).unwrap();
     env.to_clear(&b);
-    env.clear(&b, &m.dev_usdc).unwrap();
+    env.clear(&b).unwrap();
 
     let blk = env.block(&b);
     assert_eq!(blk.state, BlockState::Cleared);
@@ -43,10 +42,13 @@ fn worked_example_end_to_end() {
     assert_eq!(blk.advance_paid, 90 * USDC);
     assert_eq!(blk.fee_paid, 15 * USDC);
     assert_eq!(blk.bond_locked, 60 * USDC, "bond resized to 20% of proceeds");
-    // Advance at sale: $90, of which the $15 primary fee goes to CUSP (20% of it to the model developer).
-    assert_eq!(env.usdc_of(&p.kp.pubkey()) - provider_start, 75 * USDC);
-    assert_eq!(env.balance(&env.treasury.clone()), 12 * USDC);
-    assert_eq!(env.balance(&m.dev_usdc), 3 * USDC);
+    // Advance at sale: $90, of which the $15 primary fee goes to CUSP (20% of it owed to the model developer). The
+    // provider's $75 is credited to its vault as free bond (pull payment).
+    assert_eq!(env.provider(&p.key).earned, 75 * USDC);
+    assert_eq!(env.provider(&p.key).bond_total, 175 * USDC);
+    assert_eq!(env.balance(&env.treasury.clone()), 15 * USDC);
+    let model: ModelEntry = env.load(&m.key);
+    assert_eq!(model.dev_owed, 3 * USDC);
 
     for w in [&a, &b_, &c] {
         env.settle_bid(&b, &w.pubkey()).unwrap();
@@ -71,11 +73,14 @@ fn worked_example_end_to_end() {
     // A resells its unused 150M at $0.33 to D.
     let ix = env.ix_list_resale(&b, &a.pubkey(), 0, 150 * M, 330_000);
     env.exec(&a, ix).unwrap();
-    let ix = env.ix_buy_resale(&b, &d.pubkey(), &a.pubkey(), 0, &m.dev_usdc, 150 * M, 330_000);
+    let ix = env.ix_buy_resale(&b, &d.pubkey(), &a.pubkey(), 0, 150 * M, 330_000);
     env.exec(&d, ix).unwrap();
     assert_eq!(env.usdc_of(&a.pubkey()), 820 * USDC + 49_005_000, "A receives $49.005 after the 1% fee");
     let a_net_cost = 1_000 * USDC - env.usdc_of(&a.pubkey());
     assert_eq!(a_net_cost, 130_995_000, "A's net cost is $130.995 for 450M used");
+    // The empty listing closes and returns its rent to A.
+    let ix = env.ix_cancel_resale(&b, &a.pubkey(), 0);
+    env.exec(&a, ix).unwrap();
 
     // B uses all 400M; D uses 50M, then the provider fails to serve D's next 100M.
     let kb = VoucherKey::new();
@@ -105,10 +110,15 @@ fn worked_example_end_to_end() {
     assert_eq!(blk.penalty_part, 15 * USDC);
     assert_eq!(blk.bond_slashed, 15 * USDC);
     let prov = env.provider(&p.key);
-    assert_eq!(prov.bond_total, 85 * USDC);
+    assert_eq!(prov.earned, 255 * USDC, "75 at sale + 180 released on delivery");
+    assert_eq!(prov.bond_total, 100 * USDC + 255 * USDC - 15 * USDC, "bond + earnings - penalty");
     assert_eq!(prov.bond_locked, 0);
     assert_eq!(prov.blocks_slashed, 1);
-    assert_eq!(env.usdc_of(&p.kp.pubkey()) - provider_start, 255 * USDC, "75 at sale + 180 released on delivery");
+    // Everything is free now; the provider pulls it out.
+    let before = env.usdc_of(&p.kp.pubkey());
+    let ix = env.ix_withdraw_bond(&p, 340 * USDC);
+    env.exec(&p.kp, ix).unwrap();
+    assert_eq!(env.usdc_of(&p.kp.pubkey()) - before, 340 * USDC);
 
     let d_before = env.usdc_of(&d.pubkey());
     let ix = env.ix_claim_refund(&b, &d.pubkey());
@@ -117,12 +127,18 @@ fn worked_example_end_to_end() {
     let ix = env.ix_claim_refund(&b, &d.pubkey());
     expect_err(env.exec(&d, ix), "RefundAlreadyPaid");
 
-    // Fees: primary $15 + resale $0.495, a fifth of each to the model developer.
-    assert_eq!(env.balance(&env.treasury.clone()), 12 * USDC + 396_000);
-    assert_eq!(env.balance(&m.dev_usdc), 3 * USDC + 99_000);
+    // Fees: primary $15 + resale $0.495, a fifth of each owed to the model developer, who claims it (anyone can
+    // crank the claim; it can only pay the developer).
+    assert_eq!(env.balance(&env.treasury.clone()), 15 * USDC + 495_000);
     let model: ModelEntry = env.load(&m.key);
-    assert_eq!(model.dev_earned, 3_099_000);
+    assert_eq!((model.dev_earned, model.dev_owed), (3_099_000, 3_099_000));
     assert_eq!(model.tokens_delivered, 900 * M);
+    let ix = env.ix_claim_dev_fees(&m.key, &m.dev_usdc);
+    env.exec(&d, ix).unwrap();
+    assert_eq!(env.balance(&m.dev_usdc), 3_099_000);
+    assert_eq!(env.balance(&env.treasury.clone()), 12 * USDC + 396_000);
+    let cfg: Config = env.load(&env.config.clone());
+    assert_eq!(cfg.dev_owed, 0);
 
     // Channels close after settlement; D's missed tokens are burned.
     for w in [&a, &b_, &d] {
@@ -131,6 +147,13 @@ fn worked_example_end_to_end() {
     }
     assert!(!env.exists(&chd));
     assert_eq!(env.supply(&b.claim_mint), 0, "every claim was redeemed, missed or burned");
+
+    // Nothing depends on the block any more: its accounts close and the rent goes back to the provider.
+    let rent_before = env.svm.get_balance(&p.kp.pubkey()).unwrap();
+    let ix = env.ix_close_block(&b);
+    env.exec(&env.admin.insecure_clone(), ix).unwrap();
+    assert!(!env.exists(&b.key) && !env.exists(&b.book) && !env.exists(&b.escrow));
+    assert!(env.svm.get_balance(&p.kp.pubkey()).unwrap() > rent_before);
 
     // Score: 90% delivered, other components neutral until attested.
     assert_eq!(env.provider(&p.key).score_bps, 7_000);
@@ -149,10 +172,9 @@ fn unused_claims_expire_to_provider() {
     let m = env.model("qwen-2.5-7b", 0);
     let p = env.provider_with_bond(100);
     let buyer = env.wallet(1_000);
-    let start = env.usdc_of(&p.kp.pubkey());
     let b = sold_block(&mut env, &p, &m, &buyer, 100 * M, 400_000);
     // $40 sale: $12 advance less $2 fee = $10 at sale.
-    assert_eq!(env.usdc_of(&p.kp.pubkey()) - start, 10 * USDC);
+    assert_eq!(env.provider(&p.key).earned, 10 * USDC);
     let k = VoucherKey::new();
     let ix = env.ix_open_channel(&b, &buyer.pubkey(), 60 * M, k.pubkey());
     env.exec(&buyer, ix).unwrap();
@@ -165,8 +187,8 @@ fn unused_claims_expire_to_provider() {
     assert_eq!(blk.expired, 40 * M);
     assert_eq!(blk.bond_slashed, 0);
     // Nothing missed: the provider keeps the whole sale less the fee, and its bond.
-    assert_eq!(env.usdc_of(&p.kp.pubkey()) - start, 38 * USDC);
-    assert_eq!(env.provider(&p.key).bond_total, 100 * USDC);
+    assert_eq!(env.provider(&p.key).earned, 38 * USDC);
+    assert_eq!(env.provider(&p.key).bond_total, 138 * USDC);
     assert_eq!(env.balance(&b.escrow), 0);
     // The 40M left in the buyer's wallet are worthless now; the channel closes cleanly.
     let ix = env.ix_close_channel(&b, &buyer.pubkey());
