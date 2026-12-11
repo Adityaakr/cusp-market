@@ -45,9 +45,80 @@
               }
             ]
           }
+        },
+        {
+          "name": "event_authority"
+        },
+        {
+          "name": "program"
         }
       ],
       "args": []
+    },
+    {
+      "name": "attest_availability",
+      "discriminator": [
+        26,
+        198,
+        68,
+        102,
+        227,
+        234,
+        174,
+        121
+      ],
+      "accounts": [
+        {
+          "name": "attestor",
+          "signer": true,
+          "relations": [
+            "config"
+          ]
+        },
+        {
+          "name": "config",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "block",
+          "writable": true
+        },
+        {
+          "name": "event_authority"
+        },
+        {
+          "name": "program"
+        }
+      ],
+      "args": [
+        {
+          "name": "availability_bps",
+          "type": "u16"
+        },
+        {
+          "name": "evidence",
+          "type": {
+            "array": [
+              "u8",
+              32
+            ]
+          }
+        }
+      ]
     },
     {
       "name": "attest_provider",
@@ -90,6 +161,12 @@
         {
           "name": "provider",
           "writable": true
+        },
+        {
+          "name": "event_authority"
+        },
+        {
+          "name": "program"
         }
       ],
       "args": [
@@ -123,7 +200,6 @@
         },
         {
           "name": "config",
-          "writable": true,
           "pda": {
             "seeds": [
               {
@@ -155,7 +231,9 @@
         },
         {
           "name": "model",
-          "writable": true
+          "docs": [
+            "Read only: prices the developer's cut of the fee."
+          ]
         },
         {
           "name": "listing",
@@ -237,10 +315,13 @@
           "writable": true
         },
         {
-          "name": "treasury",
+          "name": "escrow",
+          "docs": [
+            "The block's escrow, where the fee accrues until `sweep_fees`."
+          ],
           "writable": true,
           "relations": [
-            "config"
+            "block"
           ]
         },
         {
@@ -254,6 +335,12 @@
         {
           "name": "system_program",
           "address": "11111111111111111111111111111111"
+        },
+        {
+          "name": "event_authority"
+        },
+        {
+          "name": "program"
         }
       ],
       "args": [
@@ -309,6 +396,12 @@
         {
           "name": "block",
           "writable": true
+        },
+        {
+          "name": "event_authority"
+        },
+        {
+          "name": "program"
         }
       ],
       "args": []
@@ -329,13 +422,34 @@
         {
           "name": "closer",
           "docs": [
-            "The seller, or anyone once the block is settled (cleanup; rent goes to the seller)."
+            "The seller, or anyone once the block is settled (cleanup; rent goes to the rent payer)."
           ],
           "signer": true
         },
         {
-          "name": "seller",
+          "name": "seller"
+        },
+        {
+          "name": "rent_payer",
           "writable": true
+        },
+        {
+          "name": "config",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
         },
         {
           "name": "block",
@@ -362,7 +476,8 @@
         {
           "name": "seller_claims",
           "docs": [
-            "Needed only when claims go back to the seller (before the block settles)."
+            "Needed when claims go back to the seller: before the block settles, or after it while part of the expired",
+            "escrow is waiting to be redeemed."
           ],
           "writable": true,
           "optional": true
@@ -370,6 +485,67 @@
         {
           "name": "token_program",
           "address": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
+        },
+        {
+          "name": "event_authority"
+        },
+        {
+          "name": "program"
+        }
+      ],
+      "args": []
+    },
+    {
+      "name": "cancel_settlement",
+      "discriminator": [
+        33,
+        241,
+        96,
+        62,
+        228,
+        178,
+        1,
+        120
+      ],
+      "accounts": [
+        {
+          "name": "signer",
+          "signer": true
+        },
+        {
+          "name": "config",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "block",
+          "writable": true,
+          "relations": [
+            "channel"
+          ]
+        },
+        {
+          "name": "channel",
+          "writable": true
+        },
+        {
+          "name": "event_authority"
+        },
+        {
+          "name": "program"
         }
       ],
       "args": []
@@ -430,6 +606,12 @@
         {
           "name": "token_program",
           "address": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
+        },
+        {
+          "name": "event_authority"
+        },
+        {
+          "name": "program"
         }
       ],
       "args": []
@@ -503,6 +685,12 @@
         {
           "name": "token_program",
           "address": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
+        },
+        {
+          "name": "event_authority"
+        },
+        {
+          "name": "program"
         }
       ],
       "args": []
@@ -526,7 +714,6 @@
         },
         {
           "name": "config",
-          "writable": true,
           "pda": {
             "seeds": [
               {
@@ -562,7 +749,9 @@
         },
         {
           "name": "model",
-          "writable": true
+          "docs": [
+            "Read only: its verified flag and developer share price the developer's cut of the fee."
+          ]
         },
         {
           "name": "block",
@@ -597,15 +786,14 @@
           ]
         },
         {
-          "name": "treasury",
-          "writable": true,
-          "relations": [
-            "config"
-          ]
-        },
-        {
           "name": "token_program",
           "address": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
+        },
+        {
+          "name": "event_authority"
+        },
+        {
+          "name": "program"
         }
       ],
       "args": []
@@ -697,6 +885,12 @@
         {
           "name": "token_program",
           "address": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
+        },
+        {
+          "name": "event_authority"
+        },
+        {
+          "name": "program"
         }
       ],
       "args": []
@@ -717,13 +911,34 @@
         {
           "name": "closer",
           "docs": [
-            "The owner, or anyone once the block is settled (cleanup; rent and anything returned go to the owner)."
+            "The owner, or anyone once the block is settled (cleanup; rent goes to the rent payer, claims to the owner)."
           ],
           "signer": true
         },
         {
-          "name": "owner",
+          "name": "owner"
+        },
+        {
+          "name": "rent_payer",
           "writable": true
+        },
+        {
+          "name": "config",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
         },
         {
           "name": "block",
@@ -750,7 +965,8 @@
         {
           "name": "owner_claims",
           "docs": [
-            "Needed only when unserved claims go back to the owner (closing before the block settles)."
+            "Needed when claims go back to the owner: unserved claims before settlement, or expired claims after it",
+            "while part of the expired escrow is waiting to be redeemed."
           ],
           "writable": true,
           "optional": true
@@ -758,6 +974,12 @@
         {
           "name": "token_program",
           "address": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
+        },
+        {
+          "name": "event_authority"
+        },
+        {
+          "name": "program"
         }
       ],
       "args": []
@@ -776,8 +998,16 @@
       ],
       "accounts": [
         {
-          "name": "bidder",
+          "name": "payer",
+          "docs": [
+            "Pays the bid's rent (returned when the bid settles) and the bidder's claim account: the bidder, or an app",
+            "that sponsors its users' accounts."
+          ],
           "writable": true,
+          "signer": true
+        },
+        {
+          "name": "bidder",
           "signer": true
         },
         {
@@ -844,12 +1074,88 @@
           "writable": true
         },
         {
+          "name": "claim_mint",
+          "relations": [
+            "block"
+          ]
+        },
+        {
+          "name": "bidder_claims",
+          "docs": [
+            "Created now, so settling the bid later needs no rent from whoever cranks it."
+          ],
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "account",
+                "path": "bidder"
+              },
+              {
+                "kind": "account",
+                "path": "token_program"
+              },
+              {
+                "kind": "account",
+                "path": "claim_mint"
+              }
+            ],
+            "program": {
+              "kind": "const",
+              "value": [
+                140,
+                151,
+                37,
+                143,
+                78,
+                36,
+                137,
+                241,
+                187,
+                61,
+                16,
+                41,
+                20,
+                142,
+                13,
+                131,
+                11,
+                90,
+                19,
+                153,
+                218,
+                255,
+                16,
+                132,
+                4,
+                142,
+                123,
+                216,
+                219,
+                233,
+                248,
+                89
+              ]
+            }
+          }
+        },
+        {
           "name": "token_program",
           "address": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
         },
         {
+          "name": "associated_token_program",
+          "address": "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL"
+        },
+        {
           "name": "system_program",
           "address": "11111111111111111111111111111111"
+        },
+        {
+          "name": "event_authority"
+        },
+        {
+          "name": "program"
         }
       ],
       "args": [
@@ -867,6 +1173,145 @@
           "type": "u64"
         }
       ]
+    },
+    {
+      "name": "finalize_settlement",
+      "discriminator": [
+        220,
+        72,
+        152,
+        119,
+        178,
+        196,
+        25,
+        170
+      ],
+      "accounts": [
+        {
+          "name": "cranker",
+          "signer": true
+        },
+        {
+          "name": "config",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "usdc_mint",
+          "relations": [
+            "config"
+          ]
+        },
+        {
+          "name": "provider",
+          "writable": true
+        },
+        {
+          "name": "bond_vault",
+          "writable": true,
+          "relations": [
+            "provider"
+          ]
+        },
+        {
+          "name": "block",
+          "writable": true,
+          "relations": [
+            "channel"
+          ]
+        },
+        {
+          "name": "channel",
+          "writable": true
+        },
+        {
+          "name": "channel_vault",
+          "writable": true
+        },
+        {
+          "name": "claim_mint",
+          "writable": true,
+          "relations": [
+            "block"
+          ]
+        },
+        {
+          "name": "escrow",
+          "writable": true,
+          "relations": [
+            "block"
+          ]
+        },
+        {
+          "name": "token_program",
+          "address": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
+        },
+        {
+          "name": "event_authority"
+        },
+        {
+          "name": "program"
+        }
+      ],
+      "args": []
+    },
+    {
+      "name": "freeze",
+      "discriminator": [
+        255,
+        91,
+        207,
+        84,
+        251,
+        194,
+        254,
+        63
+      ],
+      "accounts": [
+        {
+          "name": "signer",
+          "signer": true
+        },
+        {
+          "name": "config",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "event_authority"
+        },
+        {
+          "name": "program"
+        }
+      ],
+      "args": []
     },
     {
       "name": "fund_channel",
@@ -954,6 +1399,12 @@
         {
           "name": "token_program",
           "address": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
+        },
+        {
+          "name": "event_authority"
+        },
+        {
+          "name": "program"
         }
       ],
       "args": [
@@ -988,7 +1439,7 @@
           "signer": true
         },
         {
-          "name": "program",
+          "name": "cusp_program",
           "address": "7JkpSxtF48dJx37B5A8oMPYg6cpxRhSXnPntvo7KRLhM"
         },
         {
@@ -1044,12 +1495,26 @@
         {
           "name": "system_program",
           "address": "11111111111111111111111111111111"
+        },
+        {
+          "name": "event_authority"
+        },
+        {
+          "name": "program"
         }
       ],
       "args": [
         {
           "name": "admin",
           "type": "pubkey"
+        },
+        {
+          "name": "roles",
+          "type": {
+            "defined": {
+              "name": "Roles"
+            }
+          }
         },
         {
           "name": "params",
@@ -1084,7 +1549,6 @@
         },
         {
           "name": "config",
-          "writable": true,
           "pda": {
             "seeds": [
               {
@@ -1133,8 +1597,7 @@
           }
         },
         {
-          "name": "model",
-          "writable": true
+          "name": "model"
         },
         {
           "name": "block",
@@ -1235,6 +1698,12 @@
         {
           "name": "system_program",
           "address": "11111111111111111111111111111111"
+        },
+        {
+          "name": "event_authority"
+        },
+        {
+          "name": "program"
         }
       ],
       "args": [
@@ -1266,8 +1735,15 @@
       ],
       "accounts": [
         {
-          "name": "seller",
+          "name": "payer",
+          "docs": [
+            "Pays the listing's and the vault's rent and gets it back on cancel: the seller, or a sponsoring app."
+          ],
           "writable": true,
+          "signer": true
+        },
+        {
+          "name": "seller",
           "signer": true
         },
         {
@@ -1371,6 +1847,12 @@
         {
           "name": "system_program",
           "address": "11111111111111111111111111111111"
+        },
+        {
+          "name": "event_authority"
+        },
+        {
+          "name": "program"
         }
       ],
       "args": [
@@ -1402,8 +1884,16 @@
       ],
       "accounts": [
         {
-          "name": "owner",
+          "name": "payer",
+          "docs": [
+            "Pays the channel's and the vault's rent and gets it back when the channel closes: the owner, or an app that",
+            "sponsors its users' accounts."
+          ],
           "writable": true,
+          "signer": true
+        },
+        {
+          "name": "owner",
           "signer": true
         },
         {
@@ -1503,6 +1993,12 @@
         {
           "name": "system_program",
           "address": "11111111111111111111111111111111"
+        },
+        {
+          "name": "event_authority"
+        },
+        {
+          "name": "program"
         }
       ],
       "args": [
@@ -1513,6 +2009,14 @@
         {
           "name": "signer",
           "type": "pubkey"
+        },
+        {
+          "name": "policy",
+          "type": {
+            "defined": {
+              "name": "SignerPolicy"
+            }
+          }
         }
       ]
     },
@@ -1554,12 +2058,103 @@
               }
             ]
           }
+        },
+        {
+          "name": "event_authority"
+        },
+        {
+          "name": "program"
         }
       ],
       "args": [
         {
           "name": "new_admin",
           "type": "pubkey"
+        }
+      ]
+    },
+    {
+      "name": "redeem_expired",
+      "discriminator": [
+        242,
+        70,
+        57,
+        83,
+        64,
+        30,
+        210,
+        96
+      ],
+      "accounts": [
+        {
+          "name": "holder",
+          "signer": true
+        },
+        {
+          "name": "config",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "usdc_mint",
+          "relations": [
+            "config"
+          ]
+        },
+        {
+          "name": "block",
+          "writable": true
+        },
+        {
+          "name": "escrow",
+          "writable": true,
+          "relations": [
+            "block"
+          ]
+        },
+        {
+          "name": "claim_mint",
+          "writable": true,
+          "relations": [
+            "block"
+          ]
+        },
+        {
+          "name": "holder_claims",
+          "writable": true
+        },
+        {
+          "name": "holder_usdc",
+          "writable": true
+        },
+        {
+          "name": "token_program",
+          "address": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
+        },
+        {
+          "name": "event_authority"
+        },
+        {
+          "name": "program"
+        }
+      ],
+      "args": [
+        {
+          "name": "tokens",
+          "type": "u64"
         }
       ]
     },
@@ -1625,6 +2220,12 @@
         {
           "name": "system_program",
           "address": "11111111111111111111111111111111"
+        },
+        {
+          "name": "event_authority"
+        },
+        {
+          "name": "program"
         }
       ],
       "args": [
@@ -1760,6 +2361,12 @@
         {
           "name": "system_program",
           "address": "11111111111111111111111111111111"
+        },
+        {
+          "name": "event_authority"
+        },
+        {
+          "name": "program"
         }
       ],
       "args": [
@@ -1768,16 +2375,81 @@
           "type": "string"
         },
         {
-          "name": "endpoint",
-          "type": "string"
+          "name": "manifest_hash",
+          "type": {
+            "array": [
+              "u8",
+              32
+            ]
+          }
         },
         {
-          "name": "receipt_signer",
+          "name": "receipt_signers",
+          "type": {
+            "vec": "pubkey"
+          }
+        },
+        {
+          "name": "statement_signer",
           "type": "pubkey"
         },
         {
           "name": "bond",
           "type": "u64"
+        }
+      ]
+    },
+    {
+      "name": "remove_role",
+      "discriminator": [
+        74,
+        69,
+        168,
+        163,
+        248,
+        3,
+        130,
+        0
+      ],
+      "accounts": [
+        {
+          "name": "signer",
+          "signer": true
+        },
+        {
+          "name": "config",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "event_authority"
+        },
+        {
+          "name": "program"
+        }
+      ],
+      "args": [
+        {
+          "name": "role",
+          "type": {
+            "defined": {
+              "name": "Role"
+            }
+          }
         }
       ]
     },
@@ -1833,6 +2505,12 @@
         {
           "name": "channel",
           "writable": true
+        },
+        {
+          "name": "event_authority"
+        },
+        {
+          "name": "program"
         }
       ],
       "args": [
@@ -1872,8 +2550,38 @@
           ]
         },
         {
+          "name": "config",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "block",
+          "relations": [
+            "channel"
+          ]
+        },
+        {
           "name": "channel",
           "writable": true
+        },
+        {
+          "name": "event_authority"
+        },
+        {
+          "name": "program"
         }
       ],
       "args": []
@@ -1961,6 +2669,12 @@
               }
             ]
           }
+        },
+        {
+          "name": "event_authority"
+        },
+        {
+          "name": "program"
         }
       ],
       "args": [
@@ -1982,6 +2696,39 @@
           }
         }
       ]
+    },
+    {
+      "name": "revoke_signer",
+      "discriminator": [
+        177,
+        3,
+        124,
+        193,
+        8,
+        158,
+        33,
+        214
+      ],
+      "accounts": [
+        {
+          "name": "owner",
+          "signer": true,
+          "relations": [
+            "channel"
+          ]
+        },
+        {
+          "name": "channel",
+          "writable": true
+        },
+        {
+          "name": "event_authority"
+        },
+        {
+          "name": "program"
+        }
+      ],
+      "args": []
     },
     {
       "name": "set_paused",
@@ -2018,12 +2765,223 @@
               }
             ]
           }
+        },
+        {
+          "name": "event_authority"
+        },
+        {
+          "name": "program"
         }
       ],
       "args": [
         {
           "name": "paused",
           "type": "bool"
+        }
+      ]
+    },
+    {
+      "name": "set_role",
+      "discriminator": [
+        77,
+        78,
+        62,
+        233,
+        192,
+        61,
+        199,
+        190
+      ],
+      "accounts": [
+        {
+          "name": "admin",
+          "signer": true,
+          "relations": [
+            "config"
+          ]
+        },
+        {
+          "name": "config",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "event_authority"
+        },
+        {
+          "name": "program"
+        }
+      ],
+      "args": [
+        {
+          "name": "role",
+          "type": {
+            "defined": {
+              "name": "Role"
+            }
+          }
+        },
+        {
+          "name": "key",
+          "type": "pubkey"
+        }
+      ]
+    },
+    {
+      "name": "set_signer",
+      "discriminator": [
+        127,
+        120,
+        252,
+        184,
+        97,
+        4,
+        88,
+        68
+      ],
+      "accounts": [
+        {
+          "name": "owner",
+          "signer": true,
+          "relations": [
+            "channel"
+          ]
+        },
+        {
+          "name": "channel",
+          "writable": true
+        },
+        {
+          "name": "event_authority"
+        },
+        {
+          "name": "program"
+        }
+      ],
+      "args": [
+        {
+          "name": "signer",
+          "type": "pubkey"
+        },
+        {
+          "name": "policy",
+          "type": {
+            "defined": {
+              "name": "SignerPolicy"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "settle_batch",
+      "discriminator": [
+        22,
+        2,
+        21,
+        223,
+        225,
+        122,
+        163,
+        214
+      ],
+      "accounts": [
+        {
+          "name": "relayer",
+          "signer": true
+        },
+        {
+          "name": "config",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "usdc_mint",
+          "relations": [
+            "config"
+          ]
+        },
+        {
+          "name": "provider",
+          "writable": true
+        },
+        {
+          "name": "bond_vault",
+          "writable": true,
+          "relations": [
+            "provider"
+          ]
+        },
+        {
+          "name": "block",
+          "writable": true
+        },
+        {
+          "name": "claim_mint",
+          "writable": true,
+          "relations": [
+            "block"
+          ]
+        },
+        {
+          "name": "escrow",
+          "writable": true,
+          "relations": [
+            "block"
+          ]
+        },
+        {
+          "name": "instructions",
+          "address": "Sysvar1nstructions1111111111111111111111111"
+        },
+        {
+          "name": "token_program",
+          "address": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
+        },
+        {
+          "name": "event_authority"
+        },
+        {
+          "name": "program"
+        }
+      ],
+      "args": [
+        {
+          "name": "vouchers",
+          "type": {
+            "vec": {
+              "defined": {
+                "name": "BatchVoucher"
+              }
+            }
+          }
         }
       ]
     },
@@ -2042,6 +3000,9 @@
       "accounts": [
         {
           "name": "payer",
+          "docs": [
+            "Pays for the bidder's claim account only if it was closed after the commit created it."
+          ],
           "writable": true,
           "signer": true
         },
@@ -2119,10 +3080,13 @@
         },
         {
           "name": "bidder",
-          "writable": true,
           "relations": [
             "bid"
           ]
+        },
+        {
+          "name": "rent_payer",
+          "writable": true
         },
         {
           "name": "escrow",
@@ -2210,6 +3174,12 @@
         {
           "name": "system_program",
           "address": "11111111111111111111111111111111"
+        },
+        {
+          "name": "event_authority"
+        },
+        {
+          "name": "program"
         }
       ],
       "args": []
@@ -2280,6 +3250,12 @@
         {
           "name": "token_program",
           "address": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
+        },
+        {
+          "name": "event_authority"
+        },
+        {
+          "name": "program"
         }
       ],
       "args": []
@@ -2337,10 +3313,6 @@
           ]
         },
         {
-          "name": "model",
-          "writable": true
-        },
-        {
           "name": "block",
           "writable": true,
           "relations": [
@@ -2376,14 +3348,104 @@
         {
           "name": "token_program",
           "address": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
+        },
+        {
+          "name": "event_authority"
+        },
+        {
+          "name": "program"
         }
       ],
       "args": [
         {
           "name": "cumulative",
           "type": "u64"
+        },
+        {
+          "name": "expires_at",
+          "type": "i64"
         }
       ]
+    },
+    {
+      "name": "sweep_fees",
+      "discriminator": [
+        175,
+        225,
+        98,
+        71,
+        118,
+        66,
+        34,
+        148
+      ],
+      "accounts": [
+        {
+          "name": "cranker",
+          "signer": true
+        },
+        {
+          "name": "config",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "usdc_mint",
+          "relations": [
+            "config"
+          ]
+        },
+        {
+          "name": "block",
+          "writable": true
+        },
+        {
+          "name": "model",
+          "writable": true,
+          "relations": [
+            "block"
+          ]
+        },
+        {
+          "name": "escrow",
+          "writable": true,
+          "relations": [
+            "block"
+          ]
+        },
+        {
+          "name": "treasury",
+          "writable": true,
+          "relations": [
+            "config"
+          ]
+        },
+        {
+          "name": "token_program",
+          "address": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
+        },
+        {
+          "name": "event_authority"
+        },
+        {
+          "name": "program"
+        }
+      ],
+      "args": []
     },
     {
       "name": "top_up_bond",
@@ -2468,6 +3530,12 @@
         {
           "name": "token_program",
           "address": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
+        },
+        {
+          "name": "event_authority"
+        },
+        {
+          "name": "program"
         }
       ],
       "args": [
@@ -2476,6 +3544,51 @@
           "type": "u64"
         }
       ]
+    },
+    {
+      "name": "unfreeze",
+      "discriminator": [
+        133,
+        160,
+        68,
+        253,
+        80,
+        232,
+        218,
+        247
+      ],
+      "accounts": [
+        {
+          "name": "signer",
+          "signer": true
+        },
+        {
+          "name": "config",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "event_authority"
+        },
+        {
+          "name": "program"
+        }
+      ],
+      "args": []
     },
     {
       "name": "update_config",
@@ -2515,6 +3628,12 @@
               }
             ]
           }
+        },
+        {
+          "name": "event_authority"
+        },
+        {
+          "name": "program"
         }
       ],
       "args": [
@@ -2626,6 +3745,12 @@
               }
             ]
           }
+        },
+        {
+          "name": "event_authority"
+        },
+        {
+          "name": "program"
         }
       ],
       "args": [
@@ -2636,13 +3761,26 @@
           }
         },
         {
-          "name": "endpoint",
+          "name": "manifest_hash",
           "type": {
-            "option": "string"
+            "option": {
+              "array": [
+                "u8",
+                32
+              ]
+            }
           }
         },
         {
-          "name": "receipt_signer",
+          "name": "receipt_signers",
+          "type": {
+            "option": {
+              "vec": "pubkey"
+            }
+          }
+        },
+        {
+          "name": "statement_signer",
           "type": {
             "option": "pubkey"
           }
@@ -2690,6 +3828,12 @@
         {
           "name": "model",
           "writable": true
+        },
+        {
+          "name": "event_authority"
+        },
+        {
+          "name": "program"
         }
       ],
       "args": [
@@ -2782,6 +3926,12 @@
         {
           "name": "token_program",
           "address": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
+        },
+        {
+          "name": "event_authority"
+        },
+        {
+          "name": "program"
         }
       ],
       "args": [
@@ -2849,6 +3999,12 @@
         {
           "name": "token_program",
           "address": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
+        },
+        {
+          "name": "event_authority"
+        },
+        {
+          "name": "program"
         }
       ],
       "args": [
@@ -3006,6 +4162,32 @@
       ]
     },
     {
+      "name": "AvailabilityAttested",
+      "discriminator": [
+        42,
+        127,
+        134,
+        127,
+        216,
+        164,
+        122,
+        108
+      ]
+    },
+    {
+      "name": "BatchSettled",
+      "discriminator": [
+        238,
+        14,
+        187,
+        192,
+        127,
+        95,
+        104,
+        9
+      ]
+    },
+    {
       "name": "BidCommitted",
       "discriminator": [
         81,
@@ -3123,6 +4305,19 @@
       ]
     },
     {
+      "name": "ChannelFunded",
+      "discriminator": [
+        169,
+        204,
+        168,
+        12,
+        39,
+        168,
+        227,
+        135
+      ]
+    },
+    {
       "name": "ChannelOpened",
       "discriminator": [
         253,
@@ -3133,6 +4328,19 @@
         188,
         47,
         170
+      ]
+    },
+    {
+      "name": "CloseRequested",
+      "discriminator": [
+        136,
+        120,
+        170,
+        78,
+        168,
+        236,
+        47,
+        118
       ]
     },
     {
@@ -3159,6 +4367,58 @@
         101,
         75,
         23
+      ]
+    },
+    {
+      "name": "EscrowReleased",
+      "discriminator": [
+        131,
+        7,
+        138,
+        104,
+        166,
+        190,
+        113,
+        112
+      ]
+    },
+    {
+      "name": "ExpiryRedeemed",
+      "discriminator": [
+        85,
+        19,
+        38,
+        193,
+        88,
+        27,
+        10,
+        187
+      ]
+    },
+    {
+      "name": "FeesSwept",
+      "discriminator": [
+        96,
+        218,
+        115,
+        136,
+        74,
+        170,
+        202,
+        172
+      ]
+    },
+    {
+      "name": "FreezeSet",
+      "discriminator": [
+        72,
+        22,
+        220,
+        92,
+        196,
+        148,
+        151,
+        96
       ]
     },
     {
@@ -3240,6 +4500,19 @@
       ]
     },
     {
+      "name": "ProviderUpdated",
+      "discriminator": [
+        143,
+        4,
+        27,
+        180,
+        122,
+        208,
+        164,
+        136
+      ]
+    },
+    {
       "name": "RefundClaimed",
       "discriminator": [
         136,
@@ -3279,6 +4552,58 @@
       ]
     },
     {
+      "name": "RoleSet",
+      "discriminator": [
+        188,
+        56,
+        139,
+        81,
+        114,
+        65,
+        108,
+        196
+      ]
+    },
+    {
+      "name": "SettlementCancelled",
+      "discriminator": [
+        162,
+        168,
+        16,
+        159,
+        58,
+        70,
+        126,
+        203
+      ]
+    },
+    {
+      "name": "SettlementQueued",
+      "discriminator": [
+        159,
+        119,
+        128,
+        179,
+        12,
+        28,
+        162,
+        164
+      ]
+    },
+    {
+      "name": "SignerChanged",
+      "discriminator": [
+        54,
+        74,
+        229,
+        6,
+        205,
+        191,
+        52,
+        237
+      ]
+    },
+    {
       "name": "TreasuryWithdrawn",
       "discriminator": [
         143,
@@ -3302,6 +4627,19 @@
         38,
         40,
         123
+      ]
+    },
+    {
+      "name": "VoucherSkipped",
+      "discriminator": [
+        28,
+        164,
+        222,
+        81,
+        123,
+        128,
+        1,
+        96
       ]
     }
   ],
@@ -3575,6 +4913,116 @@
       "code": 6053,
       "name": "BlockNotClosable",
       "msg": "The block still has open bids, channels, listings or unclaimed refunds"
+    },
+    {
+      "code": 6054,
+      "name": "Frozen",
+      "msg": "The protocol is frozen"
+    },
+    {
+      "code": 6055,
+      "name": "PauseActive",
+      "msg": "A pause is already in force; only the admin can renew it"
+    },
+    {
+      "code": 6056,
+      "name": "FreezeActive",
+      "msg": "A freeze is already in force and cannot be renewed"
+    },
+    {
+      "code": 6057,
+      "name": "NotEmergency",
+      "msg": "Only the emergency role can do this"
+    },
+    {
+      "code": 6058,
+      "name": "NotGuardian",
+      "msg": "Only the guardian or the admin can do this"
+    },
+    {
+      "code": 6059,
+      "name": "BondBelowAdvance",
+      "msg": "Bond must cover the advance net of the primary fee plus the margin (bond + fee >= advance + margin)"
+    },
+    {
+      "code": 6060,
+      "name": "PenaltyBelowMargin",
+      "msg": "Penalty plus primary fee must reach the bond margin (penalty + fee >= margin)"
+    },
+    {
+      "code": 6061,
+      "name": "ThroughputFloorTooLow",
+      "msg": "The throughput floor over the delivery window does not cover the block's quantity"
+    },
+    {
+      "code": 6062,
+      "name": "VoucherExpired",
+      "msg": "The voucher has expired"
+    },
+    {
+      "code": 6063,
+      "name": "SignerRevoked",
+      "msg": "The channel's voucher signer has been revoked"
+    },
+    {
+      "code": 6064,
+      "name": "VoucherOutlivesSigner",
+      "msg": "The voucher expires after the signer's own expiry"
+    },
+    {
+      "code": 6065,
+      "name": "RateLimited",
+      "msg": "Settling this voucher would exceed the channel's hourly limit"
+    },
+    {
+      "code": 6066,
+      "name": "SettlementPending",
+      "msg": "A managed settlement is still waiting out its lock"
+    },
+    {
+      "code": 6067,
+      "name": "NoPendingSettlement",
+      "msg": "No managed settlement is pending on this channel"
+    },
+    {
+      "code": 6068,
+      "name": "SettlementLocked",
+      "msg": "The managed settlement is still locked"
+    },
+    {
+      "code": 6069,
+      "name": "BatchMismatch",
+      "msg": "The batch does not match its signature instruction"
+    },
+    {
+      "code": 6070,
+      "name": "BatchSize",
+      "msg": "A batch must hold between 1 and the maximum number of vouchers"
+    },
+    {
+      "code": 6071,
+      "name": "TooManySigners",
+      "msg": "Too many receipt signers"
+    },
+    {
+      "code": 6072,
+      "name": "FeesNotSwept",
+      "msg": "Fees or counters still need sweep_fees"
+    },
+    {
+      "code": 6073,
+      "name": "ExpiryClaimOpen",
+      "msg": "Expired claims can still be redeemed"
+    },
+    {
+      "code": 6074,
+      "name": "NothingToRedeem",
+      "msg": "Nothing to redeem: no expired escrow was withheld"
+    },
+    {
+      "code": 6075,
+      "name": "RedeemExceedsExpired",
+      "msg": "Redemption exceeds the expired tokens left"
     }
   ],
   "types": [
@@ -3706,6 +5154,139 @@
       }
     },
     {
+      "name": "AvailabilityAttested",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "block",
+            "type": "pubkey"
+          },
+          {
+            "name": "availability_bps",
+            "type": "u16"
+          },
+          {
+            "name": "evidence",
+            "type": {
+              "array": [
+                "u8",
+                32
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "BatchEntry",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "channel",
+            "type": "pubkey"
+          },
+          {
+            "name": "cumulative",
+            "type": "u64"
+          },
+          {
+            "name": "outcome",
+            "type": {
+              "defined": {
+                "name": "BatchOutcome"
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "BatchOutcome",
+      "docs": [
+        "What `settle_batch` did with one of its entries that was admitted."
+      ],
+      "type": {
+        "kind": "enum",
+        "variants": [
+          {
+            "name": "Settled",
+            "fields": [
+              {
+                "name": "delivered",
+                "type": "u64"
+              }
+            ]
+          },
+          {
+            "name": "Queued",
+            "fields": [
+              {
+                "name": "unlocks_at",
+                "type": "i64"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "BatchSettled",
+      "docs": [
+        "One per `settle_batch`: every admitted entry, in batch order, and what the batch released. Entries that were",
+        "skipped each have a `VoucherSkipped` event instead. One event for the whole batch keeps the program inside its",
+        "heap: every event is a CPI, and a CPI per entry runs a 16-voucher batch out of memory."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "block",
+            "type": "pubkey"
+          },
+          {
+            "name": "entries",
+            "type": {
+              "vec": {
+                "defined": {
+                  "name": "BatchEntry"
+                }
+              }
+            }
+          },
+          {
+            "name": "delivered",
+            "type": "u64"
+          },
+          {
+            "name": "released",
+            "type": "u64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "BatchVoucher",
+      "docs": [
+        "One voucher of a batch. Entry `i` is the `i`-th signature of the preceding ed25519 instruction and the `i`-th",
+        "(channel, channel vault) pair of the remaining accounts."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "cumulative",
+            "type": "u64"
+          },
+          {
+            "name": "expires_at",
+            "type": "i64"
+          }
+        ]
+      }
+    },
+    {
       "name": "Bid",
       "docs": [
         "A sealed bid: a commitment and a USDC deposit until revealed."
@@ -3719,6 +5300,13 @@
           },
           {
             "name": "bidder",
+            "type": "pubkey"
+          },
+          {
+            "name": "rent_payer",
+            "docs": [
+              "Paid the bid account's rent (the bidder, or an app sponsoring it) and gets it back when the bid settles."
+            ],
             "type": "pubkey"
           },
           {
@@ -3965,6 +5553,22 @@
             "type": "i64"
           },
           {
+            "name": "max_clock_stop_secs",
+            "type": "i64"
+          },
+          {
+            "name": "expiry_claim_secs",
+            "type": "i64"
+          },
+          {
+            "name": "halt_base",
+            "docs": [
+              "`config.halted_secs` when the block was listed. Halts after that stop this block's clock, up to",
+              "`max_clock_stop_secs`; see `Block::clock`."
+            ],
+            "type": "i64"
+          },
+          {
             "name": "state",
             "type": {
               "defined": {
@@ -4078,6 +5682,83 @@
             "type": "i64"
           },
           {
+            "name": "fees_accrued",
+            "docs": [
+              "Protocol fees accrued (primary and resale), the developer share included."
+            ],
+            "type": "u64"
+          },
+          {
+            "name": "dev_fees_accrued",
+            "docs": [
+              "Part of `fees_accrued` owed to the model's developer."
+            ],
+            "type": "u64"
+          },
+          {
+            "name": "fees_swept",
+            "type": "u64"
+          },
+          {
+            "name": "dev_fees_swept",
+            "type": "u64"
+          },
+          {
+            "name": "synced_sold",
+            "docs": [
+              "`sold` and `delivered` as last rolled up into the model's counters."
+            ],
+            "type": "u64"
+          },
+          {
+            "name": "synced_delivered",
+            "type": "u64"
+          },
+          {
+            "name": "counted",
+            "docs": [
+              "Whether this block is counted in the config's and the model's block counters yet."
+            ],
+            "type": "bool"
+          },
+          {
+            "name": "availability_bps",
+            "docs": [
+              "Share of expired escrow paid to the provider at settlement (P-17): the attestor's availability measurement,",
+              "or the config default if it never attested one."
+            ],
+            "type": "u16"
+          },
+          {
+            "name": "availability_attested",
+            "type": "bool"
+          },
+          {
+            "name": "expiry_pool",
+            "docs": [
+              "Expired escrow withheld from the provider at settlement, for holders of expired claims to redeem."
+            ],
+            "type": "u64"
+          },
+          {
+            "name": "expiry_paid",
+            "type": "u64"
+          },
+          {
+            "name": "expiry_redeemed",
+            "docs": [
+              "Expired claim tokens redeemed against the pool so far."
+            ],
+            "type": "u64"
+          },
+          {
+            "name": "pending_settlements",
+            "docs": [
+              "Managed-signer settlements waiting out their lock; the block cannot settle while any remain."
+            ],
+            "type": "u32"
+          },
+          {
             "name": "open_channels",
             "type": "u32"
           },
@@ -4131,6 +5812,9 @@
           },
           {
             "name": "dust_to_treasury",
+            "docs": [
+              "Rounding dust plus any expired escrow left unredeemed after the claim period."
+            ],
             "type": "u64"
           }
         ]
@@ -4207,6 +5891,13 @@
           },
           {
             "name": "paid_to_provider",
+            "type": "u64"
+          },
+          {
+            "name": "expiry_pool",
+            "docs": [
+              "Expired escrow withheld for holders of expired claims (availability below 100%)."
+            ],
             "type": "u64"
           }
         ]
@@ -4295,11 +5986,26 @@
             "type": "pubkey"
           },
           {
-            "name": "signer",
+            "name": "rent_payer",
             "docs": [
-              "Key that signs vouchers, often a session key held by the buyer's agent."
+              "Paid the channel's and its vault's rent and gets it back on close."
             ],
             "type": "pubkey"
+          },
+          {
+            "name": "signer",
+            "docs": [
+              "Key that signs vouchers, often a session key held by the buyer's agent. The default key means revoked."
+            ],
+            "type": "pubkey"
+          },
+          {
+            "name": "policy",
+            "type": {
+              "defined": {
+                "name": "SignerPolicy"
+              }
+            }
           },
           {
             "name": "vault",
@@ -4324,11 +6030,40 @@
             "type": "u64"
           },
           {
+            "name": "pending_cumulative",
+            "docs": [
+              "Managed channels: a settled voucher waiting out its lock (`pending_cumulative > settled` while one waits)."
+            ],
+            "type": "u64"
+          },
+          {
+            "name": "pending_since",
+            "type": "i64"
+          },
+          {
+            "name": "rate_window_start",
+            "docs": [
+              "Rate limit bookkeeping for `policy.max_settle_per_hour`."
+            ],
+            "type": "i64"
+          },
+          {
+            "name": "rate_window_settled",
+            "type": "u64"
+          },
+          {
             "name": "refund_paid",
             "type": "bool"
           },
           {
             "name": "close_requested_at",
+            "type": "i64"
+          },
+          {
+            "name": "close_halt_base",
+            "docs": [
+              "`config.halted_secs` at the close request: halts after it freeze the dispute clock (see `dispute_over`)."
+            ],
             "type": "i64"
           },
           {
@@ -4367,6 +6102,26 @@
       }
     },
     {
+      "name": "ChannelFunded",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "channel",
+            "type": "pubkey"
+          },
+          {
+            "name": "amount",
+            "type": "u64"
+          },
+          {
+            "name": "deposited",
+            "type": "u64"
+          }
+        ]
+      }
+    },
+    {
       "name": "ChannelOpened",
       "type": {
         "kind": "struct",
@@ -4395,6 +6150,29 @@
       }
     },
     {
+      "name": "CloseRequested",
+      "docs": [
+        "A buyer asked to close a channel: the provider has the dispute period to settle its latest voucher."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "channel",
+            "type": "pubkey"
+          },
+          {
+            "name": "block",
+            "type": "pubkey"
+          },
+          {
+            "name": "requested_at",
+            "type": "i64"
+          }
+        ]
+      }
+    },
+    {
       "name": "Config",
       "docs": [
         "Protocol parameters. One per program, created once by the program's upgrade authority."
@@ -4405,7 +6183,7 @@
           {
             "name": "admin",
             "docs": [
-              "Governance key (a Squads multisig vault in production): parameters, roles, unpause, treasury."
+              "Governance key (a Squads multisig vault in production): parameters, roles, pause renewal, treasury."
             ],
             "type": "pubkey"
           },
@@ -4419,7 +6197,15 @@
           {
             "name": "guardian",
             "docs": [
-              "May pause the protocol in an emergency (only the admin can unpause)."
+              "May pause the protocol for up to `PAUSE_SECS`; cannot extend a pause, unpause or do anything else."
+            ],
+            "type": "pubkey"
+          },
+          {
+            "name": "emergency",
+            "docs": [
+              "Emergency role (a separate multisig quorum): freeze for up to `FREEZE_SECS`, unpause, unfreeze, and remove",
+              "the guardian or the attestor. It cannot add roles, change parameters or move funds."
             ],
             "type": "pubkey"
           },
@@ -4444,16 +6230,42 @@
           {
             "name": "attestor",
             "docs": [
-              "The verification service: reports missed deliveries, latency, uptime and spot checks."
+              "The verification service: reports missed deliveries, availability, latency, uptime and spot checks.",
+              "A single key until the attestor set (P-7, decision K13) replaces it."
             ],
             "type": "pubkey"
           },
           {
             "name": "paused",
             "docs": [
-              "While set, new positions and settlement are halted; exits (refunds, withdrawals, closes) stay open."
+              "Set by `set_paused(true)`. Only in force until `pause_expires_at`: a pause lapses by itself."
             ],
             "type": "bool"
+          },
+          {
+            "name": "pause_expires_at",
+            "type": "i64"
+          },
+          {
+            "name": "frozen_until",
+            "docs": [
+              "An emergency freeze is in force until this time. A freeze also halts exits."
+            ],
+            "type": "i64"
+          },
+          {
+            "name": "halt_accum_secs",
+            "docs": [
+              "Seconds the protocol has been halted (paused or frozen) in intervals already closed."
+            ],
+            "type": "i64"
+          },
+          {
+            "name": "halt_started_at",
+            "docs": [
+              "Start of the halt interval still open, or 0. See `halted_secs`."
+            ],
+            "type": "i64"
           },
           {
             "name": "min_bid_deposit",
@@ -4506,6 +6318,29 @@
             "type": "u16"
           },
           {
+            "name": "bond_margin_bps",
+            "docs": [
+              "Economics invariant (P-17): `bond_bps + primary_fee_bps >= advance_bps + bond_margin_bps`, so a provider that",
+              "delivers nothing loses at least this share of proceeds once its misses are recorded."
+            ],
+            "type": "u16"
+          },
+          {
+            "name": "min_tpm_coverage_bps",
+            "docs": [
+              "Economics invariant (P-17): a block's throughput floor over its window must cover this share of its",
+              "quantity (`min_tpm x window minutes >= quantity x min_tpm_coverage_bps / 10_000`)."
+            ],
+            "type": "u16"
+          },
+          {
+            "name": "default_availability_bps",
+            "docs": [
+              "Share of expired escrow a block pays its provider when the attestor has not measured its availability."
+            ],
+            "type": "u16"
+          },
+          {
             "name": "min_provider_bond",
             "type": "u64"
           },
@@ -4531,11 +6366,28 @@
             "type": "i64"
           },
           {
+            "name": "max_clock_stop_secs",
+            "docs": [
+              "Most a halt can stop one block's or one channel's clock, in total."
+            ],
+            "type": "i64"
+          },
+          {
+            "name": "expiry_claim_secs",
+            "docs": [
+              "After settlement, how long holders of expired claims have to redeem their share of the withheld escrow."
+            ],
+            "type": "i64"
+          },
+          {
             "name": "providers",
             "type": "u64"
           },
           {
             "name": "blocks",
+            "docs": [
+              "Counters rolled up by `sweep_fees`, so per-trade instructions never write this account."
+            ],
             "type": "u64"
           },
           {
@@ -4563,21 +6415,12 @@
     },
     {
       "name": "ConfigParams",
+      "docs": [
+        "Economic and timing parameters. Changing them never touches roles, and never applies to live blocks."
+      ],
       "type": {
         "kind": "struct",
         "fields": [
-          {
-            "name": "guardian",
-            "type": "pubkey"
-          },
-          {
-            "name": "attestor",
-            "type": "pubkey"
-          },
-          {
-            "name": "fee_recipient",
-            "type": "pubkey"
-          },
           {
             "name": "primary_fee_bps",
             "type": "u16"
@@ -4603,6 +6446,18 @@
             "type": "u16"
           },
           {
+            "name": "bond_margin_bps",
+            "type": "u16"
+          },
+          {
+            "name": "min_tpm_coverage_bps",
+            "type": "u16"
+          },
+          {
+            "name": "default_availability_bps",
+            "type": "u16"
+          },
+          {
             "name": "min_provider_bond",
             "type": "u64"
           },
@@ -4620,6 +6475,14 @@
           },
           {
             "name": "clear_grace_secs",
+            "type": "i64"
+          },
+          {
+            "name": "max_clock_stop_secs",
+            "type": "i64"
+          },
+          {
+            "name": "expiry_claim_secs",
             "type": "i64"
           }
         ]
@@ -4653,6 +6516,93 @@
           {
             "name": "amount",
             "type": "u64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "EscrowReleased",
+      "docs": [
+        "Once per settlement instruction: tokens newly delivered on the block and the escrow that released."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "block",
+            "type": "pubkey"
+          },
+          {
+            "name": "delivered",
+            "type": "u64"
+          },
+          {
+            "name": "released",
+            "type": "u64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "ExpiryRedeemed",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "block",
+            "type": "pubkey"
+          },
+          {
+            "name": "holder",
+            "type": "pubkey"
+          },
+          {
+            "name": "tokens",
+            "type": "u64"
+          },
+          {
+            "name": "amount",
+            "type": "u64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "FeesSwept",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "block",
+            "type": "pubkey"
+          },
+          {
+            "name": "model",
+            "type": "pubkey"
+          },
+          {
+            "name": "fees",
+            "type": "u64"
+          },
+          {
+            "name": "dev_fees",
+            "type": "u64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "FreezeSet",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "by",
+            "type": "pubkey"
+          },
+          {
+            "name": "frozen_until",
+            "type": "i64"
           }
         ]
       }
@@ -4711,6 +6661,13 @@
           },
           {
             "name": "seller",
+            "type": "pubkey"
+          },
+          {
+            "name": "rent_payer",
+            "docs": [
+              "Paid the listing's and its vault's rent and gets it back on cancel."
+            ],
             "type": "pubkey"
           },
           {
@@ -4832,6 +6789,9 @@
           },
           {
             "name": "blocks",
+            "docs": [
+              "Counters below are rolled up from blocks by `sweep_fees`, so per-trade instructions never write this account."
+            ],
             "type": "u32"
           },
           {
@@ -4909,6 +6869,10 @@
           {
             "name": "paused",
             "type": "bool"
+          },
+          {
+            "name": "expires_at",
+            "type": "i64"
           }
         ]
       }
@@ -4926,18 +6890,39 @@
             "type": "pubkey"
           },
           {
-            "name": "receipt_signer",
+            "name": "receipt_signers",
             "docs": [
-              "ed25519 key the provider node signs per-request receipts with."
+              "ed25519 keys the provider's nodes sign per-request receipts with; unused slots are the default key."
+            ],
+            "type": {
+              "array": [
+                "pubkey",
+                8
+              ]
+            }
+          },
+          {
+            "name": "statement_signer",
+            "docs": [
+              "ed25519 key the provider co-signs payout statements with."
             ],
             "type": "pubkey"
           },
           {
-            "name": "name",
-            "type": "string"
+            "name": "manifest_hash",
+            "docs": [
+              "sha256 of the provider's manifest (endpoints, regions, models, receipt keys). The manifest and its endpoints",
+              "live off chain; this hash is what binds them to the bonded provider."
+            ],
+            "type": {
+              "array": [
+                "u8",
+                32
+              ]
+            }
           },
           {
-            "name": "endpoint",
+            "name": "name",
             "type": "string"
           },
           {
@@ -5126,6 +7111,31 @@
       }
     },
     {
+      "name": "ProviderUpdated",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "provider",
+            "type": "pubkey"
+          },
+          {
+            "name": "manifest_hash",
+            "type": {
+              "array": [
+                "u8",
+                32
+              ]
+            }
+          },
+          {
+            "name": "statement_signer",
+            "type": "pubkey"
+          }
+        ]
+      }
+    },
+    {
       "name": "RefundClaimed",
       "type": {
         "kind": "struct",
@@ -5221,6 +7231,233 @@
       }
     },
     {
+      "name": "Role",
+      "type": {
+        "kind": "enum",
+        "variants": [
+          {
+            "name": "Guardian"
+          },
+          {
+            "name": "Attestor"
+          },
+          {
+            "name": "FeeRecipient"
+          },
+          {
+            "name": "Emergency"
+          }
+        ]
+      }
+    },
+    {
+      "name": "RoleSet",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "role",
+            "type": {
+              "defined": {
+                "name": "Role"
+              }
+            }
+          },
+          {
+            "name": "key",
+            "type": "pubkey"
+          },
+          {
+            "name": "by",
+            "type": "pubkey"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Roles",
+      "docs": [
+        "The keys holding each role. Set once at initialization, then one at a time with `set_role`."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "guardian",
+            "type": "pubkey"
+          },
+          {
+            "name": "attestor",
+            "type": "pubkey"
+          },
+          {
+            "name": "fee_recipient",
+            "type": "pubkey"
+          },
+          {
+            "name": "emergency",
+            "type": "pubkey"
+          }
+        ]
+      }
+    },
+    {
+      "name": "SettlementCancelled",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "channel",
+            "type": "pubkey"
+          },
+          {
+            "name": "cumulative",
+            "type": "u64"
+          },
+          {
+            "name": "by",
+            "type": "pubkey"
+          }
+        ]
+      }
+    },
+    {
+      "name": "SettlementQueued",
+      "docs": [
+        "A managed-signer voucher was accepted and is waiting out its lock."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "channel",
+            "type": "pubkey"
+          },
+          {
+            "name": "block",
+            "type": "pubkey"
+          },
+          {
+            "name": "cumulative",
+            "type": "u64"
+          },
+          {
+            "name": "unlocks_at",
+            "type": "i64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "SignerChanged",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "channel",
+            "type": "pubkey"
+          },
+          {
+            "name": "signer",
+            "type": "pubkey"
+          },
+          {
+            "name": "policy",
+            "type": {
+              "defined": {
+                "name": "SignerPolicy"
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "SignerMode",
+      "type": {
+        "kind": "enum",
+        "variants": [
+          {
+            "name": "SelfCustody"
+          },
+          {
+            "name": "Managed"
+          }
+        ]
+      }
+    },
+    {
+      "name": "SignerPolicy",
+      "docs": [
+        "Limits the owner puts on its voucher key. The owner can change them, or revoke the key, at any time."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "mode",
+            "type": {
+              "defined": {
+                "name": "SignerMode"
+              }
+            }
+          },
+          {
+            "name": "max_settle_per_hour",
+            "docs": [
+              "Most tokens that can settle in one `RATE_WINDOW_SECS` window; 0 means no limit."
+            ],
+            "type": "u64"
+          },
+          {
+            "name": "signer_expires_at",
+            "docs": [
+              "When non-zero, the key only signs vouchers that expire at or before this time."
+            ],
+            "type": "i64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "SkipReason",
+      "type": {
+        "kind": "enum",
+        "variants": [
+          {
+            "name": "ChannelClosed"
+          },
+          {
+            "name": "NotNewer"
+          },
+          {
+            "name": "ExceedsDeposit"
+          },
+          {
+            "name": "Expired"
+          },
+          {
+            "name": "SignerRevoked"
+          },
+          {
+            "name": "WrongSigner"
+          },
+          {
+            "name": "OutlivesSigner"
+          },
+          {
+            "name": "RateLimited"
+          },
+          {
+            "name": "SettlementPending"
+          },
+          {
+            "name": "Paused"
+          }
+        ]
+      }
+    },
+    {
       "name": "TreasuryWithdrawn",
       "type": {
         "kind": "struct",
@@ -5256,10 +7493,33 @@
           {
             "name": "delivered",
             "type": "u64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "VoucherSkipped",
+      "docs": [
+        "A voucher in a `settle_batch` was skipped rather than failing the whole batch."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "channel",
+            "type": "pubkey"
           },
           {
-            "name": "escrow_released",
+            "name": "cumulative",
             "type": "u64"
+          },
+          {
+            "name": "reason",
+            "type": {
+              "defined": {
+                "name": "SkipReason"
+              }
+            }
           }
         ]
       }

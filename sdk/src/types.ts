@@ -21,14 +21,27 @@ export interface ConfigView {
   admin: PublicKey;
   /** Proposed admin waiting to accept; `PublicKey.default` when none. */
   pendingAdmin: PublicKey;
-  /** Can pause in an emergency; only the admin can unpause. */
+  /** Can start a pause (72 h, no extension); `PublicKey.default` once the emergency key removed it. */
   guardian: PublicKey;
+  /** Can freeze everything for 72 h, lift a pause, and remove the guardian or the attestor. */
+  emergency: PublicKey;
   usdcMint: PublicKey;
   treasury: PublicKey;
   /** The only owner treasury withdrawals can go to. */
   feeRecipient: PublicKey;
   attestor: PublicKey;
+  /** A pause is in force right now (it lapses at `pauseExpiresAt` without a transaction). */
   paused: boolean;
+  /** The stored pause flag; it stays set after the pause lapses, until someone unpauses. */
+  pauseSet: boolean;
+  pauseExpiresAt: number;
+  /** An emergency freeze is in force right now: nothing moves, exits included. */
+  frozen: boolean;
+  frozenUntil: number;
+  /** Seconds the protocol has been halted (paused or frozen) in all, up to the read. Block clocks stop by this. */
+  haltedSecs: number;
+  haltAccumSecs: number;
+  haltStartedAt: number;
   minBidDeposit: bigint;
   /** Developer fees held in the treasury until claimed. */
   devOwed: bigint;
@@ -38,10 +51,20 @@ export interface ConfigView {
   bondBps: number;
   penaltyBps: number;
   maxDevShareBps: number;
+  /** P-17: the bond covers the advance net of the fee plus this margin; a full default costs at least this much. */
+  bondMarginBps: number;
+  /** P-17: a block's `minTpm` over its window must cover this share of its quantity. */
+  minTpmCoverageBps: number;
+  /** P-17: availability a block starts with until the attestor records one; scales the expiry payout. */
+  defaultAvailabilityBps: number;
   minProviderBond: bigint;
   channelDisputeSecs: number;
   settleGraceSecs: number;
   clearGraceSecs: number;
+  /** Halts stop a block's clock by at most this much. */
+  maxClockStopSecs: number;
+  /** How long holders of expired claims can redeem the withheld escrow before `closeBlock` sweeps it. */
+  expiryClaimSecs: number;
   providers: bigint;
   blocks: bigint;
   models: bigint;
@@ -71,9 +94,13 @@ export interface ModelView {
 export interface ProviderView {
   address: PublicKey;
   authority: PublicKey;
-  receiptSigner: PublicKey;
+  /** Keys whose serve receipts count for this provider: one per node, up to 8. */
+  receiptSigners: PublicKey[];
+  /** Key that signs the provider's statements. */
+  statementSigner: PublicKey;
+  /** Hex sha256 of the provider's off-chain manifest (endpoints and keys; see `ProviderManifest`). */
+  manifestHash: string;
   name: string;
-  endpoint: string;
   bondVault: PublicKey;
   /** USDC in the vault: bond plus sale proceeds not yet withdrawn. */
   bondTotal: bigint;
@@ -130,6 +157,10 @@ export interface BlockView {
   channelDisputeSecs: number;
   settleGraceSecs: number;
   clearGraceSecs: number;
+  maxClockStopSecs: number;
+  expiryClaimSecs: number;
+  /** Protocol halt total when the block was listed: only halts after it stop this block's clock. */
+  haltBase: number;
   state: BlockState;
   bidsCommitted: number;
   bidsRevealed: number;
@@ -160,6 +191,22 @@ export interface BlockView {
   openListings: number;
   refundChannels: number;
   refundsClaimed: number;
+  /** Fees accrued in the escrow; `sweepFees` moves them to the treasury (`feesSwept`). */
+  feesAccrued: bigint;
+  devFeesAccrued: bigint;
+  feesSwept: bigint;
+  /** Fees or counters wait for `sweepFees`; `closeBlock` needs a sweep first. */
+  needsSweep: boolean;
+  /** Attested availability over the window, bps; scales what the provider gets for expired claims. */
+  availabilityBps: number;
+  availabilityAttested: boolean;
+  /** Escrow withheld for holders of expired claims (`redeemExpired`). */
+  expiryPool: bigint;
+  expiryPaid: bigint;
+  /** Expired claim tokens already redeemed. */
+  expiryRedeemed: bigint;
+  /** Managed-signer settlements waiting out their lock; the block cannot settle until they are finalized or cancelled. */
+  pendingSettlements: number;
 }
 
 export interface BookEntryView {
@@ -173,6 +220,8 @@ export interface BidView {
   address: PublicKey;
   block: PublicKey;
   bidder: PublicKey;
+  /** Paid the bid's rent and gets it back when the bid settles. */
+  rentPayer: PublicKey;
   commitment: string;
   deposit: bigint;
   price: bigint;
@@ -181,16 +230,36 @@ export interface BidView {
   committedAt: number;
 }
 
+export type SignerMode = "selfCustody" | "managed";
+
+/** How a channel's voucher key may settle. */
+export interface SignerPolicy {
+  /** `managed`: a service holds the key for the buyer, so each settlement waits `MANAGED_LOCK_SECS` and the guardian
+   * can cancel it. */
+  mode: SignerMode;
+  /** Most tokens that may settle per hour; 0 = no cap. */
+  maxSettlePerHour: bigint;
+  /** Unix seconds; vouchers must expire no later than this. 0 = the key does not expire. */
+  signerExpiresAt: number;
+}
+
 export interface ChannelView {
   address: PublicKey;
   block: PublicKey;
   owner: PublicKey;
+  /** Paid the channel's rent and gets it back on close. */
+  rentPayer: PublicKey;
+  /** Voucher key; `PublicKey.default` when the owner revoked it. */
   signer: PublicKey;
+  policy: SignerPolicy;
   vault: PublicKey;
   deposited: bigint;
   settled: bigint;
   missed: bigint;
-  /** Deposited, not yet settled and not missed. */
+  /** Managed: cumulative accepted and waiting out its lock (equals `settled` when nothing waits). */
+  pendingCumulative: bigint;
+  pendingSince: number;
+  /** Deposited, not settled, not pending and not missed. */
   available: bigint;
   refundPaid: boolean;
   closeRequestedAt: number;
@@ -201,6 +270,8 @@ export interface ListingView {
   address: PublicKey;
   block: PublicKey;
   seller: PublicKey;
+  /** Paid the listing's rent and gets it back on cancel. */
+  rentPayer: PublicKey;
   listingId: bigint;
   vault: PublicKey;
   price: bigint;

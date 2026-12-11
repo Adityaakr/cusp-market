@@ -71,8 +71,11 @@ To get a running market with data in it, start the local stack (see [Local stack
 `CUSP_PROGRAM_ID`, the localnet id. The interface is
 stable: later versions add members but do not rename or remove these. Methods throw `CuspTxError` when a
 transaction fails. Its `code` is the program error name (for example `RevealClosed`, `Paused`, `VoucherNotNewer`)
-and `logs` holds the program logs. While the protocol is paused (`getConfig().paused`), calls that open positions or
-move a market forward fail with `Paused`; withdrawals, refunds, cancels and closes keep working.
+and `logs` holds the program logs. While the protocol is paused (`getConfig().paused`, which lapses on its own at
+`pauseExpiresAt`), calls that open positions or move a market forward fail with `Paused`; withdrawals, refunds,
+cancels and closes keep working, and so does settling a channel whose close is pending. During an emergency freeze
+(`getConfig().frozen`) everything fails with `Frozen`, exits included, for at most 72 hours. Halts stop block clocks:
+use `blockTime(block)` and `blockPhase(block)` for a block's deadlines rather than the chain clock.
 
 Properties: `programId`, `connection`, `walletKey` (`PublicKey.default` when read-only), `pdas` (address
 derivation, see `src/pda.ts`).
@@ -82,15 +85,17 @@ derivation, see `src/pda.ts`).
 | Method | Returns |
 |---|---|
 | `chainTime()` | the validator clock, unix seconds |
-| `getConfig()` | protocol parameters, roles (admin, pending admin, guardian, attestor, fee recipient), `paused`, treasury, developer fees owed and counters (`ConfigView`) |
+| `getConfig()` | protocol parameters, roles (admin, pending admin, guardian, attestor, fee recipient, emergency), `paused` and `frozen` as of now, halt totals, treasury, developer fees owed and counters (`ConfigView`) |
 | `programUpgradeAuthority()` | the program's upgrade authority, or `null` if it is immutable. After launch this should be the governance multisig |
 | `getModel(modelIdOrAddress)`, `listModels()` | registry entries with reference weights hash, developer route, `verified` and developer fees owed (`ModelView`) |
-| `getProvider(authorityOrAddress)`, `listProviders()` | bond, `earned`, delivery record, Score inputs and `score` breakdown (`ProviderView`) |
+| `getProvider(authorityOrAddress)`, `listProviders()` | bond, `earned`, receipt keys, manifest hash, delivery record, Score inputs and `score` breakdown (`ProviderView`) |
 | `getBlock(block)`, `listBlocks({ provider?, model?, state? })` | an offered block, the parameters it was listed under, and its full accounting (`BlockView`) |
-| `blockPhase(block, now?)` | `commit`, `reveal`, `clearing`, `delivery`, `grace`, `settling`, `settled` or `cancelled` |
+| `blockPhase(block, now?)` | `commit`, `reveal`, `clearing`, `delivery`, `grace`, `settling`, `settled` or `cancelled`, on the block's clock |
+| `blockTime(block, now?)` | the block's clock: chain time less the protocol halts since it was listed, capped at its `maxClockStopSecs` |
+| `eventsOf(signature)`, `decodeEvents(tx)` | the CUSP events a transaction emitted, decoded from its event self-CPIs (`{ name, data }`); events are not in the logs |
 | `getBook(block)` | revealed bids and their allocations after clearing |
 | `getBid(block, bidder)` | one bidder's commitment, deposit and reveal state |
-| `getChannel(block, owner)`, `getChannelAt(channel)`, `listChannels({ owner?, block?, signer? })` | payment channels: deposited, settled, missed, available |
+| `getChannel(block, owner)`, `getChannelAt(channel)`, `listChannels({ owner?, block?, signer? })` | payment channels: deposited, settled, pending (managed mode), missed, available, signer policy, rent payer |
 | `getListing(listing)`, `listListings({ block?, seller? })` | resale board orders |
 | `getCurve()` | the CUSP Curve: clearing and resale prices by model and delivery month, volume weighted |
 | `usdcBalance(owner)`, `claimBalance(owner, block)` | token balances in base units |
@@ -104,44 +109,52 @@ Providers:
 
 | Method | What it does |
 |---|---|
-| `registerProvider({ name, endpoint, receiptSigner, bond })` | join permissionlessly by posting a USDC bond (at least `minProviderBond`). `receiptSigner` is the key the provider node signs receipts with |
+| `registerProvider({ name, manifestHash, receiptSigners, statementSigner?, bond })` | join permissionlessly by posting a USDC bond (at least `minProviderBond`). `receiptSigners` (up to 8) are the keys the provider nodes sign receipts with. Endpoints are not on chain: build a manifest with `buildManifest`, register `manifestHash(manifest)`, and post the manifest to each gateway (`POST /cusp/manifests`), which uses it only while it matches the chain |
 | `topUpBond(amount)`, `withdrawBond(amount)` | move free bond. Sale proceeds are credited here too (`earned`), so this is also how a provider is paid. Bond locked behind live blocks cannot be withdrawn |
-| `updateProvider({ name?, endpoint?, receiptSigner? })` | rotate the endpoint or receipt key |
-| `listBlock({ model, quantity, reservePrice, minTpm, deliveryMonth, commitEnd, revealEnd, windowStart, windowEnd })` | offer a block. Locks `bondBps` of the reserve value from the free bond. Returns `{ block, blockId, claimMint }` |
+| `updateProvider({ name?, manifestHash?, receiptSigners?, statementSigner? })` | rotate keys or move endpoints (register the new manifest's hash, then post the manifest) |
+| `listBlock({ model, quantity, reservePrice, minTpm, deliveryMonth, commitEnd, revealEnd, windowStart, windowEnd })` | offer a block. Locks `bondBps` of the reserve value from the free bond. `minTpm` must cover the quantity over the window at `minTpmCoverageBps` (`minTpmFor` gives the floor). Returns `{ block, blockId, claimMint }` |
 
 Buyers:
 
 | Method | What it does |
 |---|---|
-| `commitBid({ block, price, qty, deposit? })` | sealed bid: publishes only a sha256 commitment and a USDC deposit (default: price times qty, so the bid is fully funded, and at least `minBidDeposit`). Returns `{ sealed }`. **Store `sealed`**, because its salt is needed to reveal |
+| `commitBid({ block, price, qty, deposit?, bidder? })` | sealed bid (also creates the bidder's claim account; pass a `bidder` keypair to pay rent for another user, who gets it back): publishes only a sha256 commitment and a USDC deposit (default: price times qty, so the bid is fully funded, and at least `minBidDeposit`). Returns `{ sealed }`. **Store `sealed`**, because its salt is needed to reveal |
 | `revealBid(sealed)` | reveal during the reveal phase. A late reveal fails with `RevealClosed` and the deposit is refunded in full at settlement |
 | `settleBid(block, bidder)` | after clearing (anyone can call): mints the claim tokens won and refunds the rest of the deposit |
-| `openChannel({ block, amount, signer })` | move claims into a payment channel. `signer` is the key that signs vouchers, typically an agent's session key, so the wallet signs only once |
+| `openChannel({ block, amount, signer, policy?, owner? })` | move claims into a payment channel. `signer` is the key that signs vouchers, typically an agent's session key, so the wallet signs only once. `policy` sets an hourly cap, a key expiry and the mode (`selfCustody`, or `managed` for a key a service holds: each settlement then waits 24 hours and the guardian can cancel it). Pass an `owner` keypair to sponsor another user's channel rent |
+| `setSigner({ block, signer, policy? })`, `revokeSigner(block)` | replace or revoke the voucher key at once (revoking works during a pause) |
 | `fundChannel({ block, amount })` | add claims to an open channel |
 | `requestCloseChannel(block)`, `closeChannel(block, owner?)` | close a channel. Before the block settles, the owner requests first and closes after the dispute period: unserved claims go back to the owner to resell or reuse. Once the block is settled, anyone can close any channel (pass `owner`), unserved claims are burned as expired and the rent goes back to the owner. Claims reported missed are burned either way, because they became a refund |
 | `claimRefund(block, owner?)` | after settlement: the channel owner's share of refunds and the penalty for missed delivery. Anyone can crank it; it only pays the owner |
-| `listResale({ block, qty, price })`, `cancelResale(listing)` | sell unused claims on the resale board. After the block settles anyone can close a leftover listing; its claims are burned and the rent goes to the seller |
+| `listResale({ block, qty, price })`, `cancelResale(listing)` | sell unused claims on the resale board. After the block settles anyone can close a leftover listing; its claims are burned (or returned while escrow is held for expired claims) and the rent goes to whoever paid it |
+| `redeemExpired(block, tokens)` | after settlement, when the provider's attested availability was below 100%: burn expired claims for a pro-rata share of the escrow held for them, within `expiryClaimSecs` |
 | `buyResale({ listing, qty, maxPrice })` | buy claims. `maxPrice` bounds the price you pay. The seller pays the 1% resale fee |
 
 Anyone (keepers, the gateway, the app):
 
 | Method | What it does |
 |---|---|
-| `clearAuction(block)` | after the reveal phase: uniform-price clearing. Credits the provider the 30% advance less the 5% fee and resizes the bond lock to 20% of proceeds (recording any `bondShortfall`) |
+| `clearAuction(block)` | after the reveal phase: uniform-price clearing. Credits the provider the 30% advance less the 5% fee (which accrues in the block's escrow) and resizes the bond lock to 35% of proceeds (recording any `bondShortfall`) |
 | `cancelBlock(block)` | the provider can withdraw a block before any bid is committed; anyone can cancel a block not cleared within `clearGraceSecs` after the reveal phase. Deposits come back through `settleBid`. Clearing with no valid bids cancels the block by itself |
-| `settleVouchers(vouchers)` | relay buyer-signed vouchers. Each is verified on chain through the ed25519 precompile, burns the claims it covers and releases escrow to the provider. Two per transaction |
-| `settleBlock(block)` | after the window and grace period: refunds missed tokens at the clearing price, slashes the penalty from the bond, expires unused claims and credits their escrow to the provider |
+| `settleBatch(vouchers)` | relay buyer-signed vouchers with `settle_batch`: grouped by block, one ed25519 instruction per batch, two per legacy transaction. A voucher that can no longer settle is skipped on chain (`VoucherSkipped`) rather than failing the others |
+| `settleVouchers(vouchers)` | the same with one `settle_channel` per voucher, two per transaction; a stale voucher fails its transaction |
+| `finalizeSettlement(block, owner)` | apply a managed-mode settlement once its 24-hour lock is over |
+| `settleBlock(block)` | after the window and grace period: refunds missed tokens at the clearing price, slashes the penalty from the bond, expires unused claims and credits their escrow to the provider in proportion to its attested availability (the rest is held for the holders) |
+| `sweepFees(block)` | move a block's accrued fees to the treasury and roll its counters up to the model and config. Trades never write those shared accounts, so this is what keeps them current |
 | `claimDevFees(model)` | pay a model's accrued developer fees to its developer's USDC account |
-| `closeBlock(block)` | once a block is settled or cancelled and every bid, channel, listing and refund is done: closes it, returning the rent to the provider |
+| `closeBlock(block)` | once a block is settled or cancelled and every bid, channel, listing and refund is done: sweeps if needed, then closes it, returning the rent to the provider. While expired claims can still be redeemed it waits until they are or `expiryClaimSecs` has passed |
 
-Governance (the config's `admin`, a Squads vault on mainnet; the `guardian`; the program's upgrade authority):
+Governance (the config's `admin`, a Squads vault on mainnet; the `guardian`; the `emergency` key; the program's upgrade authority):
 
 | Method | What it does |
 |---|---|
-| `initConfig({ usdcMint, admin, params })` | one-time setup. Only the program's upgrade authority can sign it, so nobody can front-run the deployment; `admin` can be any key, such as the multisig vault. On mainnet the mint must be mainnet USDC. `defaultConfigParams({ guardian, attestor, feeRecipient })` gives the product doc's numbers |
-| `updateConfig(params)` | change parameters and roles. Fees are capped at 20% and durations at 90 days; live blocks keep the parameters they were listed with |
+| `initConfig({ usdcMint, admin, roles, params })` | one-time setup. Only the program's upgrade authority can sign it, so nobody can front-run the deployment; `admin` can be any key, such as the multisig vault. `roles` names the guardian, attestor, fee recipient and emergency key. On mainnet the mint must be mainnet USDC. `defaultConfigParams()` gives the defaults: the product doc's fees and advance, and a 35% bond with a 10-point margin and a 1.5x throughput floor (provisional until decision K8) |
+| `updateConfig(params)` | change parameters. Fees are capped at 20% and durations at 90 days, and the program refuses parameters under which a full default would pay the provider; live blocks keep the parameters they were listed with |
+| `setRole(role, key)` | the admin assigns the guardian, attestor, fee recipient or emergency key |
 | `proposeAdmin(newAdmin)`, `acceptAdmin()` | two-step admin handover: the new admin must sign to accept. `proposeAdmin(PublicKey.default)` cancels |
-| `setPaused(paused)` | the guardian or admin pauses; only the admin unpauses |
+| `setPaused(paused)` | the guardian starts a 72-hour pause when none is in force (it cannot extend it); the admin can pause or renew; the admin or the emergency key unpauses |
+| `freeze()`, `unfreeze()`, `removeRole(role)` | emergency key: freeze everything, exits included, for 72 hours (no renewal while it holds; the admin can also lift it), and remove the guardian or attestor |
+| `cancelSettlement(block, owner)` | guardian or admin: cancel a managed-mode settlement during its lock |
 | `withdrawTreasury(amount)` | send protocol fees to the fee recipient's USDC account. Developer fees still owed stay in the treasury |
 | `verifyModel(model, verified)` | confirm a model's developer route. Only verified models pay the developer share, so squatting a model id earns nothing |
 
@@ -151,6 +164,7 @@ The verification service (the config's `attestor`):
 |---|---|
 | `reportMiss({ block, channel, tokens, evidence })` | record tokens a provider failed to serve on a channel, with a hash of the evidence log |
 | `attestProvider({ provider, latencyMsSum, latencySamples, latencyMsMax, probesOk, probesTotal, spotPassed, spotFailed, evidence })` | add uptime, latency and spot-check results to the provider's on-chain record. The program recomputes `score_bps` |
+| `attestAvailability({ block, availabilityBps, evidence })` | record the provider's availability over the block's window; it sets the share of expired claims' escrow the provider receives |
 
 Model registry (model developer funding route, a working local feature):
 
@@ -195,12 +209,12 @@ const { text, receipt, verification, channel, owed, voucher } = await session.ch
 
 For every response the session:
 
-1. Checks the receipt: the signature by the provider's registered `receiptSigner`, the model, the reference
+1. Checks the receipt: the signature by one of the provider's registered `receiptSigners`, the model, the reference
    `weightsHash` from the registry, the request hash, and the response hash against the text it received.
 2. Checks that the tokens the gateway metered equal the receipt's `totalTokens`.
 3. Only then signs a voucher for the new cumulative total and delivers it to the gateway.
 
-The gateway settles the latest voucher per channel on chain in batches. Credit is one request deep: the gateway
+The gateway settles the latest voucher per channel on chain with `settle_batch`. Credit is one request deep: the gateway
 will not serve a channel whose earlier usage is not yet covered by a voucher. Streaming is not supported yet.
 
 Errors come back as `GatewayError` with `status` and `body`, or as an OpenAI `APIError` when going through the
@@ -221,11 +235,14 @@ For clients in other languages, see `src/constants.ts` (`HEADERS`), `src/crypto.
   optionally `x-cusp-channel` (pin one channel).
 - Response headers: `x-cusp-receipt` (base64 JSON of the signed receipt), `x-cusp-paid-channel` and
   `x-cusp-owed` (cumulative tokens). The body also carries `cusp: { receipt, channel, owed, provider, stub, misses }`.
-- Voucher: `{ channel, cumulative, signature }`. The signature is ed25519 over
-  `"CUSP-VOUCHER" || channel (32 bytes) || cumulative (u64 LE)`, by the channel's `signer`. Deliver vouchers
-  with `POST /cusp/vouchers {"vouchers":[...]}`.
+- Voucher: `{ channel, cumulative, expiresAt?, signature }`. The signature is ed25519 over the Solana Foundation
+  payment-channel message, 50 bytes: `[0x56, 0x01] || channel (32 bytes) || cumulative (u64 LE) || expiresAt (i64 LE,
+  unix seconds, 0 = never)`, by the channel's `signer`. An absent `expiresAt` means 0. Deliver vouchers with
+  `POST /cusp/vouchers {"vouchers":[...]}`.
+- Provider manifest: `{ version: 1, provider, name, endpoints, receiptSigners, statementSigner }`; the chain stores
+  sha256 of its canonical JSON (`manifestHash`). Gateways accept it at `POST /cusp/manifests` only when it matches.
 - Receipt: `{ receipt, signature }`. The signature is ed25519 over `"CUSP-RECEIPT\n" + canonicalJson(receipt)`
-  (sorted keys), by the provider's `receiptSigner`. `receipt` holds the provider, signer, block, channel, model,
+  (sorted keys), by one of the provider's `receiptSigners`. `receipt` holds the provider, signer, block, channel, model,
   `weightsHash`, `requestHash` (sha256 of the canonical JSON of model, messages, max_tokens, temperature, seed),
   `responseHash` (sha256 of the text), the token counts, latency, a timestamp and a nonce.
 - Sealed bid commitment: `sha256("CUSP-BID" || block || bidder || price (u64 LE) || qty (u64 LE) || salt (32 bytes))`.

@@ -51,9 +51,80 @@ export type Cusp = {
               }
             ]
           }
+        },
+        {
+          "name": "eventAuthority"
+        },
+        {
+          "name": "program"
         }
       ],
       "args": []
+    },
+    {
+      "name": "attestAvailability",
+      "discriminator": [
+        26,
+        198,
+        68,
+        102,
+        227,
+        234,
+        174,
+        121
+      ],
+      "accounts": [
+        {
+          "name": "attestor",
+          "signer": true,
+          "relations": [
+            "config"
+          ]
+        },
+        {
+          "name": "config",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "block",
+          "writable": true
+        },
+        {
+          "name": "eventAuthority"
+        },
+        {
+          "name": "program"
+        }
+      ],
+      "args": [
+        {
+          "name": "availabilityBps",
+          "type": "u16"
+        },
+        {
+          "name": "evidence",
+          "type": {
+            "array": [
+              "u8",
+              32
+            ]
+          }
+        }
+      ]
     },
     {
       "name": "attestProvider",
@@ -96,6 +167,12 @@ export type Cusp = {
         {
           "name": "provider",
           "writable": true
+        },
+        {
+          "name": "eventAuthority"
+        },
+        {
+          "name": "program"
         }
       ],
       "args": [
@@ -129,7 +206,6 @@ export type Cusp = {
         },
         {
           "name": "config",
-          "writable": true,
           "pda": {
             "seeds": [
               {
@@ -161,7 +237,9 @@ export type Cusp = {
         },
         {
           "name": "model",
-          "writable": true
+          "docs": [
+            "Read only: prices the developer's cut of the fee."
+          ]
         },
         {
           "name": "listing",
@@ -243,10 +321,13 @@ export type Cusp = {
           "writable": true
         },
         {
-          "name": "treasury",
+          "name": "escrow",
+          "docs": [
+            "The block's escrow, where the fee accrues until `sweep_fees`."
+          ],
           "writable": true,
           "relations": [
-            "config"
+            "block"
           ]
         },
         {
@@ -260,6 +341,12 @@ export type Cusp = {
         {
           "name": "systemProgram",
           "address": "11111111111111111111111111111111"
+        },
+        {
+          "name": "eventAuthority"
+        },
+        {
+          "name": "program"
         }
       ],
       "args": [
@@ -315,6 +402,12 @@ export type Cusp = {
         {
           "name": "block",
           "writable": true
+        },
+        {
+          "name": "eventAuthority"
+        },
+        {
+          "name": "program"
         }
       ],
       "args": []
@@ -335,13 +428,34 @@ export type Cusp = {
         {
           "name": "closer",
           "docs": [
-            "The seller, or anyone once the block is settled (cleanup; rent goes to the seller)."
+            "The seller, or anyone once the block is settled (cleanup; rent goes to the rent payer)."
           ],
           "signer": true
         },
         {
-          "name": "seller",
+          "name": "seller"
+        },
+        {
+          "name": "rentPayer",
           "writable": true
+        },
+        {
+          "name": "config",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
         },
         {
           "name": "block",
@@ -368,7 +482,8 @@ export type Cusp = {
         {
           "name": "sellerClaims",
           "docs": [
-            "Needed only when claims go back to the seller (before the block settles)."
+            "Needed when claims go back to the seller: before the block settles, or after it while part of the expired",
+            "escrow is waiting to be redeemed."
           ],
           "writable": true,
           "optional": true
@@ -376,6 +491,67 @@ export type Cusp = {
         {
           "name": "tokenProgram",
           "address": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
+        },
+        {
+          "name": "eventAuthority"
+        },
+        {
+          "name": "program"
+        }
+      ],
+      "args": []
+    },
+    {
+      "name": "cancelSettlement",
+      "discriminator": [
+        33,
+        241,
+        96,
+        62,
+        228,
+        178,
+        1,
+        120
+      ],
+      "accounts": [
+        {
+          "name": "signer",
+          "signer": true
+        },
+        {
+          "name": "config",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "block",
+          "writable": true,
+          "relations": [
+            "channel"
+          ]
+        },
+        {
+          "name": "channel",
+          "writable": true
+        },
+        {
+          "name": "eventAuthority"
+        },
+        {
+          "name": "program"
         }
       ],
       "args": []
@@ -436,6 +612,12 @@ export type Cusp = {
         {
           "name": "tokenProgram",
           "address": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
+        },
+        {
+          "name": "eventAuthority"
+        },
+        {
+          "name": "program"
         }
       ],
       "args": []
@@ -509,6 +691,12 @@ export type Cusp = {
         {
           "name": "tokenProgram",
           "address": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
+        },
+        {
+          "name": "eventAuthority"
+        },
+        {
+          "name": "program"
         }
       ],
       "args": []
@@ -532,7 +720,6 @@ export type Cusp = {
         },
         {
           "name": "config",
-          "writable": true,
           "pda": {
             "seeds": [
               {
@@ -568,7 +755,9 @@ export type Cusp = {
         },
         {
           "name": "model",
-          "writable": true
+          "docs": [
+            "Read only: its verified flag and developer share price the developer's cut of the fee."
+          ]
         },
         {
           "name": "block",
@@ -603,15 +792,14 @@ export type Cusp = {
           ]
         },
         {
-          "name": "treasury",
-          "writable": true,
-          "relations": [
-            "config"
-          ]
-        },
-        {
           "name": "tokenProgram",
           "address": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
+        },
+        {
+          "name": "eventAuthority"
+        },
+        {
+          "name": "program"
         }
       ],
       "args": []
@@ -703,6 +891,12 @@ export type Cusp = {
         {
           "name": "tokenProgram",
           "address": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
+        },
+        {
+          "name": "eventAuthority"
+        },
+        {
+          "name": "program"
         }
       ],
       "args": []
@@ -723,13 +917,34 @@ export type Cusp = {
         {
           "name": "closer",
           "docs": [
-            "The owner, or anyone once the block is settled (cleanup; rent and anything returned go to the owner)."
+            "The owner, or anyone once the block is settled (cleanup; rent goes to the rent payer, claims to the owner)."
           ],
           "signer": true
         },
         {
-          "name": "owner",
+          "name": "owner"
+        },
+        {
+          "name": "rentPayer",
           "writable": true
+        },
+        {
+          "name": "config",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
         },
         {
           "name": "block",
@@ -756,7 +971,8 @@ export type Cusp = {
         {
           "name": "ownerClaims",
           "docs": [
-            "Needed only when unserved claims go back to the owner (closing before the block settles)."
+            "Needed when claims go back to the owner: unserved claims before settlement, or expired claims after it",
+            "while part of the expired escrow is waiting to be redeemed."
           ],
           "writable": true,
           "optional": true
@@ -764,6 +980,12 @@ export type Cusp = {
         {
           "name": "tokenProgram",
           "address": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
+        },
+        {
+          "name": "eventAuthority"
+        },
+        {
+          "name": "program"
         }
       ],
       "args": []
@@ -782,8 +1004,16 @@ export type Cusp = {
       ],
       "accounts": [
         {
-          "name": "bidder",
+          "name": "payer",
+          "docs": [
+            "Pays the bid's rent (returned when the bid settles) and the bidder's claim account: the bidder, or an app",
+            "that sponsors its users' accounts."
+          ],
           "writable": true,
+          "signer": true
+        },
+        {
+          "name": "bidder",
           "signer": true
         },
         {
@@ -850,12 +1080,88 @@ export type Cusp = {
           "writable": true
         },
         {
+          "name": "claimMint",
+          "relations": [
+            "block"
+          ]
+        },
+        {
+          "name": "bidderClaims",
+          "docs": [
+            "Created now, so settling the bid later needs no rent from whoever cranks it."
+          ],
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "account",
+                "path": "bidder"
+              },
+              {
+                "kind": "account",
+                "path": "tokenProgram"
+              },
+              {
+                "kind": "account",
+                "path": "claimMint"
+              }
+            ],
+            "program": {
+              "kind": "const",
+              "value": [
+                140,
+                151,
+                37,
+                143,
+                78,
+                36,
+                137,
+                241,
+                187,
+                61,
+                16,
+                41,
+                20,
+                142,
+                13,
+                131,
+                11,
+                90,
+                19,
+                153,
+                218,
+                255,
+                16,
+                132,
+                4,
+                142,
+                123,
+                216,
+                219,
+                233,
+                248,
+                89
+              ]
+            }
+          }
+        },
+        {
           "name": "tokenProgram",
           "address": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
         },
         {
+          "name": "associatedTokenProgram",
+          "address": "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL"
+        },
+        {
           "name": "systemProgram",
           "address": "11111111111111111111111111111111"
+        },
+        {
+          "name": "eventAuthority"
+        },
+        {
+          "name": "program"
         }
       ],
       "args": [
@@ -873,6 +1179,145 @@ export type Cusp = {
           "type": "u64"
         }
       ]
+    },
+    {
+      "name": "finalizeSettlement",
+      "discriminator": [
+        220,
+        72,
+        152,
+        119,
+        178,
+        196,
+        25,
+        170
+      ],
+      "accounts": [
+        {
+          "name": "cranker",
+          "signer": true
+        },
+        {
+          "name": "config",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "usdcMint",
+          "relations": [
+            "config"
+          ]
+        },
+        {
+          "name": "provider",
+          "writable": true
+        },
+        {
+          "name": "bondVault",
+          "writable": true,
+          "relations": [
+            "provider"
+          ]
+        },
+        {
+          "name": "block",
+          "writable": true,
+          "relations": [
+            "channel"
+          ]
+        },
+        {
+          "name": "channel",
+          "writable": true
+        },
+        {
+          "name": "channelVault",
+          "writable": true
+        },
+        {
+          "name": "claimMint",
+          "writable": true,
+          "relations": [
+            "block"
+          ]
+        },
+        {
+          "name": "escrow",
+          "writable": true,
+          "relations": [
+            "block"
+          ]
+        },
+        {
+          "name": "tokenProgram",
+          "address": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
+        },
+        {
+          "name": "eventAuthority"
+        },
+        {
+          "name": "program"
+        }
+      ],
+      "args": []
+    },
+    {
+      "name": "freeze",
+      "discriminator": [
+        255,
+        91,
+        207,
+        84,
+        251,
+        194,
+        254,
+        63
+      ],
+      "accounts": [
+        {
+          "name": "signer",
+          "signer": true
+        },
+        {
+          "name": "config",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "eventAuthority"
+        },
+        {
+          "name": "program"
+        }
+      ],
+      "args": []
     },
     {
       "name": "fundChannel",
@@ -960,6 +1405,12 @@ export type Cusp = {
         {
           "name": "tokenProgram",
           "address": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
+        },
+        {
+          "name": "eventAuthority"
+        },
+        {
+          "name": "program"
         }
       ],
       "args": [
@@ -994,7 +1445,7 @@ export type Cusp = {
           "signer": true
         },
         {
-          "name": "program",
+          "name": "cuspProgram",
           "address": "7JkpSxtF48dJx37B5A8oMPYg6cpxRhSXnPntvo7KRLhM"
         },
         {
@@ -1050,12 +1501,26 @@ export type Cusp = {
         {
           "name": "systemProgram",
           "address": "11111111111111111111111111111111"
+        },
+        {
+          "name": "eventAuthority"
+        },
+        {
+          "name": "program"
         }
       ],
       "args": [
         {
           "name": "admin",
           "type": "pubkey"
+        },
+        {
+          "name": "roles",
+          "type": {
+            "defined": {
+              "name": "roles"
+            }
+          }
         },
         {
           "name": "params",
@@ -1090,7 +1555,6 @@ export type Cusp = {
         },
         {
           "name": "config",
-          "writable": true,
           "pda": {
             "seeds": [
               {
@@ -1139,8 +1603,7 @@ export type Cusp = {
           }
         },
         {
-          "name": "model",
-          "writable": true
+          "name": "model"
         },
         {
           "name": "block",
@@ -1241,6 +1704,12 @@ export type Cusp = {
         {
           "name": "systemProgram",
           "address": "11111111111111111111111111111111"
+        },
+        {
+          "name": "eventAuthority"
+        },
+        {
+          "name": "program"
         }
       ],
       "args": [
@@ -1272,8 +1741,15 @@ export type Cusp = {
       ],
       "accounts": [
         {
-          "name": "seller",
+          "name": "payer",
+          "docs": [
+            "Pays the listing's and the vault's rent and gets it back on cancel: the seller, or a sponsoring app."
+          ],
           "writable": true,
+          "signer": true
+        },
+        {
+          "name": "seller",
           "signer": true
         },
         {
@@ -1377,6 +1853,12 @@ export type Cusp = {
         {
           "name": "systemProgram",
           "address": "11111111111111111111111111111111"
+        },
+        {
+          "name": "eventAuthority"
+        },
+        {
+          "name": "program"
         }
       ],
       "args": [
@@ -1408,8 +1890,16 @@ export type Cusp = {
       ],
       "accounts": [
         {
-          "name": "owner",
+          "name": "payer",
+          "docs": [
+            "Pays the channel's and the vault's rent and gets it back when the channel closes: the owner, or an app that",
+            "sponsors its users' accounts."
+          ],
           "writable": true,
+          "signer": true
+        },
+        {
+          "name": "owner",
           "signer": true
         },
         {
@@ -1509,6 +1999,12 @@ export type Cusp = {
         {
           "name": "systemProgram",
           "address": "11111111111111111111111111111111"
+        },
+        {
+          "name": "eventAuthority"
+        },
+        {
+          "name": "program"
         }
       ],
       "args": [
@@ -1519,6 +2015,14 @@ export type Cusp = {
         {
           "name": "signer",
           "type": "pubkey"
+        },
+        {
+          "name": "policy",
+          "type": {
+            "defined": {
+              "name": "signerPolicy"
+            }
+          }
         }
       ]
     },
@@ -1560,12 +2064,103 @@ export type Cusp = {
               }
             ]
           }
+        },
+        {
+          "name": "eventAuthority"
+        },
+        {
+          "name": "program"
         }
       ],
       "args": [
         {
           "name": "newAdmin",
           "type": "pubkey"
+        }
+      ]
+    },
+    {
+      "name": "redeemExpired",
+      "discriminator": [
+        242,
+        70,
+        57,
+        83,
+        64,
+        30,
+        210,
+        96
+      ],
+      "accounts": [
+        {
+          "name": "holder",
+          "signer": true
+        },
+        {
+          "name": "config",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "usdcMint",
+          "relations": [
+            "config"
+          ]
+        },
+        {
+          "name": "block",
+          "writable": true
+        },
+        {
+          "name": "escrow",
+          "writable": true,
+          "relations": [
+            "block"
+          ]
+        },
+        {
+          "name": "claimMint",
+          "writable": true,
+          "relations": [
+            "block"
+          ]
+        },
+        {
+          "name": "holderClaims",
+          "writable": true
+        },
+        {
+          "name": "holderUsdc",
+          "writable": true
+        },
+        {
+          "name": "tokenProgram",
+          "address": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
+        },
+        {
+          "name": "eventAuthority"
+        },
+        {
+          "name": "program"
+        }
+      ],
+      "args": [
+        {
+          "name": "tokens",
+          "type": "u64"
         }
       ]
     },
@@ -1631,6 +2226,12 @@ export type Cusp = {
         {
           "name": "systemProgram",
           "address": "11111111111111111111111111111111"
+        },
+        {
+          "name": "eventAuthority"
+        },
+        {
+          "name": "program"
         }
       ],
       "args": [
@@ -1766,6 +2367,12 @@ export type Cusp = {
         {
           "name": "systemProgram",
           "address": "11111111111111111111111111111111"
+        },
+        {
+          "name": "eventAuthority"
+        },
+        {
+          "name": "program"
         }
       ],
       "args": [
@@ -1774,16 +2381,81 @@ export type Cusp = {
           "type": "string"
         },
         {
-          "name": "endpoint",
-          "type": "string"
+          "name": "manifestHash",
+          "type": {
+            "array": [
+              "u8",
+              32
+            ]
+          }
         },
         {
-          "name": "receiptSigner",
+          "name": "receiptSigners",
+          "type": {
+            "vec": "pubkey"
+          }
+        },
+        {
+          "name": "statementSigner",
           "type": "pubkey"
         },
         {
           "name": "bond",
           "type": "u64"
+        }
+      ]
+    },
+    {
+      "name": "removeRole",
+      "discriminator": [
+        74,
+        69,
+        168,
+        163,
+        248,
+        3,
+        130,
+        0
+      ],
+      "accounts": [
+        {
+          "name": "signer",
+          "signer": true
+        },
+        {
+          "name": "config",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "eventAuthority"
+        },
+        {
+          "name": "program"
+        }
+      ],
+      "args": [
+        {
+          "name": "role",
+          "type": {
+            "defined": {
+              "name": "role"
+            }
+          }
         }
       ]
     },
@@ -1839,6 +2511,12 @@ export type Cusp = {
         {
           "name": "channel",
           "writable": true
+        },
+        {
+          "name": "eventAuthority"
+        },
+        {
+          "name": "program"
         }
       ],
       "args": [
@@ -1878,8 +2556,38 @@ export type Cusp = {
           ]
         },
         {
+          "name": "config",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "block",
+          "relations": [
+            "channel"
+          ]
+        },
+        {
           "name": "channel",
           "writable": true
+        },
+        {
+          "name": "eventAuthority"
+        },
+        {
+          "name": "program"
         }
       ],
       "args": []
@@ -1967,6 +2675,12 @@ export type Cusp = {
               }
             ]
           }
+        },
+        {
+          "name": "eventAuthority"
+        },
+        {
+          "name": "program"
         }
       ],
       "args": [
@@ -1988,6 +2702,39 @@ export type Cusp = {
           }
         }
       ]
+    },
+    {
+      "name": "revokeSigner",
+      "discriminator": [
+        177,
+        3,
+        124,
+        193,
+        8,
+        158,
+        33,
+        214
+      ],
+      "accounts": [
+        {
+          "name": "owner",
+          "signer": true,
+          "relations": [
+            "channel"
+          ]
+        },
+        {
+          "name": "channel",
+          "writable": true
+        },
+        {
+          "name": "eventAuthority"
+        },
+        {
+          "name": "program"
+        }
+      ],
+      "args": []
     },
     {
       "name": "setPaused",
@@ -2024,12 +2771,223 @@ export type Cusp = {
               }
             ]
           }
+        },
+        {
+          "name": "eventAuthority"
+        },
+        {
+          "name": "program"
         }
       ],
       "args": [
         {
           "name": "paused",
           "type": "bool"
+        }
+      ]
+    },
+    {
+      "name": "setRole",
+      "discriminator": [
+        77,
+        78,
+        62,
+        233,
+        192,
+        61,
+        199,
+        190
+      ],
+      "accounts": [
+        {
+          "name": "admin",
+          "signer": true,
+          "relations": [
+            "config"
+          ]
+        },
+        {
+          "name": "config",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "eventAuthority"
+        },
+        {
+          "name": "program"
+        }
+      ],
+      "args": [
+        {
+          "name": "role",
+          "type": {
+            "defined": {
+              "name": "role"
+            }
+          }
+        },
+        {
+          "name": "key",
+          "type": "pubkey"
+        }
+      ]
+    },
+    {
+      "name": "setSigner",
+      "discriminator": [
+        127,
+        120,
+        252,
+        184,
+        97,
+        4,
+        88,
+        68
+      ],
+      "accounts": [
+        {
+          "name": "owner",
+          "signer": true,
+          "relations": [
+            "channel"
+          ]
+        },
+        {
+          "name": "channel",
+          "writable": true
+        },
+        {
+          "name": "eventAuthority"
+        },
+        {
+          "name": "program"
+        }
+      ],
+      "args": [
+        {
+          "name": "signer",
+          "type": "pubkey"
+        },
+        {
+          "name": "policy",
+          "type": {
+            "defined": {
+              "name": "signerPolicy"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "settleBatch",
+      "discriminator": [
+        22,
+        2,
+        21,
+        223,
+        225,
+        122,
+        163,
+        214
+      ],
+      "accounts": [
+        {
+          "name": "relayer",
+          "signer": true
+        },
+        {
+          "name": "config",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "usdcMint",
+          "relations": [
+            "config"
+          ]
+        },
+        {
+          "name": "provider",
+          "writable": true
+        },
+        {
+          "name": "bondVault",
+          "writable": true,
+          "relations": [
+            "provider"
+          ]
+        },
+        {
+          "name": "block",
+          "writable": true
+        },
+        {
+          "name": "claimMint",
+          "writable": true,
+          "relations": [
+            "block"
+          ]
+        },
+        {
+          "name": "escrow",
+          "writable": true,
+          "relations": [
+            "block"
+          ]
+        },
+        {
+          "name": "instructions",
+          "address": "Sysvar1nstructions1111111111111111111111111"
+        },
+        {
+          "name": "tokenProgram",
+          "address": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
+        },
+        {
+          "name": "eventAuthority"
+        },
+        {
+          "name": "program"
+        }
+      ],
+      "args": [
+        {
+          "name": "vouchers",
+          "type": {
+            "vec": {
+              "defined": {
+                "name": "batchVoucher"
+              }
+            }
+          }
         }
       ]
     },
@@ -2048,6 +3006,9 @@ export type Cusp = {
       "accounts": [
         {
           "name": "payer",
+          "docs": [
+            "Pays for the bidder's claim account only if it was closed after the commit created it."
+          ],
           "writable": true,
           "signer": true
         },
@@ -2125,10 +3086,13 @@ export type Cusp = {
         },
         {
           "name": "bidder",
-          "writable": true,
           "relations": [
             "bid"
           ]
+        },
+        {
+          "name": "rentPayer",
+          "writable": true
         },
         {
           "name": "escrow",
@@ -2216,6 +3180,12 @@ export type Cusp = {
         {
           "name": "systemProgram",
           "address": "11111111111111111111111111111111"
+        },
+        {
+          "name": "eventAuthority"
+        },
+        {
+          "name": "program"
         }
       ],
       "args": []
@@ -2286,6 +3256,12 @@ export type Cusp = {
         {
           "name": "tokenProgram",
           "address": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
+        },
+        {
+          "name": "eventAuthority"
+        },
+        {
+          "name": "program"
         }
       ],
       "args": []
@@ -2343,10 +3319,6 @@ export type Cusp = {
           ]
         },
         {
-          "name": "model",
-          "writable": true
-        },
-        {
           "name": "block",
           "writable": true,
           "relations": [
@@ -2382,14 +3354,104 @@ export type Cusp = {
         {
           "name": "tokenProgram",
           "address": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
+        },
+        {
+          "name": "eventAuthority"
+        },
+        {
+          "name": "program"
         }
       ],
       "args": [
         {
           "name": "cumulative",
           "type": "u64"
+        },
+        {
+          "name": "expiresAt",
+          "type": "i64"
         }
       ]
+    },
+    {
+      "name": "sweepFees",
+      "discriminator": [
+        175,
+        225,
+        98,
+        71,
+        118,
+        66,
+        34,
+        148
+      ],
+      "accounts": [
+        {
+          "name": "cranker",
+          "signer": true
+        },
+        {
+          "name": "config",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "usdcMint",
+          "relations": [
+            "config"
+          ]
+        },
+        {
+          "name": "block",
+          "writable": true
+        },
+        {
+          "name": "model",
+          "writable": true,
+          "relations": [
+            "block"
+          ]
+        },
+        {
+          "name": "escrow",
+          "writable": true,
+          "relations": [
+            "block"
+          ]
+        },
+        {
+          "name": "treasury",
+          "writable": true,
+          "relations": [
+            "config"
+          ]
+        },
+        {
+          "name": "tokenProgram",
+          "address": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
+        },
+        {
+          "name": "eventAuthority"
+        },
+        {
+          "name": "program"
+        }
+      ],
+      "args": []
     },
     {
       "name": "topUpBond",
@@ -2474,6 +3536,12 @@ export type Cusp = {
         {
           "name": "tokenProgram",
           "address": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
+        },
+        {
+          "name": "eventAuthority"
+        },
+        {
+          "name": "program"
         }
       ],
       "args": [
@@ -2482,6 +3550,51 @@ export type Cusp = {
           "type": "u64"
         }
       ]
+    },
+    {
+      "name": "unfreeze",
+      "discriminator": [
+        133,
+        160,
+        68,
+        253,
+        80,
+        232,
+        218,
+        247
+      ],
+      "accounts": [
+        {
+          "name": "signer",
+          "signer": true
+        },
+        {
+          "name": "config",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "eventAuthority"
+        },
+        {
+          "name": "program"
+        }
+      ],
+      "args": []
     },
     {
       "name": "updateConfig",
@@ -2521,6 +3634,12 @@ export type Cusp = {
               }
             ]
           }
+        },
+        {
+          "name": "eventAuthority"
+        },
+        {
+          "name": "program"
         }
       ],
       "args": [
@@ -2632,6 +3751,12 @@ export type Cusp = {
               }
             ]
           }
+        },
+        {
+          "name": "eventAuthority"
+        },
+        {
+          "name": "program"
         }
       ],
       "args": [
@@ -2642,13 +3767,26 @@ export type Cusp = {
           }
         },
         {
-          "name": "endpoint",
+          "name": "manifestHash",
           "type": {
-            "option": "string"
+            "option": {
+              "array": [
+                "u8",
+                32
+              ]
+            }
           }
         },
         {
-          "name": "receiptSigner",
+          "name": "receiptSigners",
+          "type": {
+            "option": {
+              "vec": "pubkey"
+            }
+          }
+        },
+        {
+          "name": "statementSigner",
           "type": {
             "option": "pubkey"
           }
@@ -2696,6 +3834,12 @@ export type Cusp = {
         {
           "name": "model",
           "writable": true
+        },
+        {
+          "name": "eventAuthority"
+        },
+        {
+          "name": "program"
         }
       ],
       "args": [
@@ -2788,6 +3932,12 @@ export type Cusp = {
         {
           "name": "tokenProgram",
           "address": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
+        },
+        {
+          "name": "eventAuthority"
+        },
+        {
+          "name": "program"
         }
       ],
       "args": [
@@ -2855,6 +4005,12 @@ export type Cusp = {
         {
           "name": "tokenProgram",
           "address": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
+        },
+        {
+          "name": "eventAuthority"
+        },
+        {
+          "name": "program"
         }
       ],
       "args": [
@@ -3012,6 +4168,32 @@ export type Cusp = {
       ]
     },
     {
+      "name": "availabilityAttested",
+      "discriminator": [
+        42,
+        127,
+        134,
+        127,
+        216,
+        164,
+        122,
+        108
+      ]
+    },
+    {
+      "name": "batchSettled",
+      "discriminator": [
+        238,
+        14,
+        187,
+        192,
+        127,
+        95,
+        104,
+        9
+      ]
+    },
+    {
       "name": "bidCommitted",
       "discriminator": [
         81,
@@ -3129,6 +4311,19 @@ export type Cusp = {
       ]
     },
     {
+      "name": "channelFunded",
+      "discriminator": [
+        169,
+        204,
+        168,
+        12,
+        39,
+        168,
+        227,
+        135
+      ]
+    },
+    {
       "name": "channelOpened",
       "discriminator": [
         253,
@@ -3139,6 +4334,19 @@ export type Cusp = {
         188,
         47,
         170
+      ]
+    },
+    {
+      "name": "closeRequested",
+      "discriminator": [
+        136,
+        120,
+        170,
+        78,
+        168,
+        236,
+        47,
+        118
       ]
     },
     {
@@ -3165,6 +4373,58 @@ export type Cusp = {
         101,
         75,
         23
+      ]
+    },
+    {
+      "name": "escrowReleased",
+      "discriminator": [
+        131,
+        7,
+        138,
+        104,
+        166,
+        190,
+        113,
+        112
+      ]
+    },
+    {
+      "name": "expiryRedeemed",
+      "discriminator": [
+        85,
+        19,
+        38,
+        193,
+        88,
+        27,
+        10,
+        187
+      ]
+    },
+    {
+      "name": "feesSwept",
+      "discriminator": [
+        96,
+        218,
+        115,
+        136,
+        74,
+        170,
+        202,
+        172
+      ]
+    },
+    {
+      "name": "freezeSet",
+      "discriminator": [
+        72,
+        22,
+        220,
+        92,
+        196,
+        148,
+        151,
+        96
       ]
     },
     {
@@ -3246,6 +4506,19 @@ export type Cusp = {
       ]
     },
     {
+      "name": "providerUpdated",
+      "discriminator": [
+        143,
+        4,
+        27,
+        180,
+        122,
+        208,
+        164,
+        136
+      ]
+    },
+    {
       "name": "refundClaimed",
       "discriminator": [
         136,
@@ -3285,6 +4558,58 @@ export type Cusp = {
       ]
     },
     {
+      "name": "roleSet",
+      "discriminator": [
+        188,
+        56,
+        139,
+        81,
+        114,
+        65,
+        108,
+        196
+      ]
+    },
+    {
+      "name": "settlementCancelled",
+      "discriminator": [
+        162,
+        168,
+        16,
+        159,
+        58,
+        70,
+        126,
+        203
+      ]
+    },
+    {
+      "name": "settlementQueued",
+      "discriminator": [
+        159,
+        119,
+        128,
+        179,
+        12,
+        28,
+        162,
+        164
+      ]
+    },
+    {
+      "name": "signerChanged",
+      "discriminator": [
+        54,
+        74,
+        229,
+        6,
+        205,
+        191,
+        52,
+        237
+      ]
+    },
+    {
       "name": "treasuryWithdrawn",
       "discriminator": [
         143,
@@ -3308,6 +4633,19 @@ export type Cusp = {
         38,
         40,
         123
+      ]
+    },
+    {
+      "name": "voucherSkipped",
+      "discriminator": [
+        28,
+        164,
+        222,
+        81,
+        123,
+        128,
+        1,
+        96
       ]
     }
   ],
@@ -3581,6 +4919,116 @@ export type Cusp = {
       "code": 6053,
       "name": "blockNotClosable",
       "msg": "The block still has open bids, channels, listings or unclaimed refunds"
+    },
+    {
+      "code": 6054,
+      "name": "frozen",
+      "msg": "The protocol is frozen"
+    },
+    {
+      "code": 6055,
+      "name": "pauseActive",
+      "msg": "A pause is already in force; only the admin can renew it"
+    },
+    {
+      "code": 6056,
+      "name": "freezeActive",
+      "msg": "A freeze is already in force and cannot be renewed"
+    },
+    {
+      "code": 6057,
+      "name": "notEmergency",
+      "msg": "Only the emergency role can do this"
+    },
+    {
+      "code": 6058,
+      "name": "notGuardian",
+      "msg": "Only the guardian or the admin can do this"
+    },
+    {
+      "code": 6059,
+      "name": "bondBelowAdvance",
+      "msg": "Bond must cover the advance net of the primary fee plus the margin (bond + fee >= advance + margin)"
+    },
+    {
+      "code": 6060,
+      "name": "penaltyBelowMargin",
+      "msg": "Penalty plus primary fee must reach the bond margin (penalty + fee >= margin)"
+    },
+    {
+      "code": 6061,
+      "name": "throughputFloorTooLow",
+      "msg": "The throughput floor over the delivery window does not cover the block's quantity"
+    },
+    {
+      "code": 6062,
+      "name": "voucherExpired",
+      "msg": "The voucher has expired"
+    },
+    {
+      "code": 6063,
+      "name": "signerRevoked",
+      "msg": "The channel's voucher signer has been revoked"
+    },
+    {
+      "code": 6064,
+      "name": "voucherOutlivesSigner",
+      "msg": "The voucher expires after the signer's own expiry"
+    },
+    {
+      "code": 6065,
+      "name": "rateLimited",
+      "msg": "Settling this voucher would exceed the channel's hourly limit"
+    },
+    {
+      "code": 6066,
+      "name": "settlementPending",
+      "msg": "A managed settlement is still waiting out its lock"
+    },
+    {
+      "code": 6067,
+      "name": "noPendingSettlement",
+      "msg": "No managed settlement is pending on this channel"
+    },
+    {
+      "code": 6068,
+      "name": "settlementLocked",
+      "msg": "The managed settlement is still locked"
+    },
+    {
+      "code": 6069,
+      "name": "batchMismatch",
+      "msg": "The batch does not match its signature instruction"
+    },
+    {
+      "code": 6070,
+      "name": "batchSize",
+      "msg": "A batch must hold between 1 and the maximum number of vouchers"
+    },
+    {
+      "code": 6071,
+      "name": "tooManySigners",
+      "msg": "Too many receipt signers"
+    },
+    {
+      "code": 6072,
+      "name": "feesNotSwept",
+      "msg": "Fees or counters still need sweep_fees"
+    },
+    {
+      "code": 6073,
+      "name": "expiryClaimOpen",
+      "msg": "Expired claims can still be redeemed"
+    },
+    {
+      "code": 6074,
+      "name": "nothingToRedeem",
+      "msg": "Nothing to redeem: no expired escrow was withheld"
+    },
+    {
+      "code": 6075,
+      "name": "redeemExceedsExpired",
+      "msg": "Redemption exceeds the expired tokens left"
     }
   ],
   "types": [
@@ -3712,6 +5160,139 @@ export type Cusp = {
       }
     },
     {
+      "name": "availabilityAttested",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "block",
+            "type": "pubkey"
+          },
+          {
+            "name": "availabilityBps",
+            "type": "u16"
+          },
+          {
+            "name": "evidence",
+            "type": {
+              "array": [
+                "u8",
+                32
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "batchEntry",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "channel",
+            "type": "pubkey"
+          },
+          {
+            "name": "cumulative",
+            "type": "u64"
+          },
+          {
+            "name": "outcome",
+            "type": {
+              "defined": {
+                "name": "batchOutcome"
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "batchOutcome",
+      "docs": [
+        "What `settle_batch` did with one of its entries that was admitted."
+      ],
+      "type": {
+        "kind": "enum",
+        "variants": [
+          {
+            "name": "settled",
+            "fields": [
+              {
+                "name": "delivered",
+                "type": "u64"
+              }
+            ]
+          },
+          {
+            "name": "queued",
+            "fields": [
+              {
+                "name": "unlocksAt",
+                "type": "i64"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "batchSettled",
+      "docs": [
+        "One per `settle_batch`: every admitted entry, in batch order, and what the batch released. Entries that were",
+        "skipped each have a `VoucherSkipped` event instead. One event for the whole batch keeps the program inside its",
+        "heap: every event is a CPI, and a CPI per entry runs a 16-voucher batch out of memory."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "block",
+            "type": "pubkey"
+          },
+          {
+            "name": "entries",
+            "type": {
+              "vec": {
+                "defined": {
+                  "name": "batchEntry"
+                }
+              }
+            }
+          },
+          {
+            "name": "delivered",
+            "type": "u64"
+          },
+          {
+            "name": "released",
+            "type": "u64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "batchVoucher",
+      "docs": [
+        "One voucher of a batch. Entry `i` is the `i`-th signature of the preceding ed25519 instruction and the `i`-th",
+        "(channel, channel vault) pair of the remaining accounts."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "cumulative",
+            "type": "u64"
+          },
+          {
+            "name": "expiresAt",
+            "type": "i64"
+          }
+        ]
+      }
+    },
+    {
       "name": "bid",
       "docs": [
         "A sealed bid: a commitment and a USDC deposit until revealed."
@@ -3725,6 +5306,13 @@ export type Cusp = {
           },
           {
             "name": "bidder",
+            "type": "pubkey"
+          },
+          {
+            "name": "rentPayer",
+            "docs": [
+              "Paid the bid account's rent (the bidder, or an app sponsoring it) and gets it back when the bid settles."
+            ],
             "type": "pubkey"
           },
           {
@@ -3971,6 +5559,22 @@ export type Cusp = {
             "type": "i64"
           },
           {
+            "name": "maxClockStopSecs",
+            "type": "i64"
+          },
+          {
+            "name": "expiryClaimSecs",
+            "type": "i64"
+          },
+          {
+            "name": "haltBase",
+            "docs": [
+              "`config.halted_secs` when the block was listed. Halts after that stop this block's clock, up to",
+              "`max_clock_stop_secs`; see `Block::clock`."
+            ],
+            "type": "i64"
+          },
+          {
             "name": "state",
             "type": {
               "defined": {
@@ -4084,6 +5688,83 @@ export type Cusp = {
             "type": "i64"
           },
           {
+            "name": "feesAccrued",
+            "docs": [
+              "Protocol fees accrued (primary and resale), the developer share included."
+            ],
+            "type": "u64"
+          },
+          {
+            "name": "devFeesAccrued",
+            "docs": [
+              "Part of `fees_accrued` owed to the model's developer."
+            ],
+            "type": "u64"
+          },
+          {
+            "name": "feesSwept",
+            "type": "u64"
+          },
+          {
+            "name": "devFeesSwept",
+            "type": "u64"
+          },
+          {
+            "name": "syncedSold",
+            "docs": [
+              "`sold` and `delivered` as last rolled up into the model's counters."
+            ],
+            "type": "u64"
+          },
+          {
+            "name": "syncedDelivered",
+            "type": "u64"
+          },
+          {
+            "name": "counted",
+            "docs": [
+              "Whether this block is counted in the config's and the model's block counters yet."
+            ],
+            "type": "bool"
+          },
+          {
+            "name": "availabilityBps",
+            "docs": [
+              "Share of expired escrow paid to the provider at settlement (P-17): the attestor's availability measurement,",
+              "or the config default if it never attested one."
+            ],
+            "type": "u16"
+          },
+          {
+            "name": "availabilityAttested",
+            "type": "bool"
+          },
+          {
+            "name": "expiryPool",
+            "docs": [
+              "Expired escrow withheld from the provider at settlement, for holders of expired claims to redeem."
+            ],
+            "type": "u64"
+          },
+          {
+            "name": "expiryPaid",
+            "type": "u64"
+          },
+          {
+            "name": "expiryRedeemed",
+            "docs": [
+              "Expired claim tokens redeemed against the pool so far."
+            ],
+            "type": "u64"
+          },
+          {
+            "name": "pendingSettlements",
+            "docs": [
+              "Managed-signer settlements waiting out their lock; the block cannot settle while any remain."
+            ],
+            "type": "u32"
+          },
+          {
             "name": "openChannels",
             "type": "u32"
           },
@@ -4137,6 +5818,9 @@ export type Cusp = {
           },
           {
             "name": "dustToTreasury",
+            "docs": [
+              "Rounding dust plus any expired escrow left unredeemed after the claim period."
+            ],
             "type": "u64"
           }
         ]
@@ -4213,6 +5897,13 @@ export type Cusp = {
           },
           {
             "name": "paidToProvider",
+            "type": "u64"
+          },
+          {
+            "name": "expiryPool",
+            "docs": [
+              "Expired escrow withheld for holders of expired claims (availability below 100%)."
+            ],
             "type": "u64"
           }
         ]
@@ -4301,11 +5992,26 @@ export type Cusp = {
             "type": "pubkey"
           },
           {
-            "name": "signer",
+            "name": "rentPayer",
             "docs": [
-              "Key that signs vouchers, often a session key held by the buyer's agent."
+              "Paid the channel's and its vault's rent and gets it back on close."
             ],
             "type": "pubkey"
+          },
+          {
+            "name": "signer",
+            "docs": [
+              "Key that signs vouchers, often a session key held by the buyer's agent. The default key means revoked."
+            ],
+            "type": "pubkey"
+          },
+          {
+            "name": "policy",
+            "type": {
+              "defined": {
+                "name": "signerPolicy"
+              }
+            }
           },
           {
             "name": "vault",
@@ -4330,11 +6036,40 @@ export type Cusp = {
             "type": "u64"
           },
           {
+            "name": "pendingCumulative",
+            "docs": [
+              "Managed channels: a settled voucher waiting out its lock (`pending_cumulative > settled` while one waits)."
+            ],
+            "type": "u64"
+          },
+          {
+            "name": "pendingSince",
+            "type": "i64"
+          },
+          {
+            "name": "rateWindowStart",
+            "docs": [
+              "Rate limit bookkeeping for `policy.max_settle_per_hour`."
+            ],
+            "type": "i64"
+          },
+          {
+            "name": "rateWindowSettled",
+            "type": "u64"
+          },
+          {
             "name": "refundPaid",
             "type": "bool"
           },
           {
             "name": "closeRequestedAt",
+            "type": "i64"
+          },
+          {
+            "name": "closeHaltBase",
+            "docs": [
+              "`config.halted_secs` at the close request: halts after it freeze the dispute clock (see `dispute_over`)."
+            ],
             "type": "i64"
           },
           {
@@ -4373,6 +6108,26 @@ export type Cusp = {
       }
     },
     {
+      "name": "channelFunded",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "channel",
+            "type": "pubkey"
+          },
+          {
+            "name": "amount",
+            "type": "u64"
+          },
+          {
+            "name": "deposited",
+            "type": "u64"
+          }
+        ]
+      }
+    },
+    {
       "name": "channelOpened",
       "type": {
         "kind": "struct",
@@ -4401,6 +6156,29 @@ export type Cusp = {
       }
     },
     {
+      "name": "closeRequested",
+      "docs": [
+        "A buyer asked to close a channel: the provider has the dispute period to settle its latest voucher."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "channel",
+            "type": "pubkey"
+          },
+          {
+            "name": "block",
+            "type": "pubkey"
+          },
+          {
+            "name": "requestedAt",
+            "type": "i64"
+          }
+        ]
+      }
+    },
+    {
       "name": "config",
       "docs": [
         "Protocol parameters. One per program, created once by the program's upgrade authority."
@@ -4411,7 +6189,7 @@ export type Cusp = {
           {
             "name": "admin",
             "docs": [
-              "Governance key (a Squads multisig vault in production): parameters, roles, unpause, treasury."
+              "Governance key (a Squads multisig vault in production): parameters, roles, pause renewal, treasury."
             ],
             "type": "pubkey"
           },
@@ -4425,7 +6203,15 @@ export type Cusp = {
           {
             "name": "guardian",
             "docs": [
-              "May pause the protocol in an emergency (only the admin can unpause)."
+              "May pause the protocol for up to `PAUSE_SECS`; cannot extend a pause, unpause or do anything else."
+            ],
+            "type": "pubkey"
+          },
+          {
+            "name": "emergency",
+            "docs": [
+              "Emergency role (a separate multisig quorum): freeze for up to `FREEZE_SECS`, unpause, unfreeze, and remove",
+              "the guardian or the attestor. It cannot add roles, change parameters or move funds."
             ],
             "type": "pubkey"
           },
@@ -4450,16 +6236,42 @@ export type Cusp = {
           {
             "name": "attestor",
             "docs": [
-              "The verification service: reports missed deliveries, latency, uptime and spot checks."
+              "The verification service: reports missed deliveries, availability, latency, uptime and spot checks.",
+              "A single key until the attestor set (P-7, decision K13) replaces it."
             ],
             "type": "pubkey"
           },
           {
             "name": "paused",
             "docs": [
-              "While set, new positions and settlement are halted; exits (refunds, withdrawals, closes) stay open."
+              "Set by `set_paused(true)`. Only in force until `pause_expires_at`: a pause lapses by itself."
             ],
             "type": "bool"
+          },
+          {
+            "name": "pauseExpiresAt",
+            "type": "i64"
+          },
+          {
+            "name": "frozenUntil",
+            "docs": [
+              "An emergency freeze is in force until this time. A freeze also halts exits."
+            ],
+            "type": "i64"
+          },
+          {
+            "name": "haltAccumSecs",
+            "docs": [
+              "Seconds the protocol has been halted (paused or frozen) in intervals already closed."
+            ],
+            "type": "i64"
+          },
+          {
+            "name": "haltStartedAt",
+            "docs": [
+              "Start of the halt interval still open, or 0. See `halted_secs`."
+            ],
+            "type": "i64"
           },
           {
             "name": "minBidDeposit",
@@ -4512,6 +6324,29 @@ export type Cusp = {
             "type": "u16"
           },
           {
+            "name": "bondMarginBps",
+            "docs": [
+              "Economics invariant (P-17): `bond_bps + primary_fee_bps >= advance_bps + bond_margin_bps`, so a provider that",
+              "delivers nothing loses at least this share of proceeds once its misses are recorded."
+            ],
+            "type": "u16"
+          },
+          {
+            "name": "minTpmCoverageBps",
+            "docs": [
+              "Economics invariant (P-17): a block's throughput floor over its window must cover this share of its",
+              "quantity (`min_tpm x window minutes >= quantity x min_tpm_coverage_bps / 10_000`)."
+            ],
+            "type": "u16"
+          },
+          {
+            "name": "defaultAvailabilityBps",
+            "docs": [
+              "Share of expired escrow a block pays its provider when the attestor has not measured its availability."
+            ],
+            "type": "u16"
+          },
+          {
             "name": "minProviderBond",
             "type": "u64"
           },
@@ -4537,11 +6372,28 @@ export type Cusp = {
             "type": "i64"
           },
           {
+            "name": "maxClockStopSecs",
+            "docs": [
+              "Most a halt can stop one block's or one channel's clock, in total."
+            ],
+            "type": "i64"
+          },
+          {
+            "name": "expiryClaimSecs",
+            "docs": [
+              "After settlement, how long holders of expired claims have to redeem their share of the withheld escrow."
+            ],
+            "type": "i64"
+          },
+          {
             "name": "providers",
             "type": "u64"
           },
           {
             "name": "blocks",
+            "docs": [
+              "Counters rolled up by `sweep_fees`, so per-trade instructions never write this account."
+            ],
             "type": "u64"
           },
           {
@@ -4569,21 +6421,12 @@ export type Cusp = {
     },
     {
       "name": "configParams",
+      "docs": [
+        "Economic and timing parameters. Changing them never touches roles, and never applies to live blocks."
+      ],
       "type": {
         "kind": "struct",
         "fields": [
-          {
-            "name": "guardian",
-            "type": "pubkey"
-          },
-          {
-            "name": "attestor",
-            "type": "pubkey"
-          },
-          {
-            "name": "feeRecipient",
-            "type": "pubkey"
-          },
           {
             "name": "primaryFeeBps",
             "type": "u16"
@@ -4609,6 +6452,18 @@ export type Cusp = {
             "type": "u16"
           },
           {
+            "name": "bondMarginBps",
+            "type": "u16"
+          },
+          {
+            "name": "minTpmCoverageBps",
+            "type": "u16"
+          },
+          {
+            "name": "defaultAvailabilityBps",
+            "type": "u16"
+          },
+          {
             "name": "minProviderBond",
             "type": "u64"
           },
@@ -4626,6 +6481,14 @@ export type Cusp = {
           },
           {
             "name": "clearGraceSecs",
+            "type": "i64"
+          },
+          {
+            "name": "maxClockStopSecs",
+            "type": "i64"
+          },
+          {
+            "name": "expiryClaimSecs",
             "type": "i64"
           }
         ]
@@ -4659,6 +6522,93 @@ export type Cusp = {
           {
             "name": "amount",
             "type": "u64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "escrowReleased",
+      "docs": [
+        "Once per settlement instruction: tokens newly delivered on the block and the escrow that released."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "block",
+            "type": "pubkey"
+          },
+          {
+            "name": "delivered",
+            "type": "u64"
+          },
+          {
+            "name": "released",
+            "type": "u64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "expiryRedeemed",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "block",
+            "type": "pubkey"
+          },
+          {
+            "name": "holder",
+            "type": "pubkey"
+          },
+          {
+            "name": "tokens",
+            "type": "u64"
+          },
+          {
+            "name": "amount",
+            "type": "u64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "feesSwept",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "block",
+            "type": "pubkey"
+          },
+          {
+            "name": "model",
+            "type": "pubkey"
+          },
+          {
+            "name": "fees",
+            "type": "u64"
+          },
+          {
+            "name": "devFees",
+            "type": "u64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "freezeSet",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "by",
+            "type": "pubkey"
+          },
+          {
+            "name": "frozenUntil",
+            "type": "i64"
           }
         ]
       }
@@ -4717,6 +6667,13 @@ export type Cusp = {
           },
           {
             "name": "seller",
+            "type": "pubkey"
+          },
+          {
+            "name": "rentPayer",
+            "docs": [
+              "Paid the listing's and its vault's rent and gets it back on cancel."
+            ],
             "type": "pubkey"
           },
           {
@@ -4838,6 +6795,9 @@ export type Cusp = {
           },
           {
             "name": "blocks",
+            "docs": [
+              "Counters below are rolled up from blocks by `sweep_fees`, so per-trade instructions never write this account."
+            ],
             "type": "u32"
           },
           {
@@ -4915,6 +6875,10 @@ export type Cusp = {
           {
             "name": "paused",
             "type": "bool"
+          },
+          {
+            "name": "expiresAt",
+            "type": "i64"
           }
         ]
       }
@@ -4932,18 +6896,39 @@ export type Cusp = {
             "type": "pubkey"
           },
           {
-            "name": "receiptSigner",
+            "name": "receiptSigners",
             "docs": [
-              "ed25519 key the provider node signs per-request receipts with."
+              "ed25519 keys the provider's nodes sign per-request receipts with; unused slots are the default key."
+            ],
+            "type": {
+              "array": [
+                "pubkey",
+                8
+              ]
+            }
+          },
+          {
+            "name": "statementSigner",
+            "docs": [
+              "ed25519 key the provider co-signs payout statements with."
             ],
             "type": "pubkey"
           },
           {
-            "name": "name",
-            "type": "string"
+            "name": "manifestHash",
+            "docs": [
+              "sha256 of the provider's manifest (endpoints, regions, models, receipt keys). The manifest and its endpoints",
+              "live off chain; this hash is what binds them to the bonded provider."
+            ],
+            "type": {
+              "array": [
+                "u8",
+                32
+              ]
+            }
           },
           {
-            "name": "endpoint",
+            "name": "name",
             "type": "string"
           },
           {
@@ -5132,6 +7117,31 @@ export type Cusp = {
       }
     },
     {
+      "name": "providerUpdated",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "provider",
+            "type": "pubkey"
+          },
+          {
+            "name": "manifestHash",
+            "type": {
+              "array": [
+                "u8",
+                32
+              ]
+            }
+          },
+          {
+            "name": "statementSigner",
+            "type": "pubkey"
+          }
+        ]
+      }
+    },
+    {
       "name": "refundClaimed",
       "type": {
         "kind": "struct",
@@ -5227,6 +7237,233 @@ export type Cusp = {
       }
     },
     {
+      "name": "role",
+      "type": {
+        "kind": "enum",
+        "variants": [
+          {
+            "name": "guardian"
+          },
+          {
+            "name": "attestor"
+          },
+          {
+            "name": "feeRecipient"
+          },
+          {
+            "name": "emergency"
+          }
+        ]
+      }
+    },
+    {
+      "name": "roleSet",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "role",
+            "type": {
+              "defined": {
+                "name": "role"
+              }
+            }
+          },
+          {
+            "name": "key",
+            "type": "pubkey"
+          },
+          {
+            "name": "by",
+            "type": "pubkey"
+          }
+        ]
+      }
+    },
+    {
+      "name": "roles",
+      "docs": [
+        "The keys holding each role. Set once at initialization, then one at a time with `set_role`."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "guardian",
+            "type": "pubkey"
+          },
+          {
+            "name": "attestor",
+            "type": "pubkey"
+          },
+          {
+            "name": "feeRecipient",
+            "type": "pubkey"
+          },
+          {
+            "name": "emergency",
+            "type": "pubkey"
+          }
+        ]
+      }
+    },
+    {
+      "name": "settlementCancelled",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "channel",
+            "type": "pubkey"
+          },
+          {
+            "name": "cumulative",
+            "type": "u64"
+          },
+          {
+            "name": "by",
+            "type": "pubkey"
+          }
+        ]
+      }
+    },
+    {
+      "name": "settlementQueued",
+      "docs": [
+        "A managed-signer voucher was accepted and is waiting out its lock."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "channel",
+            "type": "pubkey"
+          },
+          {
+            "name": "block",
+            "type": "pubkey"
+          },
+          {
+            "name": "cumulative",
+            "type": "u64"
+          },
+          {
+            "name": "unlocksAt",
+            "type": "i64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "signerChanged",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "channel",
+            "type": "pubkey"
+          },
+          {
+            "name": "signer",
+            "type": "pubkey"
+          },
+          {
+            "name": "policy",
+            "type": {
+              "defined": {
+                "name": "signerPolicy"
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "signerMode",
+      "type": {
+        "kind": "enum",
+        "variants": [
+          {
+            "name": "selfCustody"
+          },
+          {
+            "name": "managed"
+          }
+        ]
+      }
+    },
+    {
+      "name": "signerPolicy",
+      "docs": [
+        "Limits the owner puts on its voucher key. The owner can change them, or revoke the key, at any time."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "mode",
+            "type": {
+              "defined": {
+                "name": "signerMode"
+              }
+            }
+          },
+          {
+            "name": "maxSettlePerHour",
+            "docs": [
+              "Most tokens that can settle in one `RATE_WINDOW_SECS` window; 0 means no limit."
+            ],
+            "type": "u64"
+          },
+          {
+            "name": "signerExpiresAt",
+            "docs": [
+              "When non-zero, the key only signs vouchers that expire at or before this time."
+            ],
+            "type": "i64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "skipReason",
+      "type": {
+        "kind": "enum",
+        "variants": [
+          {
+            "name": "channelClosed"
+          },
+          {
+            "name": "notNewer"
+          },
+          {
+            "name": "exceedsDeposit"
+          },
+          {
+            "name": "expired"
+          },
+          {
+            "name": "signerRevoked"
+          },
+          {
+            "name": "wrongSigner"
+          },
+          {
+            "name": "outlivesSigner"
+          },
+          {
+            "name": "rateLimited"
+          },
+          {
+            "name": "settlementPending"
+          },
+          {
+            "name": "paused"
+          }
+        ]
+      }
+    },
+    {
       "name": "treasuryWithdrawn",
       "type": {
         "kind": "struct",
@@ -5262,10 +7499,33 @@ export type Cusp = {
           {
             "name": "delivered",
             "type": "u64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "voucherSkipped",
+      "docs": [
+        "A voucher in a `settle_batch` was skipped rather than failing the whole batch."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "channel",
+            "type": "pubkey"
           },
           {
-            "name": "escrowReleased",
+            "name": "cumulative",
             "type": "u64"
+          },
+          {
+            "name": "reason",
+            "type": {
+              "defined": {
+                "name": "skipReason"
+              }
+            }
           }
         ]
       }

@@ -1,4 +1,4 @@
-import { AnchorProvider, Program } from "@anchor-lang/core";
+import { AnchorProvider, Program, utils as anchorUtils } from "@anchor-lang/core";
 import BN from "bn.js";
 import {
   ASSOCIATED_TOKEN_PROGRAM_ID,
@@ -17,10 +17,12 @@ import {
   Transaction,
   TransactionInstruction,
   VersionedTransaction,
+  type VersionedTransactionResponse,
 } from "@solana/web3.js";
 
-import { BPF_LOADER_UPGRADEABLE_PROGRAM_ID, CUSP_PROGRAM_ID } from "./constants";
-import { bidCommitment, bytesToHex, hexToBytes, modelHash, randomSalt, voucherMessage, type Voucher } from "./crypto";
+import { BPF_LOADER_UPGRADEABLE_PROGRAM_ID, CUSP_PROGRAM_ID, LEGACY_BATCH, MAX_RECEIPT_SIGNERS } from "./constants";
+import { bidCommitment, bytesToHex, hexToBytes, modelHash, randomSalt, voucherExpiry, voucherMessage, type Voucher } from "./crypto";
+import { blockClock, haltedSecs, isFrozen, isPaused } from "./halts";
 import idlJson from "./idl/cusp.json";
 import type { Cusp } from "./idl/cusp";
 import { CuspPdas } from "./pda";
@@ -38,6 +40,7 @@ import type {
   ModelView,
   ProviderView,
   SealedBid,
+  SignerPolicy,
   TxResult,
 } from "./types";
 import { TOKENS_PER_PRICE_UNIT } from "./constants";
@@ -88,21 +91,29 @@ function errorCode(logs: string[]): string | null {
   return null;
 }
 
+/** Economic and timing parameters. Roles are not here: each has its own setter (`setRole`). */
 export interface ConfigParamsInput {
-  guardian: PublicKey;
-  attestor: PublicKey;
-  feeRecipient: PublicKey;
   primaryFeeBps: number;
   resaleFeeBps: number;
   advanceBps: number;
   bondBps: number;
   penaltyBps: number;
   maxDevShareBps: number;
+  /** P-17: `bond + fee >= advance + margin` and `penalty + fee >= margin`, so a full default costs the margin. */
+  bondMarginBps: number;
+  /** P-17: `minTpm x window minutes x 10,000 >= quantity x coverage`. */
+  minTpmCoverageBps: number;
+  /** P-17: availability a block starts with until attested; scales what a provider gets for expired claims. */
+  defaultAvailabilityBps: number;
   minProviderBond: bigint;
   minBidDeposit: bigint;
   channelDisputeSecs: number;
   settleGraceSecs: number;
   clearGraceSecs: number;
+  /** Halts stop a block's clock by at most this much. */
+  maxClockStopSecs: number;
+  /** Holders of expired claims can redeem the withheld escrow for this long after settlement. */
+  expiryClaimSecs: number;
 }
 
 /** The keys that hold protocol roles. In production each is a separate key; the admin is a Squads vault. */
@@ -110,27 +121,49 @@ export interface ProtocolRoles {
   guardian: PublicKey;
   attestor: PublicKey;
   feeRecipient: PublicKey;
+  /** Freezes in an emergency, lifts a pause, removes the guardian or the attestor. */
+  emergency: PublicKey;
 }
 
-/** The product doc's parameters: 5% primary fee, 1% resale fee, 30% advance, 20% bond, 50% penalty. */
-export function defaultConfigParams(roles: ProtocolRoles, overrides: Partial<ConfigParamsInput> = {}): ConfigParamsInput {
+export type RoleName = "guardian" | "attestor" | "feeRecipient" | "emergency";
+
+/**
+ * Default parameters: 5% primary fee, 1% resale fee, 30% advance, 50% penalty, and the P-17 shape of decision K8's
+ * recommended option: a 35% bond (the advance net of the fee plus a 10-point margin) and a throughput floor covering
+ * 1.5x the quantity. The program enforces the relations; the numbers are provisional until K8 is decided.
+ */
+export function defaultConfigParams(overrides: Partial<ConfigParamsInput> = {}): ConfigParamsInput {
   return {
-    guardian: roles.guardian,
-    attestor: roles.attestor,
-    feeRecipient: roles.feeRecipient,
     primaryFeeBps: 500,
     resaleFeeBps: 100,
     advanceBps: 3_000,
-    bondBps: 2_000,
+    bondBps: 3_500,
     penaltyBps: 5_000,
     maxDevShareBps: 5_000,
+    bondMarginBps: 1_000,
+    minTpmCoverageBps: 15_000,
+    defaultAvailabilityBps: 10_000,
     minProviderBond: 10_000_000n,
     minBidDeposit: 1_000_000n,
     channelDisputeSecs: 3_600,
     settleGraceSecs: 3_600,
     clearGraceSecs: 3_600,
+    maxClockStopSecs: 7 * 86_400,
+    expiryClaimSecs: 30 * 86_400,
     ...overrides,
   };
+}
+
+/** A self-custody voucher key with no cap and no expiry. */
+export const OPEN_SIGNER_POLICY: SignerPolicy = { mode: "selfCustody", maxSettlePerHour: 0n, signerExpiresAt: 0 };
+
+/** The smallest `minTpm` that covers `quantity` over the window at the protocol's coverage. */
+export function minTpmFor(quantity: bigint, windowSecs: number, coverageBps: number): bigint {
+  const minutes = BigInt(Math.floor(windowSecs / 60));
+  if (minutes === 0n) throw new Error("window shorter than a minute");
+  const need = quantity * BigInt(coverageBps);
+  const per = minutes * 10_000n;
+  return (need + per - 1n) / per;
 }
 
 export interface ListBlockInput {
@@ -184,6 +217,12 @@ export interface CuspClient {
   getBlock(block: PublicKey): Promise<BlockView | null>;
   listBlocks(filter?: { provider?: PublicKey; model?: PublicKey; state?: BlockState }): Promise<BlockView[]>;
   blockPhase(block: BlockView, now?: number): Promise<BlockPhase>;
+  /** The block's clock: chain time less protocol halts since listing, capped at the block's `maxClockStopSecs`. */
+  blockTime(b: Pick<BlockView, "haltBase" | "maxClockStopSecs">, now?: number): Promise<number>;
+  /** The CUSP events a confirmed transaction emitted (read from its event self-CPIs). */
+  eventsOf(signature: string): Promise<CuspEvent[]>;
+  /** Decode the CUSP events in a transaction already fetched with `getTransaction(s)`. */
+  decodeEvents(tx: VersionedTransactionResponse): CuspEvent[];
   getBook(block: PublicKey): Promise<BookEntryView[]>;
   getBid(block: PublicKey, bidder: PublicKey): Promise<BidView | null>;
   getChannel(block: PublicKey, owner: PublicKey): Promise<ChannelView | null>;
@@ -200,14 +239,24 @@ export interface CuspClient {
 
   // Governance and the verification service.
   /** Signed by the program's upgrade authority. `admin` may be another key, such as a Squads vault. */
-  initConfig(input: { usdcMint: PublicKey; admin: PublicKey; params: ConfigParamsInput }): Promise<TxResult>;
+  initConfig(input: { usdcMint: PublicKey; admin: PublicKey; roles: ProtocolRoles; params: ConfigParamsInput }): Promise<TxResult>;
+  /** Admin: economic and timing parameters only; roles change one at a time with `setRole`. */
   updateConfig(params: ConfigParamsInput): Promise<TxResult>;
+  /** Admin: give a role to a key. */
+  setRole(role: RoleName, key: PublicKey): Promise<TxResult>;
   /** Step one of an admin handover; `PublicKey.default` cancels a pending one. */
   proposeAdmin(newAdmin: PublicKey): Promise<TxResult>;
   /** Step two, signed by the proposed admin. */
   acceptAdmin(): Promise<TxResult>;
-  /** Guardian or admin can pause; only the admin can unpause. */
+  /** The guardian starts a 72 h pause it cannot extend; the admin can pause or renew. The admin or the emergency key
+   * lifts it. While paused, channels with a close pending still settle, and block clocks stop. */
   setPaused(paused: boolean): Promise<TxResult>;
+  /** Emergency key: halt everything, exits included, for 72 h. No renewal while it holds. */
+  freeze(): Promise<TxResult>;
+  /** Emergency key or admin: lift a freeze early. */
+  unfreeze(): Promise<TxResult>;
+  /** Emergency key: remove the guardian or the attestor (the admin appoints a replacement with `setRole`). */
+  removeRole(role: "guardian" | "attestor"): Promise<TxResult>;
   /** Pays protocol fees to the configured fee recipient; developer fees still owed cannot be withdrawn. */
   withdrawTreasury(amount: bigint): Promise<TxResult>;
   /** Admin: confirm (or revoke) a model's developer route, which turns its developer share on or off. */
@@ -216,31 +265,49 @@ export interface CuspClient {
   claimDevFees(modelIdOrAddress: string | PublicKey): Promise<TxResult>;
   reportMiss(input: { block: PublicKey; channel: PublicKey; tokens: bigint; evidence: string }): Promise<TxResult>;
   attestProvider(input: AttestationInputView): Promise<TxResult>;
+  /** Attestor: the provider's availability over the block's window, bps. Scales the expiry payout (P-17). */
+  attestAvailability(input: { block: PublicKey; availabilityBps: number; evidence: string }): Promise<TxResult>;
 
   // Models: open registration with a developer funding route.
   registerModel(input: { modelId: string; weightsHash: string; developer: PublicKey; devShareBps: number }): Promise<TxResult & { model: PublicKey }>;
   updateModel(input: { modelId: string; newDeveloper: PublicKey; devShareBps: number }): Promise<TxResult>;
 
   // Providers.
-  registerProvider(input: { name: string; endpoint: string; receiptSigner: PublicKey; bond: bigint }): Promise<TxResult & { provider: PublicKey }>;
+  /** `manifestHash` is `manifestHash(manifest)` of the provider's off-chain manifest (endpoints live there). */
+  registerProvider(input: { name: string; manifestHash: Uint8Array; receiptSigners: PublicKey[]; statementSigner?: PublicKey; bond: bigint }): Promise<TxResult & { provider: PublicKey }>;
   topUpBond(amount: bigint): Promise<TxResult>;
   withdrawBond(amount: bigint): Promise<TxResult>;
-  updateProvider(input: { name?: string; endpoint?: string; receiptSigner?: PublicKey }): Promise<TxResult>;
+  updateProvider(input: { name?: string; manifestHash?: Uint8Array; receiptSigners?: PublicKey[]; statementSigner?: PublicKey }): Promise<TxResult>;
 
   // Primary sale.
   listBlock(input: ListBlockInput): Promise<TxResult & { block: PublicKey; blockId: bigint; claimMint: PublicKey }>;
-  /** `deposit` defaults to the bid's value or the protocol's minimum deposit, whichever is larger. */
-  commitBid(input: { block: PublicKey; price: bigint; qty: bigint; deposit?: bigint }): Promise<TxResult & { sealed: SealedBid }>;
+  /** `deposit` defaults to the bid's value or the protocol's minimum deposit, whichever is larger. Creates the
+   * bidder's claim account too. `bidder` defaults to this wallet; when it is another key (an app sponsoring its
+   * user's rent), pass its keypair in `signers`. */
+  commitBid(input: { block: PublicKey; price: bigint; qty: bigint; deposit?: bigint; bidder?: Keypair }): Promise<TxResult & { sealed: SealedBid }>;
   revealBid(sealed: SealedBid): Promise<TxResult>;
   clearAuction(block: PublicKey): Promise<TxResult>;
   settleBid(block: PublicKey, bidder: PublicKey): Promise<TxResult>;
   cancelBlock(block: PublicKey): Promise<TxResult>;
 
   // Redemption through payment channels.
-  openChannel(input: { block: PublicKey; amount: bigint; signer: PublicKey }): Promise<TxResult & { channel: PublicKey }>;
+  /** `policy` defaults to self-custody with no limits. `owner` defaults to this wallet; another owner (an app
+   * sponsoring its user's rent) signs too. */
+  openChannel(input: { block: PublicKey; amount: bigint; signer: PublicKey; policy?: SignerPolicy; owner?: Keypair }): Promise<TxResult & { channel: PublicKey }>;
   fundChannel(input: { block: PublicKey; amount: bigint }): Promise<TxResult>;
-  /** Settle buyer-signed vouchers on chain, two per transaction. Anyone can relay them. */
+  /** Settle buyer-signed vouchers on chain, one `settle_channel` each, two per transaction. Anyone can relay them. */
   settleVouchers(vouchers: Voucher[]): Promise<TxResult[]>;
+  /** Settle vouchers with `settle_batch`: grouped by block, `LEGACY_BATCH` per legacy transaction. Entries that can
+   * no longer settle are skipped on chain (`VoucherSkipped`) instead of failing the batch. */
+  settleBatch(vouchers: Voucher[]): Promise<TxResult[]>;
+  /** Owner: replace the voucher key and its policy, effective at once. */
+  setSigner(input: { block: PublicKey; signer: PublicKey; policy?: SignerPolicy }): Promise<TxResult>;
+  /** Owner: revoke the voucher key at once; nothing settles until a new one is set. */
+  revokeSigner(block: PublicKey): Promise<TxResult>;
+  /** Anyone: apply a managed settlement once its 24 h lock is over. */
+  finalizeSettlement(block: PublicKey, owner: PublicKey): Promise<TxResult>;
+  /** Guardian or admin: cancel a managed settlement during its lock. */
+  cancelSettlement(block: PublicKey, owner: PublicKey): Promise<TxResult>;
   requestCloseChannel(block: PublicKey): Promise<TxResult>;
   /** Close your channel; once the block is settled anyone may close any channel (`owner`), returning its rent. */
   closeChannel(block: PublicKey, owner?: PublicKey): Promise<TxResult>;
@@ -254,7 +321,12 @@ export interface CuspClient {
 
   // Window-end settlement.
   settleBlock(block: PublicKey): Promise<TxResult>;
-  /** Close a finished block once nothing depends on it; rent goes to the provider, dust to the treasury. */
+  /** Anyone: move a block's accrued fees to the treasury and its counters to the model and config. */
+  sweepFees(block: PublicKey): Promise<TxResult>;
+  /** Holder: burn expired claims for a pro-rata share of the escrow withheld for them (P-17). */
+  redeemExpired(block: PublicKey, tokens: bigint): Promise<TxResult>;
+  /** Close a finished block once nothing depends on it; sweeps first when needed. Rent goes to the provider, dust and
+   * expiry escrow unclaimed after its window to the treasury. */
   closeBlock(block: PublicKey): Promise<TxResult>;
 }
 
@@ -339,6 +411,11 @@ class AnchorCuspClient implements CuspClient {
     return this.program.methods;
   }
 
+  /** The two accounts `emit_cpi!` adds to every instruction. */
+  private get evt() {
+    return { eventAuthority: this.pdas.eventAuthority(), program: this.programId };
+  }
+
   private ata(owner: PublicKey, mint: PublicKey): PublicKey {
     return getAssociatedTokenAddressSync(mint, owner, true, TOKEN_PROGRAM_ID, ASSOCIATED_TOKEN_PROGRAM_ID);
   }
@@ -370,6 +447,34 @@ class AnchorCuspClient implements CuspClient {
 
   // ---------------------------------------------------------------- reads
 
+  /**
+   * The CUSP events a confirmed transaction emitted. Events are self-CPIs signed by the event authority
+   * (`emit_cpi!`), so they are read from the inner instructions, not from logs, and cannot be forged by a log line.
+   */
+  async eventsOf(signature: string): Promise<CuspEvent[]> {
+    const tx = await this.connection.getTransaction(signature, { commitment: "confirmed", maxSupportedTransactionVersion: 0 });
+    return tx ? this.decodeEvents(tx) : [];
+  }
+
+  /** Decode the CUSP events in a transaction fetched with `getTransaction`. */
+  decodeEvents(tx: VersionedTransactionResponse): CuspEvent[] {
+    const keys = tx.transaction.message.getAccountKeys({ accountKeysFromLookups: tx.meta?.loadedAddresses }).keySegments().flat();
+    const authority = this.pdas.eventAuthority();
+    const out: CuspEvent[] = [];
+    for (const group of tx.meta?.innerInstructions ?? []) {
+      for (const ix of group.instructions) {
+        if (!keys[ix.programIdIndex]?.equals(this.programId)) continue;
+        // The program checks that the event authority signed; a lookalike CPI from another program never reaches here.
+        if (ix.accounts.length !== 1 || !keys[ix.accounts[0]]?.equals(authority)) continue;
+        const data = anchorUtils.bytes.bs58.decode(ix.data);
+        if (data.length < 8 || !EVENT_IX_TAG.every((b, i) => data[i] === b)) continue;
+        const ev = this.program.coder.events.decode(Buffer.from(data.subarray(8)).toString("base64"));
+        if (ev) out.push(ev as CuspEvent);
+      }
+    }
+    return out;
+  }
+
   async chainTime(): Promise<number> {
     const slot = await this.connection.getSlot(this.commitment);
     const t = await this.connection.getBlockTime(slot);
@@ -388,7 +493,15 @@ class AnchorCuspClient implements CuspClient {
       treasury: c.treasury,
       feeRecipient: c.feeRecipient,
       attestor: c.attestor,
-      paused: c.paused,
+      emergency: c.emergency,
+      paused: false,
+      pauseSet: c.paused,
+      pauseExpiresAt: num(c.pauseExpiresAt),
+      frozen: false,
+      frozenUntil: num(c.frozenUntil),
+      haltedSecs: 0,
+      haltAccumSecs: num(c.haltAccumSecs),
+      haltStartedAt: num(c.haltStartedAt),
       minBidDeposit: big(c.minBidDeposit),
       devOwed: big(c.devOwed),
       primaryFeeBps: c.primaryFeeBps,
@@ -397,16 +510,27 @@ class AnchorCuspClient implements CuspClient {
       bondBps: c.bondBps,
       penaltyBps: c.penaltyBps,
       maxDevShareBps: c.maxDevShareBps,
+      bondMarginBps: c.bondMarginBps,
+      minTpmCoverageBps: c.minTpmCoverageBps,
+      defaultAvailabilityBps: c.defaultAvailabilityBps,
       minProviderBond: big(c.minProviderBond),
       channelDisputeSecs: num(c.channelDisputeSecs),
       settleGraceSecs: num(c.settleGraceSecs),
       clearGraceSecs: num(c.clearGraceSecs),
+      maxClockStopSecs: num(c.maxClockStopSecs),
+      expiryClaimSecs: num(c.expiryClaimSecs),
       providers: big(c.providers),
       blocks: big(c.blocks),
       models: big(c.models),
       feesCollected: big(c.feesCollected),
       devFeesPaid: big(c.devFeesPaid),
     };
+    // Pauses and freezes lapse on their own: report what holds now, on the chain clock.
+    const now = await this.chainTime();
+    const halt = { paused: view.pauseSet, pauseExpiresAt: view.pauseExpiresAt, frozenUntil: view.frozenUntil, haltAccumSecs: view.haltAccumSecs, haltStartedAt: view.haltStartedAt };
+    view.paused = isPaused(halt, now);
+    view.frozen = isFrozen(halt, now);
+    view.haltedSecs = haltedSecs(halt, now);
     this.configCache = view;
     return view;
   }
@@ -444,9 +568,10 @@ class AnchorCuspClient implements CuspClient {
     const v = {
       address,
       authority: p.authority,
-      receiptSigner: p.receiptSigner,
+      receiptSigners: (p.receiptSigners as PublicKey[]).filter((k) => !k.equals(PublicKey.default)),
+      statementSigner: p.statementSigner,
+      manifestHash: bytesToHex(Uint8Array.from(p.manifestHash)),
       name: p.name,
-      endpoint: p.endpoint,
       bondVault: p.bondVault,
       bondTotal: big(p.bondTotal),
       earned: big(p.earned),
@@ -516,6 +641,9 @@ class AnchorCuspClient implements CuspClient {
       channelDisputeSecs: num(b.channelDisputeSecs),
       settleGraceSecs: num(b.settleGraceSecs),
       clearGraceSecs: num(b.clearGraceSecs),
+      maxClockStopSecs: num(b.maxClockStopSecs),
+      expiryClaimSecs: num(b.expiryClaimSecs),
+      haltBase: num(b.haltBase),
       state: stateName(b.state),
       bidsCommitted: b.bidsCommitted,
       bidsRevealed: b.bidsRevealed,
@@ -545,6 +673,16 @@ class AnchorCuspClient implements CuspClient {
       openListings: b.openListings,
       refundChannels: b.refundChannels,
       refundsClaimed: b.refundsClaimed,
+      feesAccrued: big(b.feesAccrued),
+      devFeesAccrued: big(b.devFeesAccrued),
+      feesSwept: big(b.feesSwept),
+      needsSweep: big(b.feesAccrued) !== big(b.feesSwept) || big(b.syncedSold) !== big(b.sold) || big(b.syncedDelivered) !== big(b.delivered) || !b.counted,
+      availabilityBps: b.availabilityBps,
+      availabilityAttested: b.availabilityAttested,
+      expiryPool: big(b.expiryPool),
+      expiryPaid: big(b.expiryPaid),
+      expiryRedeemed: big(b.expiryRedeemed),
+      pendingSettlements: b.pendingSettlements,
     };
   }
 
@@ -564,8 +702,15 @@ class AnchorCuspClient implements CuspClient {
       .sort((a, b) => b.commitEnd - a.commitEnd);
   }
 
+  async blockTime(b: Pick<BlockView, "haltBase" | "maxClockStopSecs">, now?: number): Promise<number> {
+    const wall = now ?? (await this.chainTime());
+    const c = await this.getConfig();
+    return blockClock(b, { ...c, paused: c.pauseSet }, wall);
+  }
+
   async blockPhase(b: BlockView, now?: number): Promise<BlockPhase> {
-    const t = now ?? (await this.chainTime());
+    // Deadlines are on the block's clock, which halts stop (up to the block's cap).
+    const t = await this.blockTime(b, now);
     if (b.state === "cancelled") return "cancelled";
     if (b.state === "settled") return "settled";
     if (b.state === "bidding") return t < b.commitEnd ? "commit" : t < b.revealEnd ? "reveal" : "clearing";
@@ -588,6 +733,7 @@ class AnchorCuspClient implements CuspClient {
       address,
       block: b.block,
       bidder: b.bidder,
+      rentPayer: b.rentPayer,
       commitment: bytesToHex(Uint8Array.from(b.commitment)),
       deposit: big(b.deposit),
       price: big(b.price),
@@ -601,16 +747,22 @@ class AnchorCuspClient implements CuspClient {
     const deposited = big(c.deposited);
     const settled = big(c.settled);
     const missed = big(c.missed);
+    const pending = big(c.pendingCumulative);
+    const committed = pending > settled ? pending : settled;
     return {
       address,
       block: c.block,
       owner: c.owner,
+      rentPayer: c.rentPayer,
       signer: c.signer,
+      policy: policyView(c.policy),
       vault: c.vault,
       deposited,
       settled,
       missed,
-      available: deposited - settled - missed,
+      pendingCumulative: committed,
+      pendingSince: num(c.pendingSince),
+      available: deposited - committed - missed,
       refundPaid: c.refundPaid,
       closeRequestedAt: num(c.closeRequestedAt),
       openedAt: num(c.openedAt),
@@ -630,7 +782,8 @@ class AnchorCuspClient implements CuspClient {
     const filters = [];
     if (filter.block) filters.push({ memcmp: { offset: 8, bytes: filter.block.toBase58() } });
     if (filter.owner) filters.push({ memcmp: { offset: 8 + 32, bytes: filter.owner.toBase58() } });
-    if (filter.signer) filters.push({ memcmp: { offset: 8 + 64, bytes: filter.signer.toBase58() } });
+    // block, owner, rent_payer, then signer.
+    if (filter.signer) filters.push({ memcmp: { offset: 8 + 96, bytes: filter.signer.toBase58() } });
     const all = await this.program.account.channel.all(filters);
     return all.map((a) => this.channelView(a.publicKey, a.account));
   }
@@ -640,6 +793,7 @@ class AnchorCuspClient implements CuspClient {
       address,
       block: l.block,
       seller: l.seller,
+      rentPayer: l.rentPayer,
       listingId: big(l.listingId),
       vault: l.vault,
       price: big(l.price),
@@ -724,20 +878,22 @@ class AnchorCuspClient implements CuspClient {
 
   private configArgs(p: ConfigParamsInput) {
     return {
-      guardian: p.guardian,
-      attestor: p.attestor,
-      feeRecipient: p.feeRecipient,
       primaryFeeBps: p.primaryFeeBps,
       resaleFeeBps: p.resaleFeeBps,
       advanceBps: p.advanceBps,
       bondBps: p.bondBps,
       penaltyBps: p.penaltyBps,
       maxDevShareBps: p.maxDevShareBps,
+      bondMarginBps: p.bondMarginBps,
+      minTpmCoverageBps: p.minTpmCoverageBps,
+      defaultAvailabilityBps: p.defaultAvailabilityBps,
       minProviderBond: bn(p.minProviderBond),
       minBidDeposit: bn(p.minBidDeposit),
       channelDisputeSecs: bn(p.channelDisputeSecs),
       settleGraceSecs: bn(p.settleGraceSecs),
       clearGraceSecs: bn(p.clearGraceSecs),
+      maxClockStopSecs: bn(p.maxClockStopSecs),
+      expiryClaimSecs: bn(p.expiryClaimSecs),
     };
   }
 
@@ -759,41 +915,67 @@ class AnchorCuspClient implements CuspClient {
     return r;
   }
 
-  async initConfig(input: { usdcMint: PublicKey; admin: PublicKey; params: ConfigParamsInput }): Promise<TxResult> {
+  async initConfig(input: { usdcMint: PublicKey; admin: PublicKey; roles: ProtocolRoles; params: ConfigParamsInput }): Promise<TxResult> {
     const ix = await this.m
-      .initConfig(input.admin, this.configArgs(input.params))
+      .initConfig(input.admin, { ...input.roles }, this.configArgs(input.params))
       .accountsStrict({
         authority: this.walletKey,
-        program: this.programId,
+        cuspProgram: this.programId,
         programData: this.programDataAddress(),
         config: this.pdas.config(),
         usdcMint: input.usdcMint,
         treasury: this.pdas.treasury(),
         tokenProgram: TOKEN_PROGRAM_ID,
         systemProgram: SystemProgram.programId,
+        ...this.evt,
       })
       .instruction();
     return this.adminSend(ix);
   }
 
+  private adminOnly() {
+    return { admin: this.walletKey, config: this.pdas.config(), ...this.evt };
+  }
+
+  private emergencyOnly() {
+    return { signer: this.walletKey, config: this.pdas.config(), ...this.evt };
+  }
+
   async updateConfig(params: ConfigParamsInput): Promise<TxResult> {
-    const ix = await this.m.updateConfig(this.configArgs(params)).accountsStrict({ admin: this.walletKey, config: this.pdas.config() }).instruction();
+    const ix = await this.m.updateConfig(this.configArgs(params)).accountsStrict(this.adminOnly()).instruction();
+    return this.adminSend(ix);
+  }
+
+  async setRole(role: RoleName, key: PublicKey): Promise<TxResult> {
+    const ix = await this.m.setRole(roleArg(role), key).accountsStrict(this.adminOnly()).instruction();
     return this.adminSend(ix);
   }
 
   async proposeAdmin(newAdmin: PublicKey): Promise<TxResult> {
-    const ix = await this.m.proposeAdmin(newAdmin).accountsStrict({ admin: this.walletKey, config: this.pdas.config() }).instruction();
+    const ix = await this.m.proposeAdmin(newAdmin).accountsStrict(this.adminOnly()).instruction();
     return this.adminSend(ix);
   }
 
   async acceptAdmin(): Promise<TxResult> {
-    const ix = await this.m.acceptAdmin().accountsStrict({ pendingAdmin: this.walletKey, config: this.pdas.config() }).instruction();
+    const ix = await this.m.acceptAdmin().accountsStrict({ pendingAdmin: this.walletKey, config: this.pdas.config(), ...this.evt }).instruction();
     return this.adminSend(ix);
   }
 
   async setPaused(paused: boolean): Promise<TxResult> {
-    const ix = await this.m.setPaused(paused).accountsStrict({ signer: this.walletKey, config: this.pdas.config() }).instruction();
+    const ix = await this.m.setPaused(paused).accountsStrict(this.emergencyOnly()).instruction();
     return this.adminSend(ix);
+  }
+
+  async freeze(): Promise<TxResult> {
+    return this.adminSend(await this.m.freeze().accountsStrict(this.emergencyOnly()).instruction());
+  }
+
+  async unfreeze(): Promise<TxResult> {
+    return this.adminSend(await this.m.unfreeze().accountsStrict(this.emergencyOnly()).instruction());
+  }
+
+  async removeRole(role: "guardian" | "attestor"): Promise<TxResult> {
+    return this.adminSend(await this.m.removeRole(roleArg(role)).accountsStrict(this.emergencyOnly()).instruction());
   }
 
   async withdrawTreasury(amount: bigint): Promise<TxResult> {
@@ -807,6 +989,7 @@ class AnchorCuspClient implements CuspClient {
         treasury: c.treasury,
         destination: this.ata(c.feeRecipient, c.usdcMint),
         tokenProgram: TOKEN_PROGRAM_ID,
+        ...this.evt,
       })
       .instruction();
     return this.send([this.ensureAta(c.feeRecipient, c.usdcMint), ix]);
@@ -814,7 +997,7 @@ class AnchorCuspClient implements CuspClient {
 
   async verifyModel(modelIdOrAddress: string | PublicKey, verified: boolean): Promise<TxResult> {
     const model = typeof modelIdOrAddress === "string" ? this.pdas.model(modelIdOrAddress) : modelIdOrAddress;
-    const ix = await this.m.verifyModel(verified).accountsStrict({ admin: this.walletKey, config: this.pdas.config(), model }).instruction();
+    const ix = await this.m.verifyModel(verified).accountsStrict({ admin: this.walletKey, config: this.pdas.config(), model, ...this.evt }).instruction();
     return this.send([ix]);
   }
 
@@ -830,6 +1013,7 @@ class AnchorCuspClient implements CuspClient {
         treasury: this.pdas.treasury(),
         developerUsdc: this.ata(model.developer, usdc),
         tokenProgram: TOKEN_PROGRAM_ID,
+        ...this.evt,
       })
       .instruction();
     return this.send([this.ensureAta(model.developer, usdc), ix]);
@@ -839,7 +1023,7 @@ class AnchorCuspClient implements CuspClient {
     const b = await this.mustBlock(input.block);
     const ix = await this.m
       .reportMiss(bn(input.tokens), hex32(input.evidence))
-      .accountsStrict({ attestor: this.walletKey, config: this.pdas.config(), provider: b.provider, block: input.block, channel: input.channel })
+      .accountsStrict({ attestor: this.walletKey, config: this.pdas.config(), provider: b.provider, block: input.block, channel: input.channel, ...this.evt })
       .instruction();
     return this.send([ix]);
   }
@@ -856,7 +1040,15 @@ class AnchorCuspClient implements CuspClient {
         spotFailed: a.spotFailed,
         evidence: hex32(a.evidence),
       })
-      .accountsStrict({ attestor: this.walletKey, config: this.pdas.config(), provider: a.provider })
+      .accountsStrict({ attestor: this.walletKey, config: this.pdas.config(), provider: a.provider, ...this.evt })
+      .instruction();
+    return this.send([ix]);
+  }
+
+  async attestAvailability(input: { block: PublicKey; availabilityBps: number; evidence: string }): Promise<TxResult> {
+    const ix = await this.m
+      .attestAvailability(input.availabilityBps, hex32(input.evidence))
+      .accountsStrict({ attestor: this.walletKey, config: this.pdas.config(), block: input.block, ...this.evt })
       .instruction();
     return this.send([ix]);
   }
@@ -867,7 +1059,7 @@ class AnchorCuspClient implements CuspClient {
     const model = this.pdas.model(input.modelId);
     const ix = await this.m
       .registerModel(Array.from(modelHash(input.modelId)), input.modelId, hex32(input.weightsHash), input.developer, input.devShareBps)
-      .accountsStrict({ registrar: this.walletKey, config: this.pdas.config(), model, systemProgram: SystemProgram.programId })
+      .accountsStrict({ registrar: this.walletKey, config: this.pdas.config(), model, systemProgram: SystemProgram.programId, ...this.evt })
       .instruction();
     const usdc = await this.usdcMint();
     // The developer's USDC account must exist for fee routing.
@@ -893,14 +1085,16 @@ class AnchorCuspClient implements CuspClient {
       bondVault: this.pdas.bondVault(provider),
       authorityUsdc: this.ata(this.walletKey, usdc),
       tokenProgram: TOKEN_PROGRAM_ID,
+      ...this.evt,
     };
   }
 
-  async registerProvider(input: { name: string; endpoint: string; receiptSigner: PublicKey; bond: bigint }): Promise<TxResult & { provider: PublicKey }> {
+  async registerProvider(input: { name: string; manifestHash: Uint8Array; receiptSigners: PublicKey[]; statementSigner?: PublicKey; bond: bigint }): Promise<TxResult & { provider: PublicKey }> {
     const usdc = await this.usdcMint();
     const provider = this.pdas.provider(this.walletKey);
+    if (input.receiptSigners.length > MAX_RECEIPT_SIGNERS) throw new Error(`at most ${MAX_RECEIPT_SIGNERS} receipt signers`);
     const ix = await this.m
-      .registerProvider(input.name, input.endpoint, input.receiptSigner, bn(input.bond))
+      .registerProvider(input.name, Array.from(input.manifestHash), input.receiptSigners, input.statementSigner ?? this.walletKey, bn(input.bond))
       .accountsStrict({ ...this.bondAccounts(usdc), systemProgram: SystemProgram.programId })
       .instruction();
     return { ...(await this.send([ix])), provider };
@@ -916,10 +1110,10 @@ class AnchorCuspClient implements CuspClient {
     return this.send([ix]);
   }
 
-  async updateProvider(input: { name?: string; endpoint?: string; receiptSigner?: PublicKey }): Promise<TxResult> {
+  async updateProvider(input: { name?: string; manifestHash?: Uint8Array; receiptSigners?: PublicKey[]; statementSigner?: PublicKey }): Promise<TxResult> {
     const ix = await this.m
-      .updateProvider(input.name ?? null, input.endpoint ?? null, input.receiptSigner ?? null)
-      .accountsStrict({ authority: this.walletKey, provider: this.pdas.provider(this.walletKey) })
+      .updateProvider(input.name ?? null, input.manifestHash ? Array.from(input.manifestHash) : null, input.receiptSigners ?? null, input.statementSigner ?? null)
+      .accountsStrict({ authority: this.walletKey, provider: this.pdas.provider(this.walletKey), ...this.evt })
       .instruction();
     return this.send([ix]);
   }
@@ -957,15 +1151,18 @@ class AnchorCuspClient implements CuspClient {
         book: this.pdas.book(block),
         tokenProgram: TOKEN_PROGRAM_ID,
         systemProgram: SystemProgram.programId,
+        ...this.evt,
       })
       .instruction();
     return { ...(await this.send([ix])), block, blockId, claimMint: this.pdas.claimMint(block) };
   }
 
-  async commitBid(input: { block: PublicKey; price: bigint; qty: bigint; deposit?: bigint }): Promise<TxResult & { sealed: SealedBid }> {
+  async commitBid(input: { block: PublicKey; price: bigint; qty: bigint; deposit?: bigint; bidder?: Keypair }): Promise<TxResult & { sealed: SealedBid }> {
     const usdc = await this.usdcMint();
     const salt = randomSalt();
-    const commitment = bidCommitment(input.block, this.walletKey, input.price, input.qty, salt);
+    const bidder = input.bidder?.publicKey ?? this.walletKey;
+    const claimMint = this.pdas.claimMint(input.block);
+    const commitment = bidCommitment(input.block, bidder, input.price, input.qty, salt);
     // Default deposit: the bid's value, but at least the protocol minimum (any excess is refunded at settlement).
     const value = (input.qty * input.price + TOKENS_PER_PRICE_UNIT - 1n) / TOKENS_PER_PRICE_UNIT;
     const minimum = (await this.cachedConfig()).minBidDeposit;
@@ -973,34 +1170,39 @@ class AnchorCuspClient implements CuspClient {
     const ix = await this.m
       .commitBid(Array.from(commitment), bn(deposit))
       .accountsStrict({
-        bidder: this.walletKey,
+        payer: this.walletKey,
+        bidder,
         config: this.pdas.config(),
         usdcMint: usdc,
         block: input.block,
-        bid: this.pdas.bid(input.block, this.walletKey),
+        bid: this.pdas.bid(input.block, bidder),
         escrow: this.pdas.escrow(input.block),
-        bidderUsdc: this.ata(this.walletKey, usdc),
+        bidderUsdc: this.ata(bidder, usdc),
+        claimMint,
+        bidderClaims: this.ata(bidder, claimMint),
         tokenProgram: TOKEN_PROGRAM_ID,
+        associatedTokenProgram: ASSOCIATED_TOKEN_PROGRAM_ID,
         systemProgram: SystemProgram.programId,
+        ...this.evt,
       })
       .instruction();
     const sealed: SealedBid = {
       block: input.block.toBase58(),
-      bidder: this.walletKey.toBase58(),
+      bidder: bidder.toBase58(),
       price: input.price.toString(),
       qty: input.qty.toString(),
       deposit: deposit.toString(),
       salt: bytesToHex(salt),
       commitment: bytesToHex(commitment),
     };
-    return { ...(await this.send([ix])), sealed };
+    return { ...(await this.send([ix], input.bidder ? [input.bidder] : [])), sealed };
   }
 
   async revealBid(sealed: SealedBid): Promise<TxResult> {
     const block = new PublicKey(sealed.block);
     const ix = await this.m
       .revealBid(bn(BigInt(sealed.price)), bn(BigInt(sealed.qty)), hex32(sealed.salt))
-      .accountsStrict({ bidder: this.walletKey, config: this.pdas.config(), block, bid: this.pdas.bid(block, this.walletKey), book: this.pdas.book(block) })
+      .accountsStrict({ bidder: this.walletKey, config: this.pdas.config(), block, bid: this.pdas.bid(block, this.walletKey), book: this.pdas.book(block), ...this.evt })
       .instruction();
     return this.send([ix]);
   }
@@ -1020,8 +1222,8 @@ class AnchorCuspClient implements CuspClient {
         block,
         book: this.pdas.book(block),
         escrow: b.escrow,
-        treasury: this.pdas.treasury(),
         tokenProgram: TOKEN_PROGRAM_ID,
+        ...this.evt,
       })
       .instruction();
     return this.send([ix]);
@@ -1030,6 +1232,8 @@ class AnchorCuspClient implements CuspClient {
   async settleBid(block: PublicKey, bidder: PublicKey): Promise<TxResult> {
     const b = await this.mustBlock(block);
     const usdc = await this.usdcMint();
+    const bid = await this.getBid(block, bidder);
+    if (!bid) throw new Error(`no bid by ${bidder.toBase58()} on ${block.toBase58()}`);
     const ix = await this.m
       .settleBid()
       .accountsStrict({
@@ -1038,8 +1242,9 @@ class AnchorCuspClient implements CuspClient {
         usdcMint: usdc,
         block,
         book: this.pdas.book(block),
-        bid: this.pdas.bid(block, bidder),
+        bid: bid.address,
         bidder,
+        rentPayer: bid.rentPayer,
         escrow: b.escrow,
         claimMint: b.claimMint,
         bidderUsdc: this.ata(bidder, usdc),
@@ -1047,6 +1252,7 @@ class AnchorCuspClient implements CuspClient {
         tokenProgram: TOKEN_PROGRAM_ID,
         associatedTokenProgram: ASSOCIATED_TOKEN_PROGRAM_ID,
         systemProgram: SystemProgram.programId,
+        ...this.evt,
       })
       .instruction();
     return this.send([ix]);
@@ -1056,31 +1262,34 @@ class AnchorCuspClient implements CuspClient {
     const b = await this.mustBlock(block);
     const ix = await this.m
       .cancelBlock()
-      .accountsStrict({ signer: this.walletKey, config: this.pdas.config(), provider: b.provider, block })
+      .accountsStrict({ signer: this.walletKey, config: this.pdas.config(), provider: b.provider, block, ...this.evt })
       .instruction();
     return this.send([ix]);
   }
 
   // ---------------------------------------------------------------- channels
 
-  async openChannel(input: { block: PublicKey; amount: bigint; signer: PublicKey }): Promise<TxResult & { channel: PublicKey }> {
+  async openChannel(input: { block: PublicKey; amount: bigint; signer: PublicKey; policy?: SignerPolicy; owner?: Keypair }): Promise<TxResult & { channel: PublicKey }> {
     const b = await this.mustBlock(input.block);
-    const channel = this.pdas.channel(input.block, this.walletKey);
+    const owner = input.owner?.publicKey ?? this.walletKey;
+    const channel = this.pdas.channel(input.block, owner);
     const ix = await this.m
-      .openChannel(bn(input.amount), input.signer)
+      .openChannel(bn(input.amount), input.signer, policyArg(input.policy ?? OPEN_SIGNER_POLICY))
       .accountsStrict({
-        owner: this.walletKey,
+        payer: this.walletKey,
+        owner,
         config: this.pdas.config(),
         block: input.block,
         channel,
         channelVault: this.pdas.channelVault(channel),
         claimMint: b.claimMint,
-        ownerClaims: this.ata(this.walletKey, b.claimMint),
+        ownerClaims: this.ata(owner, b.claimMint),
         tokenProgram: TOKEN_PROGRAM_ID,
         systemProgram: SystemProgram.programId,
+        ...this.evt,
       })
       .instruction();
-    return { ...(await this.send([ix])), channel };
+    return { ...(await this.send([ix], input.owner ? [input.owner] : [])), channel };
   }
 
   async fundChannel(input: { block: PublicKey; amount: bigint }): Promise<TxResult> {
@@ -1097,6 +1306,7 @@ class AnchorCuspClient implements CuspClient {
         claimMint: b.claimMint,
         ownerClaims: this.ata(this.walletKey, b.claimMint),
         tokenProgram: TOKEN_PROGRAM_ID,
+        ...this.evt,
       })
       .instruction();
     return this.send([ix]);
@@ -1111,20 +1321,20 @@ class AnchorCuspClient implements CuspClient {
       if (!c) throw new Error(`no channel at ${v.channel}`);
       const b = await this.mustBlock(c.block);
       const cumulative = BigInt(v.cumulative);
+      const expiresAt = voucherExpiry(v);
       const verifyIx = Ed25519Program.createInstructionWithPublicKey({
         publicKey: c.signer.toBytes(),
-        message: voucherMessage(channel, cumulative),
+        message: voucherMessage(channel, cumulative, expiresAt),
         signature: hexToBytes(v.signature),
       });
       const settleIx = await this.m
-        .settleChannel(bn(cumulative))
+        .settleChannel(bn(cumulative), bn(expiresAt))
         .accountsStrict({
           relayer: this.walletKey,
           config: this.pdas.config(),
           usdcMint: usdc,
           provider: b.provider,
           bondVault: this.pdas.bondVault(b.provider),
-          model: b.model,
           block: c.block,
           channel,
           channelVault: c.vault,
@@ -1132,6 +1342,7 @@ class AnchorCuspClient implements CuspClient {
           escrow: b.escrow,
           instructions: SYSVAR_INSTRUCTIONS_PUBKEY,
           tokenProgram: TOKEN_PROGRAM_ID,
+          ...this.evt,
         })
         .instruction();
       pairs.push([verifyIx, settleIx]);
@@ -1141,10 +1352,102 @@ class AnchorCuspClient implements CuspClient {
     return out;
   }
 
+  async settleBatch(vouchers: Voucher[]): Promise<TxResult[]> {
+    const usdc = await this.usdcMint();
+    // Group by block, keeping each channel's newest voucher.
+    const byBlock = new Map<string, { block: BlockView; entries: { channel: PublicKey; vault: PublicKey; signer: PublicKey; v: Voucher }[] }>();
+    const newest = new Map<string, Voucher>();
+    for (const v of vouchers) {
+      const prev = newest.get(v.channel);
+      if (!prev || BigInt(v.cumulative) > BigInt(prev.cumulative)) newest.set(v.channel, v);
+    }
+    for (const v of newest.values()) {
+      const channel = new PublicKey(v.channel);
+      const c = await this.getChannelAt(channel);
+      if (!c) continue; // closed since: nothing to settle
+      const key = c.block.toBase58();
+      if (!byBlock.has(key)) byBlock.set(key, { block: await this.mustBlock(c.block), entries: [] });
+      byBlock.get(key)!.entries.push({ channel, vault: c.vault, signer: c.signer, v });
+    }
+    const out: TxResult[] = [];
+    for (const { block: b, entries } of byBlock.values()) {
+      for (let i = 0; i < entries.length; i += LEGACY_BATCH) {
+        const chunk = entries.slice(i, i + LEGACY_BATCH);
+        const verifyIx = ed25519Multi(chunk.map((e) => ({ publicKey: e.signer.toBytes(), message: voucherMessage(e.channel, BigInt(e.v.cumulative), voucherExpiry(e.v)), signature: hexToBytes(e.v.signature) })));
+        const batchIx = await this.m
+          .settleBatch(chunk.map((e) => ({ cumulative: bn(BigInt(e.v.cumulative)), expiresAt: bn(voucherExpiry(e.v)) })))
+          .accountsStrict({
+            relayer: this.walletKey,
+            config: this.pdas.config(),
+            usdcMint: usdc,
+            provider: b.provider,
+            bondVault: this.pdas.bondVault(b.provider),
+            block: b.address,
+            claimMint: b.claimMint,
+            escrow: b.escrow,
+            instructions: SYSVAR_INSTRUCTIONS_PUBKEY,
+            tokenProgram: TOKEN_PROGRAM_ID,
+            ...this.evt,
+          })
+          .remainingAccounts(chunk.flatMap((e) => [
+            { pubkey: e.channel, isSigner: false, isWritable: true },
+            { pubkey: e.vault, isSigner: false, isWritable: true },
+          ]))
+          .instruction();
+        out.push(await this.send([verifyIx, batchIx]));
+      }
+    }
+    return out;
+  }
+
+  async setSigner(input: { block: PublicKey; signer: PublicKey; policy?: SignerPolicy }): Promise<TxResult> {
+    const ix = await this.m
+      .setSigner(input.signer, policyArg(input.policy ?? OPEN_SIGNER_POLICY))
+      .accountsStrict({ owner: this.walletKey, channel: this.pdas.channel(input.block, this.walletKey), ...this.evt })
+      .instruction();
+    return this.send([ix]);
+  }
+
+  async revokeSigner(block: PublicKey): Promise<TxResult> {
+    const ix = await this.m.revokeSigner().accountsStrict({ owner: this.walletKey, channel: this.pdas.channel(block, this.walletKey), ...this.evt }).instruction();
+    return this.send([ix]);
+  }
+
+  async finalizeSettlement(block: PublicKey, owner: PublicKey): Promise<TxResult> {
+    const b = await this.mustBlock(block);
+    const channel = this.pdas.channel(block, owner);
+    const ix = await this.m
+      .finalizeSettlement()
+      .accountsStrict({
+        cranker: this.walletKey,
+        config: this.pdas.config(),
+        usdcMint: await this.usdcMint(),
+        provider: b.provider,
+        bondVault: this.pdas.bondVault(b.provider),
+        block,
+        channel,
+        channelVault: this.pdas.channelVault(channel),
+        claimMint: b.claimMint,
+        escrow: b.escrow,
+        tokenProgram: TOKEN_PROGRAM_ID,
+        ...this.evt,
+      })
+      .instruction();
+    return this.send([ix]);
+  }
+
+  async cancelSettlement(block: PublicKey, owner: PublicKey): Promise<TxResult> {
+    const ix = await this.m
+      .cancelSettlement()
+      .accountsStrict({ signer: this.walletKey, config: this.pdas.config(), block, channel: this.pdas.channel(block, owner), ...this.evt })
+      .instruction();
+    return this.send([ix]);
+  }
+
   async requestCloseChannel(block: PublicKey): Promise<TxResult> {
     const ix = await this.m
       .requestCloseChannel()
-      .accountsStrict({ owner: this.walletKey, channel: this.pdas.channel(block, this.walletKey) })
+      .accountsStrict({ owner: this.walletKey, config: this.pdas.config(), block, channel: this.pdas.channel(block, this.walletKey), ...this.evt })
       .instruction();
     return this.send([ix]);
   }
@@ -1152,19 +1455,25 @@ class AnchorCuspClient implements CuspClient {
   async closeChannel(block: PublicKey, owner: PublicKey = this.walletKey): Promise<TxResult> {
     const b = await this.mustBlock(block);
     const channel = this.pdas.channel(block, owner);
-    // Before settlement unserved claims go back to the owner; after it they are burned and no claim account is needed.
-    const returning = b.state !== "settled";
+    const c = await this.getChannelAt(channel);
+    if (!c) throw new Error(`no channel at ${channel.toBase58()}`);
+    // Unserved claims go back to the owner before settlement, and after it while expired claims can still be redeemed
+    // (`redeemExpired`); otherwise they are burned and no claim account is needed.
+    const returning = b.state !== "settled" || b.expiryPool > b.expiryPaid;
     const ix = await this.m
       .closeChannel()
       .accountsStrict({
         closer: this.walletKey,
         owner,
+        rentPayer: c.rentPayer,
+        config: this.pdas.config(),
         block,
         channel,
         channelVault: this.pdas.channelVault(channel),
         claimMint: b.claimMint,
         ownerClaims: returning ? this.ata(owner, b.claimMint) : null,
         tokenProgram: TOKEN_PROGRAM_ID,
+        ...this.evt,
       })
       .instruction();
     return this.send(returning ? [this.ensureAta(owner, b.claimMint), ix] : [ix]);
@@ -1184,6 +1493,7 @@ class AnchorCuspClient implements CuspClient {
         escrow: b.escrow,
         ownerUsdc: this.ata(owner, usdc),
         tokenProgram: TOKEN_PROGRAM_ID,
+        ...this.evt,
       })
       .instruction();
     return this.send([this.ensureAta(owner, usdc), ix]);
@@ -1198,6 +1508,7 @@ class AnchorCuspClient implements CuspClient {
     const ix = await this.m
       .listResale(bn(listingId), bn(input.qty), bn(input.price))
       .accountsStrict({
+        payer: this.walletKey,
         seller: this.walletKey,
         config: this.pdas.config(),
         block: input.block,
@@ -1207,6 +1518,7 @@ class AnchorCuspClient implements CuspClient {
         sellerClaims: this.ata(this.walletKey, b.claimMint),
         tokenProgram: TOKEN_PROGRAM_ID,
         systemProgram: SystemProgram.programId,
+        ...this.evt,
       })
       .instruction();
     return { ...(await this.send([ix])), listing, listingId };
@@ -1231,10 +1543,11 @@ class AnchorCuspClient implements CuspClient {
         buyerClaims: this.ata(this.walletKey, b.claimMint),
         buyerUsdc: this.ata(this.walletKey, usdc),
         sellerUsdc: this.ata(l.seller, usdc),
-        treasury: this.pdas.treasury(),
+        escrow: b.escrow,
         tokenProgram: TOKEN_PROGRAM_ID,
         associatedTokenProgram: ASSOCIATED_TOKEN_PROGRAM_ID,
         systemProgram: SystemProgram.programId,
+        ...this.evt,
       })
       .instruction();
     return this.send([this.ensureAta(l.seller, usdc), ix]);
@@ -1244,18 +1557,21 @@ class AnchorCuspClient implements CuspClient {
     const l = await this.getListing(listing);
     if (!l) throw new Error(`no listing at ${listing.toBase58()}`);
     const b = await this.mustBlock(l.block);
-    const returning = b.state !== "settled";
+    const returning = b.state !== "settled" || b.expiryPool > b.expiryPaid;
     const ix = await this.m
       .cancelResale()
       .accountsStrict({
         closer: this.walletKey,
         seller: l.seller,
+        rentPayer: l.rentPayer,
+        config: this.pdas.config(),
         block: l.block,
         listing,
         listingVault: l.vault,
         claimMint: b.claimMint,
         sellerClaims: returning ? this.ata(l.seller, b.claimMint) : null,
         tokenProgram: TOKEN_PROGRAM_ID,
+        ...this.evt,
       })
       .instruction();
     return this.send(returning ? [this.ensureAta(l.seller, b.claimMint), ix] : [ix]);
@@ -1277,14 +1593,58 @@ class AnchorCuspClient implements CuspClient {
         block,
         escrow: b.escrow,
         tokenProgram: TOKEN_PROGRAM_ID,
+        ...this.evt,
       })
       .instruction();
     return this.send([ix]);
   }
 
+  private async sweepIx(b: BlockView): Promise<TransactionInstruction> {
+    return this.m
+      .sweepFees()
+      .accountsStrict({
+        cranker: this.walletKey,
+        config: this.pdas.config(),
+        usdcMint: await this.usdcMint(),
+        block: b.address,
+        model: b.model,
+        escrow: b.escrow,
+        treasury: this.pdas.treasury(),
+        tokenProgram: TOKEN_PROGRAM_ID,
+        ...this.evt,
+      })
+      .instruction();
+  }
+
+  async sweepFees(block: PublicKey): Promise<TxResult> {
+    return this.send([await this.sweepIx(await this.mustBlock(block))]);
+  }
+
+  async redeemExpired(block: PublicKey, tokens: bigint): Promise<TxResult> {
+    const b = await this.mustBlock(block);
+    const usdc = await this.usdcMint();
+    const ix = await this.m
+      .redeemExpired(bn(tokens))
+      .accountsStrict({
+        holder: this.walletKey,
+        config: this.pdas.config(),
+        usdcMint: usdc,
+        block,
+        escrow: b.escrow,
+        claimMint: b.claimMint,
+        holderClaims: this.ata(this.walletKey, b.claimMint),
+        holderUsdc: this.ata(this.walletKey, usdc),
+        tokenProgram: TOKEN_PROGRAM_ID,
+        ...this.evt,
+      })
+      .instruction();
+    return this.send([this.ensureAta(this.walletKey, usdc), ix]);
+  }
+
   async closeBlock(block: PublicKey): Promise<TxResult> {
     const b = await this.mustBlock(block);
     const usdc = await this.usdcMint();
+    const pre = b.needsSweep ? [await this.sweepIx(b)] : [];
     const ix = await this.m
       .closeBlock()
       .accountsStrict({
@@ -1297,8 +1657,52 @@ class AnchorCuspClient implements CuspClient {
         escrow: b.escrow,
         treasury: this.pdas.treasury(),
         tokenProgram: TOKEN_PROGRAM_ID,
+        ...this.evt,
       })
       .instruction();
-    return this.send([ix]);
+    return this.send([...pre, ix]);
   }
+}
+
+/** First 8 bytes of an event self-CPI's data: sha256("anchor:event")[..8], Anchor's `EVENT_IX_TAG_LE`. */
+export const EVENT_IX_TAG = Uint8Array.from([0xe4, 0x45, 0xa5, 0x2e, 0x51, 0xcb, 0x9a, 0x1d]);
+
+/** A decoded CUSP event: `name` is the event's IDL name (camelCase, e.g. `batchSettled`), `data` its fields. */
+export interface CuspEvent {
+  name: string;
+  data: Record<string, unknown>;
+}
+
+function roleArg(role: RoleName): Raw {
+  return { [role]: {} };
+}
+
+function policyArg(p: SignerPolicy): Raw {
+  return { mode: { [p.mode]: {} }, maxSettlePerHour: bn(p.maxSettlePerHour), signerExpiresAt: bn(p.signerExpiresAt) };
+}
+
+function policyView(p: Raw): SignerPolicy {
+  return { mode: Object.keys(p.mode)[0] as SignerPolicy["mode"], maxSettlePerHour: big(p.maxSettlePerHour), signerExpiresAt: num(p.signerExpiresAt) };
+}
+
+/**
+ * One ed25519 precompile instruction verifying several signatures, entry `i` for voucher `i`, with every offset
+ * pointing into this instruction (index `0xffff`), which is what `settle_batch` requires.
+ */
+export function ed25519Multi(entries: { publicKey: Uint8Array; message: Uint8Array; signature: Uint8Array }[]): TransactionInstruction {
+  const n = entries.length;
+  const header = 2 + 14 * n;
+  const body: number[] = [];
+  const offsets: number[] = [];
+  const u16 = (x: number) => [x & 0xff, (x >> 8) & 0xff];
+  for (const e of entries) {
+    const pk = header + body.length;
+    body.push(...e.publicKey);
+    const sig = header + body.length;
+    body.push(...e.signature);
+    const msg = header + body.length;
+    body.push(...e.message);
+    offsets.push(...u16(sig), ...u16(0xffff), ...u16(pk), ...u16(0xffff), ...u16(msg), ...u16(e.message.length), ...u16(0xffff));
+  }
+  return new TransactionInstruction({ programId: Ed25519Program.programId, keys: [], data: Buffer.from([n, 0, ...offsets, ...body]) });
 }

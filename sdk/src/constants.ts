@@ -42,6 +42,20 @@ export const USDC_DECIMALS = 6;
 export const TOKENS_PER_PRICE_UNIT = 1_000_000n;
 export const BPS = 10_000;
 export const MAX_BIDS = 64;
+/** Most vouchers one `settle_batch` takes (about 14 fit a 4 KB transaction, two a legacy 1,232-byte one). */
+export const MAX_BATCH = 16;
+/** Vouchers per `settle_batch` in a legacy transaction, which is what the client sends. */
+export const LEGACY_BATCH = 2;
+/** Receipt keys a provider can register (one per serving node, plus rotation). */
+export const MAX_RECEIPT_SIGNERS = 8;
+/** A pause lapses after this long unless the admin renews it. */
+export const PAUSE_SECS = 72 * 3_600;
+/** An emergency freeze lasts this long and cannot be renewed while it holds. */
+export const FREEZE_SECS = 72 * 3_600;
+/** A managed-signer settlement waits this long before escrow moves; the guardian can cancel it meanwhile. */
+export const MANAGED_LOCK_SECS = 24 * 3_600;
+/** The window of a channel's hourly settlement cap. */
+export const RATE_WINDOW_SECS = 3_600;
 
 export const SEEDS = {
   config: "config",
@@ -60,7 +74,9 @@ export const SEEDS = {
   listingVault: "listing_vault",
 } as const;
 
-export const VOUCHER_DOMAIN = "CUSP-VOUCHER";
+/** First two bytes of a voucher message: the Foundation payment-channels voucher, version 1 (50 bytes in all). */
+export const VOUCHER_MAGIC = new Uint8Array([0x56, 0x01]);
+export const VOUCHER_LEN = 50;
 export const BID_DOMAIN = "CUSP-BID";
 export const RECEIPT_DOMAIN = "CUSP-RECEIPT";
 

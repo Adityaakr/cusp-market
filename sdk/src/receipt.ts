@@ -10,7 +10,7 @@ import { bytesToHex, hexToBytes, sha256Hex, sign, SigningKey, verify } from "./c
 export interface ServeReceipt {
   /** Provider account (PDA) on chain. */
   provider: string;
-  /** Receipt signing key; must equal the provider's registered `receipt_signer`. */
+  /** Receipt signing key; must be one of the provider's registered `receipt_signers`. */
   signer: string;
   block: string | null;
   channel: string | null;
@@ -87,8 +87,8 @@ export interface ReceiptCheck {
 }
 
 export interface ReceiptExpectations {
-  /** The provider's registered receipt signer, read from chain. */
-  receiptSigner?: PublicKey;
+  /** The provider's registered receipt signers, read from chain (`ProviderView.receiptSigners`). */
+  receiptSigners?: PublicKey[];
   /** The model registry's reference weights hash, hex. */
   weightsHash?: string;
   model?: string;
@@ -102,7 +102,7 @@ export function verifyReceipt(signed: SignedReceipt, expect: ReceiptExpectations
   const checks: ReceiptCheck["checks"] = [];
   const sigOk = verify(new PublicKey(r.signer), receiptMessage(r), hexToBytes(signed.signature));
   checks.push({ name: "signature", ok: sigOk });
-  if (expect.receiptSigner) checks.push({ name: "registered signer", ok: expect.receiptSigner.toBase58() === r.signer, detail: r.signer });
+  if (expect.receiptSigners) checks.push({ name: "registered signer", ok: expect.receiptSigners.some((k) => k.toBase58() === r.signer), detail: r.signer });
   if (expect.weightsHash !== undefined) checks.push({ name: "reference weights", ok: expect.weightsHash === r.weightsHash, detail: r.weightsHash });
   if (expect.model !== undefined) checks.push({ name: "model", ok: expect.model === r.model, detail: r.model });
   if (expect.requestHash !== undefined) checks.push({ name: "request", ok: expect.requestHash === r.requestHash });

@@ -94,7 +94,7 @@ export interface GatewaySessionOptions {
 export class CuspGatewaySession {
   private readonly owed = new Map<string, bigint>();
   private readonly latest = new Map<string, Voucher>();
-  private readonly signerCache = new Map<string, PublicKey>();
+  private readonly signerCache = new Map<string, PublicKey[]>();
   private readonly weightsCache = new Map<string, string>();
   private readonly f: typeof fetch;
   readonly receipts: SignedReceipt[] = [];
@@ -159,7 +159,7 @@ export class CuspGatewaySession {
     const content = completion.choices[0]?.message.content ?? "";
     const expect: Parameters<typeof verifyReceipt>[1] = { model: body.model, requestHash: requestHash(body), responseText: content };
     if (this.opts.verifyWith) {
-      expect.receiptSigner = await this.receiptSigner(receipt.receipt.provider);
+      expect.receiptSigners = await this.receiptSigners(receipt.receipt.provider);
       expect.weightsHash = await this.weights(receipt.receipt.model);
     }
     const verification = verifyReceipt(receipt, expect);
@@ -208,10 +208,10 @@ export class CuspGatewaySession {
     }
   };
 
-  private async receiptSigner(provider: string): Promise<PublicKey | undefined> {
+  private async receiptSigners(provider: string): Promise<PublicKey[] | undefined> {
     if (!this.signerCache.has(provider)) {
       const p = await this.opts.verifyWith!.getProvider(new PublicKey(provider));
-      if (p) this.signerCache.set(provider, p.receiptSigner);
+      if (p) this.signerCache.set(provider, p.receiptSigners);
     }
     return this.signerCache.get(provider);
   }
