@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 import { Footer } from "@/components/layout/Footer";
 import { MotionProvider } from "@/components/layout/MotionProvider";
 import { Navigation } from "@/components/layout/Navigation";
+import { SiteChrome } from "@/components/layout/SiteChrome";
 import { brand } from "@/lib/site";
 import "./globals.css";
 
@@ -34,9 +35,13 @@ export default function RootLayout({ children }: { children: ReactNode }) {
           <a className="sr-only" href="#main">
             Skip to content
           </a>
-          <Navigation />
+          <SiteChrome>
+            <Navigation />
+          </SiteChrome>
           <main id="main">{children}</main>
-          <Footer />
+          <SiteChrome>
+            <Footer />
+          </SiteChrome>
         </MotionProvider>
       </body>
     </html>

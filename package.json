@@ -6,9 +6,16 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "test:cusp": "node --test lib/cusp/math.test.mts"
   },
   "dependencies": {
+    "@noble/curves": "^2.5.0",
+    "@noble/hashes": "^2.5.0",
+    "@solana/wallet-adapter-base": "^0.9.28",
+    "@solana/wallet-adapter-react": "^0.15.40",
+    "@solana/web3.js": "^3.2.1",
+    "bs58": "^6.0.0",
     "motion": "^15.0.2",
     "next": "^16.5.1",
     "react": "^19.3.1",

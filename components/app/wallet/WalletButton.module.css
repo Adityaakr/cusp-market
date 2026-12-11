@@ -1,0 +1,237 @@
+.wrap {
+  position: relative;
+}
+
+.full,
+.full .connect,
+.full .connected {
+  width: 100%;
+}
+
+.connect {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 48px;
+  padding: 14px 16px;
+  border: 0;
+  border-radius: var(--radius-xs);
+  background: var(--color-black);
+  color: var(--color-white);
+  font-size: 15px;
+  line-height: 20px;
+  letter-spacing: var(--tracking-tight);
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 0.2s ease;
+}
+
+.connect:hover {
+  background: var(--color-black-hover);
+}
+
+.roll {
+  display: block;
+  height: 20px;
+  overflow: hidden;
+}
+
+.track {
+  display: flex;
+  flex-direction: column;
+  transition: transform 0.45s var(--ease-out-quart);
+}
+
+.track > span {
+  height: 20px;
+}
+
+.connect:hover .track {
+  transform: translateY(-20px);
+}
+
+.connected {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  height: 48px;
+  padding: 0 14px 0 8px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-xs);
+  background: var(--color-white);
+  cursor: pointer;
+  transition: border-color 0.2s ease;
+}
+
+.connected:hover {
+  border-color: var(--color-border-strong);
+}
+
+.avatar {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  border-radius: var(--radius-xs);
+  background: var(--color-bg-alt);
+}
+
+.avatar img {
+  border-radius: 4px;
+}
+
+.connectedText {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 1px;
+}
+
+.balance {
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
+}
+
+.address {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  line-height: 1.2;
+  color: var(--color-text-secondary);
+}
+
+.menu {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 8px);
+  z-index: 30;
+  width: 280px;
+  padding: 6px;
+  background: var(--color-white);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-float);
+  transform-origin: top right;
+}
+
+.full .menu {
+  left: 0;
+  right: auto;
+  width: 100%;
+}
+
+.menuHead {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 10px 10px 12px;
+  border-bottom: 1px solid var(--color-border);
+  margin-bottom: 4px;
+}
+
+.menuAddress {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  overflow-wrap: anywhere;
+  color: var(--color-black);
+}
+
+.menuItem {
+  display: block;
+  width: 100%;
+  padding: 10px;
+  border: 0;
+  border-radius: var(--radius-xs);
+  background: none;
+  text-align: left;
+  font-size: 14px;
+  cursor: pointer;
+}
+
+.menuItem:hover {
+  background: var(--color-bg-alt);
+}
+
+.menuItem:disabled {
+  opacity: 0.5;
+}
+
+.overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  background: rgba(24, 24, 24, 0.24);
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
+}
+
+.modal {
+  width: min(440px, 100%);
+  padding: 8px;
+  border-radius: var(--radius-xl);
+  background: var(--color-main-grey);
+  box-shadow: var(--shadow-float);
+}
+
+.modalHead {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 20px 18px 18px;
+}
+
+.modalSub,
+.modalFoot {
+  color: var(--color-text-secondary);
+  text-wrap: pretty;
+}
+
+.modalFoot {
+  padding: 14px 18px 12px;
+}
+
+.walletList {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.walletRow {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 12px 14px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  background: var(--color-white);
+  cursor: pointer;
+  text-align: left;
+  transition: border-color 0.2s ease, transform 0.2s ease;
+}
+
+.walletRow:hover {
+  border-color: var(--color-border-strong);
+}
+
+.walletIcon {
+  border-radius: 6px;
+}
+
+.walletName {
+  flex: 1;
+  font-size: 15px;
+  font-weight: 500;
+}
+
+.walletState {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--color-text-secondary);
+}

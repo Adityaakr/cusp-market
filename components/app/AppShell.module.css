@@ -1,0 +1,111 @@
+.page {
+  position: relative;
+  min-height: 100vh;
+  padding: var(--nav-height) var(--gutter) 0;
+}
+
+.content {
+  position: relative;
+  max-width: var(--content-max);
+  margin-inline: auto;
+  padding-bottom: 96px;
+}
+
+.bar {
+  position: relative;
+  max-width: var(--content-max);
+  margin: 16px auto 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 10px 10px 10px 16px;
+  border: 1px dashed var(--color-border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--color-white-50);
+}
+
+.barText {
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--color-text-secondary);
+  text-wrap: pretty;
+}
+
+.barText b {
+  font-weight: 500;
+  color: var(--color-black);
+}
+
+.clock {
+  margin-left: 8px;
+  padding: 2px 6px;
+  border-radius: var(--radius-xs);
+  background: rgba(255, 204, 64, 0.3);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--color-black);
+  white-space: nowrap;
+}
+
+.barActions {
+  display: flex;
+  gap: 6px;
+  flex: none;
+}
+
+.barButton {
+  height: 30px;
+  padding: 0 10px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-xs);
+  background: var(--color-white);
+  font-size: 12px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.barButton:hover {
+  border-color: var(--color-border-strong);
+}
+
+.footer {
+  position: relative;
+  max-width: var(--content-max);
+  margin-inline: auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+  padding: 28px 0 32px;
+  border-top: var(--section-border) solid var(--color-border);
+  color: var(--color-text-secondary);
+}
+
+.footBrand {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.footLinks {
+  display: flex;
+  gap: 20px;
+  flex-wrap: wrap;
+}
+
+.footLinks a:hover {
+  color: var(--color-black);
+}
+
+@media (max-width: 809.98px) {
+  .page {
+    padding-top: 64px;
+  }
+
+  .bar {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+}
