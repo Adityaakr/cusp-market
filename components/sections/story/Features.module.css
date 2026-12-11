@@ -13,9 +13,6 @@
   min-width: 0;
 }
 
-.slot + .slot {
-  margin-left: -1.5px;
-}
 
 /* ---------------- Value Card ---------------- */
 
@@ -26,12 +23,13 @@
   height: 100%;
 }
 
-/* "With Icon" variant: 307px cell, 10px padding, quiet grey fill, 1.5px border. */
+/* "With Icon" variant: 307px cell, 10px padding, quiet grey fill. Framer draws the 1.5px
+   border inside the box without taking layout space, hence the inset shadow. */
 .cardWithSurface {
   height: 307px;
   padding: 10px;
   background: var(--color-bg-alt);
-  border: 1.5px solid var(--color-border);
+  box-shadow: inset 0 0 0 1.5px var(--color-border);
 }
 
 .cardSurface {
@@ -84,64 +82,14 @@
   text-wrap: pretty;
 }
 
-/* ---------------- marketplace add-ons ---------------- */
-
-.addOns {
-  position: relative;
-  z-index: 1;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 40px;
-  width: 100%;
-}
-
-/* Narrower than the main header (which the template stretches to full width). */
-.addOns .addOnsHeader {
-  max-width: var(--header-width);
-}
-
-.addOnCards {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  width: 100%;
-  background: var(--color-main-grey);
-  border: 1.5px solid var(--color-border);
-}
-
-.addOnSlot {
-  min-width: 0;
-}
-
-.addOnSlot:last-child .cardPlain {
-  border-right: 0;
-}
-
 /* Tablet: cards stack; the template's tablet card is 220px tall. */
 @media (max-width: 1199.98px) {
   .cards {
     flex-direction: column;
   }
 
-  .slot + .slot {
-    margin-left: 0;
-    margin-top: -1.5px;
-  }
-
   .cardWithSurface {
     height: 220px;
-  }
-
-  .addOnCards {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
-  .addOnSlot:nth-child(2n) .cardPlain {
-    border-right: 0;
-  }
-
-  .addOnSlot:nth-child(-n + 2) .cardPlain {
-    border-bottom: 2px solid var(--color-border);
   }
 
   .cardPlain {
@@ -155,21 +103,8 @@
     height: 260px;
   }
 
-  .addOnCards {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
   .cardPlain {
     min-height: 0;
     border-right: 0;
   }
-
-  .addOnSlot:not(:last-child) .cardPlain {
-    border-bottom: 2px solid var(--color-border);
-  }
-}
-
-/* Balance the two-line add-ons title so no single word sits alone on line two. */
-.addOnsHeader h3 {
-  text-wrap: balance;
 }

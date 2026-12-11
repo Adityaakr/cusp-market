@@ -4,10 +4,8 @@
  * Sources:
  * - The CUSP Framer project (A5Ly7UHgdBwJYktHJ2Xg) holds the section copy; it is reproduced here unchanged.
  * - Extra detail comes from the CUSP product doc (figures keep the source the doc gives them).
- * - Marketplace add-ons come from the product brief (the Solana Foundation's Request for Startups entry
- *   for an open marketplace for AI inference). The doc does not describe any of them as live, so each one
- *   carries a status: "Planned" when the doc's devnet scope or mechanism design covers it, "Roadmap" when
- *   only the brief describes it.
+ * - The marketplace add-ons from the product brief live in the Open Marketplace section
+ *   (components/sections/OpenMarketplace.tsx), the one section the template does not have.
  *
  * No customers, quotes, prices or partner logos are invented here.
  */
@@ -66,25 +64,6 @@ export const problem = {
       ],
     },
   ],
-  /** The doc's three problem statements, each with one sourced figure. */
-  evidenceLabel: "Where the market breaks today",
-  evidence: [
-    {
-      who: "Providers are squeezed",
-      fact: "Token prices fell about 50% in six months while B200 rents rose 27.5%. Holding gross margin takes about 2.55x more throughput.",
-      source: "Citadel Securities, October 27, 2026",
-    },
-    {
-      who: "Buyers cannot lock what they need",
-      fact: "Reserved capacity is often booked six months or more ahead, and on-demand can cost two to three times as much.",
-      source: "Spheron, a vendor source",
-    },
-    {
-      who: "Buyers cannot verify what they get",
-      fact: "A Stanford audit found 11 of 31 commercial Llama endpoints served outputs that differed from Meta’s reference weights.",
-      source: "Gao, Liang and Guestrin, ICLR 2025",
-    },
-  ],
 } as const;
 
 /* -------------------------------------------------------------------- Features */
@@ -133,46 +112,6 @@ export const features = {
       note: "Non-delivery costs more than delivery.",
     },
   ] satisfies ValueCardCopy[],
-  addOns: {
-    eyebrow: "marketplace add-ons",
-    title: "An open marketplace for inference, built around the claim",
-    description:
-      "Choose, verify and pay inference providers through one interface. None of this is live yet: each card says whether it is planned for the devnet build or on the roadmap.",
-    cards: [
-      {
-        icon: "1",
-        accent: "blue",
-        title: "One gateway",
-        text: "Choose and pay bonded providers through one OpenAI-compatible endpoint. Providers join by posting a bond, with no central listing process.",
-        note: "The redemption gateway is in the devnet plan.",
-        status: "Planned",
-      },
-      {
-        icon: "3",
-        accent: "green",
-        title: "Proof of model",
-        text: "Check which model actually handled a request: random spot checks against reference outputs, plus hardware attestation where a provider offers it.",
-        note: "Output tests alone are unreliable, so the bond carries the weight.",
-        status: "Planned",
-      },
-      {
-        icon: "2",
-        accent: "yellow",
-        title: "Earned reputation",
-        text: "CUSP Score keeps a public record per provider: share delivered, uptime, latency and spot check pass rate, with model usage tracked alongside.",
-        note: "A track record cannot be backdated, so logging starts before trading.",
-        status: "Planned",
-      },
-      {
-        icon: "4",
-        accent: "violet",
-        title: "Channel settlement",
-        text: "Frequent calls settle through Solana payment channels: signed vouchers per channel, claimed onchain in batches.",
-        note: "Payment Channels went live on Solana on September 3, 2026.",
-        status: "Planned",
-      },
-    ] satisfies ValueCardCopy[],
-  },
 } as const;
 
 /* ------------------------------------------------------------------- Use Cases */
@@ -218,24 +157,6 @@ export const useCases = {
       text: "A traded forward price for inference, which no scraped index provides. CUSP Curve records clearing and resale prices by model and delivery month, built from real prepaid trades.",
       icon: "1",
       accent: "green",
-    },
-    {
-      number: "004",
-      label: "For developers",
-      title: "For developers",
-      text: "One interface to choose, verify and pay inference providers. Route a request to any bonded provider, check which model served it, and pay per call through a payment channel.",
-      icon: "4",
-      accent: "yellow",
-      status: "Roadmap",
-    },
-    {
-      number: "005",
-      label: "For open-model developers",
-      title: "For open-model developers",
-      text: "Tracking which open-weight models are used, and how much, could give their developers a route to funding the next release.",
-      icon: "2",
-      accent: "red",
-      status: "Roadmap",
     },
   ] satisfies UseCaseCopy[],
 } as const;

@@ -1,8 +1,6 @@
 /**
  * Use Cases section (template section uJfWhNQQy), rebuilt for CUSP.
  * Rows 001 to 003 use the CUSP Framer project's copy (the product doc's "what each side gets").
- * Rows 004 and 005 add the marketplace use cases from the product brief; neither is in the
- * product doc's build plan, so both are marked Roadmap.
  */
 import { Section } from "@/components/ui/Section";
 import { SectionHeader } from "@/components/ui/SectionHeader";
@@ -16,7 +14,7 @@ import styles from "./story/UseCases.module.css";
 
 export function UseCases() {
   return (
-    <Section id={sectionIds.useCases} label="Use Cases" bare className={shell.shell} innerClassName={shell.inner}>
+    <Section id={sectionIds.useCases} label="Use Cases" bare lines="bottom" className={shell.shell} innerClassName={shell.inner}>
       <GridFrame corners="both" />
       <div className={shell.content}>
         <SectionHeader

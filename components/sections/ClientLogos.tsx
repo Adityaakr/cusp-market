@@ -13,7 +13,7 @@ import styles from "./story/ClientLogos.module.css";
 
 export function ClientLogos() {
   return (
-    <Section id={sectionIds.clientLogos} label="Built on" bare className={styles.shell} innerClassName={styles.inner}>
+    <Section id={sectionIds.clientLogos} label="Built on" bare lines="all" className={styles.shell} innerClassName={styles.inner}>
       <GridFrame corners="none" />
       <div className={styles.content}>
         <p className={`t-body-15 ${styles.label}`}>{clientLogos.label}</p>

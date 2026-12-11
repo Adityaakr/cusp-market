@@ -1,4 +1,4 @@
-/* Client Logos (template section lHJmZ_eYw): 40px padding, 25px gap, logo ticker at 85% width. */
+/* Client Logos (template section lHJmZ_eYw): 40px padding, 25px gap, a 45px logo ticker at 85% width. */
 
 .shell {
   overflow: clip;
@@ -26,13 +26,12 @@
 }
 
 .ticker {
-  --logo-slot: 103px;
+  --logo-slot: 100px;
   --logo-gap: 40px;
   --logo-count: 5;
   width: 85%;
   max-width: 1480px;
   overflow: hidden;
-  padding: 10px 0;
   -webkit-mask-image: linear-gradient(to right, transparent 0%, #000 25%, #000 75%, transparent 100%);
   mask-image: linear-gradient(to right, transparent 0%, #000 25%, #000 75%, transparent 100%);
 }
@@ -41,22 +40,25 @@
   display: flex;
   width: max-content;
   gap: var(--logo-gap);
-  /* One list width, 5 x (103px + 40px) = 715px, at the template's 20px per second. */
-  animation: ticker 35.75s linear infinite;
+  /* One list width, 5 x (100px + 40px) = 700px, at the template's 20px per second. */
+  animation: ticker 35s linear infinite;
 }
 
+/* Logo Card: the wordmark contained in a 90 x 45 frame, as the template renders it
+   (the ticker's 45px frame leaves no room for its 10px padding). */
 .logo {
   flex: none;
   display: flex;
   align-items: center;
   justify-content: center;
   width: var(--logo-slot);
-  height: 25px;
+  height: 45px;
 }
 
 .logo img {
-  width: auto;
-  height: 25px;
+  width: 90px;
+  height: 45px;
+  object-fit: contain;
   user-select: none;
 }
 
