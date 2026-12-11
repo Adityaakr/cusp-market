@@ -94,7 +94,7 @@ fn voucher_signature_checks() {
     let ixs = [f.key.voucher(&f.ch, 1 * M), f.env.ix_settle_channel(&f.b, &f.ch, 50 * M)];
     expect_err(f.env.exec_many(&f.env.admin.insecure_clone(), &ixs), "WrongVoucherMessage");
     // A voucher for another channel does not transfer.
-    let ixs = [ed25519_ix(&f.key.signing, &voucher_message(&f.b.key, 10 * M)), f.env.ix_settle_channel(&f.b, &f.ch, 10 * M)];
+    let ixs = [ed25519_ix(&f.key.signing, &voucher_message(&f.b.key, 10 * M, 0)), f.env.ix_settle_channel(&f.b, &f.ch, 10 * M)];
     expect_err(f.env.exec_many(&f.env.admin.insecure_clone(), &ixs), "WrongVoucherMessage");
     // No signature instruction at all.
     let ix = f.env.ix_settle_channel(&f.b, &f.ch, 10 * M);

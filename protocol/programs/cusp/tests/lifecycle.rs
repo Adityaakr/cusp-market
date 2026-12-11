@@ -19,9 +19,9 @@ fn worked_example_end_to_end() {
     let c = env.wallet(1_000);
     let d = env.wallet(1_000);
 
-    // List at a $0.25 reserve: the bond locked at listing is 20% of the reserve value.
+    // List at a $0.25 reserve: the bond locked at listing is 35% of the reserve value.
     let b = env.list(&p, &m.key, 1_000 * M, 250_000);
-    assert_eq!(env.provider(&p.key).bond_locked, 50 * USDC);
+    assert_eq!(env.provider(&p.key).bond_locked, 87_500_000);
 
     // Sealed bids. C bids below the eventual clearing price and loses.
     let sa = env.commit(&b, &a, 320_000, 600 * M, 192 * USDC);
@@ -41,11 +41,16 @@ fn worked_example_end_to_end() {
     assert_eq!(blk.proceeds, 300 * USDC);
     assert_eq!(blk.advance_paid, 90 * USDC);
     assert_eq!(blk.fee_paid, 15 * USDC);
-    assert_eq!(blk.bond_locked, 60 * USDC, "bond resized to 20% of proceeds");
+    assert_eq!(blk.bond_locked, 105 * USDC, "bond resized to 35% of proceeds");
     // Advance at sale: $90, of which the $15 primary fee goes to CUSP (20% of it owed to the model developer). The
     // provider's $75 is credited to its vault as free bond (pull payment).
     assert_eq!(env.provider(&p.key).earned, 75 * USDC);
     assert_eq!(env.provider(&p.key).bond_total, 175 * USDC);
+    // The fee accrues in the block's escrow; clearing writes nothing shared (P-3). A sweep moves it and the
+    // counters to the treasury, config and model.
+    assert_eq!((env.balance(&env.treasury.clone()), blk.fees_accrued, blk.dev_fees_accrued), (0, 15 * USDC, 3 * USDC));
+    assert_eq!(env.load::<ModelEntry>(&m.key).dev_owed, 0);
+    env.sweep(&b);
     assert_eq!(env.balance(&env.treasury.clone()), 15 * USDC);
     let model: ModelEntry = env.load(&m.key);
     assert_eq!(model.dev_owed, 3 * USDC);
@@ -129,6 +134,7 @@ fn worked_example_end_to_end() {
 
     // Fees: primary $15 + resale $0.495, a fifth of each owed to the model developer, who claims it (anyone can
     // crank the claim; it can only pay the developer).
+    env.sweep(&b);
     assert_eq!(env.balance(&env.treasury.clone()), 15 * USDC + 495_000);
     let model: ModelEntry = env.load(&m.key);
     assert_eq!((model.dev_earned, model.dev_owed), (3_099_000, 3_099_000));

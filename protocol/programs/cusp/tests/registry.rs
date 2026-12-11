@@ -5,7 +5,9 @@ mod common;
 
 use {
     common::*,
+    anchor_lang::prelude::Pubkey,
     cusp::{math::model_hash, state::*, AttestationInput},
+    solana_keypair::Keypair,
     solana_signer::Signer,
 };
 
@@ -95,34 +97,52 @@ fn provider_bond_lifecycle() {
     let m = env.model("m", 0);
     let w = env.wallet(100);
     // Below the protocol minimum bond.
-    let ix = env.ix_register_provider(&w.pubkey(), "n", "http://x", w.pubkey(), 9 * USDC);
+    let ix = env.ix_register_provider(&w.pubkey(), "n", [1; 32], vec![w.pubkey()], 9 * USDC);
     expect_err(env.exec(&w, ix), "BondTooSmall");
-    let long = "x".repeat(MAX_ENDPOINT + 1);
-    let ix = env.ix_register_provider(&w.pubkey(), "n", &long, w.pubkey(), 10 * USDC);
+    let long = "x".repeat(MAX_NAME + 1);
+    let ix = env.ix_register_provider(&w.pubkey(), &long, [1; 32], vec![w.pubkey()], 10 * USDC);
     expect_err(env.exec(&w, ix), "StringTooLong");
+    // At most MAX_RECEIPT_SIGNERS receipt keys.
+    let ix = env.ix_register_provider(&w.pubkey(), "n", [1; 32], vec![w.pubkey(); MAX_RECEIPT_SIGNERS + 1], 10 * USDC);
+    expect_err(env.exec(&w, ix), "TooManySigners");
 
     let p = env.provider_with_bond(50);
     assert_eq!(env.balance(&p.bond_vault), 50 * USDC);
     assert_eq!(env.provider(&p.key).score_bps, 5_000, "no record yet: neutral");
     let ix = env.ix_top_up_bond(&p, 25 * USDC);
     env.exec(&p.kp, ix).unwrap();
-    env.list(&p, &m.key, 100 * M, 500_000); // locks $10
-    let ix = env.ix_withdraw_bond(&p, 66 * USDC);
+    env.list(&p, &m.key, 100 * M, 500_000); // locks $17.50
+    let ix = env.ix_withdraw_bond(&p, 57_500_001);
     expect_err(env.exec(&p.kp, ix), "InsufficientBond");
-    let ix = env.ix_withdraw_bond(&p, 65 * USDC);
+    let ix = env.ix_withdraw_bond(&p, 57_500_000);
     env.exec(&p.kp, ix).unwrap();
     let prov = env.provider(&p.key);
-    assert_eq!((prov.bond_total, prov.bond_locked), (10 * USDC, 10 * USDC));
+    assert_eq!((prov.bond_total, prov.bond_locked), (17_500_000, 17_500_000));
     // Someone else's signature cannot move the bond.
     let mallory = env.wallet(10);
     let mut ix = env.ix_withdraw_bond(&p, USDC);
     ix.accounts[0].pubkey = mallory.pubkey();
     assert!(env.exec(&mallory, ix).is_err());
 
-    let ix = env.ix_update_provider(&p, Some("http://127.0.0.1:9100".into()), Some(mallory.pubkey()));
+    // P-8: the manifest hash, the receipt keys (several nodes; rotation) and the statement key change together or
+    // one at a time. Only the provider's authority can change them.
+    let k2 = Keypair::new().pubkey();
+    let ix = env.ix_update_provider(&p, Some([8; 32]), Some(vec![p.kp.pubkey(), k2]), Some(k2));
+    let mut forged = ix.clone();
+    forged.accounts[0].pubkey = mallory.pubkey();
+    assert!(env.exec(&mallory, forged).is_err());
     env.exec(&p.kp, ix).unwrap();
     let prov = env.provider(&p.key);
-    assert_eq!((prov.endpoint.as_str(), prov.receipt_signer), ("http://127.0.0.1:9100", mallory.pubkey()));
+    assert_eq!((prov.manifest_hash, prov.statement_signer), ([8; 32], k2));
+    assert!(prov.has_receipt_signer(&p.kp.pubkey()) && prov.has_receipt_signer(&k2) && !prov.has_receipt_signer(&mallory.pubkey()));
+    assert!(!prov.has_receipt_signer(&Pubkey::default()), "an empty slot is never a signer");
+    let ix = env.ix_update_provider(&p, None, Some(vec![k2]), None);
+    env.exec(&p.kp, ix).unwrap();
+    let prov = env.provider(&p.key);
+    assert!(!prov.has_receipt_signer(&p.kp.pubkey()) && prov.has_receipt_signer(&k2), "a rotated-out key is gone");
+    assert_eq!(prov.manifest_hash, [8; 32], "untouched fields stay");
+    let ix = env.ix_update_provider(&p, None, Some(vec![k2; MAX_RECEIPT_SIGNERS + 1]), None);
+    expect_err(env.exec(&p.kp, ix), "TooManySigners");
 }
 
 #[test]

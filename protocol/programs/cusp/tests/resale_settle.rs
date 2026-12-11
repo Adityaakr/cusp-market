@@ -27,9 +27,12 @@ fn resale_board() {
     let treasury_before = env.balance(&env.treasury.clone());
     let ix = env.ix_buy_resale(&b, &buyer.pubkey(), &seller.pubkey(), 0, 30 * M, 350_000);
     env.exec(&buyer, ix).unwrap();
-    // $10.50 paid; the 1% fee of $0.105 goes to the treasury, a tenth of it owed to the developer.
+    // $10.50 paid; the 1% fee of $0.105 accrues in the block's escrow and the sweep takes it to the treasury, a
+    // tenth of it owed to the developer.
     assert_eq!(env.usdc_of(&buyer.pubkey()), 100 * USDC - 10_500_000);
     assert_eq!(env.usdc_of(&seller.pubkey()) - seller_before, 10_395_000);
+    assert_eq!(env.balance(&env.treasury.clone()) - treasury_before, 0);
+    env.sweep(&b);
     assert_eq!(env.balance(&env.treasury.clone()) - treasury_before, 105_000);
     let model: cusp::state::ModelEntry = env.load(&m.key);
     assert_eq!(model.dev_owed, 10_500 + 150_000, "resale share + a tenth of the $1.50 primary fee");
@@ -108,7 +111,7 @@ fn slash_with_delivery_below_advance() {
     // bond pays the gap first and whatever is left as penalty.
     let mut env = Env::new();
     let m = env.model("m", 0);
-    let p = env.provider_with_bond(80);
+    let p = env.provider_with_bond(110);
     let buyer = env.wallet(400);
     let b = sold_block(&mut env, &p, &m, &buyer, 1_000 * M, 300_000);
     let k = VoucherKey::new();
@@ -121,16 +124,17 @@ fn slash_with_delivery_below_advance() {
     let ix = env.ix_settle_block(&b);
     env.exec(&env.admin.insecure_clone(), ix).unwrap();
     let blk = env.block(&b);
-    assert_eq!(blk.bond_slashed, 60 * USDC, "the whole locked bond");
-    assert_eq!((blk.refund_pool, blk.refund_part, blk.penalty_part), (270 * USDC, 270 * USDC, 0));
+    // Bond $105 (35%): the $90 gap to a full refund, then $15 of the $150 penalty.
+    assert_eq!(blk.bond_slashed, 105 * USDC, "the whole locked bond");
+    assert_eq!((blk.refund_pool, blk.refund_part, blk.penalty_part), (315 * USDC, 300 * USDC, 15 * USDC));
     let prov = env.provider(&p.key);
-    // $80 bond + $75 advance credited at sale - $60 slashed.
-    assert_eq!((prov.bond_total, prov.bond_locked, prov.blocks_slashed), (95 * USDC, 0, 1));
+    // $110 bond + $75 advance credited at sale - $105 slashed: the provider ends $30 below where it started (P-17).
+    assert_eq!((prov.bond_total, prov.bond_locked, prov.blocks_slashed), (80 * USDC, 0, 1));
     assert_eq!(prov.score_bps, 2_500, "0% delivered");
     let before = env.usdc_of(&buyer.pubkey());
     let ix = env.ix_claim_refund(&b, &buyer.pubkey());
     env.exec(&buyer, ix).unwrap();
-    assert_eq!(env.usdc_of(&buyer.pubkey()) - before, 270 * USDC);
+    assert_eq!(env.usdc_of(&buyer.pubkey()) - before, 315 * USDC);
     assert_eq!(env.balance(&b.escrow), 0);
 }
 

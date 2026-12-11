@@ -165,13 +165,13 @@ fn pause_halts_entries_and_keeps_exits_open() {
 
     // Only the guardian or the admin can pause.
     let ix = env.ix_set_paused(&other.pubkey(), true);
-    expect_err(env.exec(&other, ix), "NotAdmin");
+    expect_err(env.exec(&other, ix), "NotGuardian");
     let ix = env.ix_set_paused(&guardian.pubkey(), true);
     env.exec(&guardian, ix).unwrap();
 
     // New positions and settlement stop.
     let w = env.wallet(100);
-    let ix = env.ix_register_provider(&w.pubkey(), "n", "http://x", w.pubkey(), 10 * USDC);
+    let ix = env.ix_register_provider(&w.pubkey(), "n", [1; 32], vec![w.pubkey()], 10 * USDC);
     expect_err(env.exec(&w, ix), "Paused");
     let next = env.blk(&p, &b.model, 1);
     let ix = env.ix_list_block(&next, env.schedule(10 * M, 300_000));
@@ -197,16 +197,20 @@ fn pause_halts_entries_and_keeps_exits_open() {
     });
     expect_err(env.exec(&att, ix), "Paused");
 
-    // Exits stay open: the seller takes back its listing, the buyer closes its channel, the provider withdraws.
+    // Exits stay open: the seller takes back its listing, the buyer asks to close its channel, the provider
+    // withdraws.
     let ix = env.ix_cancel_resale(&b, &buyer.pubkey(), 0);
     env.exec(&buyer, ix).unwrap();
     let ix = env.ix_request_close(&b, &buyer.pubkey());
     env.exec(&buyer, ix).unwrap();
+    // With a close pending, the provider may still settle what it served (P-5), so a pause cannot be used to
+    // run out its dispute window.
+    env.settle_voucher(&b, &ch, &k, 30 * M).unwrap();
+    // The dispute clock is stopped while the pause holds: an hour later the channel still cannot close.
     let t = env.now() + 3_600;
     env.warp(t);
     let ix = env.ix_close_channel(&b, &buyer.pubkey());
-    env.exec(&buyer, ix).unwrap();
-    assert_eq!(env.balance(&ata(&buyer.pubkey(), &b.claim_mint)), 80 * M, "unserved 30M + 10M listed + 40M held");
+    expect_err(env.exec(&buyer, ix), "ChannelNotClosable");
     let free = env.free_bond(&p);
     let ix = env.ix_withdraw_bond(&p, free);
     env.exec(&p.kp, ix).unwrap();
@@ -216,6 +220,15 @@ fn pause_halts_entries_and_keeps_exits_open() {
     expect_err(env.exec(&guardian, ix), "NotAdmin");
     let ix = env.ix_set_paused(&admin.pubkey(), false);
     env.exec(&admin, ix).unwrap();
+    // The dispute period runs from the unpause: one hour of the channel's clock had not passed before it.
+    let ix = env.ix_close_channel(&b, &buyer.pubkey());
+    expect_err(env.exec(&buyer, ix), "ChannelNotClosable");
+    let dispute = env.block(&b).channel_dispute_secs;
+    let t = env.now() + dispute;
+    env.warp(t);
+    let ix = env.ix_close_channel(&b, &buyer.pubkey());
+    env.exec(&buyer, ix).unwrap();
+    assert_eq!(env.balance(&ata(&buyer.pubkey(), &b.claim_mint)), 70 * M, "unserved 20M + 10M listed + 40M held");
     let ix = env.ix_open_channel(&b, &buyer.pubkey(), 10 * M, k.pubkey());
     env.exec(&buyer, ix).unwrap();
 }
@@ -253,7 +266,7 @@ fn treasury_pays_the_fee_recipient_only() {
     let p = env.provider_with_bond(100);
     let buyer = env.wallet(100);
     sold_block(&mut env, &p, &m, &buyer, 100 * M, 400_000);
-    assert_eq!(env.balance(&env.treasury.clone()), 2 * USDC, "$2 fee, $1 of it owed to the developer");
+    assert_eq!(env.balance(&env.treasury.clone()), 2 * USDC, "$2 fee swept, $1 of it owed to the developer");
     let admin = env.admin.insecure_clone();
     let fr = env.fee_recipient.insecure_clone();
     let fr_usdc = env.create_ata(&fr.pubkey(), &env.usdc.clone());
@@ -304,6 +317,10 @@ fn block_accounts_close_once_nothing_depends_on_them() {
     let ix = env.ix_cancel_resale_by(&b, &other.pubkey(), &buyer.pubkey(), 0, false);
     env.exec(&other, ix).unwrap();
 
+    // Delivery since the last sweep has not reached the model's totals yet.
+    let ix = env.ix_close_block(&b);
+    expect_err(env.exec(&env.admin.insecure_clone(), ix), "FeesNotSwept");
+    env.sweep(&b);
     let treasury_before = env.balance(&env.treasury.clone());
     let dust = env.balance(&b.escrow);
     let rent = env.svm.get_balance(&p.kp.pubkey()).unwrap();
@@ -328,6 +345,10 @@ fn cancelled_block_closes_after_every_bid_is_refunded() {
     let ix = env.ix_close_block(&b);
     expect_err(env.exec(&env.admin.insecure_clone(), ix), "BlockNotClosable");
     env.settle_bid(&b, &w.pubkey()).unwrap();
+    // The listing has not been counted into the model and config totals yet: a sweep comes first.
+    let ix = env.ix_close_block(&b);
+    expect_err(env.exec(&env.admin.insecure_clone(), ix), "FeesNotSwept");
+    env.sweep(&b);
     let ix = env.ix_close_block(&b);
     env.exec(&env.admin.insecure_clone(), ix).unwrap();
     assert!(!env.exists(&b.key));

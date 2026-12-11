@@ -29,7 +29,7 @@ fn list_block_checks() {
     s.window_end = s.window_start;
     let ix = env.ix_list_block(&b, s);
     expect_err(env.exec(&p.kp, ix), "InvalidSchedule");
-    // Bond at the reserve exceeds the free bond: 2,000M x $0.30 = $600, 20% = $120 > $100.
+    // Bond at the reserve exceeds the free bond: 2,000M x $0.30 = $600, 35% = $210 > $100.
     let ix = env.ix_list_block(&b, env.schedule(2_000 * M, 300_000));
     expect_err(env.exec(&p.kp, ix), "InsufficientBond");
     // Someone else cannot list on the provider's account.
@@ -40,8 +40,8 @@ fn list_block_checks() {
     assert!(env.exec(&mallory, ix).is_err());
     // A valid listing locks the bond at the reserve.
     let b = env.list(&p, &m.key, 100 * M, 300_000);
-    assert_eq!(env.block(&b).bond_locked, 6 * USDC);
-    assert_eq!(env.provider(&p.key).bond_locked, 6 * USDC);
+    assert_eq!(env.block(&b).bond_locked, 10_500_000);
+    assert_eq!(env.provider(&p.key).bond_locked, 10_500_000);
     assert_eq!(env.provider(&p.key).next_block_id, 1);
 }
 
@@ -144,14 +144,20 @@ fn clear_timing_and_partial_fill() {
     assert_eq!(env.usdc_of(&w[0].pubkey()), 85 * USDC, "pays the clearing price, not its bid");
     assert_eq!(env.usdc_of(&w[1].pubkey()), 85 * USDC);
     assert_eq!(env.usdc_of(&w[2].pubkey()), 100 * USDC);
+    // $21 held against delivery plus the $1.50 primary fee, which accrues in the escrow until swept (P-3).
+    assert_eq!(env.balance(&b.escrow), 22_500_000);
+    let blk = env.block(&b);
+    assert_eq!((blk.fees_accrued, blk.fees_swept), (1_500_000, 0));
+    env.sweep(&b);
     assert_eq!(env.balance(&b.escrow), 21 * USDC);
+    assert_eq!(env.balance(&env.treasury.clone()), 1_500_000);
 }
 
 #[test]
 fn undersubscribed_block_resizes_bond() {
     let (mut env, m, p) = setup();
     let b = env.list(&p, &m.key, 1_000 * M, 250_000);
-    assert_eq!(env.provider(&p.key).bond_locked, 50 * USDC);
+    assert_eq!(env.provider(&p.key).bond_locked, 87_500_000);
     let w = env.wallet(100);
     let s = env.commit(&b, &w, 250_000, 200 * M, 50 * USDC);
     env.to_reveal(&b);
@@ -159,8 +165,8 @@ fn undersubscribed_block_resizes_bond() {
     env.to_clear(&b);
     env.clear(&b).unwrap();
     let blk = env.block(&b);
-    assert_eq!((blk.sold, blk.proceeds, blk.bond_locked), (200 * M, 50 * USDC, 10 * USDC));
-    assert_eq!(env.provider(&p.key).bond_locked, 10 * USDC, "excess bond unlocked");
+    assert_eq!((blk.sold, blk.proceeds, blk.bond_locked), (200 * M, 50 * USDC, 17_500_000));
+    assert_eq!(env.provider(&p.key).bond_locked, 17_500_000, "excess bond unlocked");
 }
 
 #[test]
@@ -169,21 +175,21 @@ fn provider_cannot_back_out_of_a_sale() {
     // revealed bids could withdraw its free bond and let the auction lapse. Now the advance is credited to the vault
     // first and locked as bond, so clearing always goes through.
     let (mut env, m, p) = setup();
-    // Reserve $0.10: lock $20 of the $100 bond. Bids clear at $1.00, so proceeds of $1,000 need a $200 bond.
+    // Reserve $0.10: lock $35 of the $100 bond. Bids clear at $0.20, so proceeds of $200 need a $70 bond.
     let b = env.list(&p, &m.key, 1_000 * M, 100_000);
     let w = env.wallet(2_000);
-    let s = env.commit(&b, &w, 1_000_000, 1_000 * M, 1_000 * USDC);
+    let s = env.commit(&b, &w, 200_000, 1_000 * M, 200 * USDC);
     env.to_reveal(&b);
-    env.reveal(&b, &w, 1_000_000, 1_000 * M, s).unwrap();
+    env.reveal(&b, &w, 200_000, 1_000 * M, s).unwrap();
     env.to_clear(&b);
-    let ix = env.ix_withdraw_bond(&p, 80 * USDC);
+    let ix = env.ix_withdraw_bond(&p, 65 * USDC);
     env.exec(&p.kp, ix).unwrap();
     env.clear(&b).unwrap();
     let (blk, prov) = (env.block(&b), env.provider(&p.key));
     assert_eq!(blk.state, BlockState::Cleared);
-    assert_eq!((blk.bond_locked, blk.bond_shortfall), (200 * USDC, 0));
-    // $20 left + $250 advance credited ($300 less the $50 fee); $200 of it locked.
-    assert_eq!((prov.bond_total, prov.bond_locked, prov.earned), (270 * USDC, 200 * USDC, 250 * USDC));
+    assert_eq!((blk.bond_locked, blk.bond_shortfall), (70 * USDC, 0));
+    // $35 left + $50 advance credited ($60 less the $10 fee); $70 of it locked.
+    assert_eq!((prov.bond_total, prov.bond_locked, prov.earned), (85 * USDC, 70 * USDC, 50 * USDC));
 }
 
 #[test]
