@@ -1,0 +1,63 @@
+/*
+ * Shared frame for the market sections (Testimonials, Pricing, FAQ, Final CTA).
+ * `.section > .inner` turns the shared Section's content column static so the
+ * absolute frame layer resolves against the full-width <section>.
+ */
+.section > .inner {
+  position: static;
+}
+
+.layer {
+  position: absolute;
+  inset: 0;
+  left: 50%;
+  width: 100%;
+  max-width: var(--page-max);
+  transform: translateX(-50%);
+  pointer-events: none;
+  z-index: 0;
+}
+
+.line {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  background: var(--color-border);
+}
+
+.left {
+  left: var(--edge-inset);
+}
+
+.right {
+  right: var(--edge-inset);
+}
+
+.star {
+  position: absolute;
+  color: var(--color-border);
+}
+
+.tl { left: 4px; top: -9px; }
+.tr { right: 3px; top: -8px; }
+.bl { left: 4px; bottom: -8px; }
+.br { right: 3px; bottom: -9px; }
+
+/* Content column used by every market section: header + body, 60px apart. */
+.content {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 60px;
+  width: 100%;
+}
+
+/* Line breaks that only apply from tablet up. */
+@media (max-width: 809.98px) {
+  .wideBreak {
+    display: none;
+  }
+}
