@@ -59,9 +59,11 @@ cusp_install_node_deps() {
   done
 }
 
-# cusp_start_validator RUN_DIR: a fresh ledger on 127.0.0.1, waits until healthy. Sets VALIDATOR_PID.
+# cusp_start_validator RUN_DIR [EXTRA_VALIDATOR_ARGS...]: a fresh ledger on 127.0.0.1, waits until healthy.
+# Extra arguments go to solana-test-validator as is (for example --bpf-program or --account). Sets VALIDATOR_PID.
 cusp_start_validator() {
   local dir="$1" i
+  shift
   mkdir -p "$dir/logs"
   say "Starting solana-test-validator on $RPC (ledger in $dir/ledger)"
   solana-test-validator --reset --quiet \
@@ -71,6 +73,7 @@ cusp_start_validator() {
     --faucet-port "$FAUCET_PORT" \
     --gossip-port "$GOSSIP_PORT" \
     --dynamic-port-range "$DYN_PORTS" \
+    "$@" \
     >"$dir/logs/validator.log" 2>&1 &
   VALIDATOR_PID=$!
   for i in $(seq 1 120); do
