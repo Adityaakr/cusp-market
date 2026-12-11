@@ -60,6 +60,17 @@ export type ProviderRecord = {
   /** When logging started. A record cannot be backdated. */
   loggingSince: number;
   slashEvents: SlashEvent[];
+  /**
+   * How much evidence sits behind the numbers above. Chain mode fills these from the program's counters, so a
+   * provider with no probes, samples or owed tokens shows "no data yet" instead of a default. The local demo
+   * leaves them out: its numbers are simulated.
+   */
+  probesRun?: number;
+  latencySamples?: number;
+  /** Tokens delivered plus tokens missed. */
+  tokensOwed?: number;
+  /** What the two latency numbers are: the demo simulates p50 and p95; the program stores a mean and a maximum. */
+  latencyStat?: "p50-p95" | "mean-max";
 };
 
 export type Provider = {
@@ -296,6 +307,8 @@ export type Activity = {
   kind: ActivityKind;
   at: number;
   text: string;
+  /** Transaction signature, in chain mode. */
+  signature?: string;
   blockId?: string;
   actor?: Address;
   amount?: number;

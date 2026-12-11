@@ -104,7 +104,7 @@ function simulate(model: string, provider: string, prompt: string): string {
     return `Hello. This reply was served by ${provider} running ${model}, paid for with a CUSP claim through your payment channel. Ask me anything and every request will come back with a signed delivery receipt.`;
   }
   if (q.includes("cusp") || q.includes("claim") || q.includes("forward")) {
-    return `A CUSP claim is a prepaid, transferable right to a block of inference: a named model, a token quantity, a delivery month and a minimum throughput. Providers sell blocks in a sealed uniform-price auction, get 30% of the proceeds up front, and the rest is released from escrow as delivery receipts like this one arrive. Unused claims can be resold until the window closes, and missed delivery is refunded and penalised from the provider's bond.`;
+    return `A CUSP claim is a prepaid right to a block of inference: a named model, a token quantity, a delivery month and a minimum throughput. Providers sell blocks in a sealed uniform-price auction, get 30% of the proceeds up front, and the rest is released from escrow as delivery receipts like this one arrive. Missed delivery is refunded and penalised from the provider's bond.`;
   }
   if (q.includes("solana") || q.includes("channel")) {
     return `Payment channels let an agent pay per request without a transaction each time: the channel locks claims once, each request carries a voucher signed by a session key, and the gateway claims receipts onchain in batches. That is how this request was paid for.`;

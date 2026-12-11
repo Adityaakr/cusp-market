@@ -34,7 +34,7 @@ export type LocalState = {
   clockOffset: number;
 };
 
-export const STATE_VERSION = 4;
+export const STATE_VERSION = 5;
 
 export function mulberry32(seed: number) {
   let a = seed >>> 0;
@@ -99,13 +99,21 @@ type ProviderSeed = {
   reliability: number;
 };
 
+const DSF = "DeepSeek V4.1 Flash 1017";
+const GLM = "GLM-5.3";
+const KIM = "Kimi K3.1 Pro";
+const MMX = "MiniMax M3.1 Flash";
+const NEM = "Nemotron 3 Ultra";
+const L70 = "Llama 3.3 70B";
+
+/** Fictional demo providers. `attestation` is what each one declares; nothing in the demo checks it. */
 const PROVIDERS: ProviderSeed[] = [
-  { name: "Lattice Compute", slug: "lattice", models: ["Llama 3.3 70B", "gpt-oss-120b"], attestation: true, uptime: 0.998, p50: 410, p95: 980, checks: 212, passed: 212, days: 150, reliability: 0.995 },
-  { name: "Northbeam GPU", slug: "northbeam", models: ["Qwen3 32B", "Llama 3.3 70B", "Mistral Small 3.2"], attestation: false, uptime: 0.994, p50: 520, p95: 1300, checks: 180, passed: 179, days: 128, reliability: 0.985 },
-  { name: "Ember Nodes", slug: "ember", models: ["DeepSeek V3.1", "Qwen3 32B"], attestation: true, uptime: 0.991, p50: 640, p95: 1550, checks: 140, passed: 139, days: 112, reliability: 0.98 },
-  { name: "Halcyon Inference", slug: "halcyon", models: ["Mistral Small 3.2", "gpt-oss-120b"], attestation: false, uptime: 0.989, p50: 380, p95: 890, checks: 96, passed: 96, days: 84, reliability: 0.99 },
-  { name: "Tessera Labs", slug: "tessera", models: ["Llama 3.3 70B", "DeepSeek V3.1"], attestation: true, uptime: 0.996, p50: 450, p95: 1100, checks: 160, passed: 158, days: 140, reliability: 0.99 },
-  { name: "Kite Hosting", slug: "kite", models: ["Qwen3 32B", "Mistral Small 3.2", "Llama 3.3 70B"], attestation: false, uptime: 0.962, p50: 760, p95: 2100, checks: 88, passed: 84, days: 70, reliability: 0.9 },
+  { name: "Lattice Compute", slug: "lattice", models: [GLM, L70], attestation: true, uptime: 0.998, p50: 410, p95: 980, checks: 212, passed: 212, days: 150, reliability: 0.995 },
+  { name: "Northbeam GPU", slug: "northbeam", models: [MMX, DSF, NEM], attestation: false, uptime: 0.994, p50: 520, p95: 1300, checks: 180, passed: 179, days: 128, reliability: 0.985 },
+  { name: "Ember Nodes", slug: "ember", models: [DSF, KIM], attestation: true, uptime: 0.991, p50: 640, p95: 1550, checks: 140, passed: 139, days: 112, reliability: 0.98 },
+  { name: "Halcyon Inference", slug: "halcyon", models: [NEM, GLM], attestation: false, uptime: 0.989, p50: 380, p95: 890, checks: 96, passed: 96, days: 84, reliability: 0.99 },
+  { name: "Tessera Labs", slug: "tessera", models: [L70, KIM], attestation: true, uptime: 0.996, p50: 450, p95: 1100, checks: 160, passed: 158, days: 140, reliability: 0.99 },
+  { name: "Kite Hosting", slug: "kite", models: [MMX, NEM, DSF], attestation: false, uptime: 0.962, p50: 760, p95: 2100, checks: 88, passed: 84, days: 70, reliability: 0.9 },
 ];
 
 const QUANTITIES = [250, 500, 750, 1000, 1500, 2000];
@@ -339,12 +347,12 @@ export function createSeed(now: number): LocalState {
   // Open auctions.
   const MIN = 60_000;
   const auctions: { pi: number; model: string; ahead: number; qty: number; commitIn: number; revealFor: number }[] = [
-    { pi: 0, model: "Llama 3.3 70B", ahead: 0, qty: 500, commitIn: 4 * MIN, revealFor: 2 * MIN },
-    { pi: 1, model: "Qwen3 32B", ahead: 0, qty: 800, commitIn: 11 * MIN, revealFor: 3 * MIN },
-    { pi: 2, model: "DeepSeek V3.1", ahead: 1, qty: 1000, commitIn: 35 * MIN, revealFor: 10 * MIN },
-    { pi: 3, model: "gpt-oss-120b", ahead: 2, qty: 1500, commitIn: 3 * 60 * MIN, revealFor: 30 * MIN },
-    { pi: 4, model: "Llama 3.3 70B", ahead: 2, qty: 2000, commitIn: DAY, revealFor: 60 * MIN },
-    { pi: 5, model: "Mistral Small 3.2", ahead: 3, qty: 1000, commitIn: 2 * DAY, revealFor: 60 * MIN },
+    { pi: 0, model: GLM, ahead: 0, qty: 500, commitIn: 4 * MIN, revealFor: 2 * MIN },
+    { pi: 1, model: MMX, ahead: 0, qty: 800, commitIn: 11 * MIN, revealFor: 3 * MIN },
+    { pi: 2, model: DSF, ahead: 1, qty: 1000, commitIn: 35 * MIN, revealFor: 10 * MIN },
+    { pi: 3, model: NEM, ahead: 2, qty: 1500, commitIn: 3 * 60 * MIN, revealFor: 30 * MIN },
+    { pi: 4, model: L70, ahead: 2, qty: 2000, commitIn: DAY, revealFor: 60 * MIN },
+    { pi: 5, model: KIM, ahead: 3, qty: 1000, commitIn: 2 * DAY, revealFor: 60 * MIN },
   ];
   auctions.forEach((a) => {
     const p = providers[a.pi];

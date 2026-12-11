@@ -8,7 +8,7 @@
     "build": "next build",
     "start": "next start",
     "typecheck": "tsc --noEmit",
-    "test:cusp": "node --test lib/cusp/math.test.mts"
+    "test:cusp": "node --import ./scripts/test/ts-resolve.mjs --test lib/**/*.test.mts"
   },
   "dependencies": {
     "@anchor-lang/core": "^1.2.2",

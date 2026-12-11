@@ -498,6 +498,10 @@ export class ChainCuspClient implements CuspClient {
         spotChecksPassed: p.spotChecksPassed,
         loggingSince: ms(p.registeredAt),
         slashEvents,
+        probesRun: num(p.probesTotal),
+        latencySamples: samples,
+        tokensOwed: num(owed),
+        latencyStat: "mean-max",
       },
     };
   }
@@ -845,7 +849,7 @@ export class ChainCuspClient implements CuspClient {
           break;
       }
       if (!kind) continue;
-      out.push({ id: `${e.signature}:${e.name}:${out.length}`, kind, at: e.at, text, blockId: typeof d.block === "string" ? d.block : undefined });
+      out.push({ id: `${e.signature}:${e.name}:${out.length}`, kind, at: e.at, text, signature: e.signature, blockId: typeof d.block === "string" ? d.block : undefined });
       if (out.length >= limit) break;
     }
     return out;
