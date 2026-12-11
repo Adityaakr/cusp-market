@@ -59,8 +59,10 @@ cusp_start_validator() {
   local dir="$1" i
   mkdir -p "$dir/logs"
   say "Starting solana-test-validator on $RPC (ledger in $dir/ledger)"
+  # Keep enough history for apps that read program events (the default 10k shreds lasts a few minutes).
   solana-test-validator --reset --quiet \
     --ledger "$dir/ledger" \
+    --limit-ledger-size "${CUSP_LEDGER_SHREDS:-2000000}" \
     --bind-address 127.0.0.1 \
     --rpc-port "$RPC_PORT" \
     --faucet-port "$FAUCET_PORT" \
