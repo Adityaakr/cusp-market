@@ -15,6 +15,7 @@ import { join } from "node:path";
 import { writeFileSync } from "node:fs";
 
 import {
+  buildManifest,
   Connection,
   createCuspClient,
   CuspGatewaySession,
@@ -25,6 +26,7 @@ import {
   formatUsdc,
   Keypair,
   keypairWallet,
+  manifestHash,
   millionTokens,
   pricePerM,
   PublicKey,
@@ -73,6 +75,7 @@ async function waitChain(t: number) {
 async function main() {
   const admin = loadOrCreateKeypair(adminPath);
   const guardian = key("guardian");
+  const emergency = key("emergency");
   const feeRecipient = key("fee-recipient");
   const attestor = key("attestor");
   const relayer = key("relayer");
@@ -92,8 +95,8 @@ async function main() {
   // vault and the upgrade authority moves there too (docs/mainnet-readiness.md).
   log("protocol config");
   const adminC = clientOf(admin);
-  const roles = { guardian: guardian.publicKey, attestor: attestor.publicKey, feeRecipient: feeRecipient.publicKey };
-  await adminC.initConfig({ usdcMint, admin: admin.publicKey, params: defaultConfigParams(roles, { minProviderBond: usdc(100), channelDisputeSecs: 600, settleGraceSecs: DAY, clearGraceSecs: DAY }) });
+  const roles = { guardian: guardian.publicKey, attestor: attestor.publicKey, feeRecipient: feeRecipient.publicKey, emergency: emergency.publicKey };
+  await adminC.initConfig({ usdcMint, admin: admin.publicKey, roles, params: defaultConfigParams({ minProviderBond: usdc(100), channelDisputeSecs: 600, settleGraceSecs: DAY, clearGraceSecs: DAY }) });
 
   log("models");
   const modelAddrs: PublicKey[] = [];
@@ -122,7 +125,11 @@ async function main() {
   const pc = provKeys.map((p) => clientOf(p.authority));
   const providers: PublicKey[] = [];
   for (const [i, p] of PROVIDERS.entries()) {
-    const r = await pc[i].registerProvider({ name: p.name, endpoint: `http://127.0.0.1:${nodeBase + i}`, receiptSigner: provKeys[i].receipt.publicKey, bond: usdc(2_000) });
+    // Endpoints live in the provider's off-chain manifest; the chain holds its hash, and the gateway routes by it.
+    const manifest = buildManifest({ provider: provKeys[i].authority.publicKey, name: p.name, endpoints: [`http://127.0.0.1:${nodeBase + i}`], receiptSigners: [provKeys[i].receipt.publicKey], statementSigner: provKeys[i].authority.publicKey });
+    const r = await pc[i].registerProvider({ name: p.name, manifestHash: manifestHash(manifest), receiptSigners: [provKeys[i].receipt.publicKey], bond: usdc(2_000) });
+    const posted = await fetch(`${gw}/cusp/manifests`, { method: "POST", body: JSON.stringify(manifest) });
+    if (!posted.ok) throw new Error(`gateway refused ${p.slug}'s manifest: ${await posted.text()}`);
     providers.push(r.provider);
   }
 
@@ -132,8 +139,8 @@ async function main() {
   const nextMonth = deliveryMonth(new Date((now + 32 * DAY) * 1000));
   const live = { commitEnd: now + 10, revealEnd: now + 18, windowStart: now + 18, windowEnd: now + 18 + 30 * DAY };
   log("live auctions (10s commit, 8s reveal)");
-  const atlasBlock = (await pc[0].listBlock({ model: modelAddrs[0], quantity: millionTokens(1_000), reservePrice: pricePerM("0.25"), minTpm: 25_000n, deliveryMonth: thisMonth, ...live })).block;
-  const cirrusBlock = (await pc[2].listBlock({ model: modelAddrs[1], quantity: millionTokens(500), reservePrice: pricePerM("0.80"), minTpm: 12_000n, deliveryMonth: thisMonth, ...live })).block;
+  const atlasBlock = (await pc[0].listBlock({ model: modelAddrs[0], quantity: millionTokens(1_000), reservePrice: pricePerM("0.25"), minTpm: 40_000n, deliveryMonth: thisMonth, ...live })).block;
+  const cirrusBlock = (await pc[2].listBlock({ model: modelAddrs[1], quantity: millionTokens(500), reservePrice: pricePerM("0.80"), minTpm: 20_000n, deliveryMonth: thisMonth, ...live })).block;
   const bc = { demo: clientOf(buyers.demo), b: clientOf(buyers.b), c: clientOf(buyers.c) };
   // The product doc's worked example: A bids for 600M, B sets the price at $0.30 and takes the remaining 400M.
   const sealed = [
@@ -162,7 +169,7 @@ async function main() {
 
   log("open auction for next month");
   const open = { commitEnd: now + 2 * 3_600, revealEnd: now + 3 * 3_600, windowStart: now + 3 * 3_600, windowEnd: now + 3 * 3_600 + 30 * DAY };
-  const borealisBlock = (await pc[1].listBlock({ model: modelAddrs[0], quantity: millionTokens(2_000), reservePrice: pricePerM("0.24"), minTpm: 50_000n, deliveryMonth: nextMonth, ...open })).block;
+  const borealisBlock = (await pc[1].listBlock({ model: modelAddrs[0], quantity: millionTokens(2_000), reservePrice: pricePerM("0.24"), minTpm: 75_000n, deliveryMonth: nextMonth, ...open })).block;
   const openBid = (await bc.c.commitBid({ block: borealisBlock, price: pricePerM("0.27"), qty: millionTokens(800) })).sealed;
   writeFileSync(join(runDir, "buyer-c-sealed-bid.json"), JSON.stringify(openBid, jsonSafe, 2));
 

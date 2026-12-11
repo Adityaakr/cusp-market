@@ -6,15 +6,19 @@
  *   1. Launch ceremony as on mainnet: a front-run init is refused, the upgrade authority initializes the config with
  *      governance on a multisig stand-in, then hands the upgrade authority to it; local USDC; a verified model with a
  *      developer funding route
- *   2. Three bonded providers: Atlas (honest), Borealis (goes down), Cirrus (serves a cheaper model)
+ *   2. Three bonded providers: Atlas (honest), Borealis (goes down), Cirrus (serves a cheaper model); each registers
+ *      the hash of an off-chain manifest (endpoints, receipt keys) and the gateway routes only by a matching one
  *   3. One block each, sealed bids, a late reveal that fails, uniform-price clearing, claims minted
  *   4. Alice's agent redeems through the gateway with the OpenAI SDK; every response carries a verified receipt
- *   5. Vouchers settle on chain, escrow releases to Atlas; Alice resells her unused claims to Bob
- *   6. Borealis goes down: Bob's requests are recorded as misses and fail over to Atlas
+ *   5. Vouchers settle on chain in one settle_batch, escrow releases to Atlas; Alice resells unused claims to Bob
+ *   6. Borealis goes down: Bob's requests are recorded as misses and fail over to Atlas; the attestor records its
+ *      availability, which decides how much of the escrow for expired claims Borealis gets
  *   7. Cirrus substitutes a cheaper model: spot checks against the reference output catch it
- *   8. Emergency pause drill: the guardian pauses, new positions are refused, exits still work, governance unpauses
- *   9. Window ends: blocks settle, Borealis is slashed, Bob claims refund plus penalty; providers and the developer
- *      pull their earnings, the treasury pays the fee recipient, block accounts close; Score and Curve printed
+ *   8. Emergency pause drill: the guardian pauses (72 h at most, no extension), new positions are refused, exits
+ *      still work, governance unpauses; block clocks stop while it holds
+ *   9. Window ends: blocks settle, Borealis is slashed, Bob claims refund plus penalty and redeems the escrow held
+ *      for his expired claims; fees are swept; providers and the developer pull their earnings, the treasury pays
+ *      the fee recipient, block accounts close; Score and Curve printed
  */
 import { spawnSync } from "node:child_process";
 import { join } from "node:path";
@@ -23,6 +27,7 @@ import { writeFileSync } from "node:fs";
 import OpenAI from "openai";
 
 import {
+  buildManifest,
   Connection,
   createCuspClient,
   CuspGatewaySession,
@@ -35,6 +40,7 @@ import {
   formatUsdc,
   GatewayError,
   keypairWallet,
+  manifestHash,
   newSigningKey,
   pricePerM,
   PublicKey,
@@ -108,6 +114,18 @@ function table(rows: Record<string, string | number>[]) {
   for (const r of rows) console.log(fmt(cols.map((c) => String(r[c]))));
 }
 
+/** Wait until a block's own clock (chain time less protocol halts since it was listed) reaches `t`. */
+async function waitBlock(block: PublicKey, t: number, why: string) {
+  const b = (await reader.getBlock(block))!;
+  let now = await reader.blockTime(b);
+  if (now >= t) return;
+  line(`waiting ${t - now}s on the block clock for ${why}…`);
+  while (now < t) {
+    await sleep(500);
+    now = await reader.blockTime(b);
+  }
+}
+
 async function waitChain(t: number, why: string) {
   let now = await reader.chainTime();
   if (now >= t) return;
@@ -130,6 +148,7 @@ async function main() {
   // Local stand-ins for production keys: governance is a Squads vault on mainnet, the others are separate keys.
   const governance = key("governance-multisig");
   const guardian = key("guardian");
+  const emergency = key("emergency");
   const feeRecipient = key("fee-recipient");
   const frontRunner = key("front-runner");
   const attestor = key("attestor");
@@ -152,21 +171,19 @@ async function main() {
   step("Launch ceremony: config initialized by the upgrade authority, then governance takes the upgrade authority");
   const adminC = clientOf(admin);
   const govC = clientOf(governance);
-  const params = defaultConfigParams(
-    { guardian: guardian.publicKey, attestor: attestor.publicKey, feeRecipient: feeRecipient.publicKey },
-    { minProviderBond: usdc(10), channelDisputeSecs: 5, settleGraceSecs: GRACE_SECS, clearGraceSecs: 120 },
-  );
+  const roles = { guardian: guardian.publicKey, attestor: attestor.publicKey, feeRecipient: feeRecipient.publicKey, emergency: emergency.publicKey };
+  const params = defaultConfigParams({ minProviderBond: usdc(10), channelDisputeSecs: 5, settleGraceSecs: GRACE_SECS, clearGraceSecs: 120, expiryClaimSecs: 60 });
   expect("deployer is the upgrade authority after deploy", (await reader.programUpgradeAuthority())?.equals(admin.publicKey) ?? false, short(admin.publicKey));
   try {
-    await clientOf(frontRunner).initConfig({ usdcMint, admin: frontRunner.publicKey, params });
+    await clientOf(frontRunner).initConfig({ usdcMint, admin: frontRunner.publicKey, roles, params });
     expect("front-run init refused", false, "a stranger initialized the config");
   } catch (e) {
     expect("front-run init refused", e instanceof CuspTxError && e.code === "NotUpgradeAuthority", (e as CuspTxError).code ?? (e as Error).message);
   }
-  await adminC.initConfig({ usdcMint, admin: governance.publicKey, params });
+  await adminC.initConfig({ usdcMint, admin: governance.publicKey, roles, params });
   const cfg = await reader.getConfig();
-  ok(`config ${short(cfg.address)}: admin ${short(cfg.admin)} (multisig stand-in), guardian ${short(cfg.guardian)}, fee recipient ${short(cfg.feeRecipient)}, attestor ${short(cfg.attestor)}`);
-  ok("5% primary fee, 1% resale, 30% advance, 20% bond, 50% penalty; settlement mint has 6 decimals");
+  ok(`config ${short(cfg.address)}: admin ${short(cfg.admin)} (multisig stand-in), guardian ${short(cfg.guardian)}, emergency ${short(cfg.emergency)}, fee recipient ${short(cfg.feeRecipient)}, attestor ${short(cfg.attestor)}`);
+  ok("5% primary fee, 1% resale, 30% advance, 35% bond, 50% penalty (bond covers the advance net of the fee plus a 10-point margin); settlement mint has 6 decimals");
   const handover = spawnSync("bash", [DEPLOY_SCRIPT, "set-upgrade-authority", "--url", rpc, "--authority", adminPath, "--new-authority", governance.publicKey.toBase58()], { encoding: "utf8" });
   if (handover.status !== 0) throw new Error(`set-upgrade-authority failed: ${handover.stderr || handover.stdout}`);
   const upgradeAuthority = await reader.programUpgradeAuthority();
@@ -227,8 +244,16 @@ async function main() {
   const display = { atlas: "Atlas Compute", borealis: "Borealis GPU", cirrus: "Cirrus Cloud" } as const;
   const pc = Object.fromEntries(names.map((n) => [n, clientOf(prov[n].authority)])) as Record<(typeof names)[number], CuspClient>;
   for (const [i, n] of names.entries()) {
-    const r = await pc[n].registerProvider({ name: display[n], endpoint: `http://127.0.0.1:${nodeBase + i}`, receiptSigner: prov[n].receipt.publicKey, bond: usdc(40) });
-    ok(`${display[n].padEnd(14)} provider ${short(r.provider)}, bond ${formatUsdc(usdc(40))}, receipt key ${short(prov[n].receipt.publicKey)}`);
+    // Endpoints stay off chain: the provider registers its manifest's hash and hands the manifest to the gateway.
+    const manifest = buildManifest({ provider: prov[n].authority.publicKey, name: display[n], endpoints: [`http://127.0.0.1:${nodeBase + i}`], receiptSigners: [prov[n].receipt.publicKey], statementSigner: prov[n].authority.publicKey });
+    const r = await pc[n].registerProvider({ name: display[n], manifestHash: manifestHash(manifest), receiptSigners: [prov[n].receipt.publicKey], bond: usdc(40) });
+    const posted = await fetch(`${gw}/cusp/manifests`, { method: "POST", body: JSON.stringify(manifest) });
+    if (!posted.ok) throw new Error(`gateway refused ${n}'s manifest: ${await posted.text()}`);
+    ok(`${display[n].padEnd(14)} provider ${short(r.provider)}, bond ${formatUsdc(usdc(40))}, receipt key ${short(prov[n].receipt.publicKey)}, manifest ${Buffer.from(manifestHash(manifest)).toString("hex").slice(0, 12)}…`);
+    if (n === "atlas") {
+      const forged = await fetch(`${gw}/cusp/manifests`, { method: "POST", body: JSON.stringify({ ...manifest, endpoints: ["http://127.0.0.1:9"] }) });
+      expect("a manifest that does not match the chain is refused", forged.status === 422, `HTTP ${forged.status}`);
+    }
   }
 
   step("Each provider lists a block: sealed uniform-price auction");
@@ -322,7 +347,7 @@ async function main() {
   const aliceOwed = aliceS.owedOn(aliceCh.toBase58());
   ok(`metered ${formatTokens(aliceOwed)}; the session signed one cumulative voucher per response`);
 
-  step("Gateway settles the vouchers on chain: claims burned, escrow released");
+  step("Gateway settles the vouchers on chain with settle_batch: claims burned, escrow released");
   await fetch(`${gw}/cusp/settle`, { method: "POST" });
   const aliceChain = (await reader.getChannel(blocks.atlas, alice.publicKey))!;
   expect("voucher settled on chain", aliceChain.settled === aliceOwed, `${formatTokens(aliceChain.settled)} settled`);
@@ -333,22 +358,28 @@ async function main() {
   step("Resale: Alice sells her unused claims to Bob");
   const resalePrice = pricePerM("0.33");
   const aliceBefore = await reader.usdcBalance(alice.publicKey);
-  const devBefore = (await reader.getModel(model))!.devOwed;
+  const devBefore = (await reader.getBlock(blocks.atlas))!.devFeesAccrued;
   const { listing } = await ac.listResale({ block: blocks.atlas, qty: 2_000n, price: resalePrice });
   ok(`listed ${formatTokens(2_000n)} at ${formatPricePerM(resalePrice)} (listing ${short(listing)})`);
   await bc.buyResale({ listing, qty: 2_000n, maxPrice: resalePrice });
   const aliceGot = (await reader.usdcBalance(alice.publicKey)) - aliceBefore;
-  ok(`bob bought them; alice received ${formatUsdc(aliceGot)} after the 1% fee, the developer accrued ${formatUsdc((await reader.getModel(model))!.devOwed - devBefore)}`);
+  ok(`bob bought them; alice received ${formatUsdc(aliceGot)} after the 1% fee, the developer accrued ${formatUsdc((await reader.getBlock(blocks.atlas))!.devFeesAccrued - devBefore)} (held in the block's escrow until a sweep)`);
   expect("bob holds the resold claims", (await claimsOf(bob, blocks.atlas)) === 2_000n);
 
-  step("Emergency pause drill: the guardian pauses, entries stop, exits stay open");
+  step("Emergency pause drill: the guardian pauses, entries stop, exits stay open, block clocks stop");
   await clientOf(guardian).setPaused(true);
-  ok(`guardian ${short(guardian.publicKey)} paused the protocol`);
+  const paused = await reader.getConfig();
+  ok(`guardian ${short(guardian.publicKey)} paused the protocol; it lapses on its own at ${new Date(paused.pauseExpiresAt * 1000).toISOString()} (72 h)`);
   const code = async (p: Promise<unknown>) => p.then(() => "ok", (e) => (e as CuspTxError).code ?? (e as Error).message);
   expect("new listings refused while paused", (await code(cc.listResale({ block: blocks.cirrus, qty: 100n, price: pricePerM("0.25") }))) === "Paused");
   await ac.cancelResale(listing);
   ok("alice closed her filled listing while paused (exits are never blocked)");
-  expect("only governance can unpause", (await code(clientOf(guardian).setPaused(false))) === "NotAdmin");
+  expect("the guardian cannot extend its own pause", (await code(clientOf(guardian).setPaused(true))) === "PauseActive");
+  expect("the guardian cannot unpause", (await code(clientOf(guardian).setPaused(false))) === "NotAdmin");
+  await sleep(2_000);
+  const atlasNow = (await reader.getBlock(blocks.atlas))!;
+  const lag = (await reader.chainTime()) - (await reader.blockTime(atlasNow));
+  expect("block clocks stop while paused", lag > 0, `Atlas's clock is ${lag}s behind the chain`);
   await govC.setPaused(false);
   expect("governance unpaused", !(await reader.getConfig()).paused);
 
@@ -375,6 +406,9 @@ async function main() {
   await fetch(`${gw}/cusp/settle`, { method: "POST" });
   const bobCh = (await reader.getChannel(blocks.borealis, bob.publicKey))!;
   expect("misses reported on chain by the verification service", bobCh.missed > 0n, `${formatTokens(bobCh.missed)} missed on Borealis`);
+  // Borealis was down for part of the window: it gets only that share of the escrow for claims nobody used.
+  await clientOf(attestor).attestAvailability({ block: blocks.borealis, availabilityBps: 5_000, evidence: "00".repeat(32) });
+  ok("attestor recorded Borealis's availability at 50%: half the escrow for its expired claims is held for their holders");
 
   step("Cirrus serves a cheaper model while claiming the registered weights");
   const kc = newSigningKey();
@@ -393,7 +427,7 @@ async function main() {
   ok(`gateway: ${JSON.stringify(status.totals)}`);
 
   step("Window ends: settlement, slashing, refunds");
-  await waitChain(sched.windowEnd + GRACE_SECS + 1, "the window and grace period to end");
+  for (const n of names) await waitBlock(blocks[n], sched.windowEnd + GRACE_SECS + 1, "the window and grace period to end");
   for (const n of names) await adminC.settleBlock(blocks[n]);
   const bobBefore = await reader.usdcBalance(bob.publicKey);
   await bc.claimRefund(blocks.borealis);
@@ -407,7 +441,14 @@ async function main() {
     [bc, blocks.borealis],
     [cc, blocks.cirrus],
   ] as [CuspClient, PublicKey][]) await c.closeChannel(blk);
-  ok("channels closed; unserved claims in them were burned as expired");
+  ok("channels closed; unserved claims were burned as expired, except where escrow is held for them");
+  const expiredClaims = await claimsOf(bob, blocks.borealis);
+  const bobPre = await reader.usdcBalance(bob.publicKey);
+  await bc.redeemExpired(blocks.borealis, expiredClaims);
+  const redeemed = (await reader.usdcBalance(bob.publicKey)) - bobPre;
+  expect("bob redeemed the escrow held for his expired Borealis claims", redeemed === bor.expiryPool && redeemed > 0n, `${formatTokens(expiredClaims)} -> ${formatUsdc(redeemed)}`);
+  for (const n of names) await cc.sweepFees(blocks[n]);
+  ok("fees swept from each block's escrow to the treasury (anyone can crank it)");
 
   step("Pull payments: providers, the developer and the fee recipient withdraw");
   for (const n of names) {

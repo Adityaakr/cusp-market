@@ -47,7 +47,7 @@ test("a receipt binds the request, the response and the weights", () => {
     nonce: "00",
   };
   const signed = signReceipt(key, receipt);
-  const expect = { receiptSigner: key.publicKey, weightsHash: weights, model: body.model, requestHash: requestHash(body), responseText: out.content };
+  const expect = { receiptSigners: [key.publicKey], weightsHash: weights, model: body.model, requestHash: requestHash(body), responseText: out.content };
   assert.equal(verifyReceipt(signed, expect).ok, true);
   assert.equal(verifyReceipt(signed, { ...expect, responseText: out.content + " extra" }).ok, false);
   assert.equal(verifyReceipt(signed, { ...expect, weightsHash: stubWeightsHash("llama-3.2-1b-instruct") }).ok, false);
