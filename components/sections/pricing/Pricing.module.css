@@ -1,0 +1,197 @@
+/* Pricing section ("business model"), Framer section ZUoUQ3yvf. */
+
+.block60 {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 60px;
+  width: 100%;
+}
+
+/* ---- Toggle ---- */
+.toggle {
+  display: flex;
+  width: 268px;
+  padding: 4px;
+  border: 2px solid var(--color-border);
+}
+
+.option {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 130px;
+  height: 42px;
+  padding: 0 16px;
+  border: 0;
+  background: none;
+  cursor: pointer;
+  font-size: var(--fs-body-15);
+  letter-spacing: var(--tracking-body);
+  line-height: 1.2em;
+  color: var(--color-black);
+  transition: color 0.2s cubic-bezier(0.44, 0, 0.56, 1);
+}
+
+.optionActive {
+  color: var(--color-white);
+}
+
+.pill {
+  position: absolute;
+  inset: 0;
+  border-radius: var(--radius-xs);
+  border: 1px solid var(--color-white);
+  background: var(--color-black);
+  transition: background-color 0.2s cubic-bezier(0.44, 0, 0.56, 1);
+}
+
+.toggle:hover .pill {
+  background: var(--color-black-hover);
+}
+
+.optionLabel {
+  position: relative;
+}
+
+/* ---- Cards ---- */
+.cards {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  width: 100%;
+}
+
+.cardCell {
+  display: flex;
+  min-width: 0;
+}
+
+.card {
+  display: flex;
+  flex: 1;
+  padding: 10px;
+  border: 1.5px solid var(--color-border);
+}
+
+.featured {
+  background: var(--color-bg-alt);
+}
+
+.surface {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 24px;
+  padding: 24px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-lg);
+}
+
+.featured .surface {
+  background: var(--color-white);
+  border-color: var(--color-border);
+  box-shadow:
+    0 0 0 1px var(--color-shadow-3),
+    0 16px 24px -12px var(--color-shadow-3),
+    0 32px 32px -20px var(--color-shadow-3),
+    0 40px 48px -20px var(--color-shadow-2);
+}
+
+.cardTop {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+}
+
+.badge {
+  position: relative;
+  padding: 6px 10px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-xs);
+  background: var(--color-white);
+  font-size: 12px;
+  letter-spacing: -0.01em;
+  line-height: 14px;
+  opacity: 0;
+}
+
+.featured .badge {
+  opacity: 1;
+}
+
+.block {
+  display: flex;
+  flex-direction: column;
+  gap: 32px;
+}
+
+.heading {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.price {
+  font-size: 44px;
+  font-weight: 500;
+  letter-spacing: -0.01em;
+  line-height: 1.1em;
+}
+
+.cardButton {
+  padding-inline: 0;
+}
+
+.bullets {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 16px;
+  border-top: 2px solid var(--color-border);
+}
+
+.bullet {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.minus {
+  flex: none;
+}
+
+.short {
+  display: none;
+}
+
+/* Tablet: narrow cards use the shorter wording */
+@media (min-width: 810px) and (max-width: 1199.98px) {
+  .full {
+    display: none;
+  }
+
+  .short {
+    display: inline;
+  }
+
+  .price {
+    font-size: 36px;
+  }
+}
+
+/* Phone: cards stack, 40px apart */
+@media (max-width: 809.98px) {
+  .block60 {
+    gap: 40px;
+  }
+
+  .cards {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 40px;
+  }
+
+  .price {
+    font-size: 40px;
+  }
+}
