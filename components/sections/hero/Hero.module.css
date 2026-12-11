@@ -73,6 +73,10 @@
   height: 1px;
 }
 
+.gridTablet {
+  display: none;
+}
+
 .stars {
   position: absolute;
   inset: 0;
@@ -220,16 +224,16 @@
   box-shadow: var(--shadow-float);
   display: flex;
   flex-direction: column;
-  gap: 2px;
 }
 
+/* Top and bottom panels abut; Framer outlines each with an overlay border. */
 .chatTop {
   display: flex;
   align-items: flex-start;
   gap: 10px;
   padding: 12px 12px 24px;
   background: var(--color-white);
-  border: 1px solid var(--color-border);
+  box-shadow: inset 0 0 0 1px var(--color-border);
   border-radius: 12px 12px 6px 6px;
 }
 
@@ -238,9 +242,39 @@
   color: var(--color-black);
 }
 
-.chatPlaceholder {
-  color: var(--color-text-muted);
+/* The agent's order, typed out; the caret blinks once it is done. */
+.chatPrompt {
+  color: var(--color-black);
   line-height: 1.2em;
+}
+
+.chatRest {
+  color: transparent;
+}
+
+.caret {
+  display: inline-block;
+  width: 1.5px;
+  height: 1.05em;
+  margin: 0 1px -0.15em;
+  background: var(--color-black);
+  animation: caret 1s steps(1) infinite;
+}
+
+.caretTyping {
+  animation: none;
+}
+
+@keyframes caret {
+  50% {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .caret {
+    animation: none;
+  }
 }
 
 .chatBottom {
@@ -249,6 +283,7 @@
   justify-content: space-between;
   padding: 8px 12px;
   background: var(--color-white);
+  box-shadow: inset 0 0 0 1px var(--color-border);
   border-radius: 6px 6px 12px 12px;
 }
 
@@ -275,13 +310,24 @@
 @media (max-width: 1199.98px) {
   .hero {
     height: auto;
-    padding-top: 175px;
-    overflow: clip;
+    padding-top: 180px;
+    /* Clip sideways only, so the clouds still bleed down into the next sections. */
+    overflow-x: clip;
   }
 
-  .grid {
+  .gridDesktop {
+    display: none;
+  }
+
+  .gridTablet {
+    display: block;
     top: 62px;
-    height: 520px;
+    height: 603px;
+  }
+
+  /* Vertical lines stop one row short of the last horizontal line (518px of 603px). */
+  .gridTablet .gridV {
+    bottom: calc(100% / 7);
   }
 
   .pixels,
@@ -300,7 +346,7 @@
   }
 
   .textInner {
-    padding: 0 0 44px;
+    padding: 0 30px 44px;
   }
 
   .illustration {
@@ -309,12 +355,15 @@
     padding: 0 30px 132px;
   }
 
+  /* Template tablet: a 573px card starting 3px above the text block's end and
+     overlapping the dashboard by 11px. */
   .chatWrap {
     position: relative;
     top: auto;
     left: auto;
-    width: 69%;
-    margin: 0 auto -2px;
+    width: 573px;
+    max-width: 100%;
+    margin: -3px auto -11px;
   }
 
   .frame {
@@ -348,7 +397,7 @@
 
   .textBlock {
     width: auto;
-    margin: 0 24px;
+    margin: 0 20px 0 24px;
   }
 
   .textInner {
@@ -372,6 +421,11 @@
   .chatWrap {
     width: auto;
     margin: 0 24px 40px 0;
+  }
+
+  /* "Chat mobile": a taller input panel. */
+  .chatTop {
+    padding-bottom: 42px;
   }
 
   .tabLabel {
