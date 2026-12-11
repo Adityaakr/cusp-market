@@ -1,4 +1,5 @@
 # Shared by scripts/e2e.sh and scripts/local-stack.sh: tool checks, build, a throwaway local validator, deploy.
+# Localnet only: the validator binds 127.0.0.1 and every key is generated per run.
 # Every Solana command passes --url and --keypair explicitly; the Solana CLI config is never read or changed.
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
@@ -7,6 +8,10 @@ FAUCET_PORT="${CUSP_FAUCET_PORT:-19900}"
 GATEWAY_PORT="${CUSP_GATEWAY_PORT:-18080}"
 GOSSIP_PORT="${CUSP_GOSSIP_PORT:-19100}"
 DYN_PORTS="${CUSP_DYNAMIC_PORTS:-19101-19400}"
+# Stub model servers and provider nodes take three consecutive ports each from these bases.
+STUB_PORT="${CUSP_STUB_PORT:-18101}"
+NODE_PORT="${CUSP_NODE_PORT:-18201}"
+SERVICE_PORTS="$STUB_PORT $((STUB_PORT + 1)) $((STUB_PORT + 2)) $NODE_PORT $((NODE_PORT + 1)) $((NODE_PORT + 2))"
 RPC="http://127.0.0.1:${RPC_PORT}"
 SO="$ROOT/protocol/target/deploy/cusp.so"
 PROGRAM_KEY="$ROOT/protocol/keys/cusp-program-keypair.json"
@@ -30,7 +35,7 @@ cusp_check_ports() {
   local p
   for p in "$@"; do
     if lsof -nP -iTCP:"$p" -sTCP:LISTEN >/dev/null 2>&1; then
-      echo "port $p is in use; set CUSP_RPC_PORT / CUSP_FAUCET_PORT / CUSP_GATEWAY_PORT / CUSP_GOSSIP_PORT to free ports" >&2
+      echo "port $p is in use; set CUSP_RPC_PORT / CUSP_FAUCET_PORT / CUSP_GATEWAY_PORT / CUSP_GOSSIP_PORT / CUSP_STUB_PORT / CUSP_NODE_PORT to free ports" >&2
       exit 1
     fi
   done
@@ -91,7 +96,9 @@ cusp_stop_validator() {
   fi
 }
 
-# cusp_deploy RUN_DIR: a fresh admin key funded by the local faucet deploys the program at its fixed local id.
+# cusp_deploy RUN_DIR: a fresh deployer key funded by the local faucet deploys the program at its fixed local id
+# through scripts/deploy.sh, the same path a real launch takes. The deployer is the initial upgrade authority, so it
+# is the only key that can initialize the config. Sets ADMIN to its keypair file.
 cusp_deploy() {
   local dir="$1"
   mkdir -p "$dir/keys" "$dir/logs"
@@ -99,8 +106,6 @@ cusp_deploy() {
   say "Deploying the program"
   solana-keygen new --no-bip39-passphrase --silent --force --outfile "$ADMIN" >/dev/null
   solana airdrop 100 "$(solana-keygen pubkey "$ADMIN")" --url "$RPC" --commitment confirmed >/dev/null
-  solana program deploy "$SO" \
-    --program-id "$PROGRAM_KEY" \
-    --url "$RPC" --keypair "$ADMIN" --commitment confirmed \
+  "$ROOT/scripts/deploy.sh" program --url "$RPC" --keypair "$ADMIN" --program-keypair "$PROGRAM_KEY" --so "$SO" \
     2>&1 | tee "$dir/logs/deploy.log"
 }
