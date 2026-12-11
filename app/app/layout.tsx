@@ -5,7 +5,7 @@ import { satoshi } from "./fonts";
 
 export const metadata: Metadata = {
   title: { default: "CUSP app: market", template: "%s · CUSP app" },
-  description: "Bid on inference blocks, redeem claims through the gateway, resell what you do not use, and run a bonded provider.",
+  description: "Reserve inference capacity from bonded providers, redeem it through the gateway, and check every provider's record before you pay.",
 };
 
 /**

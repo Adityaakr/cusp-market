@@ -19,12 +19,14 @@ import { WalletButton } from "./wallet/WalletButton";
 import styles from "./AppNav.module.css";
 
 export const appNav = [
+  { label: "Models", href: "/app/models" },
   { label: "Market", href: "/app" },
   { label: "Resale", href: "/app/resale" },
   { label: "Portfolio", href: "/app/portfolio" },
   { label: "Gateway", href: "/app/gateway" },
-  { label: "Provider", href: "/app/provider" },
-  { label: "Score", href: "/app/score" },
+  { label: "Providers", href: "/app/providers" },
+  { label: "Network", href: "/app/network" },
+  { label: "Provide", href: "/app/provider" },
   { label: "Developers", href: "/app/developers" },
 ];
 

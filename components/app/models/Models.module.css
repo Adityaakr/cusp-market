@@ -1,0 +1,12 @@
+.note {
+  max-width: 420px;
+  white-space: normal;
+  text-wrap: pretty;
+}
+
+.price {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+}

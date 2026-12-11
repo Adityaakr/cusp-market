@@ -1,8 +1,6 @@
-import type { Metadata } from "next";
-import { ScoreView } from "@/components/app/score/ScoreView";
+import { redirect } from "next/navigation";
 
-export const metadata: Metadata = { title: "CUSP Score" };
-
+/** The Score leaderboard moved to the providers page, which separates verified from self-reported facts. */
 export default function Page() {
-  return <ScoreView />;
+  redirect("/app/providers");
 }
