@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * The devnet demo script from the product doc, as a checklist that ticks
+ * The demo script from the product doc, as a checklist that ticks
  * itself off from the connected wallet's own activity.
  */
 import { motion } from "motion/react";
@@ -53,7 +53,7 @@ export function Lifecycle() {
       className={styles.lifePanel}
       title={
         <>
-          Devnet lifecycle <Badge variant="outline" mono>{done}/5</Badge>
+          Lifecycle <Badge variant="outline" mono>{done}/5</Badge>
         </>
       }
       subtitle="The five-step demo script. Each step ticks off from your wallet's activity."

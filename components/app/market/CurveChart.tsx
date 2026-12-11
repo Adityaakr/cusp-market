@@ -44,7 +44,11 @@ export function CurveChart({ points, currentMonth, height = 320 }: { points: Cur
     return () => ro.disconnect();
   }, []);
 
-  const models = MODELS.map((m) => m.name).filter((m) => points.some((p) => p.model === m));
+  const models = useMemo(() => {
+    const present = new Set(points.map((p) => p.model));
+    const catalog = MODELS.map((m) => m.name).filter((m) => present.has(m));
+    return [...catalog, ...[...present].filter((m) => !catalog.includes(m)).sort()];
+  }, [points]);
   const months = useMemo(() => [...new Set(points.map((p) => p.deliveryMonth))].sort(), [points]);
   const visible = models.filter((m) => !hidden.has(m));
 
@@ -99,9 +103,11 @@ export function CurveChart({ points, currentMonth, height = 320 }: { points: Cur
             {m}
           </button>
         ))}
-        <button type="button" className={cx(styles.chip, styles.chipKey, !showSpot && styles.chipOff)} onClick={() => setShowSpot((v) => !v)} aria-pressed={showSpot}>
-          <span className={styles.dash} /> spot reference
-        </button>
+        {points.some((p) => p.spot != null) ? (
+          <button type="button" className={cx(styles.chip, styles.chipKey, !showSpot && styles.chipOff)} onClick={() => setShowSpot((v) => !v)} aria-pressed={showSpot}>
+            <span className={styles.dash} /> spot reference
+          </button>
+        ) : null}
         <span className={cx(styles.chip, styles.chipKey, styles.static)}>
           <span className={styles.ring} /> last resale
         </span>

@@ -68,7 +68,7 @@ function Portfolio() {
   return (
     <>
       <StatGrid cols={4}>
-        <Stat i={0} label="USDC" value={balance.data} format={usd} hint="test USDC in local mode" />
+        <Stat i={0} label="USDC" value={balance.data} format={usd} hint={client?.mode === "local" ? "demo balance in this browser" : "in this wallet"} />
         <Stat i={1} label="Claims held" value={claimValue} format={usd} hint={`${hs.length} claim series, at clearing`} />
         <Stat i={2} label="Redeemed" value={redeemedAll} format={(n) => tokens(Math.round(n))} hint={`${(allReceipts.data ?? []).length} receipts`} />
         <Stat
@@ -77,7 +77,9 @@ function Portfolio() {
           value={effective != null ? price(effective) : "—"}
           hint={
             effective != null
-              ? (() => {
+              ? client?.mode !== "local"
+                ? "all-in, per 1M tokens used"
+                : (() => {
                   const d = discount(effective, spotWeighted);
                   return `${pct(Math.abs(d))} ${d >= 0 ? "below" : "above"} spot, per 1M used`;
                 })()
@@ -92,9 +94,9 @@ function Portfolio() {
             title="Claims"
             subtitle="Free claims can be redeemed through a payment channel or offered for resale until the window closes."
             actions={
-              client?.mode === "local" ? (
-                <MiniButton busy={pending === "faucet"} onClick={() => run("faucet", () => client.requestUsdc(me, FAUCET_AMOUNT), `${FAUCET_AMOUNT} test USDC added`)}>
-                  + {FAUCET_AMOUNT.toLocaleString("en-US")} test USDC
+              client?.hasFaucet ? (
+                <MiniButton busy={pending === "faucet"} onClick={() => run("faucet", () => client.requestUsdc(me, FAUCET_AMOUNT), `${FAUCET_AMOUNT.toLocaleString("en-US")} USDC added from the local faucet`)}>
+                  + {FAUCET_AMOUNT.toLocaleString("en-US")} USDC (local faucet)
                 </MiniButton>
               ) : null
             }
@@ -278,15 +280,30 @@ function Portfolio() {
                       <li key={ch.id} style={{ padding: "16px 24px", borderBottom: "1px solid var(--color-border)" }}>
                         <div style={{ display: "flex", justifyContent: "space-between", gap: 12, alignItems: "center", marginBottom: 10 }}>
                           <div className={ui.cellStack}>
-                            <span className={cx(ui.mono, ui.strong)}>{ch.id}</span>
+                            <span className={cx(ui.mono, ui.strong)}>{ch.id.length > 16 ? addr(ch.id) : ch.id}</span>
                             <span className={ui.cellSub}>
                               {b?.mint} · session {addr(ch.sessionKey)}
                             </span>
                           </div>
                           {ch.status === "open" ? (
-                            <MiniButton busy={pending === ch.id} onClick={() => client && run(ch.id, () => client.closeChannel(signer, ch.id), "Channel closed")}>
+                            <MiniButton
+                              busy={pending === ch.id}
+                              onClick={() =>
+                                client && run(ch.id, () => client.closeChannel(signer, ch.id), client.mode === "chain" ? "Close requested: the dispute period has started" : "Channel closed")
+                              }
+                            >
                               Close
                             </MiniButton>
+                          ) : ch.status === "closing" ? (
+                            ch.closableAt != null && ch.closableAt > now ? (
+                              <Badge variant="tag" mono>
+                                closing · {relTime(ch.closableAt, now).replace(/ ago$/, "")}
+                              </Badge>
+                            ) : (
+                              <MiniButton busy={pending === ch.id} onClick={() => client && run(ch.id, () => client.closeChannel(signer, ch.id), "Channel closed, unspent claims returned")}>
+                                Withdraw
+                              </MiniButton>
+                            )
                           ) : (
                             <Badge variant="tag" mono>
                               closed
@@ -295,7 +312,8 @@ function Portfolio() {
                         </div>
                         <Meter value={ch.spent} max={ch.deposit} tone="blue" label="Spent" />
                         <p className={pages.fine} style={{ marginTop: 8 }}>
-                          {ch.spent.toLocaleString("en-US")} of {tokens(ch.deposit)} spent · voucher #{ch.nonce}
+                          {ch.spent.toLocaleString("en-US")} of {tokens(ch.deposit)} spent{ch.nonce ? ` · voucher #${ch.nonce}` : ""}
+                          {ch.status === "closing" ? " · unspent claims can be withdrawn when the dispute period ends" : ""}
                         </p>
                       </li>
                     );

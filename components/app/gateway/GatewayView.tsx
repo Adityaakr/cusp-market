@@ -5,7 +5,9 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Badge } from "@/components/ui/Badge";
-import type { Block, Channel, Provider, Receipt } from "@/lib/cusp";
+import type { Block, Channel, Provider, Receipt, ReceiptCheck } from "@/lib/cusp";
+import type { ChainCuspClient } from "@/lib/cusp/chain";
+import { CHAIN_GATEWAY_URL, CUSP_MODE, SOLANA_RPC_URL } from "@/lib/cusp";
 import {
   base58Encode,
   channelAuthMessage,
@@ -27,7 +29,17 @@ import { useToast } from "../Toast";
 import { ActionButton, Empty, Field, Input, KV, Meter, MiniButton, MiniLink, PageHeader, Panel, Segmented, Select, cx, ui } from "../ui";
 import styles from "./Gateway.module.css";
 
-type Turn = { role: "user" | "assistant"; content: string; receipt?: Receipt; checks?: Checks; upstream?: boolean; error?: string };
+type Turn = {
+  role: "user" | "assistant";
+  content: string;
+  receipt?: Receipt;
+  checks?: Checks;
+  /** Chain mode: the checks the SDK's gateway session ran before signing the voucher. */
+  chainChecks?: ReceiptCheck[];
+  upstream?: boolean;
+  stub?: boolean;
+  error?: string;
+};
 type Checks = { voucher: boolean; gateway: boolean; digest: boolean };
 
 const SUGGESTIONS = ["What is a CUSP claim?", "How did you get paid for this request?", "Hello! Which model are you?"];
@@ -38,8 +50,12 @@ export function GatewayView() {
       <PageHeader
         eyebrow="gateway"
         title="Redeem claims per request"
-        description="One OpenAI-compatible endpoint. Lock claims in a payment channel, and every request carries a voucher signed by a session key. The gateway meters tokens, serves the request and signs a receipt that releases escrow to the provider."
-        tag={<Badge variant="outline" mono>/api/gateway/v1/chat/completions</Badge>}
+        description={
+          CUSP_MODE === "chain"
+            ? "One OpenAI-compatible endpoint. Lock claims in a payment channel; the provider that serves each request signs a receipt, this browser verifies it, and only then does your session key sign a voucher. The gateway settles vouchers on chain, releasing escrow to the provider."
+            : "One OpenAI-compatible endpoint. Lock claims in a payment channel, and every request carries a voucher signed by a session key. The gateway meters tokens, serves the request and signs a receipt that releases escrow to the provider."
+        }
+        tag={<Badge variant="outline" mono>{CUSP_MODE === "chain" ? `${CHAIN_GATEWAY_URL.replace(/^https?:\/\//, "")}/v1/chat/completions` : "/api/gateway/v1/chat/completions"}</Badge>}
       />
       <ConnectGate title="Connect a wallet to use the gateway" body="Channels are opened from your wallet with claims you hold.">
         <Gateway />
@@ -127,10 +143,14 @@ function ChannelPanel({
     if (!client || !h) return;
     const kp = createSessionKey();
     let authSignature: string | undefined;
-    try {
-      authSignature = await trySign(signer, channelAuthMessage(h.blockId, qTokens, kp.address));
-    } catch {
-      return;
+    // Local mode: the wallet signs a message authorising the session key. On chain, opening the channel is
+    // itself a transaction the wallet signs, naming the session key as the voucher signer.
+    if (client.mode === "local") {
+      try {
+        authSignature = await trySign(signer, channelAuthMessage(h.blockId, qTokens, kp.address));
+      } catch {
+        return;
+      }
     }
     const ch = await run(
       "open",
@@ -154,11 +174,12 @@ function ChannelPanel({
                 <button type="button" className={cx(styles.channel, c.id === active && styles.channelActive)} onClick={() => onSelect(c.id)}>
                   <span className={styles.channelTop}>
                     <span className={cx(ui.mono, ui.strong)}>{b?.mint ?? c.blockId}</span>
-                    <span className={cx(ui.mono, ui.muted)}>{c.id}</span>
+                    <span className={cx(ui.mono, ui.muted)}>{c.id.length > 16 ? addr(c.id) : c.id}</span>
                   </span>
                   <Meter value={c.spent} max={c.deposit} tone="blue" label="Spent" />
                   <span className={styles.channelMeta}>
-                    {(c.deposit - c.spent).toLocaleString("en-US")} tokens left · voucher #{c.nonce} · key {addr(c.sessionKey)}
+                    {(c.deposit - c.spent).toLocaleString("en-US")} tokens left{c.nonce ? ` · voucher #${c.nonce}` : ""} · key {addr(c.sessionKey)}
+                    {c.status === "closing" ? " · closing" : ""}
                   </span>
                 </button>
                 {c.id === active ? (
@@ -208,14 +229,30 @@ function ChannelPanel({
   );
 }
 
+const CHAIN_STEPS = [
+  ["Route", "The gateway picks a provider holding your claims for the model and forwards the request to its node."],
+  ["Receipt", "The provider node signs tokens, latency, the model, its reference weights and hashes of the request and response."],
+  ["Verify", "This browser checks that receipt against the provider's registered key and the model registry."],
+  ["Voucher", "Only then does your session key sign a voucher for the channel's new cumulative total."],
+  ["Settle", "The gateway settles vouchers on chain: claims burn and escrow releases to the provider."],
+];
+
 function HowItWorks() {
-  const steps = [
-    ["Voucher", "Your session key signs the channel id, a nonce and the cumulative tokens it authorises."],
-    ["Meter", "The gateway checks the signature and never serves past the voucher."],
-    ["Serve", "The provider's endpoint answers with the model named in the claim."],
-    ["Receipt", "The gateway signs tokens, latency and verification results."],
-    ["Settle", "The receipt burns your claims and releases escrow to the provider."],
-  ];
+  if (CUSP_MODE === "chain") return <HowList steps={CHAIN_STEPS} />;
+  return (
+    <HowList
+      steps={[
+        ["Voucher", "Your session key signs the channel id and the cumulative tokens it authorises."],
+        ["Meter", "The gateway checks the signature and never serves past the voucher."],
+        ["Serve", "The provider's endpoint answers with the model named in the claim."],
+        ["Receipt", "The gateway signs tokens, latency and verification results."],
+        ["Settle", "The receipt burns your claims and releases escrow to the provider."],
+      ]}
+    />
+  );
+}
+
+function HowList({ steps }: { steps: string[][] }) {
   return (
     <Panel title="How a request is paid">
       <ol className={styles.how}>
@@ -245,6 +282,7 @@ function Typewriter({ text }: { text: string }) {
 
 function Playground({ channel, block, provider }: { channel: Channel | null; block?: Block; provider?: Provider }) {
   const { client } = useCusp();
+  const signer = useSigner();
   const toast = useToast();
   const [tab, setTab] = useState<"chat" | "api">("chat");
   const [turns, setTurns] = useState<Turn[]>([]);
@@ -272,6 +310,24 @@ function Playground({ channel, block, provider }: { channel: Channel | null; blo
     setTurns((ts) => [...ts, { role: "user", content: text.trim() }]);
     setInput("");
     setBusy(true);
+    if (client.mode === "chain" && "redeem" in client && signer) {
+      try {
+        const r = await (client as ChainCuspClient).redeem({
+          owner: signer.publicKey,
+          channelId: channel.id,
+          sessionSecret: key.secret,
+          model,
+          messages: history,
+          maxTokens,
+        });
+        setTurns((ts) => [...ts, { role: "assistant", content: r.text, receipt: r.receipt, chainChecks: r.checks, stub: r.stub, upstream: !r.stub }]);
+      } catch (e) {
+        setTurns((ts) => [...ts, { role: "assistant", content: "", error: e instanceof Error ? e.message : "Request failed" }]);
+      } finally {
+        setBusy(false);
+      }
+      return;
+    }
     try {
       const promptEstimate = estimateTokens(history.map((m) => m.content).join("\n"));
       const left = channel.deposit - channel.spent;
@@ -374,7 +430,7 @@ function Playground({ channel, block, provider }: { channel: Channel | null; blo
                       animate={{ opacity: 1, y: 0 }}
                       transition={{ type: "spring", duration: 0.6, bounce: 0.1 }}
                     >
-                      <span className={styles.turnTag}>{t.role === "user" ? "prompt" : t.error ? "error" : t.upstream ? "completion" : "completion · simulated"}</span>
+                      <span className={styles.turnTag}>{t.role === "user" ? "prompt" : t.error ? "error" : t.stub ? "completion · stub model" : t.upstream ? "completion" : "completion · simulated"}</span>
                       {t.error ? (
                         <p className={cx(styles.bubble, styles.bubbleError)}>{t.error}</p>
                       ) : (
@@ -382,7 +438,10 @@ function Playground({ channel, block, provider }: { channel: Channel | null; blo
                       )}
                       {t.receipt ? (
                         <span className={styles.turnMeta}>
-                          {t.receipt.totalTokens.toLocaleString("en-US")} tokens · {t.receipt.latencyMs} ms · voucher #{t.receipt.nonce} · {t.receipt.released > 0 ? `${usd(t.receipt.released)} released` : "covered by advance"}
+                          {t.receipt.totalTokens.toLocaleString("en-US")} tokens · {t.receipt.latencyMs} ms
+                          {CUSP_MODE === "chain"
+                            ? ` · ${usd(t.receipt.released)} of claims at clearing`
+                            : ` · voucher #${t.receipt.nonce} · ${t.receipt.released > 0 ? `${usd(t.receipt.released)} released` : "covered by advance"}`}
                         </span>
                       ) : null}
                     </motion.div>
@@ -447,17 +506,27 @@ function Playground({ channel, block, provider }: { channel: Channel | null; blo
       </div>
 
       <AnimatePresence mode="wait">
-        {last?.receipt ? <ReceiptCard key={last.receipt.id} receipt={last.receipt} checks={last.checks!} provider={provider} /> : null}
+        {last?.receipt ? <ReceiptCard key={last.receipt.id} receipt={last.receipt} checks={last.checks} chainChecks={last.chainChecks} provider={provider} /> : null}
       </AnimatePresence>
     </div>
   );
 }
 
-function ReceiptCard({ receipt: r, checks, provider }: { receipt: Receipt; checks: Checks; provider?: Provider }) {
-  const rows: { label: string; ok: boolean | null; detail: string }[] = [
-    { label: "Voucher signature", ok: checks.voucher, detail: `session key ${addr(r.voucherSignature, 6)}` },
-    { label: "Gateway signature", ok: checks.gateway, detail: `gateway ${addr(r.gatewayKey)}` },
-    { label: "Model digest", ok: checks.digest, detail: `${r.verification.modelDigest.slice(0, 16)}… matches ${r.model}` },
+function ReceiptCard({
+  receipt: r,
+  checks,
+  chainChecks,
+  provider,
+}: {
+  receipt: Receipt;
+  checks?: Checks;
+  chainChecks?: ReceiptCheck[];
+  provider?: Provider;
+}) {
+  const rows: ReceiptCheck[] = chainChecks ?? [
+    { label: "Voucher signature", ok: checks?.voucher ?? null, detail: `session key ${addr(r.voucherSignature, 6)}` },
+    { label: "Gateway signature", ok: checks?.gateway ?? null, detail: `gateway ${addr(r.gatewayKey)}` },
+    { label: "Model digest", ok: checks?.digest ?? null, detail: `${r.verification.modelDigest.slice(0, 16)}… matches ${r.model}` },
     {
       label: "Spot check",
       ok: r.verification.spotChecked ? Boolean(r.verification.spotCheckPassed) : null,
@@ -484,7 +553,7 @@ function ReceiptCard({ receipt: r, checks, provider }: { receipt: Receipt; check
           <p className={cx("t-title-20", styles.receiptId)}>{r.id}</p>
         </div>
         <Badge variant="tag" tone={r.released > 0 ? "green" : "blue"} mono>
-          {r.released > 0 ? `${usd(r.released)} escrow released` : "covered by the 30% advance"}
+          {CUSP_MODE === "chain" ? `${usd(r.released)} of claims` : r.released > 0 ? `${usd(r.released)} escrow released` : "covered by the 30% advance"}
         </Badge>
       </div>
       <div className={styles.receiptGrid}>
@@ -506,7 +575,7 @@ function ReceiptCard({ receipt: r, checks, provider }: { receipt: Receipt; check
             ["Model", r.model],
             ["Prompt / completion", `${r.promptTokens} / ${r.completionTokens}`],
             ["Latency", `${r.latencyMs} ms`],
-            ["Voucher", `#${r.nonce} · ≤ ${r.cumulative.toLocaleString("en-US")} tok`],
+            ["Voucher", r.nonce ? `#${r.nonce} · ≤ ${r.cumulative.toLocaleString("en-US")} tok` : `${r.cumulative.toLocaleString("en-US")} tok cumulative`],
             ["Claims burned", `${r.totalTokens.toLocaleString("en-US")} tok`],
           ]}
         />
@@ -516,6 +585,41 @@ function ReceiptCard({ receipt: r, checks, provider }: { receipt: Receipt; check
 }
 
 function ApiSnippet({ channel, model }: { channel: Channel | null; model: string }) {
+  if (CUSP_MODE === "chain") return <ChainApiSnippet model={model} />;
+  return <LocalApiSnippet channel={channel} model={model} />;
+}
+
+function ChainApiSnippet({ model }: { model: string }) {
+  const code = `import OpenAI from "openai";
+import { createCuspClient, Connection, CuspGatewaySession, signingKeyFromSecret } from "@cusp/sdk";
+
+const session = new CuspGatewaySession({
+  gatewayUrl: "${CHAIN_GATEWAY_URL}",
+  owner: wallet.publicKey,                         // owner of the channel
+  signer: signingKeyFromSecret(sessionKey),        // the channel's voucher key
+  verifyWith: createCuspClient({ connection: new Connection("${SOLANA_RPC_URL}") }),
+});
+
+const openai = new OpenAI({ baseURL: "${CHAIN_GATEWAY_URL}/v1", apiKey: "cusp", fetch: session.fetch });
+await openai.chat.completions.create({
+  model: "${model || "cusp-stub/llama-3.1-8b-instruct"}",
+  messages: [{ role: "user", content: "Summarise this ticket." }],
+});`;
+  return (
+    <div className={styles.api}>
+      <p className={cx("t-body-14", ui.muted)}>
+        Any OpenAI-compatible client works. Pass the SDK&apos;s gateway session as its <code>fetch</code>: it verifies each provider-signed receipt and pays with a
+        voucher only after the check passes.
+      </p>
+      <pre className={styles.code}>{code}</pre>
+      <p className={styles.fine}>
+        Market snapshot: <code>GET {CHAIN_GATEWAY_URL}/cusp/v1/market</code>. Models here are served by labelled stub model servers on the local stack.
+      </p>
+    </div>
+  );
+}
+
+function LocalApiSnippet({ channel, model }: { channel: Channel | null; model: string }) {
   const [origin, setOrigin] = useState("http://localhost:3020");
   useEffect(() => setOrigin(window.location.origin), []);
   const body = useMemo(
@@ -531,7 +635,7 @@ function ApiSnippet({ channel, model }: { channel: Channel | null; model: string
             cumulative: (channel?.spent ?? 0) + 400,
             budget: 400,
             sessionKey: channel?.sessionKey ?? "<session key>",
-            voucherSignature: "<ed25519(cusp-voucher:v1|channel|nonce|cumulative)>",
+            voucherSignature: "<ed25519 signature by the session key over the channel and cumulative tokens>",
             blockId: channel?.blockId ?? "blk_…",
             providerId: "prv_…",
             providerName: "…",

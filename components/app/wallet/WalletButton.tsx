@@ -13,7 +13,7 @@ import { useEffect, useRef, useState } from "react";
 import { FAUCET_AMOUNT } from "@/lib/cusp";
 import { addr, usd } from "@/lib/cusp/format";
 import { springDrawer } from "@/lib/tokens";
-import { useAction, useCusp, useCuspQuery, useLocalClient, useSigner } from "../cusp";
+import { useAction, useCusp, useCuspQuery, useSigner } from "../cusp";
 import { useToast } from "../Toast";
 import { AnimatedNumber, cx } from "../ui";
 import { LocalWalletName } from "./LocalWalletAdapter";
@@ -29,7 +29,6 @@ export function WalletButton({ full }: { full?: boolean }) {
   const { wallets, select, connecting, disconnect, wallet } = useWallet();
   const signer = useSigner();
   const { client } = useCusp();
-  const local = useLocalClient();
   const toast = useToast();
   const { run, pending } = useAction();
   const [modal, setModal] = useState(false);
@@ -43,13 +42,16 @@ export function WalletButton({ full }: { full?: boolean }) {
     return () => window.removeEventListener("cusp:wallet-modal", open);
   }, []);
 
-  // Local mode: fund a wallet the first time it connects.
+  // Fund a wallet the first time it connects, where a faucet exists (local mode and the local stack).
   useEffect(() => {
-    if (!signer || !local) return;
-    local.welcome(signer.publicKey).then((granted) => {
-      if (granted != null) toast.push({ tone: "info", title: `${FAUCET_AMOUNT.toLocaleString("en-US")} test USDC added to your wallet` });
-    });
-  }, [signer, local, toast]);
+    if (!signer || !client) return;
+    client
+      .welcome(signer.publicKey)
+      .then((granted) => {
+        if (granted != null) toast.push({ tone: "info", title: `${FAUCET_AMOUNT.toLocaleString("en-US")} USDC added to your wallet from the local faucet` });
+      })
+      .catch(() => undefined);
+  }, [signer, client, toast]);
 
   useEffect(() => {
     if (!menu) return;
@@ -133,17 +135,17 @@ export function WalletButton({ full }: { full?: boolean }) {
             >
               Copy address
             </button>
-            {client?.mode === "local" ? (
+            {client?.hasFaucet ? (
               <button
                 type="button"
                 role="menuitem"
                 className={styles.menuItem}
                 disabled={pending === "faucet"}
                 onClick={() =>
-                  run("faucet", () => client.requestUsdc(signer.publicKey, FAUCET_AMOUNT), `${FAUCET_AMOUNT.toLocaleString("en-US")} test USDC added`)
+                  run("faucet", () => client.requestUsdc(signer.publicKey, FAUCET_AMOUNT), `${FAUCET_AMOUNT.toLocaleString("en-US")} USDC added from the local faucet`)
                 }
               >
-                Get {FAUCET_AMOUNT.toLocaleString("en-US")} test USDC
+                Get {FAUCET_AMOUNT.toLocaleString("en-US")} USDC (local faucet)
               </button>
             ) : null}
             <Link role="menuitem" className={styles.menuItem} href="/app/portfolio" onClick={() => setMenu(false)}>

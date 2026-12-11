@@ -4,12 +4,97 @@ import { useState } from "react";
 import { Badge } from "@/components/ui/Badge";
 import { num, pct, tokens, usd } from "@/lib/cusp/format";
 import { modelInfo } from "@/lib/cusp/models";
-import { useCuspQuery } from "../cusp";
+import { useCusp, useCuspQuery } from "../cusp";
 import { Meter, Note, PageHeader, Panel, Rise, Stat, StatGrid, cx, ui } from "../ui";
 import pages from "../pages.module.css";
 import styles from "./Developers.module.css";
 
 export function DevelopersView() {
+  const { client } = useCusp();
+  if (client?.mode === "chain") return <ChainDevelopers />;
+  return <LocalDevelopers />;
+}
+
+/** Chain mode: the program routes a share of every fee on a model to its developer wallet. */
+function ChainDevelopers() {
+  const usage = useCuspQuery((c) => c.listModelUsage(), []);
+  const rows = usage.data ?? [];
+  const totalRedeemed = rows.reduce((s, r) => s + r.tokensRedeemed, 0);
+  const totalEarned = rows.reduce((s, r) => s + (r.devEarned ?? 0), 0);
+  return (
+    <>
+      <PageHeader
+        eyebrow="model developers"
+        tag={
+          <Badge variant="outline" mono>
+            on chain
+          </Badge>
+        }
+        title="Usage that can fund the next open model"
+        description="Every model is registered with its reference weights, a developer wallet and a share of fees. That share of every primary and resale fee on the model goes to the developer's USDC account, and every receipt names the model that served it."
+      />
+
+      <div className={pages.section}>
+        <StatGrid cols={4}>
+          <Stat i={0} label="Models registered" value={rows.length} format={(n) => Math.round(n).toString()} hint="open-weight" />
+          <Stat i={1} label="Tokens redeemed" value={totalRedeemed} format={(n) => tokens(Math.round(n))} hint="from delivery receipts" />
+          <Stat i={2} label="Requests" value={rows.reduce((s, r) => s + r.requests, 0)} format={(n) => num(Math.round(n))} hint="metered by receipts" />
+          <Stat i={3} label="Paid to developers" value={totalEarned} format={usd} hint="their share of CUSP fees" />
+        </StatGrid>
+      </div>
+
+      <Rise className={pages.section}>
+        <Panel title="Developer funding by model" subtitle="Read from the model registry: each model's developer wallet, its fee share and what it has earned so far." flush>
+          <div className={ui.tableWrap}>
+            <table className={ui.table}>
+              <thead>
+                <tr>
+                  <th>Model</th>
+                  <th>Developer wallet</th>
+                  <th className={ui.num}>Fee share</th>
+                  <th className={ui.num}>Earned</th>
+                  <th className={ui.num}>Redeemed</th>
+                  <th style={{ minWidth: 140 }}>Share of usage</th>
+                  <th className={ui.num}>Providers</th>
+                </tr>
+              </thead>
+              <tbody>
+                {rows.map((r) => (
+                  <tr key={r.model}>
+                    <td>
+                      <span className={styles.model}>
+                        <span className={styles.dot} style={{ background: modelInfo(r.model).color }} />
+                        {r.model}
+                      </span>
+                    </td>
+                    <td className={cx(ui.mono, ui.muted)} title={r.developerAddress}>
+                      {r.developer}
+                    </td>
+                    <td className={ui.num}>{r.devShareBps != null ? pct(r.devShareBps / 10_000, 0) : "—"}</td>
+                    <td className={ui.num}>{usd(r.devEarned ?? 0)}</td>
+                    <td className={ui.num}>{tokens(r.tokensRedeemed)}</td>
+                    <td>
+                      <div className={styles.shareCell}>
+                        <Meter value={r.tokensRedeemed} max={totalRedeemed || 1} tone="blue" label="Share of usage" />
+                        <span className={cx(ui.mono, ui.muted)}>{pct(totalRedeemed ? r.tokensRedeemed / totalRedeemed : 0, 0)}</span>
+                      </div>
+                    </td>
+                    <td className={ui.num}>{r.providers}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </Panel>
+      </Rise>
+      <p className={pages.fine} style={{ marginTop: 16 }}>
+        From the Solana Foundation&apos;s request for an open inference marketplace: usage could give open-source model developers a route to funding their next release.
+      </p>
+    </>
+  );
+}
+
+function LocalDevelopers() {
   const usage = useCuspQuery((c) => c.listModelUsage(), []);
   const blocks = useCuspQuery((c) => c.listBlocks(), []);
   const fills = useCuspQuery((c) => c.listFills(), []);
@@ -31,15 +116,15 @@ export function DevelopersView() {
         eyebrow="model developers"
         tag={
           <Badge variant="tag" tone="yellow" mono>
-            planned
+            illustration
           </Badge>
         }
         title="Usage that can fund the next open model"
-        description="Every receipt names the model that served it and the digest of its reference weights, so usage can be counted per model. Routing part of that usage back to the open-weight developers is planned, not built."
+        description="Every receipt names the model that served it and the digest of its reference weights, so usage can be counted per model. Here the split is illustrated; on chain the program pays it."
       />
       <Note tone="warn">
-        Planned. The CUSP product doc does not describe developer funding as built. The program in development registers each model with a developer wallet and a
-        fee share; until that ships, the usage figures below are this market&apos;s and the funding column only illustrates the split.
+        Local mode simulates the market in this browser, so the funding column here only illustrates the split. In chain mode the CUSP program registers each model
+        with a developer wallet and a fee share, and pays that share of every fee on the model.
       </Note>
 
       <div className={pages.section}>

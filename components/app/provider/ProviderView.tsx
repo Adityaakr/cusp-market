@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Badge } from "@/components/ui/Badge";
 import type { Block, Provider } from "@/lib/cusp";
 import { month, num, pct, price, relTime, tokens, usd } from "@/lib/cusp/format";
@@ -69,6 +69,7 @@ function Register() {
                 <Input value={endpoint} onChange={(e) => setEndpoint(e.target.value)} aria-label="Endpoint URL" />
               </Field>
             </div>
+            {client?.mode === "local" ? (
             <Field label="Models you serve" hint="Each model's reference weights digest is registered with it, for spot checks.">
               <div className={pages.chips}>
                 {MODELS.map((m) => (
@@ -79,14 +80,22 @@ function Register() {
                 ))}
               </div>
             </Field>
-            <label className={pages.toggle}>
-              <input type="checkbox" checked={attestation} onChange={(e) => setAttestation(e.target.checked)} />
-              I can return hardware attestation (TEE quotes) with responses
-            </label>
+            ) : null}
+            {client?.mode === "local" ? (
+              <label className={pages.toggle}>
+                <input type="checkbox" checked={attestation} onChange={(e) => setAttestation(e.target.checked)} />
+                I can return hardware attestation (TEE quotes) with responses
+              </label>
+            ) : (
+              <Note>
+                On chain your wallet is also the receipt key: a provider node signing receipts with this wallet serves the blocks you list. You pick the model per
+                block.
+              </Note>
+            )}
             <Field label="Bond" hint={balance.data != null ? `Wallet: ${usd(balance.data)}` : undefined}>
               <Input inputMode="decimal" value={bond} onChange={(e) => setBond(e.target.value)} suffix="USDC" aria-label="Bond in USDC" />
             </Field>
-            <ActionButton type="submit" full busy={pending === "register"} disabled={!name.trim() || models.length === 0 || !(bondN > 0)}>
+            <ActionButton type="submit" full busy={pending === "register"} disabled={!name.trim() || (client?.mode === "local" && models.length === 0) || !(bondN > 0)}>
               Post bond and register
             </ActionButton>
           </form>
@@ -316,7 +325,16 @@ function ListBlockForm({ provider: p, free }: { provider: Provider; free: number
   const { run, pending } = useAction();
   const now = useNow(60_000);
   const months = Array.from({ length: 6 }, (_, i) => addMonths(ymOf(now), i));
-  const [model, setModel] = useState(p.models[0]);
+  const chainModels = useCuspQuery(
+    async (c) => ("listModelIds" in c ? (c as unknown as { listModelIds(): Promise<string[]> }).listModelIds() : null),
+    [],
+  );
+  const modelOptions = chainModels.data ?? p.models;
+  const onChain = client?.mode === "chain";
+  const [model, setModel] = useState(p.models[0] ?? "");
+  useEffect(() => {
+    if (!model && modelOptions[0]) setModel(modelOptions[0]);
+  }, [model, modelOptions]);
   const [qty, setQty] = useState("500");
   const [ym, setYm] = useState(months[0]);
   const [tpm, setTpm] = useState("40000");
@@ -324,15 +342,19 @@ function ListBlockForm({ provider: p, free }: { provider: Provider; free: number
   const [spot, setSpot] = useState(spotDefault.toFixed(3));
   const [reserve, setReserve] = useState((spotDefault * 0.7).toFixed(3));
   const qTokens = Math.round(Number(qty) * MILLION);
-  const spotN = Number(spot);
   const reserveN = Number(reserve);
+  // The program locks bond against the reserve value while bidding; there is no spot price on chain.
+  const spotN = onChain ? reserveN : Number(spot);
   const atReserve = saleBreakdown(qTokens || 0, reserveN || 0);
   const atSpot = saleBreakdown(qTokens || 0, spotN || 0);
   const lock = round6(valueOf(qTokens || 0, spotN || 0) * 0.2);
   const ok = qTokens > 0 && reserveN > 0 && spotN > 0 && lock <= free + 1e-9;
 
   return (
-    <Panel title="List a block" subtitle="Opens a sealed auction: 4 minutes of bidding and 2 of reveal in local mode.">
+    <Panel
+      title="List a block"
+      subtitle={onChain ? "Opens a sealed auction on chain: 3 minutes of bidding, then 2 of reveal." : "Opens a sealed auction: 4 minutes of bidding and 2 of reveal in local mode."}
+    >
       <form
         className={pages.form}
         onSubmit={(e) => {
@@ -361,13 +383,14 @@ function ListBlockForm({ provider: p, free }: { provider: Provider; free: number
               value={model}
               onChange={(e) => {
                 setModel(e.target.value);
+                if (onChain) return;
                 const s = modelInfo(e.target.value).spot;
                 setSpot(s.toFixed(3));
                 setReserve((s * 0.7).toFixed(3));
               }}
               aria-label="Model"
             >
-              {p.models.map((m) => (
+              {modelOptions.map((m) => (
                 <option key={m}>{m}</option>
               ))}
             </Select>
@@ -392,9 +415,11 @@ function ListBlockForm({ provider: p, free }: { provider: Provider; free: number
           </Field>
         </div>
         <div className={pages.row}>
-          <Field label="Your spot price">
-            <Input inputMode="decimal" value={spot} onChange={(e) => setSpot(e.target.value)} suffix="$ / 1M" aria-label="Spot price" />
-          </Field>
+          {onChain ? null : (
+            <Field label="Your spot price">
+              <Input inputMode="decimal" value={spot} onChange={(e) => setSpot(e.target.value)} suffix="$ / 1M" aria-label="Spot price" />
+            </Field>
+          )}
           <Field label="Reserve">
             <Input inputMode="decimal" value={reserve} onChange={(e) => setReserve(e.target.value)} suffix="$ / 1M" aria-label="Reserve price" />
           </Field>
@@ -403,9 +428,17 @@ function ListBlockForm({ provider: p, free }: { provider: Provider; free: number
           <p className={pages.previewTitle}>If the whole block sells</p>
           <KV
             rows={[
-              ["Proceeds", `${usd(atReserve.proceeds)} – ${usd(atSpot.proceeds)}`],
-              ["Advance at sale (30%)", `${usd(atReserve.advance)} – ${usd(atSpot.advance)}`],
-              ["You net on full delivery", `${usd(atReserve.providerNet)} – ${usd(atSpot.providerNet)}`],
+              ...((onChain
+                ? [
+                    ["Proceeds at reserve, at least", usd(atReserve.proceeds)],
+                    ["Advance at sale (30%)", usd(atReserve.advance)],
+                    ["You net on full delivery", usd(atReserve.providerNet)],
+                  ]
+                : [
+                    ["Proceeds", `${usd(atReserve.proceeds)} – ${usd(atSpot.proceeds)}`],
+                    ["Advance at sale (30%)", `${usd(atReserve.advance)} – ${usd(atSpot.advance)}`],
+                    ["You net on full delivery", `${usd(atReserve.providerNet)} – ${usd(atSpot.providerNet)}`],
+                  ]) as [string, string][]),
               ["Bond locked while bidding", usd(lock)],
             ]}
           />

@@ -54,7 +54,11 @@ export function MarketView() {
         <Stat i={2} label="Resale volume" value={s?.resaleVolume} format={usdCompact} hint="claims traded" />
         <Stat i={3} label="Delivered" value={s?.tokensDelivered} format={(n) => tokens(Math.round(n))} hint={s ? `of ${tokens(s.tokensSold)} sold` : undefined} />
         <Stat i={4} label="In escrow" value={s?.escrowHeld} format={usdCompact} hint="released per receipt" />
-        <Stat i={5} label="Avg discount" value={s?.avgDiscount} format={(n) => pct(n)} hint="clearing vs spot" />
+        {s && s.avgDiscount == null ? (
+          <Stat i={5} label="Fees collected" value={s.feesCollected} format={usdCompact} hint="5% primary, 1% resale" />
+        ) : (
+          <Stat i={5} label="Avg discount" value={s?.avgDiscount ?? undefined} format={(n) => pct(n)} hint="clearing vs spot" />
+        )}
       </StatGrid>
 
       <div className={styles.curveRow}>
@@ -65,7 +69,7 @@ export function MarketView() {
                 CUSP Curve <Badge variant="outline" mono>forward price</Badge>
               </>
             }
-            subtitle="Volume-weighted clearing price per 1M tokens by delivery month, built from prepaid trades. Dashed: providers' own spot price."
+            subtitle={`Volume-weighted clearing price per 1M tokens by delivery month, built from prepaid trades.${curve.data?.some((p) => p.spot != null) ? " Dashed: providers' own spot price." : ""}`}
           >
             {curve.data ? <CurveChart points={curve.data} currentMonth={ymOf(now)} /> : <Skeleton h={320} />}
           </Panel>
@@ -182,10 +186,12 @@ function AuctionCard({ block: b, provider, now, i }: { block: Block; provider?: 
             <dt>Reserve</dt>
             <dd>{price(b.reservePrice)}</dd>
           </div>
-          <div>
-            <dt>Spot</dt>
-            <dd>{price(b.spotPrice)}</dd>
-          </div>
+          {b.spotPrice != null ? (
+            <div>
+              <dt>Spot</dt>
+              <dd>{price(b.spotPrice)}</dd>
+            </div>
+          ) : null}
           <div>
             <dt>Sealed bids</dt>
             <dd>{b.bidCount}</dd>
@@ -225,7 +231,7 @@ function LiveRow({ block: b, provider, bestAsk, now }: { block: Block; provider?
       <td className={ui.num}>
         <div className={ui.cellStack}>
           <span>{price(b.clearingPrice)}</span>
-          <span className={ui.cellSub}>−{pct(discount(b.clearingPrice ?? 0, b.spotPrice), 0)} vs spot</span>
+          <span className={ui.cellSub}>{b.spotPrice ? `−${pct(discount(b.clearingPrice ?? 0, b.spotPrice), 0)} vs spot` : `reserve ${price(b.reservePrice)}`}</span>
         </div>
       </td>
       <td className={ui.num}>{bestAsk ? price(bestAsk) : <span className={ui.muted}>—</span>}</td>

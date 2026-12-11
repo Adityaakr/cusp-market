@@ -1,9 +1,9 @@
 /**
  * "CUSP local wallet": a browser-held Ed25519 keypair exposed through the
  * Solana wallet adapter, so the app works end to end without an extension.
- * It signs messages (bid commitments, channel authorisations); in local mode
- * no transactions are needed. The secret lives in localStorage: devnet and
- * local use only.
+ * It signs messages (bid commitments, channel authorisations) and transactions
+ * (chain mode on a local validator). The secret lives in localStorage: local
+ * test use only.
  */
 import {
   BaseMessageSignerWalletAdapter,
@@ -75,16 +75,46 @@ export class LocalWalletAdapter extends BaseMessageSignerWalletAdapter {
     this.emit("disconnect");
   }
 
-  async signTransaction<T extends TransactionOrVersionedTransaction<this["supportedTransactionVersions"]>>(_tx: T): Promise<T> {
-    throw new WalletSignTransactionError("The CUSP local wallet signs messages only. Use a browser wallet for chain mode.");
+  async signTransaction<T extends TransactionOrVersionedTransaction<this["supportedTransactionVersions"]>>(tx: T): Promise<T> {
+    if (!this.keypair) throw new WalletNotConnectedError();
+    try {
+      return signAny(tx, this.keypair);
+    } catch (e) {
+      throw new WalletSignTransactionError((e as Error).message, e);
+    }
   }
 
-  async signAllTransactions<T extends TransactionOrVersionedTransaction<this["supportedTransactionVersions"]>>(_txs: T[]): Promise<T[]> {
-    throw new WalletSignTransactionError("The CUSP local wallet signs messages only. Use a browser wallet for chain mode.");
+  async signAllTransactions<T extends TransactionOrVersionedTransaction<this["supportedTransactionVersions"]>>(txs: T[]): Promise<T[]> {
+    return Promise.all(txs.map((t) => this.signTransaction(t)));
   }
 
   async signMessage(message: Uint8Array): Promise<Uint8Array> {
     if (!this.keypair) throw new WalletNotConnectedError();
     return sign(message, this.keypair.secret);
   }
+}
+
+type KeyLike = { toBase58(): string };
+type LegacyTx = { serializeMessage(): Uint8Array; signatures: { publicKey: KeyLike }[]; addSignature(k: KeyLike, sig: Uint8Array): void };
+type VersionedTx = { version: unknown; message: { serialize(): Uint8Array; staticAccountKeys: KeyLike[] }; signatures: Uint8Array[] };
+
+/**
+ * Signs a legacy or versioned transaction from any web3.js copy (the app's and
+ * the SDK's differ) by shape: ed25519 over the serialized message, placed in
+ * this key's signature slot.
+ */
+function signAny<T>(tx: T, kp: KeyPair): T {
+  if (tx && typeof tx === "object" && "version" in tx) {
+    const v = tx as unknown as VersionedTx;
+    const i = v.message.staticAccountKeys.findIndex((k) => k.toBase58() === kp.address);
+    if (i < 0) throw new Error("This transaction does not need the local wallet's signature.");
+    v.signatures[i] = sign(v.message.serialize(), kp.secret);
+    return tx;
+  }
+  const l = tx as unknown as LegacyTx;
+  const message = l.serializeMessage();
+  const slot = l.signatures.find((s) => s.publicKey.toBase58() === kp.address);
+  if (!slot) throw new Error("This transaction does not need the local wallet's signature.");
+  l.addSignature(slot.publicKey, sign(message, kp.secret));
+  return tx;
 }

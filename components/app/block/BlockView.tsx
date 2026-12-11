@@ -95,12 +95,17 @@ export function BlockView({ id }: { id: string }) {
       <div className={styles.facts}>
         <StatGrid cols={4}>
           <Stat i={0} label="Block" value={tokens(b.quantity)} hint={`${b.mint} · SPL claim`} />
-          <Stat i={1} label="Reserve / spot" value={`${price(b.reservePrice)} / ${price(b.spotPrice)}`} hint="per 1M tokens" />
+          <Stat
+            i={1}
+            label={b.spotPrice != null ? "Reserve / spot" : "Reserve"}
+            value={b.spotPrice != null ? `${price(b.reservePrice)} / ${price(b.spotPrice)}` : price(b.reservePrice)}
+            hint="per 1M tokens"
+          />
           <Stat
             i={2}
             label="Clearing price"
             value={b.clearingPrice != null ? price(b.clearingPrice) : b.status === "unsold" ? "no clear" : "sealed"}
-            hint={b.clearingPrice != null ? `${pct(discount(b.clearingPrice, b.spotPrice))} below spot` : `${b.bidCount} sealed bids`}
+            hint={b.clearingPrice != null ? (b.spotPrice ? `${pct(discount(b.clearingPrice, b.spotPrice))} below spot` : `${pct(b.clearingPrice / b.reservePrice - 1)} over reserve`) : `${b.bidCount} sealed bids`}
           />
           <Stat
             i={3}
@@ -420,7 +425,7 @@ function CommitForm({ block: b, now }: { block: Block; now: number }) {
   const { client } = useCusp();
   const signer = useSigner()!;
   const { run, pending } = useAction();
-  const [priceIn, setPrice] = useState(() => (Math.round(b.spotPrice * 0.78 * 1000) / 1000).toString());
+  const [priceIn, setPrice] = useState(() => (Math.round((b.spotPrice ? b.spotPrice * 0.78 : b.reservePrice * 1.1) * 1000) / 1000).toString());
   const [qtyIn, setQty] = useState(() => String(Math.max(10, Math.round(b.quantity / MILLION / 10))));
   const [pad, setPad] = useState(20);
   const priceN = Number(priceIn);
@@ -443,10 +448,11 @@ function CommitForm({ block: b, now }: { block: Block; now: number }) {
     }
     const bid = await run(
       "commit",
-      () => client.commitBid(signer, { blockId: b.id, commitment, deposit, signature }),
+      () => client.commitBid(signer, { blockId: b.id, price: priceN, quantity: qty, salt, commitment, deposit, signature }),
       `Sealed bid committed with a ${usd(deposit)} deposit`,
     );
-    if (bid) saveBidSecret(commitment, { blockId: b.id, price: priceN, quantity: qty, salt });
+    // Chain mode seals the bid in the SDK and hands back its own salt and commitment.
+    if (bid) saveBidSecret(bid.commitment, { blockId: b.id, price: priceN, quantity: qty, salt: bid.salt ?? salt });
   };
 
   return (
@@ -458,7 +464,7 @@ function CommitForm({ block: b, now }: { block: Block; now: number }) {
       }}
     >
       <div className={styles.formRow}>
-        <Field label="Price" hint={`Reserve ${price(b.reservePrice)} · spot ${price(b.spotPrice)}`}>
+        <Field label="Price" hint={b.spotPrice != null ? `Reserve ${price(b.reservePrice)} · spot ${price(b.spotPrice)}` : `Reserve ${price(b.reservePrice)}`}>
           <Input inputMode="decimal" value={priceIn} onChange={(e) => setPrice(e.target.value)} suffix="$ / 1M" aria-label="Price per 1M tokens" />
         </Field>
         <Field label="Quantity" hint={`Up to ${tokens(b.quantity)}`}>
@@ -472,7 +478,7 @@ function CommitForm({ block: b, now }: { block: Block; now: number }) {
         rows={[
           ["Bid value", usd(value)],
           ["Deposit locked", usd(deposit)],
-          ["Discount to spot", priceN > 0 ? pct(discount(priceN, b.spotPrice)) : "—"],
+          b.spotPrice ? ["Discount to spot", priceN > 0 ? pct(discount(priceN, b.spotPrice)) : "—"] : ["Over reserve", priceN > 0 ? pct(priceN / b.reservePrice - 1) : "—"],
         ]}
       />
       {belowReserve ? <Note tone="warn">Below the reserve: this bid cannot win.</Note> : null}
@@ -481,7 +487,7 @@ function CommitForm({ block: b, now }: { block: Block; now: number }) {
         Commit sealed bid
       </ActionButton>
       <p className={styles.fine}>
-        Commits sha256("CUSP-BID-V1", block, wallet, price, quantity, salt), the same hash the program checks. The salt stays in this browser; you need it to reveal.
+        Commits a sha256 hash of the block, your wallet, price, quantity and a secret salt: the same hash the program checks at reveal. The salt stays in this browser; you need it to reveal.
       </p>
     </form>
   );
@@ -539,7 +545,7 @@ function TradeBox({ block: b, asks, upcoming }: { block: Block; asks: Ask[]; upc
   const best = offers[0];
   const [buyQty, setBuyQty] = useState("10");
   const [sellQty, setSellQty] = useState("");
-  const [sellPrice, setSellPrice] = useState(() => ((b.clearingPrice ?? b.spotPrice) * 1.08).toFixed(3));
+  const [sellPrice, setSellPrice] = useState(() => ((b.clearingPrice ?? b.spotPrice ?? b.reservePrice) * 1.08).toFixed(3));
   const buyTokens = Math.round(Number(buyQty) * MILLION);
   const sellTokens = Math.round(Number(sellQty) * MILLION);
   const sale = resaleProceeds(sellTokens || 0, Number(sellPrice) || 0);

@@ -28,11 +28,27 @@ export function CuspProvider({ children }: { children: ReactNode }) {
   const [client, setClient] = useState<CuspClient | null>(null);
   const [version, setVersion] = useState(0);
   useEffect(() => {
-    const c = createCuspClient();
-    setClient(c);
-    if (process.env.NODE_ENV === "development") (window as unknown as { __cusp?: CuspClient }).__cusp = c;
-    return c.subscribe(() => setVersion((v) => v + 1));
+    let off: (() => void) | undefined;
+    let dead = false;
+    createCuspClient().then((c) => {
+      if (dead) {
+        (c as { dispose?: () => void }).dispose?.();
+        return;
+      }
+      setClient(c);
+      if (process.env.NODE_ENV === "development") (window as unknown as { __cusp?: CuspClient }).__cusp = c;
+      off = c.subscribe(() => setVersion((v) => v + 1));
+    });
+    return () => {
+      dead = true;
+      off?.();
+    };
   }, []);
+  // Chain mode: the connected wallet pays for the permissionless keeper cranks.
+  const signer = useSigner();
+  useEffect(() => {
+    (client as { setKeeper?: (s: CuspSigner | null) => void } | null)?.setKeeper?.(signer);
+  }, [client, signer]);
   const value = useMemo(() => ({ client, version }), [client, version]);
   return <CuspContext.Provider value={value}>{children}</CuspContext.Provider>;
 }
@@ -72,8 +88,8 @@ export function useCuspQuery<T>(fn: (c: CuspClient) => Promise<T>, deps: Depende
 
 /** Current time on the market's clock (local mode can be fast-forwarded). */
 export function useNow(intervalMs = 1000): number {
-  const local = useLocalClient();
-  const read = useCallback(() => (local ? local.now() : Date.now()), [local]);
+  const { client } = useCusp();
+  const read = useCallback(() => (client ? client.now() : Date.now()), [client]);
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
     setNow(read());
@@ -85,11 +101,12 @@ export function useNow(intervalMs = 1000): number {
 
 /** The connected wallet as a CuspSigner, or null. */
 export function useSigner(): CuspSigner | null {
-  const { publicKey, signMessage } = useWallet();
+  const { publicKey, signMessage, signTransaction, signAllTransactions } = useWallet();
   return useMemo(() => {
     if (!publicKey) return null;
-    return { publicKey: publicKey.toBase58(), signMessage: signMessage ?? undefined };
-  }, [publicKey, signMessage]);
+    const wallet = signTransaction && signAllTransactions ? { signTransaction, signAllTransactions } : undefined;
+    return { publicKey: publicKey.toBase58(), signMessage: signMessage ?? undefined, wallet };
+  }, [publicKey, signMessage, signTransaction, signAllTransactions]);
 }
 
 /** Sign bytes with the wallet if it can, returning base58, else undefined. */
