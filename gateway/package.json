@@ -14,7 +14,9 @@
     "test": "tsx --test test/*.test.ts"
   },
   "dependencies": {
-    "@cusp/sdk": "file:../sdk"
+    "@cusp/sdk": "file:../sdk",
+    "@huggingface/jinja": "0.5.13",
+    "@huggingface/tokenizers": "0.2.0"
   },
   "devDependencies": {
     "@types/node": "^22.20.8",
