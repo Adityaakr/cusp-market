@@ -38,7 +38,7 @@ export const drawerExtraNav: NavLink[] = [
   { label: "Terms of Use", href: "/terms-of-service" },
 ];
 
-export const primaryCta: NavLink = { label: "Join the pilot", href: "/contact-us" };
+export const primaryCta: NavLink = { label: "Get started", href: "/contact-us" };
 
 export const brand = {
   name: "CUSP",
@@ -70,7 +70,7 @@ export const footerColumns: { label: string; links: NavLink[] }[] = [
     links: [
       { label: "The problem", href: `/#${sectionIds.problem}` },
       { label: "The claim", href: `/#${sectionIds.features}` },
-      { label: "Join the pilot", href: "/contact-us" },
+      { label: "Get started", href: "/contact-us" },
     ],
   },
 ];

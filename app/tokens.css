@@ -34,10 +34,10 @@
   --color-sky-2: rgb(183, 202, 224);
 
   /* ---- Fonts (next/font variables set on <html>) ---- */
-  --font-sans: var(--font-inter), "Inter", system-ui, -apple-system, sans-serif;
-  --font-display: var(--font-space-grotesk), "Space Grotesk", var(--font-sans);
+  --font-sans: var(--font-satoshi), "Satoshi", system-ui, -apple-system, sans-serif;
+  --font-display: var(--font-sans);
   --font-mono: var(--font-jetbrains-mono), "JetBrains Mono", ui-monospace, monospace;
-  --font-features: "cv03", "cv04", "cv09", "cv11";
+  --font-features: normal;
 
   /* ---- Type scale (desktop; tablet/phone overrides below) ---- */
   --fs-h1: 60px;
@@ -82,6 +82,8 @@
   --edge-inset: 11px;           /* vertical edge lines from viewport sides */
   --gutter: 40px;               /* horizontal page padding */
   --section-pad-y: 120px;
+  --section-pad-bottom: var(--section-pad-y);
+  --section-pad-x: var(--gutter);
   --section-border: 1.5px;
   --nav-height: 76px;           /* 14px + 48px button + 14px */
   --header-width: 768px;        /* Section Header width */
@@ -112,6 +114,9 @@
     --fs-title-24: 20px;
     --fs-title-28: 24px;
     --gutter: 20px;
-    --section-pad-y: 80px;
+    /* Template phone sections: 100px top, 50px bottom, 24px sides. */
+    --section-pad-y: 100px;
+    --section-pad-bottom: 50px;
+    --section-pad-x: 24px;
   }
 }

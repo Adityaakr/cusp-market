@@ -18,19 +18,25 @@
   font-weight: 400;
 }
 
-/* Segmented tab */
+/* Segmented tab (template hero chat tabs): 22px tall, the active one outlined by an
+   overlay border; icons take the full palette colour. */
 .tab {
   padding: 4px 8px;
   border-radius: var(--radius-xs);
-  border: 1px solid transparent;
+  letter-spacing: -0.01em;
   color: var(--color-text-muted);
 }
 
 .tab.active {
   background: var(--color-white);
-  border-color: var(--color-border);
+  box-shadow: inset 0 0 0 1px var(--color-border);
   color: var(--color-black);
 }
+
+.tab.tone-blue .icon { color: rgb(0, 111, 255); }
+.tab.tone-green .icon { color: var(--color-green); }
+.tab.tone-yellow .icon { color: var(--color-yellow); }
+.tab.tone-violet .icon { color: var(--color-violet); }
 
 /* Tinted tag */
 .tag {

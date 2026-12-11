@@ -95,7 +95,9 @@
   gap: 16px;
 }
 
+/* Nav Link: 44px tall; the 48px mark overflows it slightly, as in the template. */
 .brandLogo {
+  height: 44px;
   display: inline-flex;
   align-items: center;
   gap: 15px;
@@ -251,17 +253,48 @@
 }
 
 /* Tablet: newsletter takes its own row above the three columns. */
+/* Tablet (template footer "Tablet"): rows and the top panels sit 6px apart, the
+   newsletter centres over three centred link columns, and the terminal is hidden. */
 @media (max-width: 1199.98px) {
+  .content,
+  .rowTop {
+    gap: 6px;
+  }
+
+  .brand {
+    flex-basis: 50%;
+  }
+
+  .terminalFrame {
+    display: none;
+  }
+
   .rowMid {
     flex-wrap: wrap;
   }
 
   .newsletter {
     flex: 1 0 100%;
+    align-items: center;
+    text-align: center;
   }
 
-  .brand {
-    flex-basis: 62%;
+  .column {
+    align-items: stretch;
+    text-align: center;
+  }
+
+  /* The template centres only the first column vertically. */
+  .column:nth-child(2) {
+    justify-content: center;
+  }
+
+  .column .label {
+    justify-content: center;
+  }
+
+  .columnLinks {
+    align-items: center;
   }
 }
 

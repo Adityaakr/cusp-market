@@ -4,7 +4,7 @@
 }
 
 .padded {
-  padding: var(--section-pad-y) var(--gutter);
+  padding: var(--section-pad-y) var(--section-pad-x) var(--section-pad-bottom);
 }
 
 /* Section edge lines (1.5px): Framer draws them as an overlay that takes no layout space. */
