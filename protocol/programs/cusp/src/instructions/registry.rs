@@ -1,16 +1,20 @@
 //! Registry: models (with their developers' funding route) and bonded providers. Both are permissionless.
+//!
+//! A provider's endpoints, regions and models live in its manifest, off chain; the chain holds the manifest's hash,
+//! the keys its nodes sign receipts with, and the key it co-signs payout statements with.
 
 use anchor_lang::prelude::*;
 use anchor_spl::token::{Mint, Token, TokenAccount};
 
 use crate::{
     error::CuspError,
-    events::{BondChanged, DevFeesClaimed, ModelRegistered, ModelVerified, ProviderRegistered},
-    instructions::shared::{pay_from_pda, pay_from_user, require_live},
+    events::{BondChanged, DevFeesClaimed, ModelRegistered, ModelVerified, ProviderRegistered, ProviderUpdated},
+    instructions::shared::{pay_from_pda, pay_from_user, require_live, require_not_frozen},
     math::{model_hash, score_bps},
     state::*,
 };
 
+#[event_cpi]
 #[derive(Accounts)]
 #[instruction(model_hash: [u8; 32])]
 pub struct RegisterModel<'info> {
@@ -34,7 +38,7 @@ pub fn handle_register_model(
     require!(!model_id.is_empty() && model_id.len() <= MAX_MODEL_ID, CuspError::StringTooLong);
     require!(model_hash(&model_id) == model_hash_arg, CuspError::ModelHashMismatch);
     let config = &mut ctx.accounts.config;
-    require_live(config)?;
+    require_live(config, Clock::get()?.unix_timestamp)?;
     require!(dev_share_bps <= config.max_dev_share_bps, CuspError::DevShareTooHigh);
     let m = &mut ctx.accounts.model;
     m.model_id = model_id.clone();
@@ -45,7 +49,8 @@ pub fn handle_register_model(
     m.registered_at = Clock::get()?.unix_timestamp;
     m.bump = ctx.bumps.model;
     config.models += 1;
-    emit!(ModelRegistered { model: m.key(), model_id, developer, dev_share_bps });
+    let key = m.key();
+    emit_cpi!(ModelRegistered { model: key, model_id, developer, dev_share_bps });
     Ok(())
 }
 
@@ -71,6 +76,7 @@ pub fn handle_update_model(ctx: Context<UpdateModel>, new_developer: Pubkey, dev
     Ok(())
 }
 
+#[event_cpi]
 #[derive(Accounts)]
 pub struct VerifyModel<'info> {
     pub admin: Signer<'info>,
@@ -85,10 +91,12 @@ pub struct VerifyModel<'info> {
 pub fn handle_verify_model(ctx: Context<VerifyModel>, verified: bool) -> Result<()> {
     let m = &mut ctx.accounts.model;
     m.verified = verified;
-    emit!(ModelVerified { model: m.key(), verified });
+    let key = m.key();
+    emit_cpi!(ModelVerified { model: key, verified });
     Ok(())
 }
 
+#[event_cpi]
 #[derive(Accounts)]
 pub struct ClaimDevFees<'info> {
     #[account(mut, seeds = [Config::SEED], bump = config.bump, has_one = usdc_mint @ CuspError::WrongAccount, has_one = treasury @ CuspError::WrongAccount)]
@@ -105,6 +113,7 @@ pub struct ClaimDevFees<'info> {
 
 /// Permissionless: pays a model's accrued developer fees from the treasury to the developer's USDC account.
 pub fn handle_claim_dev_fees(ctx: Context<ClaimDevFees>) -> Result<()> {
+    require_not_frozen(&ctx.accounts.config, Clock::get()?.unix_timestamp)?;
     let amount = ctx.accounts.model.dev_owed;
     require!(amount > 0, CuspError::NothingToClaim);
     let bump = [ctx.accounts.config.bump];
@@ -124,10 +133,12 @@ pub fn handle_claim_dev_fees(ctx: Context<ClaimDevFees>) -> Result<()> {
     let c = &mut ctx.accounts.config;
     c.dev_owed = c.dev_owed.saturating_sub(amount);
     c.dev_fees_paid = c.dev_fees_paid.checked_add(amount).ok_or(CuspError::Overflow)?;
-    emit!(DevFeesClaimed { model: m.key(), developer: m.developer, amount });
+    let (key, developer) = (m.key(), m.developer);
+    emit_cpi!(DevFeesClaimed { model: key, developer, amount });
     Ok(())
 }
 
+#[event_cpi]
 #[derive(Accounts)]
 pub struct RegisterProvider<'info> {
     #[account(mut)]
@@ -145,10 +156,26 @@ pub struct RegisterProvider<'info> {
     pub system_program: Program<'info, System>,
 }
 
-pub fn handle_register_provider(ctx: Context<RegisterProvider>, name: String, endpoint: String, receipt_signer: Pubkey, bond: u64) -> Result<()> {
-    require!(name.len() <= MAX_NAME && endpoint.len() <= MAX_ENDPOINT, CuspError::StringTooLong);
+/// Unused receipt-signer slots hold the default key.
+fn signer_slots(keys: &[Pubkey]) -> Result<[Pubkey; MAX_RECEIPT_SIGNERS]> {
+    require!(keys.len() <= MAX_RECEIPT_SIGNERS, CuspError::TooManySigners);
+    let mut slots = [Pubkey::default(); MAX_RECEIPT_SIGNERS];
+    slots[..keys.len()].copy_from_slice(keys);
+    Ok(slots)
+}
+
+pub fn handle_register_provider(
+    ctx: Context<RegisterProvider>,
+    name: String,
+    manifest_hash: [u8; 32],
+    receipt_signers: Vec<Pubkey>,
+    statement_signer: Pubkey,
+    bond: u64,
+) -> Result<()> {
+    require!(name.len() <= MAX_NAME, CuspError::StringTooLong);
+    let slots = signer_slots(&receipt_signers)?;
     let config = &mut ctx.accounts.config;
-    require_live(config)?;
+    require_live(config, Clock::get()?.unix_timestamp)?;
     require!(bond >= config.min_provider_bond && bond > 0, CuspError::BondTooSmall);
     pay_from_user(
         &ctx.accounts.token_program,
@@ -161,9 +188,10 @@ pub fn handle_register_provider(ctx: Context<RegisterProvider>, name: String, en
     )?;
     let p = &mut ctx.accounts.provider;
     p.authority = ctx.accounts.authority.key();
-    p.receipt_signer = receipt_signer;
+    p.receipt_signers = slots;
+    p.statement_signer = statement_signer;
+    p.manifest_hash = manifest_hash;
     p.name = name;
-    p.endpoint = endpoint;
     p.bond_vault = ctx.accounts.bond_vault.key();
     p.bond_total = bond;
     p.registered_at = Clock::get()?.unix_timestamp;
@@ -171,10 +199,12 @@ pub fn handle_register_provider(ctx: Context<RegisterProvider>, name: String, en
     p.vault_bump = ctx.bumps.bond_vault;
     p.score_bps = score_bps(p);
     config.providers += 1;
-    emit!(ProviderRegistered { provider: p.key(), authority: p.authority, bond });
+    let (key, authority) = (p.key(), p.authority);
+    emit_cpi!(ProviderRegistered { provider: key, authority, bond });
     Ok(())
 }
 
+#[event_cpi]
 #[derive(Accounts)]
 pub struct ProviderBond<'info> {
     pub authority: Signer<'info>,
@@ -203,12 +233,14 @@ pub fn handle_top_up_bond(ctx: Context<ProviderBond>, amount: u64) -> Result<()>
     )?;
     let p = &mut ctx.accounts.provider;
     p.bond_total = p.bond_total.checked_add(amount).ok_or(CuspError::Overflow)?;
-    emit!(BondChanged { provider: p.key(), bond_total: p.bond_total, bond_locked: p.bond_locked });
+    let ev = BondChanged { provider: p.key(), bond_total: p.bond_total, bond_locked: p.bond_locked };
+    emit_cpi!(ev);
     Ok(())
 }
 
 /// Only the free part of the bond can leave; what is locked against live blocks stays until they settle.
 pub fn handle_withdraw_bond(ctx: Context<ProviderBond>, amount: u64) -> Result<()> {
+    require_not_frozen(&ctx.accounts.config, Clock::get()?.unix_timestamp)?;
     require!(amount > 0, CuspError::ZeroAmount);
     require!(amount <= ctx.accounts.provider.free_bond(), CuspError::InsufficientBond);
     let authority = ctx.accounts.authority.key();
@@ -226,10 +258,12 @@ pub fn handle_withdraw_bond(ctx: Context<ProviderBond>, amount: u64) -> Result<(
     )?;
     let p = &mut ctx.accounts.provider;
     p.bond_total = p.bond_total.checked_sub(amount).ok_or(CuspError::Overflow)?;
-    emit!(BondChanged { provider: p.key(), bond_total: p.bond_total, bond_locked: p.bond_locked });
+    let ev = BondChanged { provider: p.key(), bond_total: p.bond_total, bond_locked: p.bond_locked };
+    emit_cpi!(ev);
     Ok(())
 }
 
+#[event_cpi]
 #[derive(Accounts)]
 pub struct UpdateProvider<'info> {
     pub authority: Signer<'info>,
@@ -237,18 +271,30 @@ pub struct UpdateProvider<'info> {
     pub provider: Box<Account<'info, Provider>>,
 }
 
-pub fn handle_update_provider(ctx: Context<UpdateProvider>, name: Option<String>, endpoint: Option<String>, receipt_signer: Option<Pubkey>) -> Result<()> {
+/// Change the name, the manifest hash (after publishing a new manifest), the receipt keys (rotation: add the new
+/// key, deploy it, then drop the old one) or the statement key. Takes effect at once.
+pub fn handle_update_provider(
+    ctx: Context<UpdateProvider>,
+    name: Option<String>,
+    manifest_hash: Option<[u8; 32]>,
+    receipt_signers: Option<Vec<Pubkey>>,
+    statement_signer: Option<Pubkey>,
+) -> Result<()> {
     let p = &mut ctx.accounts.provider;
     if let Some(n) = name {
         require!(n.len() <= MAX_NAME, CuspError::StringTooLong);
         p.name = n;
     }
-    if let Some(e) = endpoint {
-        require!(e.len() <= MAX_ENDPOINT, CuspError::StringTooLong);
-        p.endpoint = e;
+    if let Some(h) = manifest_hash {
+        p.manifest_hash = h;
     }
-    if let Some(s) = receipt_signer {
-        p.receipt_signer = s;
+    if let Some(keys) = receipt_signers {
+        p.receipt_signers = signer_slots(&keys)?;
     }
+    if let Some(s) = statement_signer {
+        p.statement_signer = s;
+    }
+    let ev = ProviderUpdated { provider: p.key(), manifest_hash: p.manifest_hash, statement_signer: p.statement_signer };
+    emit_cpi!(ev);
     Ok(())
 }

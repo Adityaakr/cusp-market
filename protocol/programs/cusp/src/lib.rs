@@ -10,8 +10,10 @@
 //! sample and spot check feeds the provider's on-chain CUSP Score; every clearing and resale price is a point on
 //! the CUSP Curve.
 //!
-//! Governance is a single admin key (meant to be a Squads multisig vault) with a two-step handover, a guardian that
-//! can pause the protocol in an emergency, and a fee recipient that is the only place treasury funds can go.
+//! Governance is an admin key (meant to be a timelocked Squads multisig vault) with a two-step handover and per-role
+//! setters, a guardian that can start a pause that lapses after 72 h, an emergency role that can freeze (exits
+//! included) for up to 72 h and remove the guardian or attestor, and a fee recipient that is the only place
+//! treasury funds can go. Events are emitted through self-CPI (`emit_cpi!`), so log truncation never drops them.
 
 pub mod error;
 pub mod events;
@@ -36,6 +38,29 @@ declare_id!("7JkpSxtF48dJx37B5A8oMPYg6cpxRhSXnPntvo7KRLhM");
 #[cfg(feature = "mainnet")]
 declare_id!("11111111111111111111111111111111");
 
+/// security.txt (the `solana-security-txt` format, written out here so the program needs no extra crate): explorers
+/// and auditors read the program's security contact from this section of the deployed binary. The contact fields
+/// are placeholders until the key ceremony; `protocol/scripts/build.sh --mainnet` refuses to build while any field
+/// still says `UNSET`.
+#[cfg(not(feature = "no-entrypoint"))]
+#[allow(non_upper_case_globals)]
+#[no_mangle]
+#[cfg_attr(target_os = "solana", link_section = ".security.txt")]
+pub static security_txt: &str = concat!(
+    "=======BEGIN SECURITY.TXT V1=======\0",
+    "name\0",
+    "CUSP\0",
+    "project_url\0",
+    "UNSET (set in the key ceremony, docs/mainnet-readiness.md)\0",
+    "contacts\0",
+    "UNSET (set in the key ceremony, docs/mainnet-readiness.md)\0",
+    "policy\0",
+    "UNSET (set in the key ceremony, docs/mainnet-readiness.md)\0",
+    "preferred_languages\0",
+    "en\0",
+    "=======END SECURITY.TXT V1=======\0"
+);
+
 #[program]
 pub mod cusp {
     use super::*;
@@ -43,12 +68,16 @@ pub mod cusp {
     // Governance: config, admin handover, emergency pause, treasury.
 
     /// Signed by the program's upgrade authority; sets the admin (e.g. a Squads multisig vault) and every role.
-    pub fn init_config(ctx: Context<InitConfig>, admin: Pubkey, params: ConfigParams) -> Result<()> {
-        instructions::config::handle_init_config(ctx, admin, params)
+    pub fn init_config(ctx: Context<InitConfig>, admin: Pubkey, roles: Roles, params: ConfigParams) -> Result<()> {
+        instructions::config::handle_init_config(ctx, admin, roles, params)
     }
 
     pub fn update_config(ctx: Context<AdminOnly>, params: ConfigParams) -> Result<()> {
         instructions::config::handle_update_config(ctx, params)
+    }
+
+    pub fn set_role(ctx: Context<AdminOnly>, role: events::Role, key: Pubkey) -> Result<()> {
+        instructions::config::handle_set_role(ctx, role, key)
     }
 
     pub fn propose_admin(ctx: Context<AdminOnly>, new_admin: Pubkey) -> Result<()> {
@@ -61,6 +90,18 @@ pub mod cusp {
 
     pub fn set_paused(ctx: Context<SetPaused>, paused: bool) -> Result<()> {
         instructions::config::handle_set_paused(ctx, paused)
+    }
+
+    pub fn freeze(ctx: Context<EmergencyOnly>) -> Result<()> {
+        instructions::config::handle_freeze(ctx)
+    }
+
+    pub fn unfreeze(ctx: Context<EmergencyOnly>) -> Result<()> {
+        instructions::config::handle_unfreeze(ctx)
+    }
+
+    pub fn remove_role(ctx: Context<EmergencyOnly>, role: events::Role) -> Result<()> {
+        instructions::config::handle_remove_role(ctx, role)
     }
 
     pub fn withdraw_treasury(ctx: Context<WithdrawTreasury>, amount: u64) -> Result<()> {
@@ -85,8 +126,15 @@ pub mod cusp {
         instructions::registry::handle_claim_dev_fees(ctx)
     }
 
-    pub fn register_provider(ctx: Context<RegisterProvider>, name: String, endpoint: String, receipt_signer: Pubkey, bond: u64) -> Result<()> {
-        instructions::registry::handle_register_provider(ctx, name, endpoint, receipt_signer, bond)
+    pub fn register_provider(
+        ctx: Context<RegisterProvider>,
+        name: String,
+        manifest_hash: [u8; 32],
+        receipt_signers: Vec<Pubkey>,
+        statement_signer: Pubkey,
+        bond: u64,
+    ) -> Result<()> {
+        instructions::registry::handle_register_provider(ctx, name, manifest_hash, receipt_signers, statement_signer, bond)
     }
 
     pub fn top_up_bond(ctx: Context<ProviderBond>, amount: u64) -> Result<()> {
@@ -97,8 +145,14 @@ pub mod cusp {
         instructions::registry::handle_withdraw_bond(ctx, amount)
     }
 
-    pub fn update_provider(ctx: Context<UpdateProvider>, name: Option<String>, endpoint: Option<String>, receipt_signer: Option<Pubkey>) -> Result<()> {
-        instructions::registry::handle_update_provider(ctx, name, endpoint, receipt_signer)
+    pub fn update_provider(
+        ctx: Context<UpdateProvider>,
+        name: Option<String>,
+        manifest_hash: Option<[u8; 32]>,
+        receipt_signers: Option<Vec<Pubkey>>,
+        statement_signer: Option<Pubkey>,
+    ) -> Result<()> {
+        instructions::registry::handle_update_provider(ctx, name, manifest_hash, receipt_signers, statement_signer)
     }
 
     // Primary sale: sealed uniform-price auction.
@@ -129,16 +183,36 @@ pub mod cusp {
 
     // Redemption: payment channels of claim tokens, settled with buyer-signed vouchers.
 
-    pub fn open_channel(ctx: Context<OpenChannel>, amount: u64, signer: Pubkey) -> Result<()> {
-        instructions::channel::handle_open_channel(ctx, amount, signer)
+    pub fn open_channel(ctx: Context<OpenChannel>, amount: u64, signer: Pubkey, policy: SignerPolicy) -> Result<()> {
+        instructions::channel::handle_open_channel(ctx, amount, signer, policy)
     }
 
     pub fn fund_channel(ctx: Context<FundChannel>, amount: u64) -> Result<()> {
         instructions::channel::handle_fund_channel(ctx, amount)
     }
 
-    pub fn settle_channel(ctx: Context<SettleChannel>, cumulative: u64) -> Result<()> {
-        instructions::channel::handle_settle_channel(ctx, cumulative)
+    pub fn settle_channel(ctx: Context<SettleChannel>, cumulative: u64, expires_at: i64) -> Result<()> {
+        instructions::channel::handle_settle_channel(ctx, cumulative, expires_at)
+    }
+
+    pub fn settle_batch<'info>(ctx: Context<'info, SettleBatch<'info>>, vouchers: Vec<BatchVoucher>) -> Result<()> {
+        instructions::channel::handle_settle_batch(ctx, vouchers)
+    }
+
+    pub fn finalize_settlement(ctx: Context<FinalizeSettlement>) -> Result<()> {
+        instructions::channel::handle_finalize_settlement(ctx)
+    }
+
+    pub fn cancel_settlement(ctx: Context<CancelSettlement>) -> Result<()> {
+        instructions::channel::handle_cancel_settlement(ctx)
+    }
+
+    pub fn set_signer(ctx: Context<SetSigner>, signer: Pubkey, policy: SignerPolicy) -> Result<()> {
+        instructions::channel::handle_set_signer(ctx, signer, policy)
+    }
+
+    pub fn revoke_signer(ctx: Context<SetSigner>) -> Result<()> {
+        instructions::channel::handle_revoke_signer(ctx)
     }
 
     pub fn request_close_channel(ctx: Context<RequestCloseChannel>) -> Result<()> {
@@ -157,6 +231,10 @@ pub mod cusp {
 
     pub fn attest_provider(ctx: Context<AttestProvider>, input: AttestationInput) -> Result<()> {
         instructions::attest::handle_attest_provider(ctx, input)
+    }
+
+    pub fn attest_availability(ctx: Context<AttestAvailability>, availability_bps: u16, evidence: [u8; 32]) -> Result<()> {
+        instructions::attest::handle_attest_availability(ctx, availability_bps, evidence)
     }
 
     // Resale board.
@@ -185,5 +263,13 @@ pub mod cusp {
 
     pub fn close_block(ctx: Context<CloseBlock>) -> Result<()> {
         instructions::settle::handle_close_block(ctx)
+    }
+
+    pub fn sweep_fees(ctx: Context<SweepFees>) -> Result<()> {
+        instructions::settle::handle_sweep_fees(ctx)
+    }
+
+    pub fn redeem_expired(ctx: Context<RedeemExpired>, tokens: u64) -> Result<()> {
+        instructions::settle::handle_redeem_expired(ctx, tokens)
     }
 }

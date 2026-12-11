@@ -120,6 +120,29 @@ pub fn settle_split(missed: u64, price: u64, escrow_remaining: u64, bond_locked:
     })
 }
 
+/// P-17 economics invariants, checked whenever the parameters change. A provider that sells a block and then
+/// delivers nothing keeps the advance less the fee (`advance - fee`) and loses `min(shortfall + penalty, bond)`,
+/// where the shortfall equals the advance. Both terms of that `min` must leave it at least `bond_margin_bps` of the
+/// proceeds worse off than if it had never listed:
+/// - the bond binds: `bond + fee >= advance + margin`;
+/// - the penalty binds: `penalty + fee >= margin`.
+///
+/// The numbers themselves are a K8 decision; these are only the relations between them. A block whose bond could
+/// not be fully locked at clearing (`bond_shortfall > 0`) is outside this guarantee.
+pub fn check_default_economics(advance_bps: u16, primary_fee_bps: u16, bond_bps: u16, penalty_bps: u16, bond_margin_bps: u16) -> Result<()> {
+    let (a, f, b, p, m) = (advance_bps as u32, primary_fee_bps as u32, bond_bps as u32, penalty_bps as u32, bond_margin_bps as u32);
+    require!(b + f >= a + m, CuspError::BondBelowAdvance);
+    require!(p + f >= m, CuspError::PenaltyBelowMargin);
+    Ok(())
+}
+
+/// P-17 throughput floor: a block's guaranteed rate over its window must cover its quantity with headroom,
+/// `min_tpm * window_minutes >= quantity * coverage_bps / 10_000`, so a provider cannot sell more than it can serve.
+pub fn throughput_covers(min_tpm: u64, window_secs: i64, quantity: u64, coverage_bps: u16) -> bool {
+    let window_minutes = (window_secs.max(0) as u128) / 60;
+    (min_tpm as u128) * window_minutes * (BPS as u128) >= (quantity as u128) * (coverage_bps as u128)
+}
+
 fn ratio_bps(num: u64, den: u64) -> u64 {
     if den == 0 {
         // No observations yet: neutral.
@@ -216,5 +239,58 @@ mod tests {
         assert_eq!(s.bond_take, 60 * M);
         assert_eq!(s.refund_pool, 270 * M);
         assert_eq!(s.penalty_part, 0);
+    }
+
+    /// P-17 over a parameter grid: whenever the parameters pass `check_default_economics`, a provider that sells a
+    /// block and delivers none of it ends at least the margin worse off, with the clearing arithmetic
+    /// (`clear_auction`) and the settlement arithmetic (`settle_split`) as the program runs them. Parameter sets the
+    /// check rejects are confirmed to include profitable defaults, so the check is not looser than needed.
+    #[test]
+    fn full_default_never_pays() {
+        let steps: Vec<u16> = (0..=20).map(|i| i * 500).collect();
+        let fees: Vec<u16> = vec![0, 100, 500, 1_000];
+        let (mut accepted, mut rejected_profitable) = (0u32, 0u32);
+        for proceeds in [1u64, 999, 300 * M, 123_456_789] {
+            for &advance in &steps {
+                for &fee in fees.iter().filter(|&&f| f <= advance) {
+                    for &bond in &steps {
+                        for &penalty in &steps {
+                            for &margin in &[0u16, 500, 1_000, 2_000] {
+                                let adv = bps_floor(proceeds, advance);
+                                let fee_paid = bps_ceil(proceeds, fee).min(adv);
+                                let bond_locked = bps_ceil(proceeds, bond);
+                                // Nothing delivered, everything missed (at a price of $1 per 1M tokens, the token count
+                                // is the value): the escrow holds what the advance left.
+                                let s = settle_split(proceeds, M, proceeds - adv, bond_locked, penalty).unwrap();
+                                let net = (adv - fee_paid) as i128 - s.bond_take as i128;
+                                let floor = -(bps_floor(proceeds, margin) as i128);
+                                if check_default_economics(advance, fee, bond, penalty, margin).is_ok() {
+                                    accepted += 1;
+                                    // Rounding (advance down, fee and bond up) only ever favours the buyer.
+                                    assert!(
+                                        net <= floor + 1,
+                                        "net {net} > {floor} at proceeds {proceeds} advance {advance} fee {fee} bond {bond} penalty {penalty} margin {margin}"
+                                    );
+                                    assert!(s.refund_part == proceeds.min(s.refund_pool));
+                                } else if net > floor + 1 {
+                                    rejected_profitable += 1;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        assert!(accepted > 10_000 && rejected_profitable > 0, "accepted {accepted}, rejected-and-profitable {rejected_profitable}");
+    }
+
+    #[test]
+    fn throughput_floor_rule() {
+        // 30 days = 43,200 minutes. At 150% cover, 1,000M tokens need 34,723 tokens a minute.
+        let window = 30 * 86_400;
+        assert!(throughput_covers(34_723, window, 1_000 * M, 15_000));
+        assert!(!throughput_covers(34_722, window, 1_000 * M, 15_000));
+        assert!(throughput_covers(0, window, 1_000 * M, 0), "coverage 0 disables the floor");
+        assert!(!throughput_covers(u64::MAX, -1, 1, 1), "an empty window covers nothing");
     }
 }

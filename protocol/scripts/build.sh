@@ -5,8 +5,9 @@
 #   protocol/scripts/build.sh --mainnet  # release build with the `mainnet` feature: mainnet program id, settlement
 #                                        # mint pinned to mainnet USDC. Writes target/mainnet/cusp.so and its sha256.
 #
-# --mainnet refuses to run while the mainnet program id in lib.rs is still the placeholder (set it in the key
-# ceremony, docs/mainnet-readiness.md); CUSP_ALLOW_PLACEHOLDER_ID=1 builds anyway, to check that the feature compiles.
+# --mainnet refuses to run while the mainnet program id in lib.rs is still the placeholder, or while its security.txt
+# still says UNSET (set both in the key ceremony, docs/mainnet-readiness.md); CUSP_ALLOW_PLACEHOLDER_ID=1 builds
+# anyway, to check that the feature compiles.
 # For the artifact you actually deploy, prefer a verifiable build (anchor build --verifiable) so anyone can reproduce
 # its hash. This script never deploys anything.
 set -euo pipefail
@@ -33,6 +34,11 @@ if [ "$mainnet" = 1 ]; then
   [ -n "$id" ] || { echo "could not find the mainnet declare_id! in $lib" >&2; exit 1; }
   if [ "$id" = "$PLACEHOLDER" ] && [ "${CUSP_ALLOW_PLACEHOLDER_ID:-0}" != "1" ]; then
     echo "the mainnet program id in $lib is still the placeholder; run the key ceremony first (docs/mainnet-readiness.md)" >&2
+    exit 1
+  fi
+  # security.txt (P-11) must name a real contact before a mainnet build.
+  if grep -q '^ *"UNSET' "$lib" && [ "${CUSP_ALLOW_PLACEHOLDER_ID:-0}" != "1" ]; then
+    echo "security.txt in $lib still says UNSET; fill in its contacts in the key ceremony first (docs/mainnet-readiness.md)" >&2
     exit 1
   fi
   (cd "$here" && anchor build --no-idl -- --features mainnet)

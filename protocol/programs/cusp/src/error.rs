@@ -110,4 +110,48 @@ pub enum CuspError {
     NothingToClaim,
     #[msg("The block still has open bids, channels, listings or unclaimed refunds")]
     BlockNotClosable,
+    #[msg("The protocol is frozen")]
+    Frozen,
+    #[msg("A pause is already in force; only the admin can renew it")]
+    PauseActive,
+    #[msg("A freeze is already in force and cannot be renewed")]
+    FreezeActive,
+    #[msg("Only the emergency role can do this")]
+    NotEmergency,
+    #[msg("Only the guardian or the admin can do this")]
+    NotGuardian,
+    #[msg("Bond must cover the advance net of the primary fee plus the margin (bond + fee >= advance + margin)")]
+    BondBelowAdvance,
+    #[msg("Penalty plus primary fee must reach the bond margin (penalty + fee >= margin)")]
+    PenaltyBelowMargin,
+    #[msg("The throughput floor over the delivery window does not cover the block's quantity")]
+    ThroughputFloorTooLow,
+    #[msg("The voucher has expired")]
+    VoucherExpired,
+    #[msg("The channel's voucher signer has been revoked")]
+    SignerRevoked,
+    #[msg("The voucher expires after the signer's own expiry")]
+    VoucherOutlivesSigner,
+    #[msg("Settling this voucher would exceed the channel's hourly limit")]
+    RateLimited,
+    #[msg("A managed settlement is still waiting out its lock")]
+    SettlementPending,
+    #[msg("No managed settlement is pending on this channel")]
+    NoPendingSettlement,
+    #[msg("The managed settlement is still locked")]
+    SettlementLocked,
+    #[msg("The batch does not match its signature instruction")]
+    BatchMismatch,
+    #[msg("A batch must hold between 1 and the maximum number of vouchers")]
+    BatchSize,
+    #[msg("Too many receipt signers")]
+    TooManySigners,
+    #[msg("Fees or counters still need sweep_fees")]
+    FeesNotSwept,
+    #[msg("Expired claims can still be redeemed")]
+    ExpiryClaimOpen,
+    #[msg("Nothing to redeem: no expired escrow was withheld")]
+    NothingToRedeem,
+    #[msg("Redemption exceeds the expired tokens left")]
+    RedeemExceedsExpired,
 }

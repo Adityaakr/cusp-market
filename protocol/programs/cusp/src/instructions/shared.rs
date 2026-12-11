@@ -73,10 +73,17 @@ pub fn close_pda_token_account<'info>(
     token::close_account(CpiContext::new_with_signer(token_program.key(), CloseAccount { account, destination, authority }, seeds))
 }
 
-/// Fails while the protocol is paused. Called by every instruction that opens a position or moves escrow forward;
-/// exits (refunds, withdrawals of free bond, closing channels and listings) never call it.
-pub fn require_live(config: &crate::state::Config) -> Result<()> {
-    require!(!config.paused, crate::error::CuspError::Paused);
+/// Fails while the protocol is paused or frozen. Called by every instruction that opens a position or moves escrow
+/// forward; exits (refunds, withdrawals of free bond, closing channels and listings) call `require_not_frozen`.
+pub fn require_live(config: &crate::state::Config, now: i64) -> Result<()> {
+    require_not_frozen(config, now)?;
+    require!(!config.is_paused(now), crate::error::CuspError::Paused);
+    Ok(())
+}
+
+/// Fails during an emergency freeze, which halts exits too. A pause never blocks exits.
+pub fn require_not_frozen(config: &crate::state::Config, now: i64) -> Result<()> {
+    require!(!config.is_frozen(now), crate::error::CuspError::Frozen);
     Ok(())
 }
 

@@ -1,16 +1,18 @@
-//! Attestation: the verification service records missed deliveries and the measurements behind the CUSP Score
-//! (latency, uptime probes, spot checks against reference outputs).
+//! Attestation: the verification service records missed deliveries, each block's measured availability (which
+//! scales the expired escrow its provider is paid), and the measurements behind the CUSP Score (latency, uptime
+//! probes, spot checks against reference outputs). One attestor key until the attestor set (P-7, decision K13).
 
 use anchor_lang::prelude::*;
 
 use crate::{
     error::CuspError,
-    events::{MissReported, ProviderAttested},
+    events::{AvailabilityAttested, MissReported, ProviderAttested},
     instructions::shared::require_live,
     math::score_bps,
     state::*,
 };
 
+#[event_cpi]
 #[derive(Accounts)]
 pub struct ReportMiss<'info> {
     pub attestor: Signer<'info>,
@@ -29,12 +31,14 @@ pub struct ReportMiss<'info> {
 /// the gateway's failure log for the batch.
 pub fn handle_report_miss(ctx: Context<ReportMiss>, tokens: u64, evidence: [u8; 32]) -> Result<()> {
     let now = Clock::get()?.unix_timestamp;
+    let config = &ctx.accounts.config;
     let block = &mut ctx.accounts.block;
     let channel = &mut ctx.accounts.channel;
-    require_live(&ctx.accounts.config)?;
+    require_live(config, now)?;
     require!(block.state == BlockState::Cleared, CuspError::WrongBlockState);
-    require!(now >= block.window_start, CuspError::WindowNotOpen);
-    require!(now <= block.window_end.saturating_add(block.settle_grace_secs), CuspError::GraceOver);
+    let t = block.clock(config, now);
+    require!(t >= block.window_start, CuspError::WindowNotOpen);
+    require!(t <= block.window_end.saturating_add(block.settle_grace_secs), CuspError::GraceOver);
     require!(tokens > 0, CuspError::ZeroAmount);
     require!(tokens <= channel.available(), CuspError::MissExceedsBalance);
     if channel.missed == 0 {
@@ -45,7 +49,36 @@ pub fn handle_report_miss(ctx: Context<ReportMiss>, tokens: u64, evidence: [u8; 
     let p = &mut ctx.accounts.provider;
     p.tokens_missed = p.tokens_missed.checked_add(tokens).ok_or(CuspError::Overflow)?;
     p.score_bps = score_bps(p);
-    emit!(MissReported { channel: channel.key(), block: block.key(), provider: p.key(), tokens, evidence });
+    let ev = MissReported { channel: channel.key(), block: block.key(), provider: p.key(), tokens, evidence };
+    emit_cpi!(ev);
+    Ok(())
+}
+
+#[event_cpi]
+#[derive(Accounts)]
+pub struct AttestAvailability<'info> {
+    pub attestor: Signer<'info>,
+    #[account(seeds = [Config::SEED], bump = config.bump, has_one = attestor @ CuspError::WrongAccount)]
+    pub config: Box<Account<'info, Config>>,
+    #[account(mut)]
+    pub block: Box<Account<'info, Block>>,
+}
+
+/// The attestor records the share of the delivery window the provider was available within its throughput floor,
+/// before the block settles. Settlement pays the provider that share of the escrow for expired claims (P-17).
+/// `evidence` is the hash of the probe log behind the figure.
+pub fn handle_attest_availability(ctx: Context<AttestAvailability>, availability_bps: u16, evidence: [u8; 32]) -> Result<()> {
+    let now = Clock::get()?.unix_timestamp;
+    let config = &ctx.accounts.config;
+    require_live(config, now)?;
+    require!(availability_bps as u64 <= BPS, CuspError::InvalidBps);
+    let block = &mut ctx.accounts.block;
+    require!(block.state == BlockState::Cleared, CuspError::WrongBlockState);
+    require!(block.clock(config, now) >= block.window_start, CuspError::WindowNotOpen);
+    block.availability_bps = availability_bps;
+    block.availability_attested = true;
+    let key = block.key();
+    emit_cpi!(AvailabilityAttested { block: key, availability_bps, evidence });
     Ok(())
 }
 
@@ -62,6 +95,7 @@ pub struct AttestationInput {
     pub evidence: [u8; 32],
 }
 
+#[event_cpi]
 #[derive(Accounts)]
 pub struct AttestProvider<'info> {
     pub attestor: Signer<'info>,
@@ -72,7 +106,7 @@ pub struct AttestProvider<'info> {
 }
 
 pub fn handle_attest_provider(ctx: Context<AttestProvider>, a: AttestationInput) -> Result<()> {
-    require_live(&ctx.accounts.config)?;
+    require_live(&ctx.accounts.config, Clock::get()?.unix_timestamp)?;
     require!(a.probes_ok <= a.probes_total, CuspError::InvalidAttestation);
     require!(a.latency_samples > 0 || a.latency_ms_sum == 0, CuspError::InvalidAttestation);
     let p = &mut ctx.accounts.provider;
@@ -85,7 +119,7 @@ pub fn handle_attest_provider(ctx: Context<AttestProvider>, a: AttestationInput)
     p.spot_checks_passed = p.spot_checks_passed.checked_add(a.spot_passed).ok_or_else(o)?;
     p.spot_checks_failed = p.spot_checks_failed.checked_add(a.spot_failed).ok_or_else(o)?;
     p.score_bps = score_bps(p);
-    emit!(ProviderAttested {
+    let ev = ProviderAttested {
         provider: p.key(),
         latency_samples: a.latency_samples,
         probes_ok: a.probes_ok,
@@ -93,7 +127,8 @@ pub fn handle_attest_provider(ctx: Context<AttestProvider>, a: AttestationInput)
         spot_passed: a.spot_passed,
         spot_failed: a.spot_failed,
         score_bps: p.score_bps,
-        evidence: a.evidence
-    });
+        evidence: a.evidence,
+    };
+    emit_cpi!(ev);
     Ok(())
 }
