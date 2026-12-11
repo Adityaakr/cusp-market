@@ -1,0 +1,286 @@
+.loading {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding-top: 56px;
+}
+
+.title {
+  display: inline-flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.titleDot {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  border-radius: 4px;
+}
+
+.back {
+  display: inline-flex;
+  align-items: center;
+  height: 48px;
+  padding: 14px 20px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-xs);
+  background: var(--color-white);
+  font-size: 15px;
+}
+
+.back:hover {
+  border-color: var(--color-border-strong);
+}
+
+/* timeline */
+.timeline {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 8px;
+  margin-bottom: 16px;
+}
+
+.tStep {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.tBar {
+  position: relative;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--color-border);
+  overflow: hidden;
+}
+
+.tFill {
+  position: absolute;
+  inset: 0;
+  transform-origin: 0 50%;
+  background: var(--color-black);
+}
+
+.t-current .tFill {
+  background: rgb(58, 141, 222);
+}
+
+.tLabel {
+  font-size: 14px;
+  font-weight: 500;
+  letter-spacing: var(--tracking-tight);
+}
+
+.t-todo .tLabel {
+  color: var(--color-text-muted);
+}
+
+.tMeta {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--color-text-secondary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.facts {
+  margin-bottom: 16px;
+}
+
+/* layout */
+.layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 400px;
+  gap: 16px;
+  align-items: start;
+}
+
+.main {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+}
+
+.side {
+  min-width: 0;
+  height: 100%;
+}
+
+.sticky {
+  position: sticky;
+  top: calc(var(--nav-height) + 16px);
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+/* money flows */
+.flowBar {
+  display: flex;
+  height: 14px;
+  border-radius: var(--radius-xs);
+  overflow: hidden;
+  background: var(--color-bg-alt);
+}
+
+.flowAdvance {
+  background: var(--color-black);
+}
+
+.flowReleased {
+  background: rgb(58, 141, 222);
+}
+
+.flowHeld {
+  flex: 1;
+  background: repeating-linear-gradient(-45deg, rgba(194, 225, 255, 0.9) 0 6px, rgba(194, 225, 255, 0.5) 6px 12px);
+}
+
+.flowLegend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  margin: 12px 0 20px;
+  font-size: 12px;
+  color: var(--color-text-secondary);
+}
+
+.flowLegend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.flowLegend i {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
+}
+
+.flowGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 32px;
+}
+
+/* forms */
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.formRow {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: 12px;
+}
+
+.range {
+  width: 100%;
+  accent-color: var(--color-black);
+}
+
+.fine {
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--color-text-secondary);
+  text-wrap: pretty;
+}
+
+.myBids {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 20px;
+  padding-top: 16px;
+  border-top: 1px solid var(--color-border);
+}
+
+.myBid {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+}
+
+.trade {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.tradeSection {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding-top: 16px;
+  border-top: 1px solid var(--color-border);
+}
+
+.redeemLink {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 12px 14px;
+  border-radius: var(--radius-sm);
+  background: rgba(194, 225, 255, 0.5);
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.redeemLink span {
+  transition: transform 0.3s var(--ease-out-quart);
+}
+
+.redeemLink:hover span {
+  transform: translateX(4px);
+}
+
+.dev {
+  border-style: dashed;
+  border-color: var(--color-border-strong);
+  background: var(--color-white-50);
+}
+
+.devBody {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+@media (max-width: 1199.98px) {
+  .layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .side {
+    order: -1;
+  }
+
+  .sticky {
+    position: static;
+  }
+}
+
+@media (max-width: 809.98px) {
+  .timeline {
+    grid-template-columns: repeat(5, minmax(96px, 1fr));
+    overflow-x: auto;
+    padding-bottom: 4px;
+  }
+
+  .flowGrid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 20px;
+  }
+}
