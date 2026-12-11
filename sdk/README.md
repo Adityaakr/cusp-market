@@ -3,8 +3,10 @@
 The TypeScript client for CUSP, the forward market for inference on Solana. It covers the `cusp` program (every
 instruction and account) and the CUSP gateway (OpenAI-compatible redemption with signed receipts and vouchers).
 
-Status: local only. The program runs on a local validator with a local test USDC mint and a program id whose key is
-committed for local use. Nothing here points at devnet or mainnet.
+Clusters: localnet is the default. `clusterConfig("localnet")` points at the local validator, where the stack mints
+its own test USDC; `clusterConfig("mainnet-beta")` carries mainnet USDC (`MAINNET_USDC_MINT`). The program id is an
+option of `createCuspClient`, because mainnet gets its own id in the launch key ceremony
+([docs/mainnet-readiness.md](../docs/mainnet-readiness.md)). Nothing has been deployed to mainnet yet.
 
 - `CuspClient`: the stable interface the app and services build on. Reads return plain view objects; writes send
   one transaction and return its signature.
@@ -45,9 +47,10 @@ payouts round down.
 ## Quick start
 
 ```ts
-import { Connection, createCuspClient, formatPricePerM, keypairWallet } from "@cusp/sdk";
+import { Connection, clusterConfig, createCuspClient, formatPricePerM, keypairWallet } from "@cusp/sdk";
 
-const connection = new Connection("http://127.0.0.1:18899", "confirmed");
+const cluster = clusterConfig("localnet");               // or clusterConfig("mainnet-beta", myRpcUrl)
+const connection = new Connection(cluster.rpcUrl, "confirmed");
 
 // Read-only: no wallet needed.
 const cusp = createCuspClient({ connection });
@@ -64,10 +67,12 @@ To get a running market with data in it, start the local stack (see [Local stack
 
 ## CuspClient
 
-`createCuspClient({ connection, wallet?, programId?, commitment? })` returns a `CuspClient`. The interface is
+`createCuspClient({ connection, wallet?, programId?, commitment? })` returns a `CuspClient`. `programId` defaults to
+`CUSP_PROGRAM_ID`, the localnet id. The interface is
 stable: later versions add members but do not rename or remove these. Methods throw `CuspTxError` when a
-transaction fails. Its `code` is the program error name (for example `RevealClosed`, `InsufficientBond`,
-`VoucherNotNewer`) and `logs` holds the program logs.
+transaction fails. Its `code` is the program error name (for example `RevealClosed`, `Paused`, `VoucherNotNewer`)
+and `logs` holds the program logs. While the protocol is paused (`getConfig().paused`), calls that open positions or
+move a market forward fail with `Paused`; withdrawals, refunds, cancels and closes keep working.
 
 Properties: `programId`, `connection`, `walletKey` (`PublicKey.default` when read-only), `pdas` (address
 derivation, see `src/pda.ts`).
@@ -77,10 +82,11 @@ derivation, see `src/pda.ts`).
 | Method | Returns |
 |---|---|
 | `chainTime()` | the validator clock, unix seconds |
-| `getConfig()` | protocol parameters, treasury, attestor and counters (`ConfigView`) |
-| `getModel(modelIdOrAddress)`, `listModels()` | registry entries with reference weights hash and developer route (`ModelView`) |
-| `getProvider(authorityOrAddress)`, `listProviders()` | bond, delivery record, Score inputs and `score` breakdown (`ProviderView`) |
-| `getBlock(block)`, `listBlocks({ provider?, model?, state? })` | an offered block and its full accounting (`BlockView`) |
+| `getConfig()` | protocol parameters, roles (admin, pending admin, guardian, attestor, fee recipient), `paused`, treasury, developer fees owed and counters (`ConfigView`) |
+| `programUpgradeAuthority()` | the program's upgrade authority, or `null` if it is immutable. After launch this should be the governance multisig |
+| `getModel(modelIdOrAddress)`, `listModels()` | registry entries with reference weights hash, developer route, `verified` and developer fees owed (`ModelView`) |
+| `getProvider(authorityOrAddress)`, `listProviders()` | bond, `earned`, delivery record, Score inputs and `score` breakdown (`ProviderView`) |
+| `getBlock(block)`, `listBlocks({ provider?, model?, state? })` | an offered block, the parameters it was listed under, and its full accounting (`BlockView`) |
 | `blockPhase(block, now?)` | `commit`, `reveal`, `clearing`, `delivery`, `grace`, `settling`, `settled` or `cancelled` |
 | `getBook(block)` | revealed bids and their allocations after clearing |
 | `getBid(block, bidder)` | one bidder's commitment, deposit and reveal state |
@@ -99,7 +105,7 @@ Providers:
 | Method | What it does |
 |---|---|
 | `registerProvider({ name, endpoint, receiptSigner, bond })` | join permissionlessly by posting a USDC bond (at least `minProviderBond`). `receiptSigner` is the key the provider node signs receipts with |
-| `topUpBond(amount)`, `withdrawBond(amount)` | move free bond. Bond locked behind live blocks cannot be withdrawn |
+| `topUpBond(amount)`, `withdrawBond(amount)` | move free bond. Sale proceeds are credited here too (`earned`), so this is also how a provider is paid. Bond locked behind live blocks cannot be withdrawn |
 | `updateProvider({ name?, endpoint?, receiptSigner? })` | rotate the endpoint or receipt key |
 | `listBlock({ model, quantity, reservePrice, minTpm, deliveryMonth, commitEnd, revealEnd, windowStart, windowEnd })` | offer a block. Locks `bondBps` of the reserve value from the free bond. Returns `{ block, blockId, claimMint }` |
 
@@ -107,30 +113,42 @@ Buyers:
 
 | Method | What it does |
 |---|---|
-| `commitBid({ block, price, qty, deposit? })` | sealed bid: publishes only a sha256 commitment and a USDC deposit (default: price times qty, so the bid is fully funded). Returns `{ sealed }`. **Store `sealed`**, because its salt is needed to reveal |
+| `commitBid({ block, price, qty, deposit? })` | sealed bid: publishes only a sha256 commitment and a USDC deposit (default: price times qty, so the bid is fully funded, and at least `minBidDeposit`). Returns `{ sealed }`. **Store `sealed`**, because its salt is needed to reveal |
 | `revealBid(sealed)` | reveal during the reveal phase. A late reveal fails with `RevealClosed` and the deposit is refunded in full at settlement |
 | `settleBid(block, bidder)` | after clearing (anyone can call): mints the claim tokens won and refunds the rest of the deposit |
 | `openChannel({ block, amount, signer })` | move claims into a payment channel. `signer` is the key that signs vouchers, typically an agent's session key, so the wallet signs only once |
 | `fundChannel({ block, amount })` | add claims to an open channel |
-| `requestCloseChannel(block)`, `closeChannel(block)` | close a channel. Before the block settles, request first and close after the dispute period: unserved claims go back to the owner to resell or reuse. Once the block is settled, closing needs no request and unserved claims are burned as expired. Claims reported missed are burned either way, because they became a refund (claim it first) |
-| `claimRefund(block)` | after settlement: the channel owner's share of refunds and the penalty for missed delivery |
-| `listResale({ block, qty, price })`, `cancelResale(listing)` | sell unused claims on the resale board |
-| `buyResale({ listing, qty, maxPrice })` | buy claims. The seller pays the 1% resale fee, which is split with the model developer |
+| `requestCloseChannel(block)`, `closeChannel(block, owner?)` | close a channel. Before the block settles, the owner requests first and closes after the dispute period: unserved claims go back to the owner to resell or reuse. Once the block is settled, anyone can close any channel (pass `owner`), unserved claims are burned as expired and the rent goes back to the owner. Claims reported missed are burned either way, because they became a refund |
+| `claimRefund(block, owner?)` | after settlement: the channel owner's share of refunds and the penalty for missed delivery. Anyone can crank it; it only pays the owner |
+| `listResale({ block, qty, price })`, `cancelResale(listing)` | sell unused claims on the resale board. After the block settles anyone can close a leftover listing; its claims are burned and the rent goes to the seller |
+| `buyResale({ listing, qty, maxPrice })` | buy claims. `maxPrice` bounds the price you pay. The seller pays the 1% resale fee |
 
 Anyone (keepers, the gateway, the app):
 
 | Method | What it does |
 |---|---|
-| `clearAuction(block)` | after the reveal phase: uniform-price clearing. Pays the provider the 30% advance less the 5% fee and resizes the bond lock to 20% of proceeds |
+| `clearAuction(block)` | after the reveal phase: uniform-price clearing. Credits the provider the 30% advance less the 5% fee and resizes the bond lock to 20% of proceeds (recording any `bondShortfall`) |
 | `cancelBlock(block)` | the provider can withdraw a block before any bid is committed; anyone can cancel a block not cleared within `clearGraceSecs` after the reveal phase. Deposits come back through `settleBid`. Clearing with no valid bids cancels the block by itself |
 | `settleVouchers(vouchers)` | relay buyer-signed vouchers. Each is verified on chain through the ed25519 precompile, burns the claims it covers and releases escrow to the provider. Two per transaction |
-| `settleBlock(block)` | after the window and grace period: refunds missed tokens at the clearing price, slashes the penalty from the bond, expires unused claims and pays their escrow to the provider |
+| `settleBlock(block)` | after the window and grace period: refunds missed tokens at the clearing price, slashes the penalty from the bond, expires unused claims and credits their escrow to the provider |
+| `claimDevFees(model)` | pay a model's accrued developer fees to its developer's USDC account |
+| `closeBlock(block)` | once a block is settled or cancelled and every bid, channel, listing and refund is done: closes it, returning the rent to the provider |
 
-Protocol admin and the verification service (the config's `attestor`):
+Governance (the config's `admin`, a Squads vault on mainnet; the `guardian`; the program's upgrade authority):
 
 | Method | What it does |
 |---|---|
-| `initConfig(usdcMint, params)`, `updateConfig(params, newAdmin?)`, `withdrawTreasury(amount, to)` | protocol setup. `defaultConfigParams(attestor)` gives the product doc's numbers |
+| `initConfig({ usdcMint, admin, params })` | one-time setup. Only the program's upgrade authority can sign it, so nobody can front-run the deployment; `admin` can be any key, such as the multisig vault. On mainnet the mint must be mainnet USDC. `defaultConfigParams({ guardian, attestor, feeRecipient })` gives the product doc's numbers |
+| `updateConfig(params)` | change parameters and roles. Fees are capped at 20% and durations at 90 days; live blocks keep the parameters they were listed with |
+| `proposeAdmin(newAdmin)`, `acceptAdmin()` | two-step admin handover: the new admin must sign to accept. `proposeAdmin(PublicKey.default)` cancels |
+| `setPaused(paused)` | the guardian or admin pauses; only the admin unpauses |
+| `withdrawTreasury(amount)` | send protocol fees to the fee recipient's USDC account. Developer fees still owed stay in the treasury |
+| `verifyModel(model, verified)` | confirm a model's developer route. Only verified models pay the developer share, so squatting a model id earns nothing |
+
+The verification service (the config's `attestor`):
+
+| Method | What it does |
+|---|---|
 | `reportMiss({ block, channel, tokens, evidence })` | record tokens a provider failed to serve on a channel, with a hash of the evidence log |
 | `attestProvider({ provider, latencyMsSum, latencySamples, latencyMsMax, probesOk, probesTotal, spotPassed, spotFailed, evidence })` | add uptime, latency and spot-check results to the provider's on-chain record. The program recomputes `score_bps` |
 
@@ -138,15 +156,15 @@ Model registry (model developer funding route, a working local feature):
 
 | Method | What it does |
 |---|---|
-| `registerModel({ modelId, weightsHash, developer, devShareBps })` | open registration of a model id with its reference weights hash and a developer payout address. `devShareBps` (at most `maxDevShareBps`) of every primary and resale fee on the model goes to the developer's USDC account |
-| `updateModel({ modelId, newDeveloper, devShareBps })` | the developer moves the route or changes the share |
+| `registerModel({ modelId, weightsHash, developer, devShareBps })` | open registration of a model id with its reference weights hash and a developer payout address. Once governance verifies the route, `devShareBps` (at most `maxDevShareBps`) of every primary and resale fee on the model accrues to the developer, paid by `claimDevFees` |
+| `updateModel({ modelId, newDeveloper, devShareBps })` | the developer moves the route or changes the share. Moving the route clears `verified` until governance checks the new address |
 
 ## Block lifecycle
 
 ```
-listBlock ─▶ commit ─▶ reveal ─▶ clearing ─▶ delivery ──────────────▶ grace ─▶ settling ─▶ settled
-             commitBid  revealBid  clearAuction  settleBid, channels,     final vouchers  settleBlock  claimRefund
-                                   (or cancel)   vouchers, resale, misses and misses
+listBlock ─▶ commit ─▶ reveal ─▶ clearing ─▶ delivery ──────────────▶ grace ─▶ settling ─▶ settled ──────────▶ closed
+             commitBid  revealBid  clearAuction  settleBid, channels,     final vouchers  settleBlock  claimRefund,      closeBlock
+                                   (or cancel)   vouchers, resale, misses and misses                   close channels
 ```
 
 `blockPhase` derives the phase from the block's state and the chain clock. For countdowns in a UI, use
@@ -204,17 +222,19 @@ For clients in other languages, see `src/constants.ts` (`HEADERS`), `src/crypto.
 - Response headers: `x-cusp-receipt` (base64 JSON of the signed receipt), `x-cusp-paid-channel` and
   `x-cusp-owed` (cumulative tokens). The body also carries `cusp: { receipt, channel, owed, provider, stub, misses }`.
 - Voucher: `{ channel, cumulative, signature }`. The signature is ed25519 over
-  `"CUSP-VOUCHER-V1" || channel (32 bytes) || cumulative (u64 LE)`, by the channel's `signer`. Deliver vouchers
-  with `POST /cusp/v1/vouchers {"vouchers":[...]}`.
-- Receipt: `{ receipt, signature }`. The signature is ed25519 over `"CUSP-RECEIPT-V1\n" + canonicalJson(receipt)`
+  `"CUSP-VOUCHER" || channel (32 bytes) || cumulative (u64 LE)`, by the channel's `signer`. Deliver vouchers
+  with `POST /cusp/vouchers {"vouchers":[...]}`.
+- Receipt: `{ receipt, signature }`. The signature is ed25519 over `"CUSP-RECEIPT\n" + canonicalJson(receipt)`
   (sorted keys), by the provider's `receiptSigner`. `receipt` holds the provider, signer, block, channel, model,
   `weightsHash`, `requestHash` (sha256 of the canonical JSON of model, messages, max_tokens, temperature, seed),
   `responseHash` (sha256 of the text), the token counts, latency, a timestamp and a nonce.
-- Sealed bid commitment: `sha256("CUSP-BID-V1" || block || bidder || price (u64 LE) || qty (u64 LE) || salt (32 bytes))`.
+- Sealed bid commitment: `sha256("CUSP-BID" || block || bidder || price (u64 LE) || qty (u64 LE) || salt (32 bytes))`.
 
 Other gateway routes: `GET /v1/models` (with providers, Score and blocks per model under `cusp`),
-`GET /cusp/v1/market` (one snapshot of config, models, providers, blocks with phases, listings and the Curve),
-`GET /cusp/v1/status`, `GET /cusp/v1/receipts?channel=`, `POST /cusp/v1/settle` and `POST /cusp/v1/attest`.
+`GET /cusp/market` (one snapshot of config, models, providers, blocks with phases, listings and the Curve),
+`GET /cusp/status`, `GET /cusp/receipts?channel=`, and on localnet only `POST /cusp/settle` and `POST /cusp/attest`
+(run a settlement or attestation round now). The `/v1/` prefix
+on the model and chat routes is the OpenAI API's path, kept so OpenAI clients work unchanged.
 
 ## CUSP Score
 
@@ -238,7 +258,7 @@ market and keeps every service running until Ctrl-C:
 |---|---|
 | RPC / websocket | `http://127.0.0.1:18899` / `ws://127.0.0.1:18900` |
 | Gateway (OpenAI-compatible) | `http://127.0.0.1:18080/v1` |
-| Market snapshot | `http://127.0.0.1:18080/cusp/v1/market` |
+| Market snapshot | `http://127.0.0.1:18080/cusp/market` |
 | Test faucet | `POST http://127.0.0.1:18090/faucet {"owner":"<base58>","usdc":1000,"sol":2}` gives local test SOL and USDC |
 | Stack description | `gateway/.local/stack/stack.json`, also at `GET http://127.0.0.1:18090/stack` |
 

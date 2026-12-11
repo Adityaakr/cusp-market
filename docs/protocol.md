@@ -1,8 +1,10 @@
-# CUSP protocol: local build
+# CUSP protocol
 
 This is the working protocol behind CUSP, the forward market for inference on Solana: an Anchor program, an
-OpenAI-compatible gateway with a verification service, and a typed TypeScript SDK. It runs end to end on a local
-validator. Nothing here is deployed to devnet or mainnet, and no real funds are involved.
+OpenAI-compatible gateway with a verification service, and a typed TypeScript SDK. Localnet is the default
+everywhere: it runs end to end on a local validator, and the cluster, USDC mint, program id and every authority are
+configuration. Nothing has been deployed to a public cluster and no real funds are involved. What a mainnet launch
+still needs, and the launch checklist, are in [mainnet-readiness.md](mainnet-readiness.md).
 
 ## Run it
 
@@ -13,25 +15,29 @@ cycle through real services:
 scripts/e2e.sh
 ```
 
-It prints each step and a final report (providers, blocks, the CUSP Curve and every balance), checks 17 outcomes,
-and exits non-zero if any fails. A run takes about two minutes, most of it waiting on the chain clock for the
+It prints each step and a final report (providers, blocks, the CUSP Curve and every balance), checks 25 outcomes,
+and exits non-zero if any fails. The run also replays the mainnet launch ceremony on localnet (a front-run
+`init_config` is refused, the upgrade authority initializes the config and then hands itself to a multisig
+stand-in through `scripts/deploy.sh`) and an emergency pause drill. A run takes about two minutes, most of it waiting on the chain clock for the
 compressed auction and delivery window. Add `--build` to rebuild the program first.
 
 The other entry points:
 
 | Command | What it does |
 |---|---|
-| `protocol/scripts/test.sh` | the program's test suite (LiteSVM, about 35 tests in a few seconds) |
-| `protocol/scripts/build.sh` | `anchor build` with the committed program key, then copies the IDL and TS types into `sdk/src/idl/` |
+| `protocol/scripts/test.sh` | the program's test suite (LiteSVM, 46 tests in a few seconds) |
+| `protocol/scripts/build.sh` | `anchor build` with the committed localnet program key, then copies the IDL and TS types into `sdk/src/idl/`. `--mainnet` builds the release artifact instead (see mainnet-readiness.md) |
+| `scripts/deploy.sh` | deploys the program and hands its upgrade authority to governance. Localhost only unless `CUSP_ALLOW_PUBLIC_CLUSTER=1`; never accepts the committed program key off localhost |
 | `scripts/local-stack.sh` | a long-running local market to build apps against: seeded data, gateway, provider nodes, a test faucet. See `sdk/README.md` |
 | `(cd sdk && npm test)`, `(cd gateway && npm test)` | TypeScript unit tests |
 
 Prerequisites, all checked by the scripts: the Solana (Agave) CLI with `solana-test-validator` (built with 4.1),
 Anchor CLI 1.2 with `cargo-build-sbf` (only to rebuild the program), Rust, and Node.js 22.
 
-Ports: RPC 18899 (websocket 18900), Solana faucet 19900, gateway 18080, test faucet 18090, stub models 18101+,
-provider nodes 18201+, validator gossip 19100 and dynamic ports 19101-19400. Each can be moved with an environment
-variable (`CUSP_RPC_PORT`, `CUSP_GATEWAY_PORT` and so on, listed at the top of each script). The scripts pass the RPC
+Ports: RPC 18899 (websocket 18900), Solana faucet 19900, gateway 18080, test faucet 18090, stub models 18101-18103,
+provider nodes 18201-18203, validator gossip 19100 and dynamic ports 19101-19400. Each can be moved with an
+environment variable (`CUSP_RPC_PORT`, `CUSP_GATEWAY_PORT`, `CUSP_STUB_PORT`, `CUSP_NODE_PORT` and so on, listed at
+the top of each script), and the scripts check every one is free before starting. The scripts pass the RPC
 URL and keypair to every Solana command and never read or change your Solana CLI config.
 
 ## Layout
@@ -39,13 +45,13 @@ URL and keypair to every Solana command and never read or change your Solana CLI
 ```
 protocol/                      Anchor workspace
   programs/cusp/src/
-    lib.rs                     27 instructions
+    lib.rs                     33 instructions
     state.rs                   accounts: Config, ModelEntry, Provider, Block, BidBook, Bid, Channel, Listing
     math.rs                    clearing, fee split, release, settlement split, Score (pure, unit tested)
     voucher.rs                 voucher message and ed25519 precompile check
     instructions/              config, registry, auction, channel, attest, resale, settle
-  programs/cusp/tests/         LiteSVM tests: lifecycle, auction, channel, registry, resale_settle
-  keys/cusp-program-keypair.json   LOCAL-ONLY program key (see "Program id" below)
+  programs/cusp/tests/         LiteSVM tests: lifecycle, auction, channel, governance, registry, resale_settle
+  keys/cusp-program-keypair.json   LOCALNET-ONLY program key (see "Program id" below)
   scripts/build.sh, test.sh
 sdk/                           @cusp/sdk: CuspClient, CuspGatewaySession, units, crypto, receipts, Score
 gateway/
@@ -54,7 +60,7 @@ gateway/
   src/stub-model.ts            the labeled stub model server for local runs
   src/e2e/cycle.ts             the scenario scripts/e2e.sh runs
   src/e2e/stack.ts             the seeded market scripts/local-stack.sh runs
-scripts/e2e.sh, local-stack.sh, lib/local-validator.sh
+scripts/e2e.sh, local-stack.sh, deploy.sh, lib/local-validator.sh
 ```
 
 ## How it maps to the product doc
@@ -63,7 +69,7 @@ scripts/e2e.sh, local-stack.sh, lib/local-validator.sh
 
 | Product doc | Here |
 |---|---|
-| Vault: escrow of buyer prepayment, the advance and the release (tranches off) | Per-block USDC escrow PDA. `clear_auction` pays the 30% advance; `settle_channel` releases escrow as tokens are delivered; `settle_block` releases the rest. No tranches |
+| Vault: escrow of buyer prepayment, the advance and the release (tranches off) | Per-block USDC escrow PDA. `clear_auction` credits the 30% advance to the provider's vault; `settle_channel` releases escrow as tokens are delivered; `settle_block` releases the rest. The provider withdraws with `withdraw_bond`. No tranches |
 | Auction: primary block sale and payout of slashed bonds | `list_block`, `commit_bid`, `reveal_bid`, `clear_auction`, `settle_bid`, `cancel_block`. Slashed bond pays buyers through `settle_block` and `claim_refund` |
 | Settlement gateway: burns claims against signed delivery receipts | `open_channel`, `fund_channel`, `settle_channel` (ed25519 voucher verified on chain, claims burned), `request_close_channel`, `close_channel`; off chain, `gateway/src/gateway.ts` |
 | Attestation: delivery records, spot check results and Score | `report_miss` and `attest_provider` write the record on chain; the gateway's verification service produces them |
@@ -89,10 +95,10 @@ every number:
 | Block | 1B tokens of Llama 3.1 8B | `list_block`, quantity 1,000,000,000 |
 | Clearing | uniform price $0.30 per 1M | A bids $0.32 for 600M, B $0.30 for 500M; both pay $0.30, B is filled 400M |
 | Proceeds | $300 | $300 |
-| At sale | 30% advance, 5% fee | provider receives $75 ($90 advance less $15 fee: $12 treasury, $3 model developer at a 20% share); $210 stays in escrow |
+| At sale | 30% advance, 5% fee | $75 credited to the provider's vault ($90 advance less the $15 fee, which goes to the treasury with $3 of it owed to the model developer at a 20% share); $210 stays in escrow |
 | Buyer A | buys 600M for $180, uses 450M, resells 150M at $0.33 | after the 1% resale fee A receives $49.005; net cost $130.995, $0.2911 per 1M used |
 | Delivery | | 900M delivered, 100M missed |
-| Settlement | refund plus penalty | $30 refund from escrow, $15 penalty slashed from the bond (100 to 85), $45 to the buyers who were missed; provider ends with $255 |
+| Settlement | refund plus penalty | $30 refund from escrow, $15 penalty slashed from the locked bond, $45 to the buyers who were missed; the provider earned $255 and withdraws $340 (its $100 bond plus $255 less the $15 penalty) |
 | Score | | 7000 after delivery and misses; 8800 once uptime, latency and spot checks are attested |
 
 ### The add-ons (Solana Foundation RFS: an open marketplace for AI inference)
@@ -104,7 +110,7 @@ every number:
 | Proof of which model served a request | Every response carries a receipt signed by the provider's registered receipt key: model, reference weights hash, request hash, response hash, tokens, latency. The SDK verifies it against the chain. A signature proves who claimed to serve what; spot checks against reference outputs are what catch a provider running other weights (the e2e shows Cirrus doing exactly that and failing every check) |
 | Reputation | The CUSP Score inputs and score on the `Provider` account, written only by the attestor and by settlement |
 | Payment channels | `Channel` accounts holding claims, cumulative ed25519 vouchers verified through the ed25519 precompile, a dispute period for unilateral close |
-| Usage funding open-source model developers | Working local feature. `register_model` records a developer address and `dev_share_bps` (capped by `max_dev_share_bps`); that share of every primary and resale fee on the model goes to the developer's USDC account. The e2e prints the developer's balance |
+| Usage funding open-source model developers | Working local feature. `register_model` records a developer address and `dev_share_bps` (capped by `max_dev_share_bps`). Once governance has verified the route (`verify_model`), that share of every primary and resale fee on the model accrues to the model and anyone can pay it out to the developer's USDC account with `claim_dev_fees`. The e2e prints the developer's balance |
 
 ## Mechanism details
 
@@ -114,25 +120,38 @@ These are the choices made where the product doc does not spell out the rule.
 micro-USDC per 1M tokens. Any amount a participant owes rounds up and any payout rounds down, so the escrow can never
 pay out more than it holds.
 
-**Sealed bids.** A bid is `sha256("CUSP-BID-V1" || block || bidder || price || qty || salt)` plus a USDC deposit.
-Binding the bidder stops copying someone else's commitment. A reveal must match the commitment, meet the reserve,
-fit the deposit and land before `reveal_end`. Bids that are never revealed, or revealed late, get the full deposit
-back at `settle_bid`. Up to 32 bids per block.
+**Sealed bids.** A bid is `sha256("CUSP-BID" || block || bidder || price || qty || salt)` plus a USDC deposit of at
+least `min_bid_deposit`. Binding the bidder stops copying someone else's commitment. A reveal must match the
+commitment, meet the reserve, fit the deposit and land before `reveal_end`. Bids that are never revealed, or revealed
+late, get the full deposit back at `settle_bid`. Up to 64 bids per block; the minimum deposit makes filling those
+slots to shut other bidders out cost real capital for the whole auction.
 
 **Clearing.** Revealed bids rank by price, highest first (ties go to the earlier reveal). The block fills from the top, and every winner
 pays the price of the lowest bid that received an allocation. A block that sells less than its quantity still
 clears at that price; with no valid bids, clearing cancels it.
 
 **Fee and advance.** At clearing, the advance is 30% of proceeds. The 5% fee is taken out of the advance, so the
-provider receives advance minus fee immediately and 70% of proceeds stays in escrow. The fee goes to the treasury,
-less the model developer's share.
+provider is credited advance minus fee immediately and 70% of proceeds stays in escrow. The fee goes to the treasury;
+the model developer's share of it (on verified models) is recorded as owed and paid by `claim_dev_fees`.
+
+**Pull payments.** The program never pushes USDC to an account a participant controls in the middle of a market
+step. Provider proceeds (advance, releases, settlement) are credited to the provider's own vault, the same PDA that
+holds its bond, and leave through `withdraw_bond` once free; developer fees wait in the treasury. Refunds and bid
+deposits go to the owner's USDC account, but those steps only affect that owner. So nobody can block clearing,
+settlement or a resale by closing or freezing their own token account.
 
 **Release.** As vouchers settle, the provider is released `max(0, value delivered - advance paid)`, capped at what is
 in escrow. Delivery first earns back the advance, then draws the escrow.
 
 **Bond.** Listing locks 20% of the block's reserve value from the provider's free bond. Clearing resizes the lock to
-20% of actual proceeds; if the provider's free bond cannot cover that, clearing fails with `InsufficientBond` and,
-after `clear_grace_secs`, anyone can cancel the block and buyers take their deposits back.
+20% of actual proceeds. The advance is credited first, so the provider's free bond includes it; whatever still cannot
+be locked is recorded as `bond_shortfall` instead of failing. With the default parameters the advance after fees (25%
+of proceeds) always covers the 20% bond, so the shortfall is zero. Clearing never fails for bond reasons, so a
+provider who dislikes the revealed bids cannot back out of the sale by withdrawing bond.
+
+**Parameters per block.** A block records the fee, advance, bond and penalty rates and the grace and dispute periods
+in force when it was listed, and uses those for its whole life. Governance changes apply to new blocks only. Fees are
+capped at 20% and durations at 90 days in the program itself.
 
 **Missed versus expired.** A miss is a request the provider failed to serve while the buyer had claims to pay for it.
 The verification service reports misses on chain per channel, with a hash of the evidence. Claims the buyer never
@@ -149,12 +168,12 @@ buyer a free option on the penalty; the buyer's way out of unwanted claims is re
 The refund and penalty pool is shared pro rata across channels by their misses and paid by `claim_refund`.
 
 **Payment channels.** A buyer moves claims into a channel and names a voucher signer, usually an agent's session key.
-A voucher is `ed25519("CUSP-VOUCHER-V1" || channel || cumulative)`. Anyone can relay it; the program checks it
+A voucher is `ed25519("CUSP-VOUCHER" || channel || cumulative)`. Anyone can relay it; the program checks it
 against the instructions sysvar (the ed25519 precompile instruction must come right before `settle_channel`) and only
 accepts a cumulative total higher than the last one, which makes double redemption impossible. The gateway extends
 one request of credit: it will not serve a channel again until the previous response is covered by a voucher.
 
-**Receipts.** The provider node signs a receipt per request. The gateway checks it before charging anything, and the
+**Receipts.** The provider node signs a receipt per request (ed25519 over `"CUSP-RECEIPT\n" + canonical JSON`). The gateway checks it before charging anything, and the
 buyer's SDK checks it again before signing the voucher (including that the metered tokens match the receipt).
 
 **Score.**
@@ -168,10 +187,34 @@ buyer's SDK checks it again before signing the voucher (including that the meter
 
 A component with no observations counts as 50%. The SDK's `scoreBreakdown` matches the program to the basis point.
 
-**Roles.** The admin sets parameters and withdraws the treasury. The attestor (the verification service's key) is
-the only account that can report misses and post attestations. That is a trusted role in this version, limited by
-on-chain caps: a reported miss cannot exceed the channel's unserved balance and must land inside the window plus
-grace. Clearing, bid settlement, voucher settlement and block settlement are permissionless.
+**Roles.**
+
+| Role | Who | Can |
+|---|---|---|
+| Upgrade authority | the deployer, then a Squads vault | upgrade the program; the only key `init_config` accepts |
+| Admin | a Squads vault | set parameters (within the program's caps), propose a new admin (`propose_admin`, then the new key signs `accept_admin`), verify model developer routes, pause and unpause, withdraw protocol fees |
+| Guardian | a fast-response key or a smaller multisig | pause only |
+| Fee recipient | any address | receive treasury withdrawals; nothing else can |
+| Attestor | the verification service's key | report misses and post attestations |
+
+The attestor is a trusted role, limited by on-chain caps: a reported miss cannot exceed the channel's unserved
+balance and must land inside the window plus grace. Clearing, bid settlement, voucher settlement, block settlement,
+refunds, developer fee claims and closing finished accounts are permissionless.
+
+**Emergency pause.** While `paused` is set, everything that opens a position or moves a market forward fails with
+`Paused`: registering, listing, bidding and revealing, clearing, opening and funding channels, voucher settlement,
+miss reports and attestations, resale listing and buying, and block settlement. Exits stay open: withdrawing free
+bond, settling bids (deposit refunds), requesting and closing channels, cancelling listings and blocks, claiming
+refunds and developer fees, closing finished blocks, and all governance calls. The guardian or the admin can pause;
+only the admin can unpause. Time keeps running during a pause, so a long pause has costs that are spelled out in
+mainnet-readiness.md.
+
+**Closing accounts.** Bids close at `settle_bid` and listings at `cancel_resale`; channels at `close_channel`. Once a
+block is settled anyone may close its leftover channels and listings (claims there have expired and are burned; the
+rent goes back to their owners), crank its refunds, and finally `close_block`, which sends escrow rounding dust to the
+treasury and the rent of the block, bid book and escrow to the provider. A block only closes when every bid is
+settled, every channel and listing is closed and every refund is claimed. Claim mints stay, because SPL mints cannot
+be closed.
 
 ## The stub model
 
@@ -194,13 +237,14 @@ enabled.
 | File | Covers |
 |---|---|
 | `lifecycle.rs` | the worked example end to end; unused claims expiring to the provider |
-| `auction.rs` | listing validation, commit and reveal failures, reveal checks, **late reveal fails and is refunded in full**, clearing timing and partial fills, undersubscribed blocks, bond needed at clear, no reveals cancels, cancel rules, the bid cap, commitments bound to the bidder |
+| `auction.rs` | listing validation, commit and reveal failures (including the minimum deposit), reveal checks, **late reveal fails and is refunded in full**, clearing timing and partial fills, undersubscribed blocks, **a provider cannot back out of a sale**, bond shortfall recorded, no reveals cancels, cancel rules, the bid cap, commitments bound to the bidder |
 | `channel.rs` | open and fund, cleared-block requirement, voucher settlement and burn, **double redeem fails**, signature checks (wrong signer, wrong message, missing precompile), settlement after grace fails, close after dispute, miss reporting rules |
-| `registry.rs` | admin-only config and validation, treasury withdrawal, model registry and developer route, the provider bond lifecycle, attestation rules |
+| `governance.rs` | **only the upgrade authority can initialize** (front-run, look-alike ProgramData and immutable-program cases, 6-decimal mint), two-step admin handover, parameter caps, live blocks keep their listing parameters, **pause halts entries and keeps exits open**, refunds claimable while paused, treasury pays the fee recipient only and never developer fees, block accounts close once nothing depends on them |
+| `registry.rs` | model registry and developer route, **a squatted model earns nothing until verified**, developer fees pulled by the developer only, the provider bond lifecycle, attestation rules |
 | `resale_settle.rs` | the resale board and fees, resale closing with the window, settle timing and refund rules, **slashing when delivery is below the advance**, pro-rata refunds across channels |
-| `math.rs` | unit tests for clearing, the fee split, release, the settlement split and Score |
+| `math.rs`, `shared.rs` | unit tests for clearing, the fee split, release, the settlement split, Score, and the settlement mint rule (run with and without the `mainnet` feature) |
 
-Every one of the 27 instructions is exercised, including its failure paths. The SDK and gateway have unit tests for
+Every one of the 33 instructions is exercised, including its failure paths. The SDK and gateway have unit tests for
 units, vouchers, receipts, Score parity with the program, PDAs and the stub. `scripts/e2e.sh` is the integration
 test.
 
@@ -209,34 +253,43 @@ test.
 From a run on solana-test-validator 4.1.2:
 
 ```
-Atlas Compute  cleared at $0.30/1M, sold 12,000 tokens, proceeds $0.0036; advance $0.00108 less fee $0.00018 = $0.0009 to the provider now
+✓ deployer is the upgrade authority after deploy
+✓ front-run init refused: NotUpgradeAuthority
+✓ upgrade authority handed to the multisig: 2HsF…XToK via scripts/deploy.sh
 ✓ late reveal rejected: dave revealed after the deadline: RevealClosed
+✓ Atlas Compute  cleared at $0.30/1M, sold 12,000 tokens, proceeds $0.0036; advance $0.00108 less fee $0.00018 = $0.0009 credited to the provider's vault
 ✓ every response carried a valid provider-signed receipt: 10 receipts checked against the chain
 ✓ voucher settled on chain: 5,150 tokens settled
+✓ new listings refused while paused
+✓ alice closed her filled listing while paused (exits are never blocked)
+✓ only governance can unpause
 ✓ pinned to Borealis: HTTP 502, miss of 909 tokens recorded against Borealis GPU
 ✓ unpinned request routed to a healthy provider: served by Atlas Compute, receipt verified
-✓ spot checks catch the substitution: Cirrus 14 failed, Atlas 15 passed
+✓ spot checks catch the substitution: Cirrus 17 failed, Atlas 18 passed
 ✓ Borealis: 1,818 tokens missed -> refund $0.000509 at the clearing price + penalty $0.000255 slashed from the bond
+✓ treasury paid to the fee recipient only: $0.000271
+✓ block accounts closed, rent back to providers
 
-provider        bond       slashed    delivered  missed  uptime  spot checks      score
-Atlas Compute   $40.00     $0.00      5459       0       48/48   36 ok / 0 fail   100.0
-Borealis GPU    $39.999745 $0.000255  0          1818    12/37   11 ok / 1 fail   34.8
-Cirrus Cloud    $40.00     $0.00      627        0       40/40   0 ok / 36 fail   80.0
+provider        earned     slashed    delivered  missed  expired  uptime  spot checks      score
+Atlas Compute   $0.00342   $0.00      5459       0       6541     52/52   39 ok / 0 fail   100.0
+Borealis GPU    $0.001087  $0.000255  0          1818    4182     12/43   11 ok / 0 fail   35.6
+Cirrus Cloud    $0.001254  $0.00      627        0       5373     44/44   0 ok / 38 fail   80.0
 
-PASS: 17/17 checks
+PASS: 25/25 checks
 ```
 
 ## Program id
 
-`7JkpSxtF48dJx37B5A8oMPYg6cpxRhSXnPntvo7KRLhM`. Its keypair is committed at `protocol/keys/cusp-program-keypair.json`
-so every local run deploys to the same address and the SDK's IDL matches. That key is public and is for local use
-only: anyone holding it could claim the address on a public cluster. Before any devnet deployment, generate a fresh
-program key outside the repository, update `declare_id!`, `Anchor.toml` and the IDL, and keep the upgrade authority
-off this machine's test keys.
+Localnet: `7JkpSxtF48dJx37B5A8oMPYg6cpxRhSXnPntvo7KRLhM`. Its keypair is committed at
+`protocol/keys/cusp-program-keypair.json` so every local run deploys to the same address and the SDK's IDL matches.
+That key is public, so anyone could take the address on a public cluster: `scripts/deploy.sh` refuses to deploy it
+anywhere but localhost. The mainnet id is a separate `declare_id!` behind the `mainnet` cargo feature, set in the key
+ceremony; until then it is a placeholder and `protocol/scripts/build.sh --mainnet` refuses to build a release.
 
 ## Not built yet
 
-- Devnet or mainnet deployment, real USDC, and audits.
+- A mainnet launch: external audit, the Squads multisig and key ceremony, monitoring and a production attestor.
+  [mainnet-readiness.md](mainnet-readiness.md) lists what is ready, what remains and the launch checklist.
 - Hardware attestation of provider machines.
 - Streaming responses through the gateway.
 - Tranches in the vault and the credit facility (both parked in the product doc).
