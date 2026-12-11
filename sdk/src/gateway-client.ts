@@ -14,6 +14,9 @@ export interface GatewayModel {
     model: string;
     weightsHash: string;
     developer: string;
+    devShareBps: number;
+    /** True when the model is served by the labeled local stub, not a real LLM. */
+    stub: boolean;
     providers: { provider: string; name: string; scoreBps: number; healthy: boolean; blocks: string[] }[];
   };
 }
@@ -38,7 +41,16 @@ export interface ChatCompletion {
   model: string;
   choices: { index: number; message: ChatMessage; finish_reason: string }[];
   usage: { prompt_tokens: number; completion_tokens: number; total_tokens: number };
-  cusp?: { receipt: SignedReceipt; channel: string; owed: string; provider: string; stub: boolean };
+  cusp?: {
+    receipt: SignedReceipt;
+    channel: string;
+    owed: string;
+    provider: string;
+    providerName?: string;
+    stub: boolean;
+    /** Providers that failed this request before one served it; each is recorded as a miss. */
+    misses?: { provider: string; channel: string; tokens: string; reason: string }[];
+  };
 }
 
 export interface ChatResult {
@@ -92,7 +104,8 @@ export class CuspGatewaySession {
   }
 
   private url(path: string): string {
-    return `${this.opts.gatewayUrl.replace(/\/$/, "")}${path}`;
+    // Accept the base URL with or without the OpenAI-style /v1 suffix.
+    return `${this.opts.gatewayUrl.replace(/\/+$/, "").replace(/\/v1$/, "")}${path}`;
   }
 
   private headers(extra: Record<string, string> = {}): Record<string, string> {
@@ -181,8 +194,18 @@ export class CuspGatewaySession {
     if (!url.endsWith("/chat/completions") || (init?.method ?? "GET").toUpperCase() !== "POST") return this.f(input, init);
     const body = JSON.parse(typeof init?.body === "string" ? init.body : new TextDecoder().decode(init?.body as ArrayBuffer)) as ChatRequest & { stream?: boolean };
     if (body.stream) throw new Error("CUSP gateway sessions do not stream yet; call without stream: true");
-    const res = await this.chat(body);
-    return new Response(JSON.stringify(res.completion), { status: 200, headers: { "content-type": "application/json" } });
+    try {
+      const res = await this.chat(body);
+      return new Response(JSON.stringify(res.completion), { status: 200, headers: { "content-type": "application/json" } });
+    } catch (e) {
+      // Surface gateway errors as HTTP errors (an APIError in the OpenAI SDK), not as connection failures, and
+      // ask the client not to retry: the gateway has already failed over across every provider.
+      if (e instanceof GatewayError) {
+        const payload = typeof e.body === "string" ? JSON.stringify({ error: { message: e.body } }) : JSON.stringify(e.body);
+        return new Response(payload, { status: e.status, headers: { "content-type": "application/json", "x-should-retry": "false" } });
+      }
+      throw e;
+    }
   };
 
   private async receiptSigner(provider: string): Promise<PublicKey | undefined> {

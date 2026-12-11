@@ -351,11 +351,19 @@ async function chat(headers: Record<string, string | string[] | undefined>, raw:
 
 // ---------------------------------------------------------------- settlement
 
-let settling = false;
-async function settleNow(): Promise<{ vouchers: string[]; misses: string[]; errors: string[] }> {
+/** Run jobs one at a time: a caller that arrives mid-run waits for it, then gets a full pass of its own. */
+function serialized<A extends unknown[], R>(job: (...args: A) => Promise<R>): (...args: A) => Promise<R> {
+  let tail: Promise<unknown> = Promise.resolve();
+  return (...args: A) => {
+    const run = tail.then(() => job(...args));
+    tail = run.catch(() => undefined);
+    return run;
+  };
+}
+
+const settleNow = serialized(settlePass);
+async function settlePass(): Promise<{ vouchers: string[]; misses: string[]; errors: string[] }> {
   const out = { vouchers: [] as string[], misses: [] as string[], errors: [] as string[] };
-  if (settling) return out;
-  settling = true;
   try {
     const due: Voucher[] = [];
     for (const s of channels.values()) {
@@ -404,18 +412,16 @@ async function settleNow(): Promise<{ vouchers: string[]; misses: string[]; erro
         }
       }
     }
-  } finally {
-    settling = false;
+  } catch (e) {
+    out.errors.push((e as Error).message);
   }
   return out;
 }
 
 // ---------------------------------------------------------------- verification service
 
-let attesting = false;
-async function attestRound(submit: boolean): Promise<string[]> {
-  if (attesting) return [];
-  attesting = true;
+const attestRound = serialized(attestPass);
+async function attestPass(submit: boolean): Promise<string[]> {
   const sigs: string[] = [];
   try {
     const mk = await getMarket(0);
@@ -491,8 +497,8 @@ async function attestRound(submit: boolean): Promise<string[]> {
         }
       }
     }
-  } finally {
-    attesting = false;
+  } catch (e) {
+    log(`attest round: ${(e as Error).message}`);
   }
   return sigs;
 }
@@ -575,6 +581,17 @@ await serve(
 );
 
 let rounds = 0;
-setInterval(() => void settleNow().catch((e) => log(`settle loop: ${(e as Error).message}`)), settleMs);
-setInterval(() => void attestRound(++rounds % 2 === 0).catch((e) => log(`attest loop: ${(e as Error).message}`)), attestMs);
+/** A timer that skips its tick while its previous run is still going, so slow passes never pile up. */
+function every(ms: number, name: string, job: () => Promise<unknown>) {
+  let busy = false;
+  setInterval(() => {
+    if (busy) return;
+    busy = true;
+    job()
+      .catch((e) => log(`${name}: ${(e as Error).message}`))
+      .finally(() => (busy = false));
+  }, ms);
+}
+every(settleMs, "settle loop", () => settleNow());
+every(attestMs, "attest loop", () => attestRound(++rounds % 2 === 0));
 log(`OpenAI-compatible endpoint on http://127.0.0.1:${port}/v1 (rpc ${rpc}); relayer ${relayer.walletKey.toBase58().slice(0, 8)}…, attestor ${attestor.walletKey.toBase58().slice(0, 8)}…`);
