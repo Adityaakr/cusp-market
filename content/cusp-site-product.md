@@ -4,7 +4,7 @@ Framer project: the CUSP project (home page `/`).
 Framer branching is not on this project's plan, so the edits are on the project's
 main. Nothing was published or deployed.
 
-Status: paused while the Framer changes are reviewed. One known defect is still open (see Integrations).
+Status: finished.
 
 Source for every claim: the CUSP product doc. Figures
 from the worked example are labelled illustrative wherever they appear.
@@ -95,26 +95,35 @@ template images are gone.
 | Label "Works with your favorite tools" | Built on Solana rails and open standards |
 | Logo ticker (Notion, Slack, Framer, Google Docs, Zapier, WordPress) | Text wordmarks in Inter 600 instead of logo images, so no company logo suggests a partnership: Solana Payment Channels, x402, USDC, SPL Token, Anchor, OpenAI-compatible API, LiteSVM, Codama |
 
-**Open defect:** the wordmarks are clipped in the ticker. The new slot frames
-render at 200 × 50 px, but each label is wider than its frame. The fix is to set
-each frame's width from its label (or turn off clipping). It is not applied
-because Framer writes are paused. The six old LogoCard slot instances are still
-in the Tool Badge component but no longer used, and can be removed once writes
-resume.
+Each wordmark sits in its own frame inside the Tool Badge component. The frames
+have fixed widths sized to their labels, so nothing is clipped. The ticker speed,
+gap and edge fade are unchanged. The six unused LogoCard slot instances were
+removed from Tool Badge. The shared LogoCard component is untouched.
 
 ## Not mapped or deleted
 
 - Nothing was deleted from the page. All template elements in these five
   sections carry CUSP content.
-- Two linter warnings ("content inside a full-bleed layout should set a
-  maxWidth"), on How It Works `dv5Lyiz0v` and on Hero, were already in the
-  template. They are not fixed yet.
+- The only element removed is the six unused LogoCard slot instances inside
+  the Tool Badge component (see Integrations).
 
-## Still to do when writes resume
+## Layout fixes and checks
 
-1. Fix the clipped Integrations wordmarks and remove the unused LogoCard slots.
-2. Optional: re-render the Results figure tiles with larger labels. The label
-   text is about 6 px on screen.
-3. Take screenshots of all five sections at Tablet and Phone and fix any
-   overflow. Desktop screenshots are already checked.
-4. Resolve the `dv5Lyiz0v` linter warning without changing the layout.
+- How It Works section (`dv5Lyiz0v`): `maxWidth: 100%` was added to clear the
+  template's "content inside a full-bleed layout should set a maxWidth" warning.
+  It caps nothing, so the full-bleed cloud background is unchanged.
+- How It Works scroll background (`P_M15if7u`, `uD0fBB0_Y`): height changed from
+  100.15% to 100%. This clears the "positioned outside its parent's clipped
+  bounds" warning. The extra 0.15% was already clipped by the parent, so nothing
+  visible changed.
+- Phone breakpoint: the subtitles of four section headers (Use Cases, How It
+  Works, Results, Examples) are overridden without the hard line break. The
+  Desktop line breaks left one-word lines at 390 px.
+- Results figure tiles: re-rendered with larger labels (v2 assets).
+- Diagnostics: none remain in my five sections. The one remaining project
+  warning is on Hero (`YXKnmrrTt`), which another worker owns.
+- Screenshots checked at Desktop, Tablet and Phone for all five sections. There
+  is no clipped text or overflow. The tickers are cut off at the edges by their
+  built-in fade, as in the template.
+- Not checked: whether the 27.2% counter ends on 27.2%. Screenshots show only
+  the animation's start state ("0.0%"), which does show one decimal place.
