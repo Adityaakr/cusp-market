@@ -26,9 +26,6 @@
 }
 
 .ticker {
-  --logo-slot: 100px;
-  --logo-gap: 40px;
-  --logo-count: 5;
   width: 85%;
   max-width: 1480px;
   overflow: hidden;
@@ -36,35 +33,44 @@
   mask-image: linear-gradient(to right, transparent 0%, #000 25%, #000 75%, transparent 100%);
 }
 
+/* Two copies of the list; each logo carries its gap on the right, so half the track is
+   exactly one list and the loop is seamless. Duration comes from LogoTicker (20px/s). */
 .track {
   display: flex;
   width: max-content;
-  gap: var(--logo-gap);
-  /* One list width, 5 x (100px + 40px) = 700px, at the template's 20px per second. */
-  animation: ticker 35s linear infinite;
+  animation: ticker var(--ticker-duration, 80s) linear infinite;
 }
 
-/* Logo Card: the wordmark contained in a 90 x 45 frame, as the template renders it
-   (the ticker's 45px frame leaves no room for its 10px padding). */
+/* Logo Card: 45px tall like the template; official files drawn in one grey so the
+   row reads as a quiet strip, the way the template's wordmarks do. */
 .logo {
   flex: none;
   display: flex;
   align-items: center;
-  justify-content: center;
-  width: var(--logo-slot);
+  gap: 8px;
   height: 45px;
+  margin-right: var(--logo-gap, 50px);
+  filter: grayscale(1);
+  opacity: 0.55;
 }
 
 .logo img {
-  width: 90px;
-  height: 45px;
+  display: block;
   object-fit: contain;
   user-select: none;
 }
 
+.logoText {
+  color: var(--color-black);
+  font-size: 16px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  white-space: nowrap;
+}
+
 @keyframes ticker {
   to {
-    transform: translateX(calc((var(--logo-slot) + var(--logo-gap)) * var(--logo-count) * -1));
+    transform: translateX(-50%);
   }
 }
 

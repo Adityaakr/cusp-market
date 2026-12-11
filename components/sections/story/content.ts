@@ -7,7 +7,8 @@
  * - The marketplace add-ons from the product brief live in the Open Marketplace section
  *   (components/sections/OpenMarketplace.tsx), the one section the template does not have.
  *
- * No customers, quotes, prices or partner logos are invented here.
+ * No customers, quotes or prices are invented here. The logo strip uses official logo
+ * files for identification only; none of those organisations is a partner.
  */
 
 export type PixelIconName = "1" | "2" | "3" | "4";
@@ -16,17 +17,40 @@ export type Status = "Planned" | "Roadmap";
 
 /* ---------------------------------------------------------------- Client Logos */
 
+export type StripLogo = {
+  name: string;
+  src: string;
+  /** Display size in px, from the file's viewBox at the height that balances the row. */
+  width: number;
+  height: number;
+  /** The organisation sets its name as text beside the mark (Jupiter, Nous Research). */
+  text?: string;
+};
+
+/**
+ * Official logo files (see public/logos/SOURCES.md): inference providers serving
+ * open-weight models, then the Solana stack. Identification only: none of these
+ * organisations is a CUSP partner or endorser.
+ */
+const stripLogos: StripLogo[] = [
+  { name: "Together AI", src: "/logos/together-ai.svg", width: 101, height: 22 },
+  { name: "Fireworks AI", src: "/logos/fireworks-ai.svg", width: 144, height: 18 },
+  { name: "DeepInfra", src: "/logos/deepinfra.svg", width: 120, height: 22 },
+  { name: "Hyperbolic", src: "/logos/hyperbolic.svg", width: 125, height: 22 },
+  { name: "io.net", src: "/logos/io-net.svg", width: 105, height: 15 },
+  { name: "Akash Network", src: "/logos/akash.svg", width: 106, height: 22 },
+  { name: "Nous Research", src: "/logos/nous-research.svg", width: 24, height: 34, text: "Nous Research" },
+  { name: "Solana", src: "/logos/solana.svg", width: 114, height: 17 },
+  { name: "USDC", src: "/logos/usdc.svg", width: 83, height: 24 },
+  { name: "Phantom", src: "/logos/phantom.svg", width: 111, height: 22 },
+  { name: "Jupiter", src: "/logos/jupiter.svg", width: 25, height: 24, text: "Jupiter" },
+  { name: "Pyth Network", src: "/logos/pyth.svg", width: 86, height: 20 },
+];
+
 export const clientLogos = {
-  label: "Built on Solana rails and standards",
-  /** Generic wordmarks drawn for the CUSP Framer project; not official brand marks. */
-  logos: [
-    { name: "Solana", src: "/template/client-logos/solana.svg" },
-    { name: "USDC", src: "/template/client-logos/usdc.svg" },
-    { name: "SPL", src: "/template/client-logos/spl.svg" },
-    { name: "x402", src: "/template/client-logos/x402.svg" },
-    { name: "Anchor", src: "/template/client-logos/anchor.svg" },
-  ],
-} as const;
+  label: "Works with the providers and rails builders already use",
+  logos: stripLogos,
+};
 
 /* ------------------------------------------------------- Problem And Difference */
 
@@ -38,7 +62,7 @@ export const problem = {
   versions: [
     {
       kind: "dropped",
-      title: "v1 · Prediction market credit",
+      title: "Prediction market credit",
       points: [
         "Needed tokenized positions on Solana, in size",
         "Jupiter’s onchain product did $6.01M in 30 days (DefiLlama)",
@@ -47,7 +71,7 @@ export const problem = {
     },
     {
       kind: "dropped",
-      title: "v2 · Neocloud contract credit",
+      title: "Neocloud contract credit",
       points: [
         "Needed lenders and enforcement on hardware",
         "A category for teams with balance sheets",
@@ -56,7 +80,7 @@ export const problem = {
     },
     {
       kind: "chosen",
-      title: "v3 · A forward market for inference",
+      title: "A forward market for inference",
       points: [
         "Needs no lender and no balance sheet",
         "The buyer’s prepayment is the provider’s working capital",

@@ -91,7 +91,7 @@ export function UseCaseAccordion({ item, defaultOpen = false }: { item: UseCaseC
 
         <div className={styles.textGroup}>
           <div className={styles.titleRow}>
-            <h3 className={`t-title-28 ${styles.title}`}>{item.title}</h3>
+            <h3 className="t-title-28">{item.title}</h3>
             {item.status ? <StatusTag status={item.status} /> : null}
           </div>
           <AnimatePresence initial={false}>
