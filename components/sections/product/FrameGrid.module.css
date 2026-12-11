@@ -1,0 +1,193 @@
+.frame {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  height: 100%;
+}
+
+/* Framer draws every border here as an overlay that takes no layout space. */
+.caption::after,
+.grid::after,
+.side::after,
+.center::after,
+.cell::after,
+.imageCell::after,
+.panel::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  border: 0 solid var(--color-border);
+  border-radius: inherit;
+}
+
+.caption {
+  position: relative;
+  padding: 12px;
+  text-align: center;
+}
+
+.caption::after {
+  border-width: 1.5px 1.5px 0;
+}
+
+.captionText {
+  font-size: 12px;
+  font-style: italic;
+  letter-spacing: -0.01em;
+  line-height: 1.2;
+  color: var(--color-text-secondary);
+}
+
+.grid {
+  position: relative;
+  flex: 1;
+  display: flex;
+  min-height: 0;
+}
+
+.grid::after {
+  border-width: 1.5px;
+}
+
+.col {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.side {
+  width: 15%;
+  flex: none;
+}
+
+.side::after,
+.center::after {
+  border-right-width: 1px;
+}
+
+.last::after {
+  border-right-width: 0;
+}
+
+.center {
+  flex: 1;
+}
+
+.cell {
+  position: relative;
+  display: flex;
+  padding: 10px;
+}
+
+.cell::after,
+.imageCell::after {
+  border-bottom-width: 1px;
+}
+
+.cell:last-child::after,
+.imageCell:last-child::after {
+  border-bottom-width: 0;
+}
+
+.panel {
+  position: relative;
+  flex: 1;
+  border-radius: var(--radius-lg);
+}
+
+.panel::after {
+  border-width: 1px;
+}
+
+.sFill {
+  flex: 1;
+}
+
+.imageCell {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  padding: 10px;
+  background: rgba(255, 255, 255, 0.2);
+}
+
+.image {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  position: relative;
+}
+
+/* ---- "steps" layout (How It Works) ---- */
+.steps .sShort .panel {
+  flex: none;
+  height: 74px;
+}
+
+.steps .sMedium .panel {
+  flex: none;
+  height: 212px;
+}
+
+.steps .cTop .panel,
+.steps .cBottom .panel {
+  flex: none;
+  height: 98px;
+}
+
+.steps .cTop .panel,
+.steps .cBottom .panel {
+  width: 100%;
+}
+
+.steps .imageCell {
+  min-height: 300px;
+}
+
+/* ---- "examples" layout ---- */
+.examples .cTop {
+  height: 44px;
+}
+
+.examples .imageCell {
+  flex: none;
+  height: 252px;
+  padding: 24px 24px 0;
+}
+
+/* Tablet: 10% side columns; the steps grid has an 86px top panel and a 68px bottom panel */
+@media (max-width: 1199.98px) {
+  .side {
+    width: 10%;
+  }
+  .steps .cTop .panel {
+    height: 86px;
+  }
+  .steps .cBottom .panel {
+    height: 68px;
+  }
+}
+
+/* Phone: the image cell alone, as in the template's phone layout */
+@media (max-width: 809.98px) {
+  .side,
+  .cTop,
+  .cBottom {
+    display: none;
+  }
+  .center::after {
+    border-right-width: 0;
+  }
+  .steps .imageCell {
+    min-height: 0;
+    height: 210px;
+  }
+  .examples .imageCell {
+    height: 210px;
+    padding: 20px 20px 0;
+  }
+}

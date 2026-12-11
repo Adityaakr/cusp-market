@@ -1,0 +1,116 @@
+/* Contact form card, Framer "Results Surface" on /contact-us. */
+
+.surface {
+  display: flex;
+  align-items: stretch;
+  padding: 24px;
+}
+
+.details {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 40px;
+  min-width: 0;
+  padding-right: 32px;
+}
+
+.copy {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.body {
+  color: var(--color-text-secondary);
+  max-width: 340px;
+}
+
+.status {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.form {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+  padding-left: 32px;
+  border-left: 1px solid var(--color-border);
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.input {
+  width: 100%;
+  height: 46px;
+  padding: 14px 16px;
+  border: 1.5px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  background: rgba(255, 255, 255, 0.6);
+  font-size: 15px;
+  line-height: 1.2;
+  color: var(--color-black);
+}
+
+.input::placeholder {
+  color: var(--color-text-secondary);
+  opacity: 1;
+}
+
+.input:focus-visible {
+  outline: none;
+  border-color: var(--color-border-strong);
+}
+
+.textarea {
+  height: 150px;
+  resize: vertical;
+  font-family: inherit;
+}
+
+.submit {
+  height: 46px;
+  border: 0;
+  border-radius: var(--radius-xs);
+  background: var(--color-black);
+  color: var(--color-white);
+  font-size: 15px;
+  letter-spacing: var(--tracking-tight);
+  cursor: pointer;
+  transition: background-color 0.2s ease;
+}
+
+.submit:hover {
+  background: var(--color-black-hover);
+}
+
+.note {
+  margin-top: -4px;
+}
+
+@media (max-width: 809.98px) {
+  .surface {
+    flex-direction: column;
+    gap: 32px;
+    padding: 20px;
+  }
+
+  .details {
+    padding-right: 0;
+    gap: 24px;
+  }
+
+  .form {
+    padding-left: 0;
+    border-left: 0;
+  }
+}

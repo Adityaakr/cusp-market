@@ -1,9 +1,13 @@
 "use client";
 
 /**
- * Coded stand-in for the template's dashboard screenshot. The template image is
- * Verseo-specific, so this mirrors its layout as skeleton UI with CUSP labels taken
- * from the CUSP Framer project (claim example marked illustrative).
+ * Coded stand-in for the template's dashboard screenshot, drawn as the CUSP app with an
+ * agent at work: the prompt in the hero input ("Buy 500M Llama 3.3 70B tokens for
+ * January") runs through a sealed auction, mints the claim token, and redeems through
+ * the gateway with a verified-model receipt. Names and layout follow the app's screens
+ * (Market, Resale, Portfolio, Gateway, Score; claim symbols like cL70-JAN27-1). Prices
+ * follow the product doc's worked example ($0.40 spot, $0.30 clearing); every figure
+ * is illustrative and the window says so.
  *
  * Drawn at the template's 956x320 size and scaled:
  * - "fit": scale to the container width (tablet)
@@ -13,15 +17,75 @@
  * y -80 and springs flat (stiffness 400, damping 100) when it comes into view.
  */
 import { motion, useReducedMotion } from "motion/react";
-import { useEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
+import { LogoMark } from "@/components/layout/Logo";
 import { springScrollTransform } from "@/lib/tokens";
 import styles from "./DashboardMock.module.css";
 
 const W = 956;
 const H = 320;
 
-function Skeleton({ w, h = 8, className }: { w: number | string; h?: number; className?: string }) {
-  return <span className={[styles.sk, className].filter(Boolean).join(" ")} style={{ width: w, height: h }} />;
+const nav = ["Market", "Resale", "Portfolio", "Gateway", "Score"];
+
+const runs = [
+  { title: "Buy L70 · Jan", meta: "cleared $0.30", tone: styles.toneBlue, active: true },
+  { title: "Redeem via gateway", meta: "receipts signing", tone: styles.toneGreen },
+  { title: "Resell remainder", meta: "queued for Jan 20", tone: styles.toneYellow },
+];
+
+type Step = { text: ReactNode; state: "done" | "live" };
+
+const steps: Step[] = [
+  {
+    state: "done",
+    text: (
+      <>
+        Sealed bid committed: <b>500M</b> tokens at up to <b>$0.32</b> / 1M
+      </>
+    ),
+  },
+  {
+    state: "done",
+    text: (
+      <>
+        Auction cleared at <b>$0.30</b> / 1M, 25% below <b>$0.40</b> spot
+      </>
+    ),
+  },
+  {
+    state: "done",
+    text: (
+      <>
+        Minted <b>500M cL70-JAN27-1</b> to the agent wallet, $150 paid
+      </>
+    ),
+  },
+  {
+    state: "live",
+    text: (
+      <>
+        Redeeming through the gateway: <b>1,184</b> tokens, receipt signed
+      </>
+    ),
+  },
+];
+
+function Check({ live }: { live?: boolean }) {
+  return (
+    <span className={[styles.check, live ? styles.checkLive : ""].filter(Boolean).join(" ")} aria-hidden="true">
+      {live ? (
+        <>
+          <i />
+          <i />
+          <i />
+        </>
+      ) : (
+        <svg width="8" height="8" viewBox="0 0 8 8" fill="none">
+          <path d="M1.2 4.2 3.2 6 6.8 2" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" />
+        </svg>
+      )}
+    </span>
+  );
 }
 
 function Window() {
@@ -34,76 +98,95 @@ function Window() {
           <i style={{ background: "rgb(98,197,84)" }} />
         </span>
         <span className={styles.tab}>
-          <span className={styles.tabIcon} />
-          <Skeleton w={84} h={10} className={styles.urlPill} />
+          <LogoMark size={12} className={styles.tabIcon} />
+          <span className={styles.tabTitle}>CUSP · Gateway</span>
         </span>
       </div>
       <div className={styles.app}>
         <div className={styles.appHeader}>
           <span className={styles.headLeft}>
-            <span className={styles.square} />
-            <Skeleton w={52} />
+            <LogoMark size={16} />
+            <b className={styles.brand}>CUSP</b>
           </span>
           <span className={styles.headCenter}>
-            <Skeleton w={52} h={14} />
-            <Skeleton w={52} h={14} />
-            <Skeleton w={52} h={14} />
-            <Skeleton w={52} h={14} />
+            {nav.map((item) => (
+              <span key={item} className={[styles.navItem, item === "Gateway" ? styles.navActive : ""].filter(Boolean).join(" ")}>
+                {item}
+              </span>
+            ))}
           </span>
-          <Skeleton w={60} h={18} className={styles.headRight} />
+          <span className={styles.wallet}>
+            <i />
+            Agent wallet
+          </span>
         </div>
         <div className={styles.body}>
           <aside className={styles.sidebar}>
             <div className={styles.sideTop}>
-              <span className={`${styles.tag} ${styles.tagLg}`}>New block</span>
+              <span className={`${styles.tag} ${styles.tagLg}`}>New run</span>
+              <span className={styles.sideCount}>illustrative</span>
             </div>
-            {[0, 1, 2].map((i) => (
-              <div key={i} className={styles.row}>
-                <span className={styles.rowIcon} />
+            {runs.map((run) => (
+              <div key={run.title} className={[styles.row, run.active ? styles.rowActive : ""].filter(Boolean).join(" ")}>
+                <span className={`${styles.rowIcon} ${run.tone}`} />
                 <span className={styles.rowLines}>
-                  <Skeleton w={108} />
-                  <Skeleton w={46} />
+                  <span className={styles.rowTitle}>{run.title}</span>
+                  <span className={styles.rowMeta}>{run.meta}</span>
                 </span>
               </div>
             ))}
           </aside>
           <div className={styles.main}>
             <div className={styles.outgoing}>
-              <span className={styles.tag}>claim</span>
-              <span className={styles.bubble}>
-                1,000M tokens of one open-weight model,
-                <br />
-                one delivery month (illustrative)
-              </span>
-              <Skeleton w={188} />
-              <Skeleton w={46} />
+              <span className={styles.tag}>you</span>
+              <span className={styles.bubble}>Buy 500M Llama 3.3 70B tokens for January</span>
             </div>
             <div className={styles.incoming}>
-              <Skeleton w={170} />
-              <Skeleton w={188} />
-              <span className={styles.lineRow}>
-                <Skeleton w={46} />
-                <Skeleton w={68} />
+              <span className={`${styles.tag} ${styles.tagAgent}`}>agent</span>
+              <ol className={styles.steps}>
+                {steps.map((step, i) => (
+                  <li key={i} className={step.state === "live" ? styles.stepLive : undefined}>
+                    <Check live={step.state === "live"} />
+                    <span>{step.text}</span>
+                  </li>
+                ))}
+              </ol>
+            </div>
+            <div className={styles.receipt}>
+              <span className={styles.receiptHead}>
+                <span>Receipt #0412</span>
+                <span className={styles.verified}>model verified</span>
               </span>
-              <span className={`${styles.tag} ${styles.status}`}>
-                <span className={styles.statusIcon}>
-                  <i />
-                  <i />
-                  <i />
-                </span>
-                redeeming
+              <span className={styles.receiptRow}>
+                <span>Model</span>
+                <b>Llama 3.3 70B</b>
+              </span>
+              <span className={styles.receiptRow}>
+                <span>Latency</span>
+                <b>412 ms</b>
+              </span>
+              <span className={styles.receiptRow}>
+                <span>CUSP Score</span>
+                <b>96.4</b>
+              </span>
+              <span className={styles.scoreBar}>
+                <i style={{ width: "96.4%" }} />
               </span>
             </div>
             <div className={styles.composer}>
-              <span className={styles.composerCell} />
+              <span className={`${styles.composerCell} ${styles.composerNote}`}>agent · 3 runs</span>
               <span className={`${styles.composerCell} ${styles.composerMid}`}>
                 <span className={styles.composerGroup}>
-                  <span className={styles.squareLg} />
-                  <Skeleton w={40} />
+                  <span className={styles.squareLg}>+</span>
+                  <span className={styles.composerHint}>Ask the agent to redeem, resell or settle</span>
                 </span>
                 <span className={styles.composerGroup}>
-                  <span className={styles.squareLg} />
-                  <span className={styles.squareLg} />
+                  <span className={`${styles.squareLg} ${styles.composerMono}`}>L70</span>
+                  <span className={`${styles.squareLg} ${styles.squareDark}`}>
+                    <svg width="10" height="10" viewBox="0 0 10 10" fill="none" aria-hidden="true">
+                      <path d="M5 8.5v-7M2 4l3-2.5L8 4" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" />
+                    </svg>
+                  </span>
                 </span>
               </span>
               <span className={styles.composerCell} />

@@ -5,7 +5,7 @@ export function Eyebrow({ children, className }: { children: ReactNode; classNam
   return (
     <p
       className={["t-subtitle", className].filter(Boolean).join(" ")}
-      style={{ display: "inline-flex", gap: 6, alignItems: "center" }}
+      style={{ display: "flex", gap: 6, alignItems: "center" }}
     >
       <span aria-hidden="true">[</span>
       <span>{children}</span>

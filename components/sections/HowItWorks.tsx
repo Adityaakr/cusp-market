@@ -1,17 +1,191 @@
+"use client";
+
 /**
- * How It Works section (template section dv5Lyiz0v).
- * Placeholder: a section worker owns this file and replaces its contents.
- * Keep the anchor id (sectionIds.howItWorks) and the <Section> shell.
- * Copy must come from the CUSP product doc: no invented claims, customers, metrics or quotes.
+ * How It Works (template section dv5Lyiz0v, component "How It Works Steps").
+ * A tall section (330vh, min 2500px) whose step panel sticks 96px from the top.
+ * Scrolling through the section moves the active step 1 -> 2 -> 3: the active card
+ * lifts onto a white surface and the framed image swaps its mockup and caption.
+ * The template's scroll-sequence clouds play behind it at 60% opacity.
+ * On phones the panel is not sticky (as in the template): the cards are buttons
+ * that switch the image above them.
+ * Copy: CUSP Framer project; values are the product doc's illustrative worked example.
  */
+import { AnimatePresence, motion, useMotionValueEvent, useReducedMotion, useScroll } from "motion/react";
+import { useRef, useState } from "react";
+import { CornerBrackets } from "@/components/ui/Card";
 import { Section } from "@/components/ui/Section";
-import { SectionPlaceholder } from "@/components/ui/SectionPlaceholder";
+import { SectionHeader } from "@/components/ui/SectionHeader";
 import { sectionIds } from "@/lib/site";
+import { CloudSequence } from "./hero/CloudSequence";
+import { FrameGrid } from "./product/FrameGrid";
+import { EscrowMock, RegisterMock, SettleMock, mockupSize } from "./product/mockups/Mockups";
+import { ScaleToFit } from "./product/ScaleToFit";
+import { SectionFrame } from "./product/SectionFrame";
+import styles from "./product/HowItWorks.module.css";
+
+const steps = [
+  {
+    badge: "STEPS 1–2",
+    title: "Register and sell",
+    body: "A provider posts a USDC bond and lists a block. A sealed auction sets one clearing price, and buyers pay into escrow.",
+    caption: "Illustrative block: 1,000M tokens, one delivery month",
+    mock: <RegisterMock />,
+    size: mockupSize.register,
+  },
+  {
+    badge: "STEPS 3–4",
+    title: "Advance and redeem",
+    body: "A fixed share goes to the provider at sale. Buyers’ agents spend claims per request, and each batch of delivery receipts releases escrow.",
+    caption: "Escrow releases as receipts arrive",
+    mock: <EscrowMock />,
+    size: mockupSize.escrow,
+  },
+  {
+    badge: "STEPS 5–6",
+    title: "Resell and settle",
+    body: "Unused claims trade until the window closes. Then undelivered claims are refunded, the bond pays a penalty and the Score updates.",
+    caption: "The window closes, then settlement",
+    mock: <SettleMock />,
+    size: mockupSize.settle,
+  },
+];
+
+/** The template's variant transition: spring 0.4s, bounce 0.2. */
+const variantSpring = { type: "spring", duration: 0.4, bounce: 0.2 } as const;
 
 export function HowItWorks() {
+  const sectionRef = useRef<HTMLDivElement>(null);
+  const markerRefs = useRef<(HTMLDivElement | null)[]>([]);
+  const [active, setActive] = useState(0);
+  const reduce = useReducedMotion();
+
+  // The template's scroll-variant effect: three 50vh marker frames sit below the sticky panel,
+  // and step n becomes active once marker n's top passes the middle of the viewport
+  // (threshold 0.5, replayed in both directions). Step 1 is the default.
+  const { scrollY } = useScroll();
+  useMotionValueEvent(scrollY, "change", () => {
+    if (window.matchMedia("(max-width: 809.98px)").matches) return;
+    const line = window.innerHeight * 0.5;
+    let next = 0;
+    markerRefs.current.forEach((marker, i) => {
+      if (marker && marker.getBoundingClientRect().top <= line) next = i;
+    });
+    setActive((prev) => (prev === next ? prev : next));
+  });
+
+  const select = (index: number) => {
+    setActive(index);
+    // On tablet and desktop, scroll so that step's marker sits a quarter of the way down the viewport.
+    if (window.matchMedia("(max-width: 809.98px)").matches) return;
+    const marker = markerRefs.current[index];
+    if (!marker) return;
+    const top = window.scrollY + marker.getBoundingClientRect().top - window.innerHeight * 0.25;
+    window.scrollTo({ top, behavior: reduce ? "auto" : "smooth" });
+  };
+
+  const step = steps[active];
+
   return (
-    <Section id={sectionIds.howItWorks} label="How It Works">
-      <SectionPlaceholder name="How It Works" />
+    <Section
+      id={sectionIds.howItWorks}
+      label="How It Works"
+      lines="bottom"
+      className={styles.section}
+      innerClassName={styles.inner}
+    >
+      <div ref={sectionRef} className={styles.scrollArea} aria-hidden="true">
+        <CloudSequence target={sectionRef} className={styles.clouds} />
+        <div className={styles.surface} />
+      </div>
+      <SectionFrame />
+
+      <div className={styles.content}>
+        <SectionHeader
+          eyebrow="how it works"
+          title={
+            <>
+              Six steps from bond <br className={styles.br} />
+              to settlement
+            </>
+          }
+          description="Every claim is fully prepaid and physically settled: no leverage, no margin calls, no price oracle in the settlement path."
+        />
+
+        <div className={styles.sticky}>
+          <div className={styles.steps}>
+            <ol className={styles.cards}>
+              {steps.map((s, i) => {
+                const on = i === active;
+                return (
+                  <li key={s.badge} className={styles.cardCell}>
+                    <CornerBrackets />
+                    <button
+                      type="button"
+                      className={`${styles.card} ${on ? styles.cardOn : ""}`}
+                      aria-current={on ? "step" : undefined}
+                      onClick={() => select(i)}
+                    >
+                      <span className={`${styles.badge} ${on ? styles.badgeOn : ""}`}>{s.badge}</span>
+                      <span className={styles.cardText}>
+                        <span className={`t-title-24 ${styles.cardTitle}`}>{s.title}</span>
+                        <span className={`t-body-15 ${styles.cardBody}`}>{s.body}</span>
+                      </span>
+                    </button>
+                  </li>
+                );
+              })}
+            </ol>
+
+            <div className={styles.image}>
+              <FrameGrid
+                layout="steps"
+                caption={
+                  <AnimatePresence mode="wait" initial={false}>
+                    <motion.span
+                      key={step.caption}
+                      initial={{ opacity: 0, y: 4 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      exit={{ opacity: 0, y: -4 }}
+                      transition={variantSpring}
+                      style={{ display: "inline-block" }}
+                    >
+                      {step.caption}
+                    </motion.span>
+                  </AnimatePresence>
+                }
+              >
+                <AnimatePresence mode="wait" initial={false}>
+                  <motion.div
+                    key={active}
+                    className={styles.mock}
+                    initial={reduce ? { opacity: 0 } : { opacity: 0, y: 24, scale: 0.96 }}
+                    animate={{ opacity: 1, y: 0, scale: 1 }}
+                    exit={reduce ? { opacity: 0 } : { opacity: 0, y: -16, scale: 0.98 }}
+                    transition={variantSpring}
+                    role="img"
+                    aria-label={`${step.title}: ${step.caption}`}
+                  >
+                    <ScaleToFit width={step.size.width} height={step.size.height} max={1.2}>
+                      {step.mock}
+                    </ScaleToFit>
+                  </motion.div>
+                </AnimatePresence>
+              </FrameGrid>
+            </div>
+          </div>
+        </div>
+
+        {steps.map((s, i) => (
+          <div
+            key={s.badge}
+            ref={(el) => {
+              markerRefs.current[i] = el;
+            }}
+            className={styles.marker}
+            aria-hidden="true"
+          />
+        ))}
+      </div>
     </Section>
   );
 }

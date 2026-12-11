@@ -44,7 +44,7 @@ CSS variables can't be used inside `@media`, so write these numbers literally in
 
 ### Typography
 
-Fonts load through `next/font` in `app/layout.tsx`: Inter (`--font-sans`, everything by default), Space Grotesk (`--font-display`, the wordmark only), JetBrains Mono (`--font-mono`, code-like UI labels). Inter runs with the template's OpenType features `cv03 cv04 cv09 cv11`.
+Fonts load through `next/font` in `app/layout.tsx`: Satoshi (`--font-sans` and `--font-display`, everything including the wordmark), self-hosted from `public/fonts/` with `next/font/local` under the ITF Free Font License from Fontshare, and JetBrains Mono (`--font-mono`, code-like UI labels) from `next/font/google`. The template uses Inter; CUSP swaps it for Satoshi, so text widths and line breaks differ slightly from the template.
 
 | Class | Desktop / Tablet / Phone | Weight | Tracking | Line height |
 | --- | --- | --- | --- | --- |

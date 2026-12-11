@@ -41,7 +41,8 @@
   width: 100%;
 }
 
-/* Text roll: a 20px window over two stacked copies of the label. */
+/* Text roll: a 20px window over two stacked 18px copies of the label (as the template's
+   Text Container: lines at 0 and 18px, hover slides up one line). */
 .roll {
   display: block;
   height: 20px;
@@ -56,13 +57,13 @@
 
 .line {
   display: block;
-  height: 20px;
-  line-height: 20px;
+  height: 18px;
+  line-height: 18px;
 }
 
 .button:hover .track,
 .button:focus-visible .track {
-  transform: translateY(-20px);
+  transform: translateY(-18px);
 }
 
 @media (prefers-reduced-motion: reduce) {

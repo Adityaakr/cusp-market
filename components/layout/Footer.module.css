@@ -1,34 +1,81 @@
-.footer {
+/* Divider + footer. No z-index here, so the gradient's z-index -1 sits behind the
+   Final CTA's content as well as the footer's, as in the template. */
+.wrap {
   position: relative;
-  border-top: 2px solid var(--color-border);
-  border-bottom: 2px solid var(--color-border);
-  /* Template: a 1020px-tall gradient pinned to the bottom of the footer area. */
-  background-color: var(--color-main-grey);
-  background-image: linear-gradient(
+}
+
+/* Template "Gradient": 1020px tall, pinned to the footer's bottom edge. */
+.gradient {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: -1;
+  height: 1020px;
+  background: linear-gradient(
     180deg,
     var(--color-main-grey) 0%,
     var(--color-sky-1) 74%,
     var(--color-sky-2) 100%
   );
-  background-repeat: no-repeat;
-  background-size: 100% 1020px;
-  background-position: bottom;
+  pointer-events: none;
+}
+
+/* Template "Footer Divider": 120px of empty grid between the Final CTA and the footer. */
+.divider {
+  position: relative;
+  height: 120px;
+}
+
+/* Framer draws these borders as overlays that take no layout space. */
+.divider::after,
+.footer::after,
+.panel::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  border: 0 solid var(--color-border);
+}
+
+.divider::after {
+  border-top-width: 2px;
+}
+
+.footer {
+  position: relative;
+}
+
+.footer::after {
+  border-top-width: 2px;
+  border-bottom-width: 2px;
 }
 
 .content {
-  max-width: calc(var(--content-max) + 2 * var(--edge-inset));
+  position: relative;
+  max-width: var(--page-max);
   margin-inline: auto;
   padding: 0 var(--edge-inset);
   display: flex;
   flex-direction: column;
-  gap: 2px;
 }
 
 .panel {
   position: relative;
-  border: 1.5px solid var(--color-white-50);
-  border-radius: var(--radius-md);
   padding: 32px;
+}
+
+/* Each panel draws its left and bottom rules; the last panel in a row adds the right one. */
+.panel::after {
+  border-left-width: 1px;
+  border-bottom-width: 1px;
+}
+
+.rowTop > .panel:last-child::after,
+.rowMid > .panel:last-child::after,
+.bottom::after {
+  border-right-width: 1px;
 }
 
 .label {
@@ -39,7 +86,6 @@
 .rowTop,
 .rowMid {
   display: flex;
-  gap: 2px;
 }
 
 .brand {
@@ -47,14 +93,14 @@
   display: flex;
   flex-direction: column;
   gap: 16px;
-  overflow: hidden;
-  min-height: 180px;
 }
 
+/* Nav Link: 44px tall; the 48px mark overflows it slightly, as in the template. */
 .brandLogo {
+  height: 44px;
   display: inline-flex;
   align-items: center;
-  gap: 16px;
+  gap: 15px;
   align-self: flex-start;
 }
 
@@ -65,21 +111,34 @@
   z-index: 1;
 }
 
+/* "Claim lifecycle log": a 180 x 167 clip pinned bottom-right of the brand panel. */
+.terminalFrame {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  z-index: 1;
+  width: 180px;
+  height: 167px;
+  overflow: hidden;
+  pointer-events: none;
+}
+
 .terminal {
   position: absolute;
-  right: 8px;
-  bottom: 8px;
+  right: 0;
+  bottom: 0;
   width: 172px;
   height: 200px;
   margin: 0;
-  overflow: hidden;
-  font-size: 12px;
-  line-height: 1.25;
+  font-family: var(--font-sans);
+  font-size: 14px;
+  line-height: 1.2;
+  letter-spacing: var(--tracking-body);
   text-align: right;
+  text-transform: lowercase;
   white-space: pre-wrap;
-  color: var(--color-black);
+  color: var(--color-main-grey);
   opacity: 0.2;
-  pointer-events: none;
 }
 
 .contact {
@@ -87,7 +146,7 @@
   display: flex;
   flex-direction: column;
   align-items: flex-end;
-  gap: 24px;
+  gap: 20px;
   text-align: right;
 }
 
@@ -111,13 +170,12 @@
   flex: 0 0 50%;
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 16px;
 }
 
 .form {
   display: flex;
-  gap: 6px;
-  margin-top: 4px;
+  gap: 5px;
 }
 
 .input {
@@ -167,6 +225,7 @@
 }
 
 .footerLink {
+  display: block;
   line-height: 1.2em;
   transition: color 0.2s ease;
 }
@@ -180,26 +239,62 @@
   justify-content: space-between;
   align-items: center;
   gap: 16px;
+  min-height: 63px;
   padding: 18px 32px;
-  margin-bottom: 2px;
 }
 
+/* Styled like the template's creator link: grey lead-in, black name. */
 .credit {
   color: var(--color-text-secondary);
 }
 
+.creditName {
+  color: var(--color-black);
+}
+
 /* Tablet: newsletter takes its own row above the three columns. */
+/* Tablet (template footer "Tablet"): rows and the top panels sit 6px apart, the
+   newsletter centres over three centred link columns, and the terminal is hidden. */
 @media (max-width: 1199.98px) {
+  .content,
+  .rowTop {
+    gap: 6px;
+  }
+
+  .brand {
+    flex-basis: 50%;
+  }
+
+  .terminalFrame {
+    display: none;
+  }
+
   .rowMid {
     flex-wrap: wrap;
   }
 
   .newsletter {
     flex: 1 0 100%;
+    align-items: center;
+    text-align: center;
   }
 
-  .brand {
-    flex-basis: 62%;
+  .column {
+    align-items: stretch;
+    text-align: center;
+  }
+
+  /* The template centres only the first column vertically. */
+  .column:nth-child(2) {
+    justify-content: center;
+  }
+
+  .column .label {
+    justify-content: center;
+  }
+
+  .columnLinks {
+    align-items: center;
   }
 }
 
@@ -225,7 +320,8 @@
     align-self: center;
   }
 
-  .terminal {
+  .divider,
+  .terminalFrame {
     display: none;
   }
 

@@ -1,9 +1,11 @@
 "use client";
 
 /**
- * Decorative hero grid: edge lines, a 14-column line grid with stars at each
- * intersection (stars fade in: 2s ease-out-expo, 0.6s delay), and the grey
- * "pixel" clusters. Positions follow the template's desktop layout (1200px frame).
+ * Decorative hero grid: edge lines, a line grid with stars at each intersection
+ * (stars fade in: 2s ease-out-expo, 0.6s delay), and the grey "pixel" clusters.
+ * Desktop: 14 columns x 6 rows. Tablet (template breakpoint 810): 7 columns, with
+ * 8 horizontal lines 86px apart and vertical lines over the first 6 rows only.
+ * Positions follow the template's desktop layout (1200px frame).
  */
 import { motion } from "motion/react";
 import { PlusStarIcon } from "@/components/ui/Icons";
@@ -11,6 +13,34 @@ import styles from "./Hero.module.css";
 
 const COLS = 14;
 const ROWS = 6; // 7 horizontal lines, 86.33px apart, from y=65 to y=583
+const TABLET_COLS = 7;
+const TABLET_ROWS = 7; // 8 horizontal lines, 86.14px apart, from y=62 to y=665
+
+const fadeIn = {
+  initial: { opacity: 0 },
+  animate: { opacity: 1 },
+  transition: { type: "tween" as const, ease: [0.16, 1, 0.3, 1] as const, duration: 2, delay: 0.6 },
+};
+
+function LineGrid({ cols, rows, className }: { cols: number; rows: number; className: string }) {
+  const xs = Array.from({ length: cols + 1 }, (_, i) => (i / cols) * 100);
+  const ys = Array.from({ length: rows + 1 }, (_, j) => (j / rows) * 100);
+  return (
+    <div className={`${styles.grid} ${className}`}>
+      {xs.map((x) => (
+        <span key={`v${x}`} className={styles.gridV} style={{ left: `${x}%` }} />
+      ))}
+      {ys.map((y) => (
+        <span key={`h${y}`} className={styles.gridH} style={{ top: `${y}%` }} />
+      ))}
+      <motion.div className={styles.stars} {...fadeIn}>
+        {ys.flatMap((y) =>
+          xs.map((x) => <PlusStarIcon key={`${x}-${y}`} className={styles.star} style={{ left: `${x}%`, top: `${y}%` }} />),
+        )}
+      </motion.div>
+    </div>
+  );
+}
 
 /** Pixel clusters: [x on a 1200px frame, y, cells as [col,row] on an 8px grid with 2px gaps]. */
 const clusters: { x: number; y: number; cells: [number, number][] }[] = [
@@ -28,30 +58,10 @@ const clusters: { x: number; y: number; cells: [number, number][] }[] = [
 ];
 
 export function HeroGrid() {
-  const xs = Array.from({ length: COLS + 1 }, (_, i) => (i / COLS) * 100);
-  const ys = Array.from({ length: ROWS + 1 }, (_, j) => (j / ROWS) * 100);
   return (
     <div className={styles.gridLayer} aria-hidden="true">
-      <div className={styles.grid}>
-        {xs.map((x) => (
-          <span key={`v${x}`} className={styles.gridV} style={{ left: `${x}%` }} />
-        ))}
-        {ys.map((y) => (
-          <span key={`h${y}`} className={styles.gridH} style={{ top: `${y}%` }} />
-        ))}
-        <motion.div
-          className={styles.stars}
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          transition={{ type: "tween", ease: [0.16, 1, 0.3, 1], duration: 2, delay: 0.6 }}
-        >
-          {ys.flatMap((y) =>
-            xs.map((x) => (
-              <PlusStarIcon key={`${x}-${y}`} className={styles.star} style={{ left: `${x}%`, top: `${y}%` }} />
-            )),
-          )}
-        </motion.div>
-      </div>
+      <LineGrid cols={COLS} rows={ROWS} className={styles.gridDesktop} />
+      <LineGrid cols={TABLET_COLS} rows={TABLET_ROWS} className={styles.gridTablet} />
       <div className={styles.pixels}>
         {clusters.map((c) => (
           <span

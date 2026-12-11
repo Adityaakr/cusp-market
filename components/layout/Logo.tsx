@@ -1,5 +1,5 @@
 /**
- * CUSP logo: four-leaf mark + "CUSP" wordmark in Space Grotesk 700.
+ * CUSP logo: four-leaf mark + "CUSP" wordmark in Satoshi 700.
  * Mark paths copied (read-only) from the CUSP Framer project's navigation logo.
  */
 import { useId } from "react";

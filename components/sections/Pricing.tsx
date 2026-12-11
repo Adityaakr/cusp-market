@@ -1,17 +1,39 @@
 /**
- * Pricing section (template section ZUoUQ3yvf).
- * Placeholder: a section worker owns this file and replaces its contents.
- * Keep the anchor id (sectionIds.pricing) and the <Section> shell.
- * Copy must come from the CUSP product doc: no invented claims, customers, metrics or quotes.
+ * Pricing (template section ZUoUQ3yvf), rebuilt as CUSP's business model:
+ * 1% on resales (seller pays), 5% on primary sales (provider pays), data feeds
+ * later and unpriced. The Example view shows the product doc's worked example,
+ * marked illustrative. No other prices are stated.
  */
 import { Section } from "@/components/ui/Section";
-import { SectionPlaceholder } from "@/components/ui/SectionPlaceholder";
+import { SectionHeader } from "@/components/ui/SectionHeader";
 import { sectionIds } from "@/lib/site";
+import { FrameLines } from "./market/FrameLines";
+import frame from "./market/frame.module.css";
+import { pricingCopy } from "./pricing/data";
+import { PricingCards } from "./pricing/PricingCards";
 
 export function Pricing() {
   return (
-    <Section id={sectionIds.pricing} label="Pricing">
-      <SectionPlaceholder name="Pricing" />
+    <Section id={sectionIds.pricing} label="Fees" className={frame.section} innerClassName={frame.inner}>
+      <FrameLines />
+      <div className={frame.content}>
+        <SectionHeader
+          eyebrow={pricingCopy.eyebrow}
+          title={
+            <>
+              {pricingCopy.titleLines[0]} <br />
+              {pricingCopy.titleLines[1]}
+            </>
+          }
+          description={
+            <>
+              {pricingCopy.descriptionLines[0]} <br className={frame.wideBreak} />
+              {pricingCopy.descriptionLines[1]}
+            </>
+          }
+        />
+        <PricingCards />
+      </div>
     </Section>
   );
 }
