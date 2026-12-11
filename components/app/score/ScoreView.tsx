@@ -7,7 +7,7 @@ import { Badge } from "@/components/ui/Badge";
 import type { Block, Provider } from "@/lib/cusp";
 import { dateTime, month, num, pct, tokens, usd, usdCompact } from "@/lib/cusp/format";
 import { cuspScore } from "@/lib/cusp/math";
-import { modelInfo } from "@/lib/cusp/models";
+import { modelInfo, spotChecksApply } from "@/lib/cusp/models";
 import { useCuspQuery, useSigner } from "../cusp";
 import { Meter, PageHeader, Panel, Rise, Skeleton, Stat, StatGrid, cx, ui } from "../ui";
 import pages from "../pages.module.css";
@@ -15,7 +15,16 @@ import styles from "./Score.module.css";
 
 function score(p: Provider): number {
   const r = p.record;
-  return cuspScore({ deliveredShare: r.deliveredShare, uptime: r.uptime, spotChecksRun: r.spotChecksRun, spotChecksPassed: r.spotChecksPassed, latencyMs: r.latencyP50Ms });
+  // Real models get no output check yet: their spot-check component is the neutral 50% the program uses when no
+  // checks ran, whatever a simulated record says.
+  const verified = spotChecksApply(p.models);
+  return cuspScore({
+    deliveredShare: r.deliveredShare,
+    uptime: r.uptime,
+    spotChecksRun: verified ? r.spotChecksRun : 0,
+    spotChecksPassed: verified ? r.spotChecksPassed : 0,
+    latencyMs: r.latencyP50Ms,
+  });
 }
 
 export function ScoreView() {
@@ -29,8 +38,9 @@ export function ScoreView() {
   }, []);
   const ranked = (providers.data ?? []).map((p) => ({ p, score: score(p) })).sort((a, b) => b.score - a.score);
   const all = providers.data ?? [];
-  const checks = all.reduce((s, p) => s + p.record.spotChecksRun, 0);
-  const passed = all.reduce((s, p) => s + p.record.spotChecksPassed, 0);
+  const checkable = all.filter((p) => spotChecksApply(p.models));
+  const checks = checkable.reduce((s, p) => s + p.record.spotChecksRun, 0);
+  const passed = checkable.reduce((s, p) => s + p.record.spotChecksPassed, 0);
   const slashes = all.reduce((s, p) => s + p.record.slashEvents.length, 0);
   const settled = (blocks.data ?? []).filter((b) => b.status === "settled");
   const owed = settled.reduce((s, b) => s + b.sold, 0);
@@ -41,12 +51,16 @@ export function ScoreView() {
       <PageHeader
         eyebrow="cusp score"
         title="A delivery record that cannot be backdated"
-        description="Every provider's public record: share of sold tokens delivered, uptime, latency and spot-check pass rate, plus every slashing. Logging starts before a provider can trade."
+        description="Every provider's public record: share of sold tokens delivered, uptime, latency and, where a model's output can be checked, spot-check pass rate, plus every slashing. Logging starts before a provider can trade."
       />
       <StatGrid cols={4}>
         <Stat i={0} label="Providers" value={all.length} format={(n) => Math.round(n).toString()} hint={`${all.filter((p) => p.attestation).length} offer attestation`} />
         <Stat i={1} label="Delivered, settled" value={owed ? delivered / owed : 1} format={(n) => pct(n)} hint={`${tokens(delivered)} of ${tokens(owed)}`} />
-        <Stat i={2} label="Spot checks passed" value={checks ? passed / checks : 1} format={(n) => pct(n)} hint={`${num(passed)} of ${num(checks)}`} />
+        {checks > 0 ? (
+          <Stat i={2} label="Spot checks passed" value={passed / checks} format={(n) => pct(n)} hint={`${num(passed)} of ${num(checks)}, stub models only`} />
+        ) : (
+          <Stat i={2} label="Spot checks" value="not verified" hint="real models get no output check yet" />
+        )}
         <Stat i={3} label="Slashings" value={slashes} format={(n) => Math.round(n).toString()} hint="missed deliveries settled" />
       </StatGrid>
 
@@ -54,7 +68,7 @@ export function ScoreView() {
         <Rise>
           <Panel
             title="Leaderboard"
-            subtitle="Score = 50% share of sold tokens delivered + 20% uptime + 20% spot checks passed + 10% latency (full marks at 500 ms or less, zero at 5 s), the formula the CUSP program computes."
+            subtitle="Score = 50% share of sold tokens delivered + 20% uptime + 20% spot checks passed + 10% latency (full marks at 500 ms or less, zero at 5 s), the formula the CUSP program computes. Real models get no output check yet: their spot-check part is not verified and counts as a neutral 50%."
             flush
           >
             {!providers.data ? (
@@ -109,7 +123,13 @@ export function ScoreView() {
                               {p.record.latencyP50Ms} / {p.record.latencyP95Ms} ms
                             </td>
                             <td className={ui.num}>
-                              {p.record.spotChecksPassed}/{p.record.spotChecksRun}
+                              {spotChecksApply(p.models) ? (
+                                `${p.record.spotChecksPassed}/${p.record.spotChecksRun}`
+                              ) : (
+                                <span className={ui.muted} title="Real models get no output check until statistical verification ships; this part of the Score counts as a neutral 50%.">
+                                  not verified
+                                </span>
+                              )}
                             </td>
                             <td className={ui.num}>{p.record.slashEvents.length ? <span className={styles.slashed}>{p.record.slashEvents.length}</span> : "0"}</td>
                           </tr>

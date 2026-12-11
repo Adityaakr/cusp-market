@@ -171,7 +171,9 @@ export async function handleGatewayRequest(body: GatewayRequest): Promise<Gatewa
     completionTokens = allowedCompletion;
   }
 
-  const spotChecked = Math.random() < 0.3;
+  // No output check runs here: real models get none until statistical verification ships, so a receipt never
+  // claims one.
+  const spotChecked = false;
   const draft = {
     id: `rcp_${randomHex(8)}`,
     channelId: v.channelId,

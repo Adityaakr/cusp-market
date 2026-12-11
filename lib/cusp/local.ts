@@ -366,10 +366,6 @@ export class LocalCuspClient implements CuspClient {
       this.state.requests[b.model] = (this.state.requests[b.model] ?? 0) + reqs;
       const latency = Math.round(p.record.latencyP50Ms * (0.85 + this.rnd() * 0.3));
       p.record.latencyP50Ms = Math.round(p.record.latencyP50Ms * 0.95 + latency * 0.05);
-      if (this.rnd() < 0.3) {
-        p.record.spotChecksRun += 1;
-        if (this.rnd() < 0.995) p.record.spotChecksPassed += 1;
-      }
       this.log({ kind: "redeem", blockId: b.id, actor: h.owner, text: `${(tokens / 1000).toFixed(0)}K tokens redeemed on ${b.mint} via ${p.name} (${reqs.toLocaleString("en-US")} requests)` });
       return true;
     }

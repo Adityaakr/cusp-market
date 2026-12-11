@@ -590,28 +590,60 @@ function ApiSnippet({ channel, model }: { channel: Channel | null; model: string
 }
 
 function ChainApiSnippet({ model }: { model: string }) {
-  const code = `import OpenAI from "openai";
+  const [mode, setMode] = useState<"key" | "self">("key");
+  const modelId = model || "cusp-stub/llama-3.1-8b-instruct";
+  const keyCode = `import OpenAI from "openai";
+
+const openai = new OpenAI({ baseURL: "${CHAIN_GATEWAY_URL}/v1", apiKey: process.env.CUSP_API_KEY });
+await openai.chat.completions.create({
+  model: "${modelId}",
+  messages: [{ role: "user", content: "Summarise this ticket." }],
+});`;
+  const selfCode = `import OpenAI from "openai";
 import { createCuspClient, Connection, CuspGatewaySession, signingKeyFromSecret } from "@cusp/sdk";
+import { FileVoucherStore } from "@cusp/sdk/node";
 
 const session = new CuspGatewaySession({
   gatewayUrl: "${CHAIN_GATEWAY_URL}",
   owner: wallet.publicKey,                         // owner of the channel
-  signer: signingKeyFromSecret(sessionKey),        // the channel's voucher key
+  signer: signingKeyFromSecret(sessionKey),        // the channel's voucher key; it also signs each request
   verifyWith: createCuspClient({ connection: new Connection("${SOLANA_RPC_URL}") }),
+  store: new FileVoucherStore(".cusp/session.json"), // resume from your own vouchers after a restart
 });
 
-const openai = new OpenAI({ baseURL: "${CHAIN_GATEWAY_URL}/v1", apiKey: "cusp", fetch: session.fetch });
+const openai = new OpenAI({ baseURL: "${CHAIN_GATEWAY_URL}/v1", apiKey: "unused", fetch: session.fetch });
 await openai.chat.completions.create({
-  model: "${model || "cusp-stub/llama-3.1-8b-instruct"}",
+  model: "${modelId}",
   messages: [{ role: "user", content: "Summarise this ticket." }],
 });`;
   return (
     <div className={styles.api}>
-      <p className={cx("t-body-14", ui.muted)}>
-        Any OpenAI-compatible client works. Pass the SDK&apos;s gateway session as its <code>fetch</code>: it verifies each provider-signed receipt and pays with a
-        voucher only after the check passes.
-      </p>
-      <pre className={styles.code}>{code}</pre>
+      <Segmented
+        label="Gateway access"
+        value={mode}
+        onChange={setMode}
+        options={[
+          { value: "key", label: "API key" },
+          { value: "self", label: "Self-custody (advanced)" },
+        ]}
+      />
+      {mode === "key" ? (
+        <>
+          <p className={cx("t-body-14", ui.muted)}>
+            Any OpenAI-compatible client works with only a base URL and a key. API keys are issued with CUSP accounts, which are not live yet: this gateway
+            answers a bearer key with 401 and how to sign instead. On this stack, use self-custody.
+          </p>
+          <pre className={styles.code}>{keyCode}</pre>
+        </>
+      ) : (
+        <>
+          <p className={cx("t-body-14", ui.muted)}>
+            Pay from your own channel with no account. The SDK&apos;s gateway session signs every request with the channel&apos;s session key, verifies each
+            provider-signed receipt, and pays with a voucher only after the check passes. Requests on one channel go one at a time.
+          </p>
+          <pre className={styles.code}>{selfCode}</pre>
+        </>
+      )}
       <p className={styles.fine}>
         Market snapshot: <code>GET {CHAIN_GATEWAY_URL}/cusp/v1/market</code>. Models here are served by labelled stub model servers on the local stack.
       </p>
