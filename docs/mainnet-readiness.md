@@ -18,11 +18,12 @@ everywhere, and every check below runs against a local validator or LiteSVM.
 | Settlement mint | `init_config`'s `usdc_mint`. It must have 6 decimals; built with `--features mainnet`, it must be USDC | a test mint the scripts create | `EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v` (`MAINNET_USDC_MINT`). The gateway refuses to start if the config uses another mint |
 | Upgrade authority | `scripts/deploy.sh set-upgrade-authority --new-authority <vault>` | the local deployer, then a stand-in key in the e2e | the Squads vault |
 | Admin | `init_config`'s `admin`, then `propose_admin` / `accept_admin` | the local deployer | the Squads vault |
-| Guardian, attestor, fee recipient | `ConfigParams`, changed with `update_config` | local keys | see "Roles" below |
-| Fees, advance, bond, penalty, minimum bond, minimum bid deposit, grace and dispute periods | `ConfigParams` | the product doc's numbers (`defaultConfigParams`) | the same, or as governance decides |
+| Guardian, attestor, fee recipient, emergency key | `init_config`'s `roles`, then one at a time with `set_role` (admin); the emergency key can remove the guardian or attestor | local keys | see "Roles" below |
+| Fees, advance, bond, penalty, P-17 margin and throughput coverage, default availability, minimum bond, minimum bid deposit, grace and dispute periods, halt cap, expiry claim period | `ConfigParams` | the product doc's fees and advance; a 35% bond, 10-point margin and 1.5x throughput floor (`defaultConfigParams`) | as decision K8 settles; the program refuses any set where a full default pays |
 
-The `V1` labels and devnet references are gone. The signing domains are `CUSP-BID`, `CUSP-VOUCHER` and `CUSP-RECEIPT`,
-and the receipt no longer carries a version field. The gateway's own routes are `/cusp/*`. Only `/v1/models` and
+The `V1` labels and devnet references are gone. Bids sign under `CUSP-BID` and receipts under `CUSP-RECEIPT`, and the
+receipt carries no version field. Vouchers use the Solana Foundation payment-channel message (`0x56 0x01`, channel,
+cumulative, expiry), so a wallet that signs Foundation vouchers signs CUSP ones. The gateway's own routes are `/cusp/*`. Only `/v1/models` and
 `/v1/chat/completions` keep the prefix, because those are the OpenAI API's paths and OpenAI clients expect them.
 There is no devnet preset in the SDK. `Anchor.toml` has no mainnet program entry or wallet, so `anchor deploy` cannot
 reach mainnet by accident.
@@ -52,10 +53,10 @@ These are the problems found and fixed, each with the test that shows it.
 |---|---|---|---|
 | 1 | `init_config` made whoever called it first the admin, so anyone watching the deployment could take the protocol | only the program's upgrade authority, read from its ProgramData account, can call `init_config`; it can name another key (the multisig) as admin | `governance::only_the_upgrade_authority_can_initialize`; e2e step 2 (launch ceremony) |
 | 2 | admin handover in one step: a typo would lose the protocol for good | `propose_admin` then `accept_admin`, which the new admin signs | `governance::admin_handover_is_two_step` |
-| 3 | no way to stop the protocol in an incident | `set_paused`: the guardian or admin pauses, only the admin unpauses. A pause blocks entries and market steps; exits stay open | `governance::pause_halts_entries_and_keeps_exits_open`, `pause_keeps_refunds_claimable`; e2e step 14 (pause drill) |
+| 3 | no way to stop the protocol in an incident | `set_paused`: the guardian starts a pause that lapses after 72 hours and cannot extend it; the admin can renew; the admin or emergency key unpauses. A pause blocks entries and market steps; exits stay open. `freeze` (emergency key) halts exits too, for 72 hours, without renewal. Halts stop block clocks, capped | `governance::pause_halts_entries_and_keeps_exits_open`, `pause_keeps_refunds_claimable`, the `halts.rs` suite; e2e pause drill |
 | 4 | the admin could withdraw the treasury to any account, including fees owed to model developers | withdrawals go only to the configured fee recipient, and never below what developers are owed | `governance::treasury_pays_the_fee_recipient_only` |
 | 5 | anyone could register a popular model id first and collect its developer fee share | a model earns the developer share only after governance verifies the route (`verify_model`); changing the developer clears the flag | `registry::squatted_model_earns_nothing_until_verified` |
-| 6 | push payments: a developer or provider who closed or froze their own USDC account could make clearing, resale and settlement fail for everyone | pull payments. Provider proceeds are credited to the provider's bond vault (a program PDA) and withdrawn with `withdraw_bond`. Developer fees accrue in the treasury and `claim_dev_fees` pays them | `registry::developer_fees_are_pulled_by_the_developer_only`; `lifecycle::worked_example_end_to_end` |
+| 6 | push payments: a developer or provider who closed or froze their own USDC account could make clearing, resale and settlement fail for everyone | pull payments. Provider proceeds are credited to the provider's bond vault (a program PDA) and withdrawn with `withdraw_bond`. Developer fees accrue in the block escrow, reach the treasury at `sweep_fees`, and `claim_dev_fees` pays them | `registry::developer_fees_are_pulled_by_the_developer_only`; `lifecycle::worked_example_end_to_end` |
 | 7 | a provider who disliked the revealed bids could withdraw bond so that clearing failed with `InsufficientBond`, then let the block lapse | the advance is credited before the bond lock is resized, and any shortfall is recorded as `bond_shortfall` instead of failing clearing | `auction::provider_cannot_back_out_of_a_sale`, `auction::clear_records_bond_shortfall` |
 | 8 | parameter changes applied to blocks already sold, so governance could change fees, penalties or deadlines under live positions | each block stores the parameters it was listed under and uses them for its whole life | `governance::live_blocks_keep_their_listing_parameters` |
 | 9 | no upper bounds on fees or durations | fees at most 20%, grace and dispute periods at most 90 days, advance at least the fee | `governance::config_guard_rails` |
@@ -117,16 +118,17 @@ they cost about 0.0015 SOL per block.
    different people. The **vault** address (vault index 0) becomes the upgrade authority and the admin; the multisig
    account's own address does not. Decide on a time lock for upgrades. Rehearse every governance action through
    Squads on a local validator or in a fork before launch:
-   - update config;
-   - pause and unpause;
+   - update config and set each role;
+   - pause, renew and unpause;
    - verify model;
    - withdraw treasury;
    - propose and accept admin;
    - upgrade.
 3. **Key ceremony.** On an offline machine:
    - generate the mainnet program keypair, and paste its public key into the `mainnet` `declare_id!` in `lib.rs`;
-   - generate the guardian key (a hardware wallet or a small, fast multisig), the attestor key and the gateway's
-     relayer key;
+   - generate the guardian key (a hardware wallet or a small, fast multisig), the emergency key (a separate cold
+     key: it can freeze everything and remove the guardian or attestor), the attestor key and the gateway's relayer
+     key;
    - pick the fee recipient (a Squads vault or a treasury wallet).
 
    Record every public key in a signed launch record. The deployer key needs only enough SOL for the deployment and
@@ -139,17 +141,23 @@ they cost about 0.0015 SOL per block.
    - a miss lands only inside the window plus grace;
    - attestations only change Score inputs.
 
-   It still needs to run on hardened infrastructure, with key rotation through `update_config`. Spot checks for real
+   - availability attestations only scale what a provider gets for expired claims, never above 100%.
+
+   It still needs to run on hardened infrastructure, with key rotation through `set_role`, and the emergency key can
+   remove it at once. Spot checks for real
    models need a reference deployment of each registered model's weights, with a tolerance for numeric
    non-determinism. Only the stub family is checked today, and only on localnet. A multi-party or staked attestor is
    future work.
 6. **Gateway operations.** Run the gateway behind TLS with rate limiting. Fund the relayer and attestor with SOL and
    alert when they run low. Keep the data directory on durable storage. Run at least two independent gateways, so
    that buyers and providers do not depend on one operator.
-7. **Monitoring and alerting.** Index program events: `AuctionCleared`, `ChannelSettled`, `MissReported`,
-   `BlockSettled`, `PauseSet`, `ConfigUpdated`, `AdminProposed`, `TreasuryWithdrawn` and the rest. Alert on:
+7. **Monitoring and alerting.** Index program events: `AuctionCleared`, `VoucherSettled`, `BatchSettled`,
+   `VoucherSkipped`, `MissReported`, `BlockSettled`, `FeesSwept`, `PauseSet`, `FreezeSet`, `RoleSet`, `ConfigUpdated`,
+   `AdminProposed`, `TreasuryWithdrawn` and the rest. Events are self-CPIs signed by the program's event authority:
+   read them from inner instructions (the SDK's `eventsOf`), not from logs. Alert on:
    - any governance event;
-   - a pause;
+   - a pause or a freeze;
+   - a managed-mode settlement queued above a threshold (the guardian has 24 hours to cancel it);
    - escrow balances that do not match block accounting;
    - a non-zero `bond_shortfall`;
    - blocks past their grace period that nobody has settled;
@@ -157,25 +165,29 @@ they cost about 0.0015 SOL per block.
    - failed settlement transactions;
    - a program upgrade.
 
-   Run keepers for `clear_auction`, `settle_block`, `claim_refund`, `claim_dev_fees` and `close_block`, since each is
-   permissionless but needs someone to send it.
-8. **Runbooks.** Write and rehearse runbooks for pause and unpause, a compromised attestor or relayer key, a stuck
-   block, and an emergency upgrade.
+   Run keepers for `clear_auction`, `settle_block`, `sweep_fees`, `finalize_settlement`, `claim_refund`,
+   `claim_dev_fees` and `close_block`, since each is permissionless but needs someone to send it.
+8. **Runbooks.** Write and rehearse runbooks for pause, renewal and unpause, a freeze, a compromised attestor,
+   guardian or relayer key, a stuck block, and an emergency upgrade.
 9. **Decisions for governance.** These are not engineering defaults and need an owner:
-   - launch parameters (fees, bond, penalty, minimum bond and minimum bid deposit for real USDC amounts);
+   - launch parameters (fees, advance, bond, penalty and margin per decision K8, the throughput coverage, minimum
+     bond and minimum bid deposit for real USDC amounts);
    - the developer share cap;
    - the model verification policy;
-   - who holds the guardian key;
+   - who holds the guardian and emergency keys;
    - whether to cap total value locked at launch.
 
 ### Known limitations to state in the audit scope
 
-- **A pause does not stop the clock.** Delivery windows and grace periods keep running during a pause. A pause that
-  outlasts a block's grace period means vouchers for that block can no longer settle, so delivered tokens go
-  unpaid; claims the buyer never used still expire to the provider at settlement. Keep pauses short, or upgrade the
-  program to extend deadlines if a long pause is ever needed.
+- **Halts stop block clocks only up to a cap.** A pause or freeze stops every block's clock, so deadlines move out by
+  the halt, but by at most `max_clock_stop_secs` (7 days by default) per block. A halt longer than that eats into
+  windows and grace periods again; a renewal past the cap needs a deliberate decision.
+- **The default-economics guarantee has an exception.** With the P-17 parameters a full default costs the provider at
+  least the margin, except on a block cleared with a `bond_shortfall` (the provider lacked the free bond to lock in
+  full). Alert on it and consider refusing such providers off chain.
 - **The attestor is trusted** within the caps above. A compromised attestor can report false misses up to the unserved
-  balance of live channels, and can distort Score. Rotate the key with `update_config` and pause while doing so.
+  balance of live channels, understate availability (moving expired-claim escrow from the provider to the claim
+  holders), and distort Score. The emergency key removes it at once; the admin appoints a new one with `set_role`.
 - **Bid-slot griefing** is limited by 64 slots and the minimum deposit, not eliminated. Someone with 64 × the minimum
   deposit can still fill one block's book for the length of its auction (the deposits come back after it).
 - **Claim mints are not closed** (see "Rent" above).
@@ -213,10 +225,10 @@ Each step needs the person named in the launch record. Nothing in this repositor
    The script refuses the committed local key and any binary that was not built for the program id. It also
    refuses a localnet build.
 8. [ ] At once, with the same deployer key, initialize the config. The settlement mint is mainnet USDC, `admin` is
-   the Squads vault, and the params name the guardian, attestor and fee recipient from the launch record:
+   the Squads vault, and the roles are the guardian, attestor, fee recipient and emergency key from the launch record:
 
    ```ts
-   initConfig({ usdcMint: MAINNET_USDC_MINT, admin: squadsVault, params })
+   initConfig({ usdcMint: MAINNET_USDC_MINT, admin: squadsVault, roles, params })
    ```
 
    Because only the upgrade authority can call `init_config`, nobody can front-run this step.
@@ -230,8 +242,8 @@ Each step needs the person named in the launch record. Nothing in this repositor
    The script reads the result back from the chain.
 10. [ ] Verify on chain:
     - `programUpgradeAuthority()` is the vault;
-    - `getConfig()` shows the expected admin, guardian, attestor, fee recipient, USDC mint and parameters, and
-      `paused` is false;
+    - `getConfig()` shows the expected admin, guardian, attestor, fee recipient, emergency key, USDC mint and
+      parameters, and `paused` and `frozen` are false;
     - the deployed bytes match the verifiable build hash.
 
     Then retire the deployer key.
@@ -239,11 +251,13 @@ Each step needs the person named in the launch record. Nothing in this repositor
 **Before opening to users**
 
 11. [ ] Through Squads, set any launch limits governance chose, and verify the first model routes (`verify_model`).
-12. [ ] Run a pause drill on mainnet: the guardian pauses, and the vault unpauses through Squads.
+12. [ ] Run a pause drill on mainnet: the guardian pauses, a second guardian pause is refused, and the vault
+    unpauses through Squads.
 13. [ ] Run one small live cycle with the team's own funds. Make sure every keeper and alert fires:
     - register and bond a provider;
     - list a small block, bid, clear and redeem through the gateway;
-    - settle, claim refunds and developer fees, withdraw the treasury to the fee recipient, and close the block.
+    - settle, sweep fees, claim refunds and developer fees, withdraw the treasury to the fee recipient, and close the
+      block.
 14. [ ] Publish the program id, the verification hash, the multisig address and its members' policy, the audit
     reports and the bug bounty.
 15. [ ] Open to providers and buyers. Watch the alerts closely through the first block's settlement.
