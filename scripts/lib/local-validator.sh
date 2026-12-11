@@ -1,0 +1,106 @@
+# Shared by scripts/e2e.sh and scripts/local-stack.sh: tool checks, build, a throwaway local validator, deploy.
+# Every Solana command passes --url and --keypair explicitly; the Solana CLI config is never read or changed.
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+RPC_PORT="${CUSP_RPC_PORT:-18899}"
+FAUCET_PORT="${CUSP_FAUCET_PORT:-19900}"
+GATEWAY_PORT="${CUSP_GATEWAY_PORT:-18080}"
+GOSSIP_PORT="${CUSP_GOSSIP_PORT:-19100}"
+DYN_PORTS="${CUSP_DYNAMIC_PORTS:-19101-19400}"
+RPC="http://127.0.0.1:${RPC_PORT}"
+SO="$ROOT/protocol/target/deploy/cusp.so"
+PROGRAM_KEY="$ROOT/protocol/keys/cusp-program-keypair.json"
+VALIDATOR_PID=""
+
+say() { printf '\n==> %s\n' "$*"; }
+
+cusp_need() { command -v "$1" >/dev/null 2>&1 || { echo "missing $1: $2" >&2; exit 1; }; }
+
+cusp_check_tools() {
+  cusp_need solana-test-validator "install the Solana (Agave) CLI: https://solana.com/docs/intro/installation"
+  cusp_need solana "install the Solana (Agave) CLI"
+  cusp_need solana-keygen "install the Solana (Agave) CLI"
+  cusp_need node "install Node.js 22+"
+  cusp_need npm "install Node.js 22+"
+  cusp_need curl "install curl"
+}
+
+# cusp_check_ports PORT...
+cusp_check_ports() {
+  local p
+  for p in "$@"; do
+    if lsof -nP -iTCP:"$p" -sTCP:LISTEN >/dev/null 2>&1; then
+      echo "port $p is in use; set CUSP_RPC_PORT / CUSP_FAUCET_PORT / CUSP_GATEWAY_PORT / CUSP_GOSSIP_PORT to free ports" >&2
+      exit 1
+    fi
+  done
+}
+
+# cusp_build_if_needed FORCE(0|1): also rebuilds when the .so is older than the program source.
+cusp_build_if_needed() {
+  if [ "$1" = 1 ] || [ ! -f "$SO" ] || [ -n "$(find "$ROOT/protocol/programs/cusp/src" "$ROOT/protocol/programs/cusp/Cargo.toml" -newer "$SO" -print -quit)" ]; then
+    say "Building the CUSP program"
+    "$ROOT/protocol/scripts/build.sh"
+  fi
+}
+
+cusp_install_node_deps() {
+  local pkg
+  for pkg in sdk gateway; do
+    if [ ! -d "$ROOT/$pkg/node_modules" ]; then
+      say "Installing $pkg dependencies"
+      (cd "$ROOT/$pkg" && npm ci --no-audit --no-fund --loglevel=error)
+    fi
+  done
+}
+
+# cusp_start_validator RUN_DIR: a fresh ledger on 127.0.0.1, waits until healthy. Sets VALIDATOR_PID.
+cusp_start_validator() {
+  local dir="$1" i
+  mkdir -p "$dir/logs"
+  say "Starting solana-test-validator on $RPC (ledger in $dir/ledger)"
+  solana-test-validator --reset --quiet \
+    --ledger "$dir/ledger" \
+    --bind-address 127.0.0.1 \
+    --rpc-port "$RPC_PORT" \
+    --faucet-port "$FAUCET_PORT" \
+    --gossip-port "$GOSSIP_PORT" \
+    --dynamic-port-range "$DYN_PORTS" \
+    >"$dir/logs/validator.log" 2>&1 &
+  VALIDATOR_PID=$!
+  for i in $(seq 1 120); do
+    if curl -s -X POST -H 'content-type: application/json' -d '{"jsonrpc":"2.0","id":1,"method":"getHealth"}' "$RPC" 2>/dev/null | grep -q '"ok"'; then
+      echo "validator is up ($(solana --url "$RPC" cluster-version 2>/dev/null || echo unknown version))"
+      return 0
+    fi
+    if ! kill -0 "$VALIDATOR_PID" 2>/dev/null; then
+      echo "validator exited; last lines of its log:" >&2
+      tail -20 "$dir/logs/validator.log" >&2
+      exit 1
+    fi
+    sleep 0.5
+  done
+  echo "validator did not become healthy in 60s" >&2
+  exit 1
+}
+
+cusp_stop_validator() {
+  if [ -n "$VALIDATOR_PID" ] && kill -0 "$VALIDATOR_PID" 2>/dev/null; then
+    kill "$VALIDATOR_PID" 2>/dev/null || true
+    wait "$VALIDATOR_PID" 2>/dev/null || true
+  fi
+}
+
+# cusp_deploy RUN_DIR: a fresh admin key funded by the local faucet deploys the program at its fixed local id.
+cusp_deploy() {
+  local dir="$1"
+  mkdir -p "$dir/keys" "$dir/logs"
+  ADMIN="$dir/keys/admin.json"
+  say "Deploying the program"
+  solana-keygen new --no-bip39-passphrase --silent --force --outfile "$ADMIN" >/dev/null
+  solana airdrop 100 "$(solana-keygen pubkey "$ADMIN")" --url "$RPC" --commitment confirmed >/dev/null
+  solana program deploy "$SO" \
+    --program-id "$PROGRAM_KEY" \
+    --url "$RPC" --keypair "$ADMIN" --commitment confirmed \
+    2>&1 | tee "$dir/logs/deploy.log"
+}
