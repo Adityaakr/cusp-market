@@ -50,6 +50,7 @@ export function FrameGrid({ layout, caption, children, className }: FrameGridPro
         <CornerBrackets />
       </div>
       <div className={styles.grid}>
+        <CornerBrackets />
         <div className={`${styles.col} ${styles.side}`} aria-hidden="true">
           {side}
         </div>

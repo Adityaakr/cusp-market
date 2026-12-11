@@ -109,6 +109,13 @@
   opacity: 0.6;
 }
 
+/* Tablet: the text cell takes a third, as in the template */
+@media (max-width: 1199.98px) {
+  .textCell {
+    width: 33%;
+  }
+}
+
 @media (max-width: 809.98px) {
   .list {
     gap: 40px;
@@ -124,5 +131,8 @@
   .textCell::after,
   .reverse .textCell::after {
     border-width: 1.5px 1.5px 0;
+  }
+  .text {
+    gap: 16px;
   }
 }

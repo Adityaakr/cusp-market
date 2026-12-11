@@ -6,11 +6,12 @@
  * Built from two native template patterns: one Examples card (the gateway, with a
  * mockup) over a Features-style card grid for the other five add-ons.
  *
- * Content rule: nothing here is live. Items the product doc schedules for the devnet
- * build are marked "Planned"; the open-source funding route, which the doc does not
+ * Content rule: nothing here is live. Items the product doc describes but has not
+ * built are marked "Planned"; the open-source funding route, which the doc does not
  * describe, is marked "Roadmap". Third parties appear only as the doc attributes them.
  */
 import { Appear } from "@/components/ui/Appear";
+import { CornerBrackets } from "@/components/ui/Card";
 import { Section } from "@/components/ui/Section";
 import { SectionHeader } from "@/components/ui/SectionHeader";
 import { GatewayMock, mockupSize } from "./product/mockups/Mockups";
@@ -81,7 +82,7 @@ const addOns: {
     color: pixelTone.violet,
     title: "Funding for open models",
     body: "Usage tracked per model could give open-source model developers a route to funding their next release.",
-    note: "An idea for after the devnet build, not part of it.",
+    note: "An idea for later, not part of the product today.",
     status: "Roadmap",
   },
 ];
@@ -135,6 +136,7 @@ export function OpenMarketplace() {
         <ul className={styles.grid}>
           {addOns.map((item, i) => (
             <Appear key={item.title} as="li" y={40} delay={(i % 3) * 0.1} className={styles.cell}>
+              <CornerBrackets />
               <article className={styles.card}>
                 <div className={styles.iconRow}>
                   <PixelIcon name={item.icon} size={32} color={item.color} />

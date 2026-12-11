@@ -12,6 +12,7 @@
  */
 import { AnimatePresence, motion, useMotionValueEvent, useReducedMotion, useScroll } from "motion/react";
 import { useRef, useState } from "react";
+import { CornerBrackets } from "@/components/ui/Card";
 import { Section } from "@/components/ui/Section";
 import { SectionHeader } from "@/components/ui/SectionHeader";
 import { sectionIds } from "@/lib/site";
@@ -117,6 +118,7 @@ export function HowItWorks() {
                 const on = i === active;
                 return (
                   <li key={s.badge} className={styles.cardCell}>
+                    <CornerBrackets />
                     <button
                       type="button"
                       className={`${styles.card} ${on ? styles.cardOn : ""}`}

@@ -159,14 +159,16 @@
   padding: 24px 24px 0;
 }
 
-/* Tablet: shorter step panels so the grid fits next to the cards */
+/* Tablet: 10% side columns; the steps grid has an 86px top panel and a 68px bottom panel */
 @media (max-width: 1199.98px) {
-  .steps .sMedium .panel {
-    height: 150px;
+  .side {
+    width: 10%;
   }
-  .steps .cTop .panel,
+  .steps .cTop .panel {
+    height: 86px;
+  }
   .steps .cBottom .panel {
-    height: 74px;
+    height: 68px;
   }
 }
 

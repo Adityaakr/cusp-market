@@ -195,17 +195,13 @@
   display: inline;
 }
 
-/* ---- Tablet ---- */
+/* ---- Tablet: a 33% card column whose cells fit their content ---- */
 @media (max-width: 1199.98px) {
   .cards {
     width: 33%;
   }
   .cardCell {
     height: auto;
-    min-height: 228px;
-  }
-  .card {
-    gap: 24px;
   }
 }
 

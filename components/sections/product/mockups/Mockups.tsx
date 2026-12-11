@@ -331,7 +331,7 @@ const demoSteps = [
   "Auction a block",
   "Redeem through an agent",
   "Resell the remainder",
-  "Miss a delivery and slash",
+  "Slash a missed delivery",
 ];
 const demoColors = ["#8f8f8f", "#8f8f8f", "#8f8f8f", "#c4c4c4", "#d9d9d9"];
 
@@ -349,12 +349,12 @@ export function DemoMock() {
           <i />
         </div>
         <div style={{ marginLeft: 9, flex: 1 }}>
-          <div style={{ fontSize: 12 }}>Devnet demo</div>
+          <div style={{ fontSize: 12 }}>Claim lifecycle</div>
           <div style={{ fontSize: 10, color: "#8f8f8f", marginTop: 5, fontStyle: "italic" }}>
-            Anchor · LiteSVM · Codama
+            Solana · Anchor · USDC
           </div>
           <div style={{ fontSize: 10.5, color: "#9a9a9a", marginTop: 9, lineHeight: 1.35 }}>
-            One full claim lifecycle, built and shown on devnet in 30 days.
+            Every claim runs the same five steps onchain, settled in USDC.
           </div>
         </div>
       </div>

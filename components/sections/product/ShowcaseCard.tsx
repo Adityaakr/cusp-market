@@ -5,6 +5,7 @@
  */
 import type { ReactNode } from "react";
 import { Appear } from "@/components/ui/Appear";
+import { CornerBrackets } from "@/components/ui/Card";
 import { FrameGrid } from "./FrameGrid";
 import { PixelIcon, type PixelIconName } from "./PixelIcon";
 import styles from "./ShowcaseCard.module.css";
@@ -41,6 +42,7 @@ export function ShowcaseCard({
   return (
     <Appear y={40} className={`${styles.card} ${reverse ? styles.reverse : ""}`} as="li">
       <div className={styles.textCell}>
+        <CornerBrackets />
         <article className={styles.text}>
           <div className={styles.iconRow}>
             <PixelIcon name={icon} size={32} color={iconColor} />
@@ -50,7 +52,7 @@ export function ShowcaseCard({
             <Heading className="t-title-24">{title}</Heading>
             <div className={`t-body-15 ${styles.body}`}>{body}</div>
           </div>
-          <p className={`t-body-12 ${styles.tags}`}>
+          <p className="t-body-12">
             {tags.map((tag, i) => (
               <span key={tag}>
                 {i > 0 ? <span aria-hidden="true"> | </span> : null}

@@ -41,13 +41,13 @@ const examples = [
   {
     icon: 3 as const,
     iconColor: pixelTone.green,
-    title: "Devnet demo script",
-    body: "Five steps on devnet: register and bond, auction a block, redeem through an agent, resell the remainder, then miss a delivery and slash.",
-    tags: ["Devnet", "Anchor", "LiteSVM"],
+    title: "Claim lifecycle",
+    body: "Five steps onchain: register and bond, auction a block, redeem through an agent, resell the remainder, and slash any missed delivery.",
+    tags: ["Solana", "Anchor", "USDC"],
     caption: "One full claim lifecycle",
     image: <DemoMock />,
     imageLabel:
-      "Devnet demo checklist: register and bond, auction a block, redeem through an agent, resell the remainder, miss a delivery and slash.",
+      "Claim lifecycle checklist: register and bond, auction a block, redeem through an agent, resell the remainder, slash a missed delivery.",
   },
 ];
 
@@ -67,7 +67,7 @@ export function Examples() {
           description={
             <>
               A public Score per provider, a forward Curve from real trades,
-              <br className={styles.br} /> and a devnet demo that runs the full claim lifecycle.
+              <br className={styles.br} /> and the full claim lifecycle, onchain.
             </>
           }
         />
