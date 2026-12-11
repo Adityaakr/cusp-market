@@ -1,0 +1,665 @@
+/*
+ * Product mockups, drawn in HTML from the CUSP Framer mockup sources
+ * (hiw1-3, ex1-3, tile1-9). The sources were
+ * authored at 2x for PNG export; every value here is half of the source value, so
+ * the mockups render at the same visual size as the Framer images.
+ * Greys are the sources' own illustration shades.
+ */
+
+.stage {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  font-family: var(--font-sans);
+  color: #1b1b1b;
+  letter-spacing: 0;
+  font-feature-settings: var(--font-features);
+}
+
+.abs {
+  position: absolute;
+}
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  background: var(--color-white);
+  border-radius: 6px;
+  box-shadow:
+    0 0 0 2px #f1f1f1,
+    0 0.5px 0 2px #ececec;
+  padding: 7px 11px;
+  font-size: 14px;
+  white-space: nowrap;
+}
+
+/* ---------------- How It Works 1: register and sell (520 x 265) ---------------- */
+.bubble {
+  right: 11px;
+  top: 0;
+  width: 300px;
+  background: #efefef;
+  border-radius: 10px;
+  padding: 13px;
+  font-size: 14px;
+  line-height: 1.2;
+}
+
+.tail {
+  right: 5px;
+  top: 64px;
+  width: 14px;
+  height: 11px;
+  background: #efefef;
+  border-radius: 0 0 3px 3px;
+}
+
+.status {
+  left: 14px;
+  top: 102px;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 8.5px;
+  color: #8f8f8f;
+}
+
+.dots {
+  display: flex;
+  gap: 2px;
+  background: #e7e7e7;
+  border-radius: 5px;
+  padding: 2.5px 4.5px;
+}
+
+.dots i {
+  display: block;
+  width: 3px;
+  height: 3px;
+  border-radius: 1.5px;
+  background: #b9b9b9;
+  animation: pulse 1.2s ease-in-out infinite;
+}
+
+.dots i:nth-child(2) {
+  animation-delay: 0.2s;
+}
+
+.dots i:nth-child(3) {
+  animation-delay: 0.4s;
+}
+
+@keyframes pulse {
+  0%,
+  100% {
+    opacity: 0.35;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+.tag {
+  right: 15px;
+  top: 102px;
+  font-size: 7.5px;
+  font-style: italic;
+  color: #b4b4b4;
+}
+
+.panel {
+  left: 2px;
+  right: 2px;
+  top: 124px;
+  bottom: 1px;
+  background: #f4f4f4;
+  border-radius: 12px;
+  padding: 6px 7px;
+}
+
+.tabs {
+  display: inline-flex;
+  gap: 3px;
+  background: #f9f9f9;
+  border-radius: 6px;
+  padding: 3px;
+}
+
+.tab {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 4px 8px;
+  font-size: 12px;
+  color: #8a8a8a;
+  border-radius: 4.5px;
+}
+
+.tabOn {
+  background: var(--color-white);
+  color: #1b1b1b;
+  box-shadow: 0 0 0 0.75px #e9e9e9;
+}
+
+.box {
+  position: relative;
+  margin-top: 5px;
+  height: 90px;
+  background: var(--color-white);
+  border-radius: 9px;
+  box-shadow: 0 0 0 0.75px #ececec;
+}
+
+.ph {
+  position: absolute;
+  left: 12px;
+  top: 14px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13.5px;
+  color: #a6a6a6;
+}
+
+.row {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 43px;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 0 11px;
+  border-top: 0.75px solid #f0f0f0;
+}
+
+.sq {
+  width: 24px;
+  height: 24px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 4.5px;
+  background: var(--color-white);
+  box-shadow: 0 0 0 2px #f1f1f1;
+  font-size: 15px;
+}
+
+.pill {
+  height: 24px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: 4px;
+  padding: 0 9px;
+  border-radius: 4.5px;
+  background: var(--color-white);
+  box-shadow: 0 0 0 2px #f1f1f1;
+  font-size: 11.5px;
+}
+
+.go {
+  margin-left: auto;
+  width: 27px;
+  height: 27px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  border-radius: 4.5px;
+  background: #161616;
+}
+
+.go i {
+  display: block;
+  width: 1.5px;
+  border-radius: 1px;
+  background: var(--color-white);
+}
+
+/* ---------------- How It Works 2: advance and redeem (540 x 272) ---------------- */
+.log {
+  font-size: 13.5px;
+  line-height: 17px;
+  color: #e9e9e9;
+  white-space: pre;
+}
+
+.doc {
+  left: 169px;
+  top: 6px;
+  width: 203px;
+  height: 243px;
+  background: #f5f5f5;
+  border-radius: 11px;
+  box-shadow: 0 0 0 0.75px #ececec;
+  overflow: hidden;
+}
+
+.fold {
+  position: absolute;
+  right: 0;
+  top: 0;
+  width: 75px;
+  height: 75px;
+  background: linear-gradient(225deg, #fff 50%, #ececec 50%);
+  border-bottom-left-radius: 11px;
+  box-shadow: -3px 3px 7px rgba(0, 0, 0, 0.05);
+}
+
+.ln {
+  position: absolute;
+  height: 7.5px;
+  border-radius: 4px;
+  background: #e7e7e7;
+}
+
+.float {
+  animation: float 4.5s ease-in-out infinite;
+}
+
+.float2 {
+  animation-delay: -1.5s;
+}
+
+.float3 {
+  animation-delay: -3s;
+}
+
+@keyframes float {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-4px);
+  }
+}
+
+/* ---------------- How It Works 3: resell and settle (488 x 237) ---------------- */
+.settleCard {
+  left: 56px;
+  top: 21px;
+  width: 376px;
+  height: 195px;
+  padding: 20px 23px;
+  overflow: hidden;
+  border-radius: 15px;
+  background: var(--color-white);
+  box-shadow:
+    0 0 0 1px #f0f0f0,
+    0 0 0 5px #fafafa,
+    0 0 0 6px #efefef;
+}
+
+.t {
+  font-size: 13.5px;
+  line-height: 16px;
+  color: #555;
+  margin-top: 3px;
+}
+
+.sel {
+  background: #dfe9f7;
+  box-shadow: -1.5px 0 0 #3d6cf0;
+  color: #1b1b1b;
+}
+
+.bar {
+  display: flex;
+  gap: 3px;
+  padding: 3px;
+  border-radius: 6px;
+  background: #f1f1f1;
+}
+
+.b {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 9px;
+  border-radius: 4px;
+  background: var(--color-white);
+  font-size: 13.5px;
+}
+
+.ic {
+  width: 26px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.barPill {
+  padding: 6px 9px;
+  border-radius: 4px;
+  background: var(--color-white);
+  font-size: 12px;
+  color: #333;
+}
+
+/* ---------------- Example cards (378 x 236 window, card 260 tall) ---------------- */
+.exCard {
+  left: 0;
+  top: 0;
+  width: 378px;
+  height: 260px;
+  border-radius: 15px;
+  background: var(--color-white);
+  box-shadow:
+    inset 0 0 0 1px #ededed,
+    inset 0 0 0 5px #fafafa,
+    inset 0 0 0 6px #efefef;
+  padding: 18px 24px;
+}
+
+.av {
+  width: 34px;
+  height: 34px;
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 17px;
+  background: #eef2fd;
+}
+
+.scoreRow {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 10px;
+  font-size: 12px;
+  color: #9a9a9a;
+}
+
+.scoreRow > span {
+  width: 125px;
+  flex: none;
+}
+
+.track {
+  position: relative;
+  flex: 1;
+  height: 7px;
+  overflow: hidden;
+  border-radius: 3.5px;
+  background: #f1f1f1;
+}
+
+/* No Score values exist yet: a soft sweep shows the logger listening, not a result. */
+.track::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  width: 40%;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.95), transparent);
+  animation: sweep 2.8s ease-in-out infinite;
+}
+
+@keyframes sweep {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(260%);
+  }
+}
+
+.note {
+  margin-top: 15px;
+  height: 60px;
+  padding: 11px 12px;
+  border-radius: 7px;
+  background: #f7f7f7;
+  font-size: 10.5px;
+  line-height: 1.3;
+  color: #b0b0b0;
+}
+
+.hr {
+  height: 0.75px;
+  margin: 8px 0;
+  background: #ececec;
+}
+
+.lbl {
+  display: inline-block;
+  width: 60px;
+  font-size: 11px;
+  color: #8a8a8a;
+}
+
+.cp {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 7px;
+  border-radius: 10px;
+  background: #f4f4f4;
+  font-size: 10.5px;
+}
+
+.table {
+  width: 100%;
+  margin-top: 3px;
+  border-collapse: collapse;
+  font-size: 11px;
+}
+
+.table th,
+.table td {
+  padding: 5px 0;
+  border-bottom: 0.75px solid #f1f1f1;
+  font-weight: 400;
+  text-align: left;
+}
+
+.table th {
+  font-size: 9.5px;
+  color: #8a8a8a;
+}
+
+.num {
+  font-variant-numeric: tabular-nums;
+}
+
+.thumb {
+  width: 85px;
+  height: 110px;
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 6px;
+  background: #f3f3f3;
+}
+
+.sideThumbs {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.sideThumbs i {
+  display: block;
+  width: 20px;
+  height: 25px;
+  border-radius: 4px;
+  background: #f5f5f5;
+}
+
+.ck {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 6px;
+  font-size: 11px;
+  color: #8f8f8f;
+}
+
+.ckBox {
+  width: 13px;
+  height: 13px;
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 3px;
+  background: #f0f0f0;
+  font-size: 7.5px;
+}
+
+/* ---------------- Gateway mockup (Open Marketplace) ---------------- */
+.mono {
+  font-family: var(--font-mono);
+  letter-spacing: 0;
+}
+
+.gwHead {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+}
+
+.gwPill {
+  margin-left: auto;
+  padding: 2px 7px;
+  border-radius: 10px;
+  background: #f4f4f4;
+  font-size: 9.5px;
+  color: #8a8a8a;
+}
+
+.gwReq {
+  white-space: nowrap;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 8px;
+  border-radius: 6px;
+  background: #f7f7f7;
+  font-size: 10px;
+  color: #555;
+}
+
+.gwVerb {
+  padding: 1px 4px;
+  border-radius: 3px;
+  background: #1b1b1b;
+  color: var(--color-white);
+  font-size: 8.5px;
+}
+
+.gwRow {
+  white-space: nowrap;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 5px;
+  padding: 5px 8px;
+  border-radius: 6px;
+  font-size: 10.5px;
+  color: #9a9a9a;
+  box-shadow: 0 0 0 0.75px #f0f0f0;
+}
+
+.gwRowOn {
+  color: #1b1b1b;
+  box-shadow: 0 0 0 1px #e4e4e4;
+  background: #fcfcfc;
+}
+
+.radio {
+  width: 9px;
+  height: 9px;
+  flex: none;
+  border-radius: 5px;
+  box-shadow: inset 0 0 0 1px #d6d6d6;
+}
+
+.gwRowOn .radio {
+  box-shadow: inset 0 0 0 3px #1b1b1b;
+}
+
+.gwRow .track {
+  flex: none;
+  width: 70px;
+  margin-left: auto;
+  height: 5px;
+}
+
+.gwBond {
+  width: 84px;
+  flex: none;
+  font-size: 9px;
+  color: #b0b0b0;
+}
+
+.gwReceipt {
+  white-space: nowrap;
+  margin-top: 8px;
+  padding: 6px 9px;
+  border-radius: 7px;
+  background: #f7f7f7;
+  font-size: 9.5px;
+  line-height: 1.5;
+  color: #8f8f8f;
+}
+
+.gwReceipt b {
+  font-weight: 500;
+  color: #555;
+}
+
+.ok {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  margin-right: 4px;
+  border-radius: 2px;
+  background: var(--color-green);
+}
+
+/* ---------------- Results figure tiles (62 x 62 inside the tile frame) ---------------- */
+.tile {
+  width: 62px;
+  height: 62px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  text-align: center;
+}
+
+.tileValue {
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: -0.03em;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.tileValueSmall {
+  font-size: 10.5px;
+}
+
+.tileLabel {
+  font-size: 8.5px;
+  font-weight: 500;
+  color: #7a7a7a;
+  white-space: nowrap;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dots i,
+  .float,
+  .track::after {
+    animation: none;
+  }
+}

@@ -1,0 +1,160 @@
+.frame {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  height: 100%;
+}
+
+.caption {
+  position: relative;
+  padding: 12px;
+  border: 1.5px solid var(--color-border);
+  border-bottom: 0;
+  text-align: center;
+}
+
+.captionText {
+  font-size: 12px;
+  font-style: italic;
+  letter-spacing: -0.01em;
+  line-height: 1.2;
+  color: var(--color-text-secondary);
+}
+
+.grid {
+  flex: 1;
+  display: flex;
+  min-height: 0;
+  border: 1.5px solid var(--color-border);
+}
+
+.col {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.side {
+  width: 15%;
+  flex: none;
+  border-right: 1px solid var(--color-border);
+}
+
+.last {
+  border-right: 0;
+}
+
+.center {
+  flex: 1;
+  border-right: 1px solid var(--color-border);
+}
+
+.cell {
+  position: relative;
+  display: flex;
+  padding: 10px;
+  border-bottom: 1px solid var(--color-border);
+}
+
+.cell:last-child {
+  border-bottom: 0;
+}
+
+.panel {
+  flex: 1;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+}
+
+.sFill {
+  flex: 1;
+}
+
+.imageCell {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  padding: 10px;
+  background: rgba(255, 255, 255, 0.2);
+  border-bottom: 1px solid var(--color-border);
+}
+
+.imageCell:last-child {
+  border-bottom: 0;
+}
+
+.image {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  position: relative;
+}
+
+/* ---- "steps" layout (How It Works) ---- */
+.steps .sShort .panel {
+  flex: none;
+  height: 74px;
+}
+
+.steps .sMedium .panel {
+  flex: none;
+  height: 212px;
+}
+
+.steps .cTop .panel,
+.steps .cBottom .panel {
+  flex: none;
+  height: 98px;
+}
+
+.steps .cTop .panel,
+.steps .cBottom .panel {
+  width: 100%;
+}
+
+.steps .imageCell {
+  min-height: 300px;
+}
+
+/* ---- "examples" layout ---- */
+.examples .cTop {
+  height: 44px;
+}
+
+.examples .imageCell {
+  flex: none;
+  height: 252px;
+  padding: 24px 24px 0;
+}
+
+/* Tablet: shorter step panels so the grid fits next to the cards */
+@media (max-width: 1199.98px) {
+  .steps .sMedium .panel {
+    height: 150px;
+  }
+  .steps .cTop .panel,
+  .steps .cBottom .panel {
+    height: 74px;
+  }
+}
+
+/* Phone: the image cell alone, as in the template's phone layout */
+@media (max-width: 809.98px) {
+  .side,
+  .cTop,
+  .cBottom {
+    display: none;
+  }
+  .center {
+    border-right: 0;
+  }
+  .steps .imageCell {
+    min-height: 0;
+    height: 210px;
+  }
+  .examples .imageCell {
+    height: 210px;
+    padding: 20px 20px 0;
+  }
+}

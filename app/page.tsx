@@ -10,6 +10,7 @@ import { FinalCta } from "@/components/sections/FinalCta";
 import { Hero } from "@/components/sections/Hero";
 import { HowItWorks } from "@/components/sections/HowItWorks";
 import { Integrations } from "@/components/sections/Integrations";
+import { OpenMarketplace } from "@/components/sections/OpenMarketplace";
 import { Pricing } from "@/components/sections/Pricing";
 import { ProblemAndDifference } from "@/components/sections/ProblemAndDifference";
 import { Results } from "@/components/sections/Results";
@@ -28,6 +29,7 @@ export default function HomePage() {
       <Results />
       <Examples />
       <Integrations />
+      <OpenMarketplace />
       <Testimonials />
       <Pricing />
       <Faq />
