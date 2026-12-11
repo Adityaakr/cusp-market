@@ -3,10 +3,9 @@
 import Link from "next/link";
 import { Badge } from "@/components/ui/Badge";
 import { FAUCET_AMOUNT } from "@/lib/cusp";
-import { addr, month, pct, price, relTime, tokens, usd } from "@/lib/cusp/format";
-import { MILLION, discount, round6, valueOf } from "@/lib/cusp/math";
-import { modelInfo } from "@/lib/cusp/models";
-import { ConnectGate } from "../ConnectGate";
+import { addr, month, price, relTime, tokens, usd } from "@/lib/cusp/format";
+import { MILLION, round6, valueOf } from "@/lib/cusp/math";
+import { SignInGate } from "../SignInGate";
 import { useAction, useCusp, useCuspQuery, useNow, useSigner } from "../cusp";
 import { loadBidSecret } from "../secrets";
 import { BidStatusTag, Empty, KV, Meter, MiniButton, MiniLink, PageHeader, Panel, Rise, Stat, StatGrid, cx, ui } from "../ui";
@@ -18,11 +17,11 @@ export function PortfolioView() {
       <PageHeader
         eyebrow="portfolio"
         title="Your claims, bids and channels"
-        description="Everything your wallet holds in CUSP: claim tokens by block, sealed bids waiting to reveal, open payment channels and the receipts your requests produced."
+        description="Everything your account holds in CUSP: claim tokens by block, sealed bids waiting to reveal, open payment channels and the receipts your requests produced."
       />
-      <ConnectGate title="Connect a wallet to see your portfolio" body="Claims are SPL tokens held by your wallet.">
+      <SignInGate title="Sign in to see your portfolio" body="Your claims, bids, channels and receipts, for your email account or your Solana wallet.">
         <Portfolio />
-      </ConnectGate>
+      </SignInGate>
     </>
   );
 }
@@ -62,29 +61,18 @@ function Portfolio() {
   const usedCost = Math.max(0, round6(netCost - unusedAtCost));
   const usedM = redeemedAll / MILLION;
   const effective = usedM > 0 ? usedCost / usedM : null;
-  const spotWeighted =
-    (allReceipts.data ?? []).reduce((s, r) => s + (r.totalTokens / MILLION) * (blockById.get(r.blockId)?.spotPrice ?? modelInfo(r.model).spot), 0) / (usedM || 1);
 
   return (
     <>
       <StatGrid cols={4}>
-        <Stat i={0} label="USDC" value={balance.data} format={usd} hint={client?.mode === "local" ? "demo balance in this browser" : "in this wallet"} />
+        <Stat i={0} label="USDC" value={balance.data} format={usd} hint={client?.mode === "local" ? "demo balance in this browser" : "in this account"} />
         <Stat i={1} label="Claims held" value={claimValue} format={usd} hint={`${hs.length} claim series, at clearing`} />
         <Stat i={2} label="Redeemed" value={redeemedAll} format={(n) => tokens(Math.round(n))} hint={`${(allReceipts.data ?? []).length} receipts`} />
         <Stat
           i={3}
           label="Effective price"
           value={effective != null ? price(effective) : "—"}
-          hint={
-            effective != null
-              ? client?.mode !== "local"
-                ? "all-in, per 1M tokens used"
-                : (() => {
-                  const d = discount(effective, spotWeighted);
-                  return `${pct(Math.abs(d))} ${d >= 0 ? "below" : "above"} spot, per 1M used`;
-                })()
-              : "after your first redemption"
-          }
+          hint={effective != null ? "all-in, per 1M tokens used" : "after your first redemption"}
         />
       </StatGrid>
 
@@ -252,8 +240,8 @@ function Portfolio() {
                                 </Badge>
                               ) : null}
                               {r.verification.attested ? (
-                                <Badge variant="tag" tone="violet" mono>
-                                  attested
+                                <Badge variant="tag" tone="yellow" mono>
+                                  TEE declared
                                 </Badge>
                               ) : null}
                             </span>

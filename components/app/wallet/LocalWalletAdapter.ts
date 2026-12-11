@@ -28,12 +28,12 @@ const ICON =
     : "");
 
 export class LocalWalletAdapter extends BaseMessageSignerWalletAdapter {
-  name = LocalWalletName;
+  name: WalletName = LocalWalletName;
   url = "https://solana.com";
-  icon = ICON;
+  icon: string = ICON;
   readonly supportedTransactionVersions = null;
-  private keypair: KeyPair | null = null;
-  private _connecting = false;
+  protected keypair: KeyPair | null = null;
+  protected _connecting = false;
 
   get publicKey(): PublicKey | null {
     return this.keypair ? new PublicKey(this.keypair.address) : null;
@@ -61,13 +61,23 @@ export class LocalWalletAdapter extends BaseMessageSignerWalletAdapter {
         this.emit("connect", this.publicKey!);
         return;
       }
-      const saved = window.localStorage.getItem(STORAGE_KEY);
-      this.keypair = saved ? keypairFromSecret(base58Decode(saved)) : generateKeypair();
-      if (!saved) window.localStorage.setItem(STORAGE_KEY, base58Encode(this.keypair.secret));
+      this.keypair = this.loadOrCreate(this.storageKey());
       this.emit("connect", this.publicKey!);
     } finally {
       this._connecting = false;
     }
+  }
+
+  /** Where this adapter keeps its secret key. */
+  protected storageKey(): string {
+    return STORAGE_KEY;
+  }
+
+  protected loadOrCreate(key: string): KeyPair {
+    const saved = window.localStorage.getItem(key);
+    const kp = saved ? keypairFromSecret(base58Decode(saved)) : generateKeypair();
+    if (!saved) window.localStorage.setItem(key, base58Encode(kp.secret));
+    return kp;
   }
 
   async disconnect(): Promise<void> {

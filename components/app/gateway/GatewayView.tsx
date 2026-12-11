@@ -22,7 +22,7 @@ import { addr, price, tokens, usd } from "@/lib/cusp/format";
 import type { ChatMessage, GatewayRequest, GatewayResponse } from "@/lib/cusp/gateway";
 import { MILLION, valueOf } from "@/lib/cusp/math";
 import { modelInfo } from "@/lib/cusp/models";
-import { ConnectGate } from "../ConnectGate";
+import { SignInGate } from "../SignInGate";
 import { trySign, useAction, useCusp, useCuspQuery, useNow, useSigner } from "../cusp";
 import { createSessionKey, loadSessionKey } from "../secrets";
 import { useToast } from "../Toast";
@@ -57,9 +57,9 @@ export function GatewayView() {
         }
         tag={<Badge variant="outline" mono>{CUSP_MODE === "chain" ? `${CHAIN_GATEWAY_URL.replace(/^https?:\/\//, "")}/v1/chat/completions` : "/api/gateway/v1/chat/completions"}</Badge>}
       />
-      <ConnectGate title="Connect a wallet to use the gateway" body="Channels are opened from your wallet with claims you hold.">
+      <SignInGate title="Sign in to use the gateway" body="Sign in with your email or a Solana wallet. Channels are opened with claims your account holds.">
         <Gateway />
-      </ConnectGate>
+      </SignInGate>
     </>
   );
 }
@@ -217,7 +217,7 @@ function ChannelPanel({
             <ActionButton full busy={pending === "open"} disabled={!h || !(qTokens > 0) || qTokens > (h?.amount ?? 0)} onClick={openChannel}>
               Open channel
             </ActionButton>
-            <p className={styles.fine}>Creates a session key in this browser. Your wallet signs once to authorise it.</p>
+            <p className={styles.fine}>Creates a session key in this browser. Your account signs once to authorise it.</p>
           </div>
         )
       ) : (
@@ -530,12 +530,14 @@ function ReceiptCard({
     {
       label: "Spot check",
       ok: r.verification.spotChecked ? Boolean(r.verification.spotCheckPassed) : null,
-      detail: r.verification.spotChecked ? "sampled and compared with reference outputs" : "not sampled this request (about 1 in 3 are)",
+      detail: r.verification.spotChecked ? "sampled and compared with reference outputs" : "not sampled for this request; checks sample a share of traffic",
     },
     {
       label: "Hardware attestation",
-      ok: r.verification.attested ? true : null,
-      detail: r.verification.attested ? `${provider?.name ?? "provider"} returned a TEE quote` : "provider does not offer attestation; the bond carries the weight",
+      ok: null,
+      detail: r.verification.attested
+        ? `${provider?.name ?? "provider"} declares a TEE; CUSP does not verify attestation quotes yet`
+        : "provider does not declare attestation; the bond carries the weight",
     },
   ];
   return (

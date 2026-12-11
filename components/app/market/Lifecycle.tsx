@@ -43,7 +43,7 @@ export function Lifecycle() {
     { key: "register", title: "Register and bond", body: "Post a USDC bond and register an endpoint.", href: "/app/provider" },
     { key: "auction", title: "Auction a block", body: "List a block, or commit and reveal a sealed bid.", href: "/app#auctions" },
     { key: "redeem", title: "Redeem through an agent", body: "Open a channel and spend claims per request.", href: "/app/gateway" },
-    { key: "resell", title: "Resell the remainder", body: "Offer unused claims on the resale board.", href: "/app/resale" },
+    { key: "resell", title: "Pass on what you won’t use", body: "Offer claims you will not redeem on the resale board.", href: "/app/resale" },
     { key: "slash", title: "Miss a delivery and slash", body: "Settle a short block: refund plus a bond penalty.", href: "/app/provider" },
   ] as const;
   const done = p ? steps.filter((s) => p[s.key]).length : 0;
@@ -56,7 +56,7 @@ export function Lifecycle() {
           Lifecycle <Badge variant="outline" mono>{done}/5</Badge>
         </>
       }
-      subtitle="The five-step demo script. Each step ticks off from your wallet's activity."
+      subtitle="The five-step demo script. Each step ticks off from your account's activity."
     >
       <ol className={styles.steps}>
         {steps.map((s, i) => {
@@ -88,7 +88,7 @@ export function Lifecycle() {
       </ol>
       {!me ? (
         <button type="button" className={styles.lifeConnect} onClick={wallet.open}>
-          Connect a wallet to start →
+          Sign in to start →
         </button>
       ) : null}
     </Panel>

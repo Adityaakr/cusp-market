@@ -235,3 +235,98 @@
   font-size: 11px;
   color: var(--color-text-secondary);
 }
+
+.menuEmail {
+  font-size: 14px;
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+
+.emailForm {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 16px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  background: var(--color-white);
+}
+
+.emailLabel {
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.emailRow {
+  display: flex;
+  gap: 8px;
+}
+
+.emailInput {
+  flex: 1;
+  min-width: 0;
+  height: 44px;
+  padding: 0 12px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-xs);
+  background: var(--color-white);
+  font: inherit;
+  font-size: 15px;
+  color: var(--color-black);
+}
+
+.emailInput:focus-visible {
+  outline: none;
+  border-color: var(--color-black);
+}
+
+.emailInput[aria-invalid="true"] {
+  border-color: var(--color-red);
+}
+
+.emailSubmit {
+  flex: none;
+  height: 44px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: var(--radius-xs);
+  background: var(--color-black);
+  color: var(--color-white);
+  font: inherit;
+  font-size: 15px;
+  cursor: pointer;
+  transition: background-color 0.2s ease;
+}
+
+.emailSubmit:hover {
+  background: var(--color-black-hover);
+}
+
+.emailError {
+  font-size: 13px;
+  color: var(--color-red);
+}
+
+.modalNote {
+  color: var(--color-text-secondary);
+  text-wrap: pretty;
+}
+
+.divider {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 14px 4px 10px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--color-text-secondary);
+  text-transform: lowercase;
+}
+
+.divider::before,
+.divider::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: var(--color-border);
+}

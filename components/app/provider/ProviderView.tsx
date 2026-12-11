@@ -8,7 +8,7 @@ import { month, num, pct, price, relTime, tokens, usd } from "@/lib/cusp/format"
 import { MILLION, PENALTY_RATE, round6, saleBreakdown, slashingExposure, valueOf } from "@/lib/cusp/math";
 import { MODELS, modelInfo } from "@/lib/cusp/models";
 import { addMonths, ymOf } from "@/lib/cusp/seed";
-import { ConnectGate } from "../ConnectGate";
+import { SignInGate } from "../SignInGate";
 import { useAction, useCusp, useCuspQuery, useNow, useSigner } from "../cusp";
 import { ActionButton, BlockStatusTag, Empty, Field, Input, KV, Meter, MiniButton, MiniLink, Note, PageHeader, Panel, Rise, Select, Stat, StatGrid, cx, ui } from "../ui";
 import pages from "../pages.module.css";
@@ -22,9 +22,9 @@ export function ProviderView() {
         title="Sell capacity before you serve it"
         description="Register an endpoint and post a USDC bond. List blocks of inference; a sealed auction sets the price, 30% of the proceeds arrive at sale, and the rest releases as you deliver. Missed delivery is refunded and penalised from the bond."
       />
-      <ConnectGate title="Connect the wallet that runs your provider" body="The provider account, bond and payouts belong to this wallet.">
+      <SignInGate title="Sign in to run a provider" body="The provider account, bond and payouts belong to the account you sign in with. Providers usually use a Solana wallet, ideally a multisig.">
         <Console />
-      </ConnectGate>
+      </SignInGate>
     </>
   );
 }
@@ -53,7 +53,7 @@ function Register() {
   return (
     <div className={pages.twoCol}>
       <Rise>
-        <Panel title="Register a provider" subtitle="One provider per wallet. Logging for your CUSP Score starts now and cannot be backdated.">
+        <Panel title="Register a provider" subtitle="One provider per account. Logging for your CUSP Score starts now and cannot be backdated.">
           <form
             className={pages.form}
             onSubmit={(e) => {
@@ -84,15 +84,15 @@ function Register() {
             {client?.mode === "local" ? (
               <label className={pages.toggle}>
                 <input type="checkbox" checked={attestation} onChange={(e) => setAttestation(e.target.checked)} />
-                I can return hardware attestation (TEE quotes) with responses
+                I can return hardware attestation (TEE quotes) with responses. Shown as self-reported until CUSP verifies quotes.
               </label>
             ) : (
               <Note>
-                On chain your wallet is also the receipt key: a provider node signing receipts with this wallet serves the blocks you list. You pick the model per
+                On chain your account key is also the receipt key: a provider node signing receipts with this key serves the blocks you list. You pick the model per
                 block.
               </Note>
             )}
-            <Field label="Bond" hint={balance.data != null ? `Wallet: ${usd(balance.data)}` : undefined}>
+            <Field label="Bond" hint={balance.data != null ? `Balance: ${usd(balance.data)}` : undefined}>
               <Input inputMode="decimal" value={bond} onChange={(e) => setBond(e.target.value)} suffix="USDC" aria-label="Bond in USDC" />
             </Field>
             <ActionButton type="submit" full busy={pending === "register"} disabled={!name.trim() || (client?.mode === "local" && models.length === 0) || !(bondN > 0)}>
@@ -147,13 +147,13 @@ function Dashboard({ provider: p }: { provider: Provider }) {
             </Badge>
           ))}
           {p.attestation ? (
-            <Badge variant="tag" tone="violet" mono>
-              attestation
+            <Badge variant="tag" tone="yellow" mono>
+              TEE declared
             </Badge>
           ) : null}
         </span>
-        <Link className={ui.linkish} href={`/app/score#${p.id}`}>
-          View CUSP Score →
+        <Link className={ui.linkish} href={`/app/providers/${p.id}`}>
+          View your trust page →
         </Link>
       </div>
       <StatGrid cols={5}>
@@ -458,7 +458,7 @@ function AddBond({ provider: p, wallet }: { provider: Provider; wallet?: number 
   const { run, pending } = useAction();
   const [amount, setAmount] = useState("100");
   return (
-    <Panel title="Add bond" subtitle={wallet != null ? `Wallet: ${usd(wallet)}` : undefined}>
+    <Panel title="Add bond" subtitle={wallet != null ? `Balance: ${usd(wallet)}` : undefined}>
       <div className={pages.inlineForm}>
         <Input inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} suffix="USDC" aria-label="Bond to add" />
         <MiniButton solid busy={pending === "bond"} disabled={!(Number(amount) > 0)} onClick={() => client && run("bond", () => client.addBond(signer, p.id, Number(amount)), "Bond added")}>

@@ -7,9 +7,9 @@ import { Badge } from "@/components/ui/Badge";
 import type { Ask, Bid, Block, Provider } from "@/lib/cusp";
 import { bidCommitment, randomHex, utf8 } from "@/lib/cusp/crypto";
 import { addr, countdown, dateTime, month, num, pct, price, relTime, tokens, usd } from "@/lib/cusp/format";
-import { MILLION, deliveryState, discount, resaleProceeds, round6, saleBreakdown, slashingExposure, valueOf } from "@/lib/cusp/math";
+import { MILLION, deliveryState, resaleProceeds, round6, saleBreakdown, slashingExposure, valueOf } from "@/lib/cusp/math";
 import { modelInfo } from "@/lib/cusp/models";
-import { ConnectGate } from "../ConnectGate";
+import { SignInGate } from "../SignInGate";
 import { trySign, useAction, useCusp, useCuspQuery, useLocalClient, useNow, useSigner } from "../cusp";
 import { loadBidSecret, saveBidSecret } from "../secrets";
 import {
@@ -77,7 +77,7 @@ export function BlockView({ id }: { id: string }) {
         description={
           <>
             Sold by{" "}
-            <Link className={ui.linkish} href={`/app/score#${b.providerId}`}>
+            <Link className={ui.linkish} href={`/app/providers/${b.providerId}`}>
               {p?.name ?? "…"}
             </Link>{" "}
             for delivery in {month(b.deliveryMonth)}, at a minimum of {num(b.minTpm)} tokens per minute. Bond: {pct(b.bondShare, 0)} of proceeds.
@@ -105,7 +105,7 @@ export function BlockView({ id }: { id: string }) {
             i={2}
             label="Clearing price"
             value={b.clearingPrice != null ? price(b.clearingPrice) : b.status === "unsold" ? "no clear" : "sealed"}
-            hint={b.clearingPrice != null ? (b.spotPrice ? `${pct(discount(b.clearingPrice, b.spotPrice))} below spot` : `${pct(b.clearingPrice / b.reservePrice - 1)} over reserve`) : `${b.bidCount} sealed bids`}
+            hint={b.clearingPrice != null ? `${pct(b.clearingPrice / b.reservePrice - 1)} over reserve` : `${b.bidCount} sealed bids`}
           />
           <Stat
             i={3}
@@ -366,9 +366,9 @@ function ActionPanel({ block: b, bids, asks, now, upcoming }: { block: Block; bi
   if (b.status === "commit") {
     return (
       <Panel title="Place a sealed bid" subtitle="Your price and quantity stay hidden until you reveal them.">
-        <ConnectGate title="Connect to bid" body="Bids are committed from your wallet with a USDC deposit.">
+        <SignInGate title="Sign in to bid" body="Bids are committed from your account with a USDC deposit.">
           <CommitForm block={b} now={now} />
-        </ConnectGate>
+        </SignInGate>
         <MyBids block={b} bids={bids} />
       </Panel>
     );
@@ -376,9 +376,9 @@ function ActionPanel({ block: b, bids, asks, now, upcoming }: { block: Block; bi
   if (b.status === "reveal") {
     return (
       <Panel title="Reveal your bid" subtitle={`Reveal before ${dateTime(b.revealEndsAt)}. Unrevealed bids are ignored and their deposit returned.`}>
-        <ConnectGate title="Connect to reveal" body="Reveal with the wallet that committed the bid.">
+        <SignInGate title="Sign in to reveal" body="Reveal with the account that committed the bid.">
           <MyBids block={b} bids={bids} revealing />
-        </ConnectGate>
+        </SignInGate>
       </Panel>
     );
   }
@@ -392,9 +392,9 @@ function ActionPanel({ block: b, bids, asks, now, upcoming }: { block: Block; bi
             : `Window closes ${relTime(b.windowEndsAt, now)}. Anything undelivered is refunded with a penalty from the bond.`
         }
       >
-        <ConnectGate title="Connect to trade" body="Buy offers, list your claims or redeem them through the gateway.">
+        <SignInGate title="Sign in to trade" body="Buy offers, list your claims or redeem them through the gateway.">
           <TradeBox block={b} asks={asks} upcoming={upcoming} />
-        </ConnectGate>
+        </SignInGate>
       </Panel>
     );
   }
@@ -478,7 +478,7 @@ function CommitForm({ block: b, now }: { block: Block; now: number }) {
         rows={[
           ["Bid value", usd(value)],
           ["Deposit locked", usd(deposit)],
-          b.spotPrice ? ["Discount to spot", priceN > 0 ? pct(discount(priceN, b.spotPrice)) : "—"] : ["Over reserve", priceN > 0 ? pct(priceN / b.reservePrice - 1) : "—"],
+          ["Over reserve", priceN > 0 ? pct(priceN / b.reservePrice - 1) : "—"],
         ]}
       />
       {belowReserve ? <Note tone="warn">Below the reserve: this bid cannot win.</Note> : null}
@@ -487,7 +487,7 @@ function CommitForm({ block: b, now }: { block: Block; now: number }) {
         Commit sealed bid
       </ActionButton>
       <p className={styles.fine}>
-        Commits a sha256 hash of the block, your wallet, price, quantity and a secret salt: the same hash the program checks at reveal. The salt stays in this browser; you need it to reveal.
+        Commits a sha256 hash of the block, your account key, price, quantity and a secret salt: the same hash the program checks at reveal. The salt stays in this browser; you need it to reveal.
       </p>
     </form>
   );

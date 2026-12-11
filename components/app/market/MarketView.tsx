@@ -6,7 +6,6 @@ import { useRouter } from "next/navigation";
 import { Badge } from "@/components/ui/Badge";
 import type { Activity, Block, Provider } from "@/lib/cusp";
 import { countdown, month, pct, price, relTime, tokens, usdCompact } from "@/lib/cusp/format";
-import { discount } from "@/lib/cusp/math";
 import { modelInfo } from "@/lib/cusp/models";
 import { ymOf } from "@/lib/cusp/seed";
 import { useCuspQuery, useNow } from "../cusp";
@@ -34,8 +33,8 @@ export function MarketView() {
     <>
       <PageHeader
         eyebrow="market"
-        title="Buy inference forward. Pay one clearing price."
-        description="Bonded providers sell blocks of inference in sealed uniform-price auctions. Claims are SPL tokens: redeem them through the gateway, or resell what you will not use before the window closes."
+        title="Reserve inference capacity, backed by a bond."
+        description="Bonded providers sell blocks of inference for a delivery month: a model, a token quantity and a minimum throughput. A sealed auction sets one price for every winner. Redeem through the gateway; if the provider misses delivery, you are refunded from escrow plus a penalty from its bond."
         actions={
           <>
             <Link className={styles.headerLink} href="/app/provider">
@@ -54,11 +53,7 @@ export function MarketView() {
         <Stat i={2} label="Resale volume" value={s?.resaleVolume} format={usdCompact} hint="claims traded" />
         <Stat i={3} label="Delivered" value={s?.tokensDelivered} format={(n) => tokens(Math.round(n))} hint={s ? `of ${tokens(s.tokensSold)} sold` : undefined} />
         <Stat i={4} label="In escrow" value={s?.escrowHeld} format={usdCompact} hint="released per receipt" />
-        {s && s.avgDiscount == null ? (
-          <Stat i={5} label="Fees collected" value={s.feesCollected} format={usdCompact} hint="5% primary, 1% resale" />
-        ) : (
-          <Stat i={5} label="Avg discount" value={s?.avgDiscount ?? undefined} format={(n) => pct(n)} hint="clearing vs spot" />
-        )}
+        <Stat i={5} label="Bonds posted" value={providers.data ? providers.data.reduce((a, p) => a + p.bond, 0) : undefined} format={usdCompact} hint="pay buyers on a miss" />
       </StatGrid>
 
       <div className={styles.curveRow}>
@@ -231,7 +226,7 @@ function LiveRow({ block: b, provider, bestAsk, now }: { block: Block; provider?
       <td className={ui.num}>
         <div className={ui.cellStack}>
           <span>{price(b.clearingPrice)}</span>
-          <span className={ui.cellSub}>{b.spotPrice ? `−${pct(discount(b.clearingPrice ?? 0, b.spotPrice), 0)} vs spot` : `reserve ${price(b.reservePrice)}`}</span>
+          <span className={ui.cellSub}>reserve {price(b.reservePrice)}</span>
         </div>
       </td>
       <td className={ui.num}>{bestAsk ? price(bestAsk) : <span className={ui.muted}>—</span>}</td>

@@ -8,7 +8,7 @@ import type { Ask, Block, Provider } from "@/lib/cusp";
 import { addr, month, pct, price, relTime, tokens, usd } from "@/lib/cusp/format";
 import { MILLION, resaleProceeds, valueOf } from "@/lib/cusp/math";
 import { MODELS, modelInfo } from "@/lib/cusp/models";
-import { ConnectGate } from "../ConnectGate";
+import { SignInGate } from "../SignInGate";
 import { useAction, useCusp, useCuspQuery, useNow, useSigner } from "../cusp";
 import { ActionButton, Empty, Field, Input, MiniButton, PageHeader, Panel, Rise, Segmented, Select, Stat, StatGrid, cx, ui } from "../ui";
 import { useWalletModal } from "../wallet/WalletButton";
@@ -39,8 +39,8 @@ export function ResaleView() {
     <>
       <PageHeader
         eyebrow="resale"
-        title="Sell what you will not use"
-        description="Unused claims trade on this board until their delivery window closes. Buyers get capacity mid-window; sellers recover cash. Sellers pay a 1% fee."
+        title="Pass on capacity you will not use"
+        description="Claims you will not redeem can be offered here until their delivery window closes, so the capacity goes to someone who needs it mid-window. Sellers pay a 1% fee. Claims are for using inference, not for investment."
       />
       <StatGrid cols={4}>
         <Stat i={0} label="Offers" value={(asks.data ?? []).length} format={(n) => Math.round(n).toString()} hint="open on the board" />
@@ -66,7 +66,7 @@ export function ResaleView() {
             />
           </div>
           <Rise>
-            <Panel title="Offer board" subtitle="Cheapest first. Buying fills at the offer price; the claims land in your wallet." flush>
+            <Panel title="Offer board" subtitle="Cheapest first. Buying fills at the offer price; the claims land in your account." flush>
               {shown.length === 0 ? (
                 <Empty title="No offers">{model === "all" ? "Nobody is selling right now." : `No offers for ${model}.`}</Empty>
               ) : (
@@ -145,9 +145,9 @@ export function ResaleView() {
         <aside className={pages.col}>
           <div className={pages.sticky}>
             <Panel title="Offer your claims" subtitle="List free claims at your price. Cancel any time before they fill.">
-              <ConnectGate title="Connect to sell" body="List claims your wallet holds.">
+              <SignInGate title="Sign in to sell" body="List claims your account holds.">
                 <SellForm preselect={params?.get("sell") ?? undefined} blockById={blockById} />
-              </ConnectGate>
+              </SignInGate>
             </Panel>
           </div>
         </aside>
