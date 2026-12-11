@@ -110,8 +110,18 @@
     0 40px 48px -20px var(--color-shadow-2);
 }
 
-/* Tablet */
+/* Tablet (template): the text block starts 120px down (180px on the contact page) and
+   sits on top; the card spans the page between the 11px edge lines and starts at a fixed
+   offset (300px on legal pages, 408px on contact). */
 @media (max-width: 1199.98px) {
+  .hero {
+    padding-top: 120px;
+  }
+
+  .roomy {
+    padding-top: 180px;
+  }
+
   .corner {
     display: none;
   }
@@ -121,8 +131,17 @@
     max-width: none;
   }
 
+  .textInner {
+    justify-content: flex-start;
+    min-height: 178px;
+  }
+
+  .roomy .textInner {
+    min-height: 226px;
+  }
+
   .card {
-    width: calc(100% - 60px);
+    width: calc(100% - 22px);
   }
 }
 
@@ -141,13 +160,18 @@
     margin: 0 20px;
   }
 
-  .textInner {
+  .roomy {
+    padding-top: 120px;
+  }
+
+  .textInner,
+  .roomy .textInner {
     min-height: 0;
     padding: 0 0 40px;
   }
 
   .card {
-    width: calc(100% - 40px);
-    padding: 10px;
+    width: calc(100% - 22px);
+    padding: 16px;
   }
 }

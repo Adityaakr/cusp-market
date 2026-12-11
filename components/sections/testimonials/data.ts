@@ -2,6 +2,8 @@
  * "Who is asking": three published asks for this kind of instrument, paraphrased.
  * Copy from the CUSP Framer project; sources and dates from the CUSP product doc.
  * None of these organisations is a CUSP customer or endorser, and these are not quotes.
+ * Each card shows the organisation's official mark (public/logos/SOURCES.md) to attribute
+ * the published ask; it does not imply a partnership.
  */
 export type Ask = {
   date: string;
@@ -12,7 +14,8 @@ export type Ask = {
   tabletText?: string;
   org: string;
   source: string;
-  monogram: string;
+  /** Official mark of the organisation, drawn in the 40px author tile. */
+  logo: { src: string; width: number; height: number };
   /** The raised (white) card in the template's middle slot. */
   raised?: boolean;
 };
@@ -33,7 +36,7 @@ export const asks: Ask[] = [
     text: "Asked for transferable capacity receipts and forwards that start with physical delivery, plus a verification layer.",
     org: "Multicoin Capital",
     source: "Shayon Sengupta, published thesis",
-    monogram: "MC",
+    logo: { src: "/logos/multicoin-capital.svg", width: 26, height: 22 },
   },
   {
     date: "Nov 9, 2026",
@@ -42,7 +45,7 @@ export const asks: Ask[] = [
     tabletText: "Listed an open AI inference marketplace with payment channels, provider reputation and model proofs.",
     org: "Solana Foundation",
     source: "Jacob Creech, Request for Startups",
-    monogram: "SF",
+    logo: { src: "/logos/solana-foundation.svg", width: 24, height: 21 },
     raised: true,
   },
   {
@@ -51,6 +54,6 @@ export const asks: Ask[] = [
     text: "Asked for an instrument that pairs a fixed term and compute denomination with transferability.",
     org: "Galaxy Research",
     source: "Lucas Tcheyan, published research",
-    monogram: "GR",
+    logo: { src: "/logos/galaxy.svg", width: 22, height: 22 },
   },
 ];

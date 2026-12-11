@@ -15,16 +15,16 @@ export function LegalPage({ doc }: { doc: LegalDoc }) {
       <InnerHero eyebrow={doc.eyebrow} title={doc.title} description={doc.subtitle}>
         <article className={`${hero.surfaceCard} ${styles.body}`}>
           {doc.blocks.map((block, i) => {
-            if ("h" in block) return <h2 key={i} className={`t-title-24 ${styles.h}`}>{block.h}</h2>;
+            if ("h" in block) return <h2 key={i} className={styles.h}>{block.h}</h2>;
             if ("ul" in block)
               return (
-                <ul key={i} className={`t-body-16 ${styles.ul}`}>
+                <ul key={i} className={`${styles.text} ${styles.ul}`}>
                   {block.ul.map((item) => (
                     <li key={item}>{item}</li>
                   ))}
                 </ul>
               );
-            return <p key={i} className={`t-body-16 ${styles.p}`}>{block.p}</p>;
+            return <p key={i} className={`${styles.text} ${styles.p}`}>{block.p}</p>;
           })}
         </article>
       </InnerHero>

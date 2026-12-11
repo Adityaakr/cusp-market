@@ -30,7 +30,7 @@ export function Testimonials({ id = sectionIds.testimonials }: { id?: string }) 
           }
           description={
             <>
-              {whoIsAsking.descriptionLines[0]} <br className={frame.wideBreak} />
+              {whoIsAsking.descriptionLines[0]} <br className={frame.desktopBreak} />
               {whoIsAsking.descriptionLines[1]}
             </>
           }

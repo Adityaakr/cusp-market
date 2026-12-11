@@ -31,7 +31,7 @@ export const pricingCopy = {
     { id: "example", label: "Example" },
   ] as { id: FeeView; label: string }[],
   badge: "Core fee",
-  cta: { label: "Join the pilot", href: "/contact-us" },
+  cta: { label: "Get started", href: "/contact-us" },
 } as const;
 
 export const feeCards: FeeCard[] = [

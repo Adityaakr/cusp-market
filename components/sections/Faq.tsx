@@ -19,7 +19,7 @@ export function Faq() {
       id={sectionIds.faq}
       label="Frequently asked questions"
       lines="both"
-      className={`${frame.section} ${styles.section}`}
+      className={frame.section}
       innerClassName={frame.inner}
     >
       <FrameLines />

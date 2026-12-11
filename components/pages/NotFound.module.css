@@ -43,8 +43,18 @@
   color: var(--color-black);
 }
 
+/* Phone (template): 100px top and 24px sides, a 160px "404" at 1.1em, 40px gaps. */
 @media (max-width: 809.98px) {
   .section {
-    padding: 120px var(--gutter) 80px;
+    padding: 100px 24px 80px;
+  }
+
+  .content {
+    gap: 40px;
+  }
+
+  .code {
+    font-size: 160px;
+    line-height: 1.1em;
   }
 }

@@ -1,7 +1,7 @@
 /**
  * Final CTA (Framer component Nl0qDHEcm, in the template's page layout).
- * Copy from the CUSP Framer project; the devnet demo steps match the product
- * doc's first build. Appears: eyebrow 0s, heading and text 0.1s, buttons 0.2s.
+ * Copy follows the CUSP Framer project, rewritten for mainnet: the lifecycle steps
+ * match the product doc. Appears: eyebrow 0s, heading and text 0.1s, buttons 0.2s.
  * Rendered on the home page and at the end of every inner page.
  */
 import { Appear } from "@/components/ui/Appear";
@@ -13,10 +13,10 @@ import styles from "./final-cta/FinalCta.module.css";
 import { FrameLines } from "./market/FrameLines";
 
 export const finalCtaCopy = {
-  eyebrow: "devnet first",
-  titleLines: ["Help test the first", "claim lifecycle"],
+  eyebrow: "on solana mainnet",
+  titleLines: ["Lock in inference", "before you need it"],
   description:
-    "The devnet demo bonds a provider, auctions a block, redeems through an agent, resells the rest, then misses a delivery and slashes the bond.",
+    "Providers bond and presell a block, buyers lock a price below spot and redeem through the gateway, unused claims resell, and a missed delivery slashes the bond.",
   primary: primaryCta,
   secondary: { label: "How claims work", href: `/#${sectionIds.features}` },
 } as const;

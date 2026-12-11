@@ -15,8 +15,8 @@ export const contactCopy = {
   eyebrow: "get in touch",
   heading: "Tell us which side you’re on",
   body: "Providers: how much capacity sits idle, and at what price would you presell it? Buyers: what do you spend on open-weight inference each month?",
-  statusLabel: "pilot status",
-  status: "Devnet first",
+  statusLabel: "network",
+  status: "Solana mainnet",
 } as const;
 
 const fields = [

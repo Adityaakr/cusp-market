@@ -7,6 +7,7 @@
  */
 import { AnimatePresence, motion } from "motion/react";
 import { Button } from "@/components/ui/Button";
+import { CornerBrackets } from "@/components/ui/Card";
 import { FeeIcon } from "./FeeIcon";
 import { pricingCopy, type FeeCard, type FeeView } from "./data";
 import { Fit } from "./Fit";
@@ -31,11 +32,13 @@ export function PriceCard({ card, view }: { card: FeeCard; view: FeeView }) {
   const content = card.views[view];
   return (
     <article className={[styles.card, card.featured ? styles.featured : ""].filter(Boolean).join(" ")}>
+      <CornerBrackets />
       <div className={styles.surface}>
         <div className={styles.cardTop}>
           <FeeIcon tone={card.tone} />
           <span className={styles.badge} aria-hidden={!card.featured}>
             {pricingCopy.badge}
+            <CornerBrackets />
           </span>
         </div>
         <div className={styles.block}>

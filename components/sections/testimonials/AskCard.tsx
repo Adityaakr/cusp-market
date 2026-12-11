@@ -57,7 +57,8 @@ export function AskCard({ ask }: { ask: Ask }) {
         </div>
         <figcaption className={styles.author}>
           <span className={styles.avatar} aria-hidden="true">
-            {ask.monogram}
+            {/* Plain <img>: a tiny static SVG mark. The organisation is named beside it. */}
+            <img src={ask.logo.src} alt="" width={ask.logo.width} height={ask.logo.height} draggable={false} />
           </span>
           <span className={styles.who}>
             <span className="t-body-14">{ask.org}</span>

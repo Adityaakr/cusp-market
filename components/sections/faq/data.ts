@@ -7,8 +7,8 @@ export type FaqItem = { id: string; question: string; answer: string; defaultOpe
 
 export const faqCopy = {
   eyebrow: "faq",
-  titleLines: ["How a claim settles,", "and what is unproven"],
-  descriptionLines: ["The mechanism, the risks and the open questions,", "before anything reaches mainnet."],
+  titleLines: ["How a claim settles,", "and what can go wrong"],
+  descriptionLines: ["The mechanism, the risks and the open questions,", "answered plainly."],
 } as const;
 
 /** Two columns, as in the template: left column first, then right. */
@@ -43,15 +43,15 @@ export const faqColumns: FaqItem[][] = [
     },
     {
       id: "live",
-      question: "Is CUSP live?",
+      question: "Is CUSP on mainnet?",
       answer:
-        "Not yet. The first build is one devnet lifecycle: a provider bonds and sells a block, a buyer redeems, a claim resells, and a missed delivery is slashed. A 30-day pilot then tests whether ten buyers will prepay.",
+        "Yes. CUSP is built for Solana mainnet and settles in USDC: a provider bonds and sells a block, a buyer redeems through the gateway, an unused claim resells, and a missed delivery is slashed.",
     },
     {
       id: "risks",
       question: "What are the open risks?",
       answer:
-        "The largest is behavioural: buyers may not prepay or redeem. Legal treatment of transferable prepaid claims is also open, so counsel reviews the structure before any mainnet sale. Nothing here is legal advice.",
+        "The largest is behavioural: buyers may not prepay or redeem. Legal treatment of transferable prepaid claims is also open, so counsel reviews the structure. Nothing here is legal advice.",
     },
   ],
 ];

@@ -106,11 +106,13 @@
   width: 40px;
   height: 40px;
   border-radius: 8px;
-  background: var(--color-black);
-  color: var(--color-white);
-  font-family: var(--font-mono);
-  font-size: 13px;
-  letter-spacing: 0;
+  background: var(--color-white);
+  box-shadow: inset 0 0 0 1px var(--color-border);
+}
+
+.avatar img {
+  display: block;
+  user-select: none;
 }
 
 .who {

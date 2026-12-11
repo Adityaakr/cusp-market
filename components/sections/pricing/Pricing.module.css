@@ -117,7 +117,7 @@
 
 .cardTop {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   justify-content: space-between;
 }
 
@@ -190,13 +190,9 @@
   .short {
     display: inline;
   }
-
-  .price {
-    font-size: 36px;
-  }
 }
 
-/* Phone: cards stack, 40px apart */
+/* Phone: cards stack edge to edge (template "Pricing Group 5": no gap) */
 @media (max-width: 809.98px) {
   .block60 {
     gap: 40px;
@@ -204,7 +200,7 @@
 
   .cards {
     grid-template-columns: minmax(0, 1fr);
-    gap: 40px;
+    gap: 0;
   }
 
   .price {
