@@ -1,0 +1,175 @@
+/* Features (template section lLy4rffpl) and its Value Card component (P65mVVEBn). */
+
+.cards {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  width: 100%;
+  background: var(--color-main-grey);
+}
+
+.slot {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.slot + .slot {
+  margin-left: -1.5px;
+}
+
+/* ---------------- Value Card ---------------- */
+
+.card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
+/* "With Icon" variant: 307px cell, 10px padding, quiet grey fill, 1.5px border. */
+.cardWithSurface {
+  height: 307px;
+  padding: 10px;
+  background: var(--color-bg-alt);
+  border: 1.5px solid var(--color-border);
+}
+
+.cardSurface {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 10px;
+  min-height: 0;
+  padding: 24px;
+  background: var(--color-white);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  box-shadow:
+    0 0 0 1px var(--color-shadow-3),
+    0 16px 24px -12px var(--color-shadow-3),
+    0 32px 32px -20px var(--color-shadow-3),
+    0 40px 48px -20px var(--color-shadow-2);
+}
+
+/* "Default" variant: content in the cell itself, 24px padding, 2px right rule. */
+.cardPlain {
+  justify-content: space-between;
+  gap: 28px;
+  min-height: 307px;
+  padding: 24px;
+  border-right: 2px solid var(--color-border);
+}
+
+.cardTop {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.cardText,
+.cardMain {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.cardTitle {
+  text-wrap: balance;
+}
+
+.cardBody {
+  color: var(--color-black);
+  text-wrap: pretty;
+}
+
+/* ---------------- marketplace add-ons ---------------- */
+
+.addOns {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 40px;
+  width: 100%;
+}
+
+/* Narrower than the main header (which the template stretches to full width). */
+.addOns .addOnsHeader {
+  max-width: var(--header-width);
+}
+
+.addOnCards {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  width: 100%;
+  background: var(--color-main-grey);
+  border: 1.5px solid var(--color-border);
+}
+
+.addOnSlot {
+  min-width: 0;
+}
+
+.addOnSlot:last-child .cardPlain {
+  border-right: 0;
+}
+
+/* Tablet: cards stack; the template's tablet card is 220px tall. */
+@media (max-width: 1199.98px) {
+  .cards {
+    flex-direction: column;
+  }
+
+  .slot + .slot {
+    margin-left: 0;
+    margin-top: -1.5px;
+  }
+
+  .cardWithSurface {
+    height: 220px;
+  }
+
+  .addOnCards {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .addOnSlot:nth-child(2n) .cardPlain {
+    border-right: 0;
+  }
+
+  .addOnSlot:nth-child(-n + 2) .cardPlain {
+    border-bottom: 2px solid var(--color-border);
+  }
+
+  .cardPlain {
+    min-height: 260px;
+  }
+}
+
+/* Phone: "Mobile with icon" variant, 260px tall. */
+@media (max-width: 809.98px) {
+  .cardWithSurface {
+    height: 260px;
+  }
+
+  .addOnCards {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .cardPlain {
+    min-height: 0;
+    border-right: 0;
+  }
+
+  .addOnSlot:not(:last-child) .cardPlain {
+    border-bottom: 2px solid var(--color-border);
+  }
+}
+
+/* Balance the two-line add-ons title so no single word sits alone on line two. */
+.addOnsHeader h3 {
+  text-wrap: balance;
+}
