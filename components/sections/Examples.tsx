@@ -31,23 +31,23 @@ const examples = [
     icon: 1 as const,
     iconColor: pixelTone.violet,
     title: "CUSP Curve",
-    body: "Clearing and resale prices by model and delivery month: a forward price for inference built from real prepaid trades.",
-    tags: ["Forward price", "Clearing", "Resale"],
+    body: "Clearing prices by model and delivery month: what reserved inference has cost, built from real prepaid trades.",
+    tags: ["Forward price", "Clearing", "By month"],
     caption: "Built from prepaid trades",
     image: <CurveMock />,
     imageLabel:
-      "CUSP Curve for one open-weight model and one delivery month: spot reference $0.40, auction clearing $0.30, resale by buyer A $0.33 per 1M tokens. Illustrative values.",
+      "CUSP Curve for one open-weight model: spot reference $0.40, auction clearing $0.30 this month and $0.31 next month, per 1M tokens. Illustrative values.",
   },
   {
     icon: 3 as const,
     iconColor: pixelTone.green,
     title: "Claim lifecycle",
-    body: "Five steps onchain: register and bond, auction a block, redeem through an agent, resell the remainder, and slash any missed delivery.",
+    body: "Five steps onchain: register and bond, auction a block, redeem through an agent, settle the window, and slash any missed delivery.",
     tags: ["Solana", "Anchor", "USDC"],
     caption: "One full claim lifecycle",
     image: <DemoMock />,
     imageLabel:
-      "Claim lifecycle checklist: register and bond, auction a block, redeem through an agent, resell the remainder, slash a missed delivery.",
+      "Claim lifecycle checklist: register and bond, auction a block, redeem through an agent, settle the window, slash a missed delivery.",
   },
 ];
 

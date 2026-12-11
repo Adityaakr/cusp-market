@@ -2,12 +2,12 @@
 
 /**
  * Coded stand-in for the template's dashboard screenshot, drawn as the CUSP app with an
- * agent at work: the prompt in the hero input ("Buy 500M Llama 3.3 70B tokens for
- * January") runs through a sealed auction, mints the claim token, and redeems through
- * the gateway with a verified-model receipt. Names and layout follow the app's screens
- * (Market, Resale, Portfolio, Gateway, Score; claim symbols like cL70-JAN27-1). Prices
- * follow the product doc's worked example ($0.40 spot, $0.30 clearing); every figure
- * is illustrative and the window says so.
+ * agent at work: the prompt in the hero input (heroPrompt) runs through a sealed
+ * auction, mints the claim token, and redeems through the gateway with a provider-signed
+ * receipt. Names and layout follow the app's screens (Models, Market, Portfolio, Gateway,
+ * Providers; claim symbols like cDSF-JAN27-1). Prices follow the product doc's worked
+ * example ($0.30 clearing); every figure is illustrative and the window says so. The
+ * story is reserving and using capacity, never resale (consumption-only marketing).
  *
  * Drawn at the template's 956x320 size and scaled:
  * - "fit": scale to the container width (tablet)
@@ -20,17 +20,18 @@ import { motion, useReducedMotion } from "motion/react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { LogoMark } from "@/components/layout/Logo";
 import { springScrollTransform } from "@/lib/tokens";
+import { heroPrompt } from "./ChatCard";
 import styles from "./DashboardMock.module.css";
 
 const W = 956;
 const H = 320;
 
-const nav = ["Market", "Resale", "Portfolio", "Gateway", "Score"];
+const nav = ["Models", "Market", "Portfolio", "Gateway", "Providers"];
 
 const runs = [
-  { title: "Buy L70 · Jan", meta: "cleared $0.30", tone: styles.toneBlue, active: true },
+  { title: "Reserve DSF · Jan", meta: "cleared $0.30", tone: styles.toneBlue, active: true },
   { title: "Redeem via gateway", meta: "receipts signing", tone: styles.toneGreen },
-  { title: "Resell remainder", meta: "queued for Jan 20", tone: styles.toneYellow },
+  { title: "Settle window", meta: "on Jan 31", tone: styles.toneYellow },
 ];
 
 type Step = { text: ReactNode; state: "done" | "live" };
@@ -48,7 +49,7 @@ const steps: Step[] = [
     state: "done",
     text: (
       <>
-        Auction cleared at <b>$0.30</b> / 1M, 25% below <b>$0.40</b> spot
+        Auction cleared at <b>$0.30</b> / 1M, one price for every winner
       </>
     ),
   },
@@ -56,7 +57,7 @@ const steps: Step[] = [
     state: "done",
     text: (
       <>
-        Minted <b>500M cL70-JAN27-1</b> to the agent wallet, $150 paid
+        Minted <b>500M cDSF-JAN27-1</b> to the agent’s account, $150 paid
       </>
     ),
   },
@@ -139,7 +140,7 @@ function Window() {
           <div className={styles.main}>
             <div className={styles.outgoing}>
               <span className={styles.tag}>you</span>
-              <span className={styles.bubble}>Buy 500M Llama 3.3 70B tokens for January</span>
+              <span className={styles.bubble}>{heroPrompt}</span>
             </div>
             <div className={styles.incoming}>
               <span className={`${styles.tag} ${styles.tagAgent}`}>agent</span>
@@ -155,11 +156,11 @@ function Window() {
             <div className={styles.receipt}>
               <span className={styles.receiptHead}>
                 <span>Receipt #0412</span>
-                <span className={styles.verified}>model verified</span>
+                <span className={styles.verified}>provider signed</span>
               </span>
               <span className={styles.receiptRow}>
                 <span>Model</span>
-                <b>Llama 3.3 70B</b>
+                <b>DeepSeek V4.1 Flash</b>
               </span>
               <span className={styles.receiptRow}>
                 <span>Latency</span>
@@ -178,10 +179,10 @@ function Window() {
               <span className={`${styles.composerCell} ${styles.composerMid}`}>
                 <span className={styles.composerGroup}>
                   <span className={styles.squareLg}>+</span>
-                  <span className={styles.composerHint}>Ask the agent to redeem, resell or settle</span>
+                  <span className={styles.composerHint}>Ask the agent to reserve, redeem or settle</span>
                 </span>
                 <span className={styles.composerGroup}>
-                  <span className={`${styles.squareLg} ${styles.composerMono}`}>L70</span>
+                  <span className={`${styles.squareLg} ${styles.composerMono}`}>DSF</span>
                   <span className={`${styles.squareLg} ${styles.squareDark}`}>
                     <svg width="10" height="10" viewBox="0 0 10 10" fill="none" aria-hidden="true">
                       <path d="M5 8.5v-7M2 4l3-2.5L8 4" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" />

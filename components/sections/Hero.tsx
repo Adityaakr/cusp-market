@@ -28,10 +28,10 @@ import { HeroGrid } from "./hero/HeroGrid";
 import styles from "./hero/Hero.module.css";
 
 export const heroCopy = {
-  eyebrow: "inference claims on Solana",
-  titleLines: ["The forward market", "for inference"],
+  eyebrow: "reserved inference on Solana",
+  titleLines: ["Reserved inference,", "backed by a bond"],
   description:
-    "Bonded providers presell inference capacity as claim tokens. Buyers redeem them for inference, and unused claims trade.",
+    "Reserve a month of open-weight model capacity at one auction price. If the provider misses delivery, you are refunded from escrow and paid a penalty from its bond.",
   primary: primaryCta,
   secondary: { label: "How claims work", href: `/#${sectionIds.features}` },
 } as const;

@@ -1,7 +1,8 @@
 /**
  * Integrations (template section AIv8srfiR): a one-line label over a wordmark
  * ticker with faded edges. The CUSP Framer project uses text wordmarks, not partner
- * logos: these are the rails and standards the product doc names, not partners.
+ * logos: these are the rails and standards this build uses, not partners. x402 and the
+ * Foundation's payment-channel program join the list when the spot rail ships (M3).
  */
 import { Section } from "@/components/ui/Section";
 import { sectionIds } from "@/lib/site";
@@ -10,14 +11,14 @@ import { Ticker } from "./product/Ticker";
 import styles from "./product/Integrations.module.css";
 
 const standards = [
-  "Solana Payment Channels",
-  "x402",
+  "Payment channels",
   "USDC",
   "SPL Token",
   "Anchor",
   "OpenAI-compatible API",
   "LiteSVM",
-  "Codama",
+  "Ed25519 receipts",
+  "Wallet Standard",
 ];
 
 export function Integrations() {

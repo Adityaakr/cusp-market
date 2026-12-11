@@ -48,7 +48,7 @@ const stripLogos: StripLogo[] = [
 ];
 
 export const clientLogos = {
-  label: "Works with the providers and rails builders already use",
+  label: "Where open-weight inference and onchain payments run today",
   logos: stripLogos,
 };
 
@@ -58,7 +58,7 @@ export const problem = {
   eyebrow: "the problem",
   titleLines: ["Inference has no", "forward market"],
   description:
-    "Buyers cannot lock capacity or resell what they do not use. Providers cannot raise cash against future delivery.",
+    "Buyers cannot reserve next month’s capacity with anything behind it. Providers cannot raise cash against future delivery.",
   versions: [
     {
       kind: "dropped",
@@ -105,7 +105,7 @@ export const features = {
   eyebrow: "the claim",
   titleLines: ["One claim, from bond", "to settlement"],
   description:
-    "A prepaid, transferable right to a block of inference: a named model, a token quantity, a delivery month and a minimum throughput.",
+    "A prepaid right to a block of inference: a named model, a token quantity, a delivery month and a minimum throughput.",
   cards: [
     {
       icon: "1",
@@ -119,7 +119,7 @@ export const features = {
       accent: "green",
       title: "Sealed auction",
       text: "Each block sells in a sealed uniform-price auction. Buyers pay USDC into escrow.",
-      note: "The discount to spot is discovered, not assumed.",
+      note: "Every winning bid pays the same clearing price.",
     },
     {
       icon: "2",
@@ -131,8 +131,8 @@ export const features = {
     {
       icon: "4",
       accent: "violet",
-      title: "Resell or refund",
-      text: "Unused claims resell until the window closes. Misses are refunded, plus a bond penalty.",
+      title: "Refund on a miss",
+      text: "When the window closes, undelivered claims are refunded from escrow, plus a bond penalty.",
       note: "Non-delivery costs more than delivery.",
     },
   ] satisfies ValueCardCopy[],
@@ -154,7 +154,7 @@ export const useCases = {
   eyebrow: "use cases",
   titleLines: ["Built for both sides", "of the trade"],
   descriptionLines: [
-    "Providers presell capacity, buyers lock a price below spot,",
+    "Providers presell capacity, buyers reserve it ahead,",
     "and the market gets a forward price for inference.",
   ],
   items: [
@@ -170,7 +170,7 @@ export const useCases = {
       number: "002",
       label: "For buyers",
       title: "For buyers",
-      text: "A price below spot, a throughput floor and an exit through resale. Each claim names a model, a token quantity, a delivery month and a minimum throughput, and unused claims trade on an order book until the delivery window closes.",
+      text: "Reserved capacity, a throughput floor and a bond behind delivery. Each claim names a model, a token quantity, a delivery month and a minimum throughput, and a missed delivery is refunded from escrow with a penalty from the bond.",
       icon: "3",
       accent: "blue",
     },
@@ -178,7 +178,7 @@ export const useCases = {
       number: "003",
       label: "For the market",
       title: "For the market",
-      text: "A traded forward price for inference, which no scraped index provides. CUSP Curve records clearing and resale prices by model and delivery month, built from real prepaid trades.",
+      text: "A traded forward price for inference, which no scraped index provides. CUSP Curve records clearing prices by model and delivery month, built from real prepaid trades.",
       icon: "1",
       accent: "green",
     },

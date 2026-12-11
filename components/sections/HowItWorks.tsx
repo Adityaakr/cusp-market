@@ -42,8 +42,8 @@ const steps = [
   },
   {
     badge: "STEPS 5–6",
-    title: "Resell and settle",
-    body: "Unused claims trade until the window closes. Then undelivered claims are refunded, the bond pays a penalty and the Score updates.",
+    title: "Settle the window",
+    body: "When the window closes, undelivered claims are refunded from escrow, the bond pays a penalty and the provider's Score updates.",
     caption: "The window closes, then settlement",
     mock: <SettleMock />,
     size: mockupSize.settle,

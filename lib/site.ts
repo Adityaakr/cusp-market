@@ -44,7 +44,7 @@ export const brand = {
   name: "CUSP",
   tagline: "The forward market for inference on Solana",
   description:
-    "CUSP is a forward market for inference on Solana. Bonded providers presell capacity as claim tokens, and buyers redeem them or resell what they do not use.",
+    "CUSP is reserved inference on Solana. Bonded providers presell capacity for a delivery month, buyers redeem it through one gateway, and a missed delivery is refunded with a penalty from the bond.",
 } as const;
 
 export const footerColumns: { label: string; links: NavLink[] }[] = [

@@ -13,13 +13,13 @@ import { DotGridIcon, SparkleIcon, WaveformIcon } from "@/components/ui/Icons";
 import styles from "./Hero.module.css";
 
 const tabs: { label: string; tone: BadgeTone }[] = [
-  { label: "Buy", tone: "blue" },
+  { label: "Reserve", tone: "blue" },
   { label: "Redeem", tone: "green" },
-  { label: "Resell", tone: "yellow" },
+  { label: "Verify", tone: "yellow" },
   { label: "Settle", tone: "violet" },
 ];
 
-export const heroPrompt = "Buy 500M Llama 3.3 70B tokens for January";
+export const heroPrompt = "Reserve 500M DeepSeek V4.1 Flash for Jan";
 
 const START_DELAY = 700; // ms, after the card has appeared
 const PER_CHAR = 38; // ms

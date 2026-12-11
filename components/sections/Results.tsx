@@ -4,8 +4,10 @@
  * Left: a white case card (logo, title, body, note, Main Button).
  * Right: a title row with a pixel icon and toolbar, two animated stat cells, and a
  * bottom cell with a slow ticker of figure tiles.
- * Every number is the product doc's illustrative worked example (1,000M tokens,
- * spot $0.40, clearing $0.30), labelled as such; none is a quote or a customer result.
+ * Every number is the product doc's illustrative worked example (1,000M tokens cleared
+ * at $0.30), labelled as such; none is a quote or a customer result. The example is
+ * about using reserved capacity and what a missed delivery pays, never resale gains
+ * (consumption-only marketing).
  */
 import { LogoMark } from "@/components/layout/Logo";
 import { Button } from "@/components/ui/Button";
@@ -22,10 +24,10 @@ import styles from "./product/Results.module.css";
 
 const stats = [
   {
-    label: "Below spot for buyer A",
-    to: 27.2,
-    decimals: 1,
-    body: "A’s net cost per 1M tokens used, after resale, against the $0.40 spot reference.",
+    label: "Penalty on a miss",
+    to: 50,
+    decimals: 0,
+    body: "Each undelivered token is refunded at the clearing price, and the bond pays half as much again.",
   },
   {
     label: "Advance at sale",
@@ -42,9 +44,8 @@ const figures = [
   { value: "$60", label: "bond" },
   { value: "$15", label: "CUSP fee" },
   { value: "$285", label: "provider net" },
-  { value: "$49.005", label: "resale" },
-  { value: "$45", label: "refund" },
-  { value: "27.2%", label: "below spot" },
+  { value: "$30", label: "refund" },
+  { value: "$15", label: "penalty" },
 ];
 
 export function Results() {
@@ -73,12 +74,12 @@ export function Results() {
                 <span>CUSP</span>
               </p>
               <div className={styles.caseText}>
-                <h3 className="t-title-24">Buyer A’s block</h3>
+                <h3 className="t-title-24">Buyer A’s January</h3>
                 <p className="t-body-14">
-                  Buys 600M tokens for $180, uses 450M and resells 150M at $0.33 per 1M. After the 1% resale fee, A
-                  receives $49.005.
+                  Wins 600M tokens of January capacity at $0.30 per 1M, $180 paid once, and redeems them through the
+                  gateway all month at the block’s minimum throughput.
                 </p>
-                <p className="t-body-12">Net cost $130.995, or $0.2911 per 1M tokens used.</p>
+                <p className="t-body-12">The price is fixed for the month. What the provider fails to deliver comes back with a penalty.</p>
                 <div className={styles.caseButton}>
                   <Button href="/contact-us">Get started</Button>
                 </div>
@@ -91,8 +92,8 @@ export function Results() {
               <CornerBrackets />
               <PixelIcon name={4} size={32} color={pixelTone.violet} className={styles.topIcon} />
               <div className={styles.topText}>
-                <h3 className="t-title-20">Spot $0.40, cleared at $0.30</h3>
-                <p className="t-body-12">Per 1M tokens: 25% below spot, checked with decimal precision.</p>
+                <h3 className="t-title-20">One clearing price: $0.30</h3>
+                <p className="t-body-12">Per 1M tokens, paid by every winning bid, checked with decimal precision.</p>
               </div>
               <div className={styles.toolbar} aria-hidden="true">
                 <PixelIcon name={2} size={16} color={pixelTone.black} />

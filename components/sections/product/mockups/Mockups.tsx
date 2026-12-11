@@ -178,7 +178,7 @@ export function SettleMock() {
             <path d="M20 12a8 8 0 1 1-2.3-5.7" />
             <path d="M20 4v5h-5" />
           </svg>
-          Resell 150M
+          Claim $45
         </div>
         <div className={s.ic} aria-hidden="true">
           <svg width="14" height="14" viewBox="0 0 24 24" {...stroke}>
@@ -311,10 +311,10 @@ export function CurveMock() {
             <td className={s.num}>$0.30</td>
           </tr>
           <tr>
-            <td style={{ color: "#b8b8b8" }}>Resale, buyer A</td>
-            <td style={{ color: "#c8c8c8" }}>Order book</td>
+            <td style={{ color: "#b8b8b8" }}>Auction clearing, next month</td>
+            <td style={{ color: "#c8c8c8" }}>Primary</td>
             <td className={s.num} style={{ color: "#b8b8b8" }}>
-              $0.33
+              $0.31
             </td>
           </tr>
         </tbody>
@@ -330,7 +330,7 @@ const demoSteps = [
   "Register and bond",
   "Auction a block",
   "Redeem through an agent",
-  "Resell the remainder",
+  "Settle the window",
   "Slash a missed delivery",
 ];
 const demoColors = ["#8f8f8f", "#8f8f8f", "#8f8f8f", "#c4c4c4", "#d9d9d9"];

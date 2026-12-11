@@ -25,7 +25,7 @@ settling…
 
 output:
 + escrow released on delivery
-+ unused claims resold
++ receipts signed per request
 + misses refunded, bond pays penalty
 
 status: window settled ✓`;

@@ -6,9 +6,10 @@
  * Built from two native template patterns: one Examples card (the gateway, with a
  * mockup) over a Features-style card grid for the other five add-ons.
  *
- * Content rule: nothing here is live. Items the product doc describes but has not
- * built are marked "Planned"; the open-source funding route, which the doc does not
- * describe, is marked "Roadmap". Third parties appear only as the doc attributes them.
+ * Content rule: nothing here is on a public network. "Built" means the CUSP program and
+ * gateway implement it and the local stack (scripts/e2e.sh) exercises it, before any audit;
+ * "Partly built" says which half exists; "Planned" is not built. Third parties appear only
+ * as the doc attributes them.
  */
 import { Appear } from "@/components/ui/Appear";
 import { CornerBrackets } from "@/components/ui/Card";
@@ -26,7 +27,7 @@ import styles from "./product/OpenMarketplace.module.css";
 /** Anchor id for this section (kept local so the shared lib/site.ts stays untouched). */
 export const openMarketplaceId = "open-marketplace";
 
-type Status = "Planned" | "Roadmap";
+type Status = "Built" | "Partly built" | "Planned";
 
 function StatusPill({ status }: { status: Status }) {
   return (
@@ -49,41 +50,41 @@ const addOns: {
     icon: 4,
     color: pixelTone.green,
     title: "Open, bonded entry",
-    body: "Providers join by registering an endpoint and posting a USDC bond, with no central listing process. A missed delivery is refunded and paid for from the bond.",
-    note: "The registry holds providers, endpoints, models and bonds.",
-    status: "Planned",
+    body: "Providers join by registering an endpoint and posting a USDC bond, with no central listing process. A missed delivery is refunded from escrow and paid for from the bond.",
+    note: "The program's registry holds providers, endpoints, models and bonds.",
+    status: "Built",
   },
   {
     icon: 1,
     color: pixelTone.violet,
     title: "Verified inference",
-    body: "Check which model actually served a request: random spot checks against reference outputs, plus hardware attestation where a provider offers it.",
-    note: "Output tests alone are unreliable, so the bond carries the weight.",
-    status: "Planned",
+    body: "Spot checks compare sampled responses with reference outputs for the declared model, and each provider's page splits what CUSP measured from what the provider only declares.",
+    note: "One CUSP attestor runs the checks today. Hardware attestation is shown as declared until CUSP verifies quotes.",
+    status: "Partly built",
   },
   {
     icon: 2,
     color: pixelTone.blue,
     title: "Reputation from the Score",
-    body: "The CUSP Score tracks each provider’s share delivered, uptime, latency and spot check pass rate, so useful services earn a public reputation.",
-    note: "The Score logger starts first, against public x402 endpoints.",
-    status: "Planned",
+    body: "The program computes each provider's Score from share delivered, uptime, latency and spot checks passed, so a record builds from the day it registers and cannot be backdated.",
+    note: "Uptime, latency and spot checks come from the CUSP attestor.",
+    status: "Built",
   },
   {
     icon: 3,
     color: pixelTone.yellow,
     title: "Payment-channel settlement",
-    body: "Frequent inference usage settles through Solana payment channels as signed vouchers, claimed onchain in batches, while CUSP handles identity, reputation and verification.",
-    note: "If claim tokens do not fit the channel program, a CUSP gateway burns claims against vouchers.",
-    status: "Planned",
+    body: "Each request carries a voucher signed by the buyer's session key. The provider claims the latest voucher on chain, so tokens settle in batches instead of one transaction per call.",
+    note: "Pay-as-you-go spot payments over x402 come with the spot gateway.",
+    status: "Built",
   },
   {
     icon: 2,
     color: pixelTone.violet,
-    title: "Funding for open models",
-    body: "Usage tracked per model could give open-source model developers a route to funding their next release.",
-    note: "An idea for later, not part of the product today.",
-    status: "Roadmap",
+    title: "Royalties for open models",
+    body: "Each registered model names its developer's wallet and a fee share. Part of the fee on every primary sale is paid to that wallet on chain.",
+    note: "The share is set per model, under a cap in the program's config.",
+    status: "Built",
   },
 ];
 
@@ -103,7 +104,7 @@ export function OpenMarketplace() {
           description={
             <>
               Choose, verify and pay inference providers through one interface.
-              <br className={examplesStyles.br} /> These add-ons are planned on top of the claim market; none is live
+              <br className={examplesStyles.br} /> Built and tested on a local Solana validator, before audit. None is on a public network
               yet.
             </>
           }
@@ -114,11 +115,11 @@ export function OpenMarketplace() {
             icon={3}
             iconColor={pixelTone.blue}
             title="One gateway to every provider"
-            body="One OpenAI-compatible endpoint to choose a model and provider, check what served each request, and pay per call. Claims redeem through the same gateway."
+            body="One OpenAI-compatible endpoint to choose a model and provider, get a provider-signed receipt for each request, and pay by voucher. Reserved claims redeem through the same gateway."
             tags={["Access", "Pricing", "Redemption"]}
             caption="One interface, many bonded providers"
-            status={<StatusPill status="Planned" />}
-            imageLabel="Planned CUSP gateway: one OpenAI-compatible request routed to one of several bonded provider endpoints, with a spot check and a payment-channel voucher per request."
+            status={<StatusPill status="Built" />}
+            imageLabel="CUSP gateway: one OpenAI-compatible request routed to one of several bonded provider endpoints, paid with a payment-channel voucher and answered with a signed receipt."
             image={
               <ScaleToFit
                 width={mockupSize.example.width}

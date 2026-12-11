@@ -1,5 +1,6 @@
 /**
- * FAQ copy: the six questions and answers in the CUSP Framer project, verbatim,
+ * FAQ copy: the six questions in the CUSP Framer project, with answers corrected to
+ * what is built (nothing is on mainnet; claim transferability is open decision K7),
  * three per column as in the template. Questions about the marketplace add-ons
  * live in the Open Marketplace section, the one section the template does not have.
  */
@@ -18,7 +19,7 @@ export const faqColumns: FaqItem[][] = [
       id: "claim",
       question: "What is a CUSP claim?",
       answer:
-        "A prepaid, transferable right to a block of inference: a named model, a token quantity, a delivery month and a minimum throughput. Each block is one SPL token series on Solana.",
+        "A prepaid right to a block of inference: a named model, a token quantity, a delivery month and a minimum throughput. In the current build each block is one SPL token series on Solana.",
       defaultOpen: true,
     },
     {
@@ -39,19 +40,19 @@ export const faqColumns: FaqItem[][] = [
       id: "model",
       question: "How do buyers know which model served?",
       answer:
-        "Random spot checks against reference outputs, plus hardware attestation where a provider offers it. Output tests alone are unreliable, so the slashable bond carries the weight.",
+        "A CUSP attestor spot-checks sampled responses against reference outputs. Hardware attestation is shown as the provider’s declaration until CUSP verifies quotes. Output tests alone are unreliable, so the slashable bond carries the weight.",
     },
     {
       id: "live",
       question: "Is CUSP on mainnet?",
       answer:
-        "Yes. CUSP is built for Solana mainnet and settles in USDC: a provider bonds and sells a block, a buyer redeems through the gateway, an unused claim resells, and a missed delivery is slashed.",
+        "Not yet. The program, gateway and app run end to end on a local Solana validator, settling in test USDC: a provider bonds and sells a block, a buyer redeems through the gateway, and a missed delivery is slashed. Mainnet comes after an external audit.",
     },
     {
       id: "risks",
       question: "What are the open risks?",
       answer:
-        "The largest is behavioural: buyers may not prepay or redeem. Legal treatment of transferable prepaid claims is also open, so counsel reviews the structure. Nothing here is legal advice.",
+        "The largest is behavioural: buyers may not prepay or redeem. The legal treatment of prepaid claims, including whether they can change hands, is also open, so counsel reviews the structure. Nothing here is legal advice.",
     },
   ],
 ];

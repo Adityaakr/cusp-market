@@ -23,7 +23,7 @@ const jetbrainsMono = JetBrains_Mono({ subsets: ["latin"], variable: "--font-jet
 export const metadata: Metadata = {
   title: `${brand.name}: the forward market for inference on Solana`,
   description:
-    "CUSP is a forward market for inference: bonded providers presell capacity as tokens, buyers redeem them for inference, and unused claims trade.",
+    "CUSP is reserved inference on Solana: bonded providers presell capacity, buyers redeem it through one gateway, and a missed delivery is refunded with a penalty from the bond.",
 };
 
 export const viewport: Viewport = {
