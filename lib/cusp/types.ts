@@ -1,9 +1,9 @@
 /**
  * CUSP data types and the client interface the app codes against.
  *
- * The protocol worker's typed client (`sdk/`, `CuspClient`) implements the same
- * shape against the Solana programs. Until it lands, `lib/cusp/local.ts`
- * implements it in memory. `lib/cusp/index.ts` picks one with
+ * Two implementations: `lib/cusp/local.ts` (in memory, in the browser) and
+ * `lib/cusp/chain.ts` (the CUSP program on a local validator through `@cusp/sdk`,
+ * plus the CUSP gateway). `lib/cusp/index.ts` picks one with
  * NEXT_PUBLIC_CUSP_MODE=local|chain.
  *
  * Units, used everywhere:
@@ -23,6 +23,16 @@ export type CuspSigner = {
   publicKey: Address;
   /** Ed25519 signature over raw bytes. Wallets without message signing omit it. */
   signMessage?: (message: Uint8Array) => Promise<Uint8Array>;
+  /** Transaction signing, from the wallet adapter. Chain mode needs it for every write. */
+  wallet?: TxSigner;
+};
+
+/** The wallet-adapter signing pair, kept loose so either web3.js copy fits. */
+export type TxSigner = {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  signTransaction: (tx: any) => Promise<any>;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  signAllTransactions: (txs: any[]) => Promise<any[]>;
 };
 
 export type ProviderStatus = "active" | "unbonding" | "slashed";
@@ -67,6 +77,8 @@ export type Provider = {
   status: ProviderStatus;
   registeredAt: number;
   record: ProviderRecord;
+  /** The CUSP Score as the program computes it, 0-100; null while unrated. Absent in local mode. */
+  score?: number | null;
 };
 
 export type BlockStatus =
@@ -85,8 +97,10 @@ export type BlockStatus =
 export type Block = {
   id: string;
   providerId: string;
-  /** Claim token mint (a symbol in local mode). */
+  /** Claim token symbol, e.g. cL70-DEC26-5. */
   mint: string;
+  /** Claim token mint address (chain mode). */
+  mintAddress?: string;
   model: string;
   /** Tokens offered. */
   quantity: number;
@@ -96,8 +110,8 @@ export type Block = {
   minTpm: number;
   /** Lowest clearing price the provider accepts, USDC per 1M. */
   reservePrice: number;
-  /** Provider's own spot price for the model, USDC per 1M (for the discount). */
-  spotPrice: number;
+  /** Provider's own spot price for the model, USDC per 1M (for the discount). Null when unknown (chain mode). */
+  spotPrice: number | null;
   /** Bond share of proceeds, e.g. 0.2. */
   bondShare: number;
   status: BlockStatus;
@@ -144,6 +158,8 @@ export type Bid = {
   committedAt: number;
   /** Wallet signature over the commitment, base58, when the wallet can sign. */
   signature?: string;
+  /** The salt behind the commitment, returned to the bidder only (keep it to reveal). */
+  salt?: string;
   revealed?: { price: number; quantity: number };
   status: BidStatus;
   /** Tokens won at clearing. */
@@ -189,7 +205,8 @@ export type Fill = {
   at: number;
 };
 
-export type ChannelStatus = "open" | "closed";
+/** `closing`: close requested; unspent claims return after the dispute period. */
+export type ChannelStatus = "open" | "closing" | "closed";
 
 export type Channel = {
   id: string;
@@ -205,6 +222,8 @@ export type Channel = {
   sessionKey: Address;
   openedAt: number;
   closedAt?: number;
+  /** When a `closing` channel can be closed. */
+  closableAt?: number;
   status: ChannelStatus;
 };
 
@@ -293,8 +312,8 @@ export type MarketStats = {
   escrowHeld: number;
   bondsPosted: number;
   feesCollected: number;
-  /** Average discount of clearing price to provider spot, 0..1. */
-  avgDiscount: number;
+  /** Average discount of clearing price to provider spot, 0..1. Null when spot prices are unknown. */
+  avgDiscount: number | null;
 };
 
 export type ModelUsage = {
@@ -305,6 +324,10 @@ export type ModelUsage = {
   tokensSold: number;
   requests: number;
   providers: number;
+  /** Chain mode: the developer's payout route and what it has earned. */
+  developerAddress?: Address;
+  devShareBps?: number;
+  devEarned?: number;
 };
 
 /** A finished write. `signature` is the transaction signature in chain mode. */
@@ -331,6 +354,11 @@ export type ListBlockInput = {
 
 export type CommitBidInput = {
   blockId: string;
+  /** The bid behind the commitment. Local mode checks the commitment against them; chain mode seals them itself. */
+  price: number;
+  quantity: number;
+  /** 32 bytes, hex. */
+  salt: string;
   commitment: string;
   deposit: number;
   signature?: string;
@@ -356,10 +384,18 @@ export type RedeemResult = {
   upstream: boolean;
 };
 
+/** One check on a served response, as the gateway session ran it. */
+export type ReceiptCheck = { label: string; ok: boolean | null; detail: string };
+
 export interface CuspClient {
   readonly mode: CuspMode;
   /** Human label for where data comes from. */
   readonly network: string;
+  /** Whether requestUsdc works here: the in-memory market and the local stack's faucet. */
+  readonly hasFaucet: boolean;
+
+  /** The market clock in ms: the chain clock in chain mode, the demo clock in local mode. */
+  now(): number;
 
   /** Called after any state change. Returns an unsubscribe function. */
   subscribe(listener: () => void): () => void;
@@ -411,7 +447,9 @@ export interface CuspClient {
   /** Permissionless: settle a block whose delivery window has ended. */
   settleBlock(blockId: string): Promise<TxResult<Block>>;
 
-  // Devnet helpers
-  /** Test USDC from the local faucet. */
+  // Local faucet
+  /** USDC (and, on chain, SOL for fees) from the local faucet, where one exists (see hasFaucet). */
   requestUsdc(owner: Address, amount: number): Promise<TxResult<number>>;
+  /** Funds a wallet this market has never seen, once. Returns the new USDC balance, or null if not granted. */
+  welcome(owner: Address): Promise<number | null>;
 }

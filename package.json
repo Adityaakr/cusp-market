@@ -4,12 +4,15 @@
   "private": true,
   "scripts": {
     "dev": "next dev",
+    "dev:chain": "bash scripts/dev-chain.sh",
     "build": "next build",
     "start": "next start",
     "typecheck": "tsc --noEmit",
     "test:cusp": "node --test lib/cusp/math.test.mts"
   },
   "dependencies": {
+    "@anchor-lang/core": "^1.2.2",
+    "@cusp/sdk": "file:sdk",
     "@noble/curves": "^2.5.0",
     "@noble/hashes": "^2.5.0",
     "@solana/wallet-adapter-base": "^0.9.28",

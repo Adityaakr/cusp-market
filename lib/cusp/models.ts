@@ -22,6 +22,20 @@ export const MODELS: ModelInfo[] = [
   { name: "Mistral Small 3.2", developer: "Mistral AI", code: "MS3", spot: 0.2, color: "rgb(240, 170, 0)" },
 ];
 
+const registered = new Map<string, ModelInfo>();
+
+/**
+ * Chain mode reads models from the on-chain registry: give each one outside the local catalog a
+ * palette colour, in registry order, so two models never share a colour until the palette runs out.
+ */
+export function registerModels(names: string[]) {
+  for (const name of names) {
+    if (registered.has(name) || MODELS.some((m) => m.name === name)) continue;
+    const color = MODELS[registered.size % MODELS.length].color;
+    registered.set(name, { name, developer: "Unknown", code: "X", spot: 0.3, color });
+  }
+}
+
 export function modelInfo(name: string): ModelInfo {
-  return MODELS.find((m) => m.name === name) ?? { name, developer: "Unknown", code: "X", spot: 0.3, color: "rgb(104,104,104)" };
+  return MODELS.find((m) => m.name === name) ?? registered.get(name) ?? { name, developer: "Unknown", code: "X", spot: 0.3, color: "rgb(104,104,104)" };
 }

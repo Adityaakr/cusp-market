@@ -67,7 +67,7 @@ export function monthEnd(ym: string): number {
   return monthStart(addMonths(ym, 1)) - 1;
 }
 
-const MONTH_CODES = ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"];
+export const MONTH_CODES = ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"];
 
 export function mintSymbol(model: string, ym: string, n: number): string {
   const [y, m] = ym.split("-").map(Number);
@@ -223,7 +223,7 @@ export function createSeed(now: number): LocalState {
 
   /** Clear a block at a sampled discount and fill in its ledger. */
   const clearBlock = (b: Block, disc: number) => {
-    const clearing = round6(b.spotPrice * (1 - disc));
+    const clearing = round6((b.spotPrice ?? 0) * (1 - disc));
     const sold = Math.round(b.quantity * between(0.85, 1) / MILLION) * MILLION;
     const sale = saleBreakdown(sold, clearing, b.bondShare);
     b.clearingPrice = clearing;
@@ -358,7 +358,7 @@ export function createSeed(now: number): LocalState {
     state.blocks.push(b);
     const n = 3 + Math.floor(rnd() * 4);
     for (let i = 0; i < n; i++) {
-      const priceBid = round6(b.spotPrice * between(0.66, 0.9));
+      const priceBid = round6((b.spotPrice ?? 0) * between(0.66, 0.9));
       const quantity = Math.round((b.quantity * between(0.1, 0.38)) / MILLION) * MILLION;
       const bid: Bid = {
         id: id("bid"),
@@ -386,7 +386,7 @@ export function createSeed(now: number): LocalState {
       .reduce((s, b) => s + b.ledger.bondLocked, 0);
     const openLock = state.blocks
       .filter((b) => b.providerId === p.id && b.status === "commit")
-      .reduce((s, b) => s + valueOf(b.quantity, b.spotPrice) * b.bondShare, 0);
+      .reduce((s, b) => s + valueOf(b.quantity, (b.spotPrice ?? 0)) * b.bondShare, 0);
     p.bondLocked = round6(locked + openLock);
     p.bond = round6(Math.ceil((p.bondLocked * 1.4 + 100) / 10) * 10);
   });

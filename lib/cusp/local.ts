@@ -50,6 +50,7 @@ const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 export class LocalCuspClient implements CuspClient {
   readonly mode = "local" as const;
   readonly network = "Local · in-memory";
+  readonly hasFaucet = true;
   private state: LocalState;
   private listeners = new Set<() => void>();
   private timer: ReturnType<typeof setInterval> | null = null;
@@ -235,7 +236,7 @@ export class LocalCuspClient implements CuspClient {
     p.bondLocked = round6(
       live.reduce((s, b) => {
         if (b.status === "delivering") return s + b.ledger.bondLocked;
-        if (b.status === "commit" || b.status === "reveal") return s + valueOf(b.quantity, b.spotPrice) * b.bondShare;
+        if (b.status === "commit" || b.status === "reveal") return s + valueOf(b.quantity, (b.spotPrice ?? 0)) * b.bondShare;
         return s;
       }, 0),
     );
@@ -333,7 +334,7 @@ export class LocalCuspClient implements CuspClient {
     b.ledger.proceeds = sale.proceeds;
     b.ledger.advancePaid = sale.advance;
     b.ledger.escrowHeld = sale.escrow;
-    b.ledger.bondLocked = Math.min(sale.bond, round6(p.bond - p.bondLocked + valueOf(b.quantity, b.spotPrice) * b.bondShare));
+    b.ledger.bondLocked = Math.min(sale.bond, round6(p.bond - p.bondLocked + valueOf(b.quantity, (b.spotPrice ?? 0)) * b.bondShare));
     this.credit(p.owner, sale.advance);
     this.relock(p);
     this.log({
@@ -422,7 +423,7 @@ export class LocalCuspClient implements CuspClient {
   async getMarketStats(): Promise<MarketStats> {
     const s = this.state;
     const cleared = s.blocks.filter((b) => b.clearingPrice != null);
-    const discounts = cleared.map((b) => discount(b.clearingPrice!, b.spotPrice));
+    const discounts = cleared.map((b) => discount(b.clearingPrice!, (b.spotPrice ?? 0)));
     return {
       openAuctions: s.blocks.filter((b) => b.status === "commit" || b.status === "reveal").length,
       liveBlocks: s.blocks.filter((b) => b.status === "delivering").length,
@@ -486,7 +487,7 @@ export class LocalCuspClient implements CuspClient {
         pt = { model: b.model, deliveryMonth: b.deliveryMonth, clearing: null, resale: null, spot: null, volume: 0, wsum: 0, spotSum: 0, spotN: 0, lastFill: 0 };
         points.set(key, pt);
       }
-      pt.spotSum += b.spotPrice;
+      pt.spotSum += (b.spotPrice ?? 0);
       pt.spotN += 1;
       if (b.clearingPrice != null && b.sold > 0) {
         pt.wsum += b.clearingPrice * b.sold;
@@ -628,7 +629,7 @@ export class LocalCuspClient implements CuspClient {
       if (!p.models.includes(input.model)) throw new CuspError("The provider has not registered that model");
       if (!(input.quantity > 0)) throw new CuspError("Enter a quantity");
       if (!(input.reservePrice > 0)) throw new CuspError("Enter a reserve price");
-      const need = valueOf(input.quantity, input.spotPrice) * input.bondShare;
+      const need = valueOf(input.quantity, (input.spotPrice ?? 0)) * input.bondShare;
       if (p.bond - p.bondLocked + 1e-9 < need) {
         throw new CuspError(`Bond too small: this block locks up to $${need.toFixed(2)}, $${(p.bond - p.bondLocked).toFixed(2)} is free`);
       }
@@ -669,7 +670,7 @@ export class LocalCuspClient implements CuspClient {
   private seedBotBids(b: Block) {
     const n = 2 + Math.floor(this.rnd() * 3);
     for (let i = 0; i < n; i++) {
-      const price = round6(b.spotPrice * (0.66 + this.rnd() * 0.22));
+      const price = round6((b.spotPrice ?? 0) * (0.66 + this.rnd() * 0.22));
       if (price < b.reservePrice) continue;
       const quantity = Math.round((b.quantity * (0.1 + this.rnd() * 0.25)) / MILLION) * MILLION;
       if (quantity <= 0) continue;
@@ -973,13 +974,13 @@ export class LocalCuspClient implements CuspClient {
   requestUsdc(owner: Address, amount: number) {
     return this.tx(() => {
       this.credit(owner, amount);
-      this.log({ kind: "faucet", actor: owner, amount, text: `${amount.toLocaleString("en-US")} test USDC sent to a wallet` });
+      this.log({ kind: "faucet", actor: owner, amount, text: `${amount.toLocaleString("en-US")} USDC from the local faucet sent to a wallet` });
       return this.balance(owner);
     });
   }
 
   /**
-   * Local mode's welcome grant: test USDC for a wallet this market has never
+   * Local mode's welcome grant: demo USDC for a wallet this market has never
    * seen. Scoped to the local state, so a demo reset grants again.
    */
   async welcome(owner: Address): Promise<number | null> {
