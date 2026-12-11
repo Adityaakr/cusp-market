@@ -7,6 +7,8 @@ export * from "./crypto";
 export * from "./gateway-client";
 export * from "./pda";
 export * from "./receipt";
+export * from "./request-auth";
+export * from "./safety";
 export * from "./score";
 export * from "./types";
 export * from "./units";
