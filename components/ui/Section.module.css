@@ -7,8 +7,27 @@
   padding: var(--section-pad-y) var(--gutter);
 }
 
-.borderTop {
-  border-top: var(--section-border) solid var(--color-border);
+/* Section edge lines (1.5px): Framer draws them as an overlay that takes no layout space. */
+.lines::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  border: 0 solid var(--color-border);
+  pointer-events: none;
+}
+
+.lineTop::after {
+  border-top-width: var(--section-border);
+}
+
+.lineBottom::after {
+  border-bottom-width: var(--section-border);
+}
+
+.lineSides::after {
+  border-left-width: var(--section-border);
+  border-right-width: var(--section-border);
 }
 
 .inner {
