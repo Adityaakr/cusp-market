@@ -3,7 +3,7 @@
 Framer project: the CUSP project (edited on `main`; branching is unavailable on this plan).
 Source of every claim: the CUSP product doc.
 
-Status: **paused** while the Framer changes are reviewed. Everything below is already written to the project; the open items at the end are not.
+Status: complete. Nothing was published or deployed.
 
 Only content was changed: copy, labels, links, logo images and visibility. The template's layout, spacing, components, typography, effects and motion are unchanged. Copy was applied to the Desktop primary and carried over to the Tablet and Phone replicas or variants wherever they had their own text overrides.
 
@@ -30,11 +30,11 @@ The anchors are unchanged. If the other workers rename Use Cases, Examples or Pr
 | Subtitle | Bonded providers presell inference capacity as claim tokens. Buyers redeem them for inference, and unused claims trade. |
 | Button "Get Started" → /contact-us | Join the pilot → /contact-us |
 | Button "Try Demo" → /contact-us | How claims work → /#features |
-| Prompt placeholder "What do you want to write today?" | Which model, how many tokens, which delivery month? |
+| Prompt placeholder "What do you want to write today?" | Pick a model, size and month |
 | Mode tabs AI Writer / Brand Voice / Rewrite / Summarize | Buy / Redeem / Resell / Settle (the claim lifecycle verbs) |
 | App mock "New chat" / "prompt" / LinkedIn prompt / "generating" | New block / Claim / "1,000M tokens of one open-weight model, one delivery month (illustrative)" / Redeeming (the doc's worked example, labelled illustrative) |
 
-The desktop app mock was a baked PNG (`uPrggLWN7`) with Verseo text in it. Next to it, the template had a hidden live copy of the same mock (`i6mEnTWsB`). I hid the PNG and showed the live copy, which carries the CUSP text above. Both are the same size and sit inside the same animated parent, so the motion is unchanged.
+The app mock is a baked PNG (`Program (1) 1.png`). The desktop/tablet node `uPrggLWN7` and the phone node `dtjYinnla` both use it. I redrew only its four text labels with the copy above, in JetBrains Mono, keeping the template's tag colours and background texture. The new file is `cusp-claim-mock.png`, set on both nodes. The template's original visibility is kept: the hidden live copy `i6mEnTWsB` stays hidden, and it carries the same CUSP text. The alt text on both image nodes is now "CUSP claim mock: a block of 1,000M tokens of one open-weight model for one delivery month (illustrative)".
 
 ## Client Logos (`lHJmZ_eYw`) → "Built on"
 
@@ -104,11 +104,30 @@ The same title and description are set on the root (site default) and on the Hom
 - Description: Bonded providers presell inference capacity as claim tokens. Buyers redeem them for inference, and unused claims trade. First release: one claim lifecycle on Solana devnet.
 - Favicons: kept. They are the template's star glyph, with no text in them.
 
-## Open items, not done because of the pause
+## Social image
 
-1. **Phone hero app mock.** The phone breakpoint shows a separate baked PNG (`dtjYinnla`, the template's `Program (1) 1.png`) that still reads "New chat / prompt / Write a LinkedIn post… / generating". It also has the alt text "Verseo AI content dashboard shown on a mobile device". Plan: redraw only the four text labels in that PNG with the CUSP copy, upload it, and set it as this node's fill. Then change the alt text to describe the CUSP claim mock.
-2. **Social image.** The site and Home social image (`6 (2).png`) is a Verseo-branded hero render. It needs a CUSP render of the new hero.
-3. **Phone prompt placeholder.** "Which model, how many tokens, which delivery month?" overflows its field on the phone breakpoint. Plan: shorten it to about 28 characters (for example "Pick a model, size and month") in all three breakpoints.
-4. **Phone hero title.** It wraps to three lines ("The forward / market / for inference"). It is readable, with no clipping.
-5. **Linter warnings.** These warnings come from the template's structure and were not changed: Hero and How It Works lack a maxWidth; the Final CTA and Footer variants have no opaque fill; the Footer stacks use negative spacing, which is part of its grid-line design. The hero badge `HdL4sFIsZ` is flagged as sitting at the bottom edge of its clipping parent `tGl26PgvU`. The badge text has no descenders, but the warning still needs a check before done.
-6. **Final screenshot pass.** Desktop and phone screenshots still need to be taken for every section above once the remaining edits land. Desktop Hero, Logos, Problem, Features, Nav, Final CTA and Footer, and phone Problem, Features, Final CTA, Footer and the open Nav, have been reviewed and show no clipping.
+The template's social image was a Verseo-branded hero render. It is replaced on both the site default and the Home page with a 1200×993 render of the new CUSP desktop hero.
+
+## Verification
+
+Screenshots were reviewed for every section above at desktop and phone, plus tablet for the Hero, Final CTA and Footer, and the phone Navigation menu (open). None shows overflow, clipped text or a layout break.
+
+The phone hero title wraps to three lines ("The forward / market / for inference"). It reads cleanly and nothing is clipped.
+
+## Linter warnings left as they are
+
+All of these come from the template's own structure, and changing them would change its layout:
+
+- Hero and How It Works lack a maxWidth; How It Works belongs to another worker.
+- The Final CTA and Footer variants have no opaque fill. They are transparent by design so the page background shows through.
+- The Footer stacks use negative spacing, which draws the overlapping grid-line panels.
+- "Text sits at the bottom edge of a clipping layer" is flagged on the hero badge (`HdL4sFIsZ` in `tGl26PgvU`) and on the prompt placeholder (`Y6ymQXOq3` in `TKvBDbKkm`). Both parents are hug-height stacks with overflow clip, the template's text-reveal structure, and both new strings have no descenders. The screenshots show no clipping.
+
+## Elements with no honest mapping
+
+- **Client logos.** The template had customer logos; CUSP has no customers, so the section shows the rails it is built on.
+- **Footer email.** The doc gives no CUSP email address, so the footer links to the contact page instead.
+- **Footer social column.** The doc lists no CUSP social accounts, so the column links to on-page sections.
+- **Payment Channels.** It is a real rail but too long for a logo card, so Anchor (also in the doc's stack) took that slot.
+
+Nothing was deleted.
