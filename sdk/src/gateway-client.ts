@@ -181,7 +181,7 @@ export class CuspGatewaySession {
 
   /** Hand vouchers to the gateway, which settles them on chain in batches. */
   async deliver(vouchers: Voucher[] = this.vouchers()): Promise<void> {
-    const r = await this.f(this.url("/cusp/v1/vouchers"), { method: "POST", headers: this.headers(), body: JSON.stringify({ vouchers }) });
+    const r = await this.f(this.url("/cusp/vouchers"), { method: "POST", headers: this.headers(), body: JSON.stringify({ vouchers }) });
     if (!r.ok) throw new GatewayError(r.status, await r.text());
   }
 

@@ -34,7 +34,7 @@ export function modelHash(modelId: string): Uint8Array {
   return sha256(enc(modelId));
 }
 
-/** The sealed-bid commitment: sha256("CUSP-BID-V1" || block || bidder || price || qty || salt). */
+/** The sealed-bid commitment: sha256("CUSP-BID" || block || bidder || price || qty || salt). */
 export function bidCommitment(block: PublicKey, bidder: PublicKey, price: bigint, qty: bigint, salt: Uint8Array): Uint8Array {
   if (salt.length !== 32) throw new Error("salt must be 32 bytes");
   return sha256(concat(enc(BID_DOMAIN), block.toBytes(), bidder.toBytes(), u64le(price), u64le(qty), salt));
@@ -44,7 +44,7 @@ export function randomSalt(): Uint8Array {
   return randomBytes(32);
 }
 
-/** The bytes a voucher signs: "CUSP-VOUCHER-V1" || channel || cumulative tokens (u64 LE). */
+/** The bytes a voucher signs: "CUSP-VOUCHER" || channel || cumulative tokens (u64 LE). */
 export function voucherMessage(channel: PublicKey, cumulative: bigint): Uint8Array {
   return concat(enc(VOUCHER_DOMAIN), channel.toBytes(), u64le(cumulative));
 }

@@ -8,6 +8,48 @@
   },
   "instructions": [
     {
+      "name": "accept_admin",
+      "discriminator": [
+        112,
+        42,
+        45,
+        90,
+        116,
+        181,
+        13,
+        170
+      ],
+      "accounts": [
+        {
+          "name": "pending_admin",
+          "signer": true,
+          "relations": [
+            "config"
+          ]
+        },
+        {
+          "name": "config",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        }
+      ],
+      "args": []
+    },
+    {
       "name": "attest_provider",
       "discriminator": [
         88,
@@ -202,10 +244,6 @@
           ]
         },
         {
-          "name": "developer_usdc",
-          "writable": true
-        },
-        {
           "name": "token_program",
           "address": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
         },
@@ -289,15 +327,19 @@
       ],
       "accounts": [
         {
+          "name": "closer",
+          "docs": [
+            "The seller, or anyone once the block is settled (cleanup; rent goes to the seller)."
+          ],
+          "signer": true
+        },
+        {
           "name": "seller",
-          "writable": true,
-          "signer": true,
-          "relations": [
-            "listing"
-          ]
+          "writable": true
         },
         {
           "name": "block",
+          "writable": true,
           "relations": [
             "listing"
           ]
@@ -312,12 +354,77 @@
         },
         {
           "name": "claim_mint",
+          "writable": true,
           "relations": [
             "block"
           ]
         },
         {
           "name": "seller_claims",
+          "docs": [
+            "Needed only when claims go back to the seller (before the block settles)."
+          ],
+          "writable": true,
+          "optional": true
+        },
+        {
+          "name": "token_program",
+          "address": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
+        }
+      ],
+      "args": []
+    },
+    {
+      "name": "claim_dev_fees",
+      "discriminator": [
+        146,
+        98,
+        56,
+        128,
+        107,
+        210,
+        44,
+        41
+      ],
+      "accounts": [
+        {
+          "name": "config",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "usdc_mint",
+          "relations": [
+            "config"
+          ]
+        },
+        {
+          "name": "model",
+          "writable": true
+        },
+        {
+          "name": "treasury",
+          "writable": true,
+          "relations": [
+            "config"
+          ]
+        },
+        {
+          "name": "developer_usdc",
           "writable": true
         },
         {
@@ -341,11 +448,11 @@
       ],
       "accounts": [
         {
-          "name": "owner",
-          "signer": true,
-          "relations": [
-            "channel"
-          ]
+          "name": "cranker",
+          "docs": [
+            "Anyone: the refund always goes to the channel owner's USDC account."
+          ],
+          "signer": true
         },
         {
           "name": "config",
@@ -373,35 +480,14 @@
         },
         {
           "name": "block",
-          "writable": true
+          "writable": true,
+          "relations": [
+            "channel"
+          ]
         },
         {
           "name": "channel",
-          "writable": true,
-          "pda": {
-            "seeds": [
-              {
-                "kind": "const",
-                "value": [
-                  99,
-                  104,
-                  97,
-                  110,
-                  110,
-                  101,
-                  108
-                ]
-              },
-              {
-                "kind": "account",
-                "path": "block"
-              },
-              {
-                "kind": "account",
-                "path": "owner"
-              }
-            ]
-          }
+          "writable": true
         },
         {
           "name": "escrow",
@@ -468,6 +554,13 @@
           "writable": true
         },
         {
+          "name": "bond_vault",
+          "writable": true,
+          "relations": [
+            "provider"
+          ]
+        },
+        {
           "name": "model",
           "writable": true
         },
@@ -511,12 +604,95 @@
           ]
         },
         {
-          "name": "provider_usdc",
+          "name": "token_program",
+          "address": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
+        }
+      ],
+      "args": []
+    },
+    {
+      "name": "close_block",
+      "discriminator": [
+        232,
+        3,
+        145,
+        103,
+        108,
+        171,
+        236,
+        149
+      ],
+      "accounts": [
+        {
+          "name": "cranker",
+          "signer": true
+        },
+        {
+          "name": "config",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "usdc_mint",
+          "relations": [
+            "config"
+          ]
+        },
+        {
+          "name": "provider_authority",
           "writable": true
         },
         {
-          "name": "developer_usdc",
+          "name": "block",
           "writable": true
+        },
+        {
+          "name": "book",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  98,
+                  111,
+                  111,
+                  107
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "block"
+              }
+            ]
+          }
+        },
+        {
+          "name": "escrow",
+          "writable": true,
+          "relations": [
+            "block"
+          ]
+        },
+        {
+          "name": "treasury",
+          "writable": true,
+          "relations": [
+            "config"
+          ]
         },
         {
           "name": "token_program",
@@ -539,61 +715,26 @@
       ],
       "accounts": [
         {
+          "name": "closer",
+          "docs": [
+            "The owner, or anyone once the block is settled (cleanup; rent and anything returned go to the owner)."
+          ],
+          "signer": true
+        },
+        {
           "name": "owner",
+          "writable": true
+        },
+        {
+          "name": "block",
           "writable": true,
-          "signer": true,
           "relations": [
             "channel"
           ]
         },
         {
-          "name": "config",
-          "pda": {
-            "seeds": [
-              {
-                "kind": "const",
-                "value": [
-                  99,
-                  111,
-                  110,
-                  102,
-                  105,
-                  103
-                ]
-              }
-            ]
-          }
-        },
-        {
-          "name": "block"
-        },
-        {
           "name": "channel",
-          "writable": true,
-          "pda": {
-            "seeds": [
-              {
-                "kind": "const",
-                "value": [
-                  99,
-                  104,
-                  97,
-                  110,
-                  110,
-                  101,
-                  108
-                ]
-              },
-              {
-                "kind": "account",
-                "path": "block"
-              },
-              {
-                "kind": "account",
-                "path": "owner"
-              }
-            ]
-          }
+          "writable": true
         },
         {
           "name": "channel_vault",
@@ -608,7 +749,11 @@
         },
         {
           "name": "owner_claims",
-          "writable": true
+          "docs": [
+            "Needed only when unserved claims go back to the owner (closing before the block settles)."
+          ],
+          "writable": true,
+          "optional": true
         },
         {
           "name": "token_program",
@@ -744,6 +889,24 @@
           ]
         },
         {
+          "name": "config",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        },
+        {
           "name": "block"
         },
         {
@@ -802,6 +965,9 @@
     },
     {
       "name": "init_config",
+      "docs": [
+        "Signed by the program's upgrade authority; sets the admin (e.g. a Squads multisig vault) and every role."
+      ],
       "discriminator": [
         23,
         235,
@@ -814,9 +980,19 @@
       ],
       "accounts": [
         {
-          "name": "admin",
+          "name": "authority",
+          "docs": [
+            "The program's upgrade authority, so nobody can initialize a freshly deployed program before its owner."
+          ],
           "writable": true,
           "signer": true
+        },
+        {
+          "name": "program",
+          "address": "7JkpSxtF48dJx37B5A8oMPYg6cpxRhSXnPntvo7KRLhM"
+        },
+        {
+          "name": "program_data"
         },
         {
           "name": "config",
@@ -871,6 +1047,10 @@
         }
       ],
       "args": [
+        {
+          "name": "admin",
+          "type": "pubkey"
+        },
         {
           "name": "params",
           "type": {
@@ -1091,7 +1271,26 @@
           "signer": true
         },
         {
-          "name": "block"
+          "name": "config",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "block",
+          "writable": true
         },
         {
           "name": "listing",
@@ -1208,7 +1407,26 @@
           "signer": true
         },
         {
-          "name": "block"
+          "name": "config",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "block",
+          "writable": true
         },
         {
           "name": "channel",
@@ -1294,6 +1512,53 @@
         },
         {
           "name": "signer",
+          "type": "pubkey"
+        }
+      ]
+    },
+    {
+      "name": "propose_admin",
+      "discriminator": [
+        121,
+        214,
+        199,
+        212,
+        87,
+        39,
+        117,
+        234
+      ],
+      "accounts": [
+        {
+          "name": "admin",
+          "signer": true,
+          "relations": [
+            "config"
+          ]
+        },
+        {
+          "name": "config",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        }
+      ],
+      "args": [
+        {
+          "name": "new_admin",
           "type": "pubkey"
         }
       ]
@@ -1631,6 +1896,24 @@
           "signer": true
         },
         {
+          "name": "config",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        },
+        {
           "name": "block",
           "writable": true
         },
@@ -1697,6 +1980,50 @@
               32
             ]
           }
+        }
+      ]
+    },
+    {
+      "name": "set_paused",
+      "discriminator": [
+        91,
+        60,
+        125,
+        192,
+        176,
+        225,
+        166,
+        218
+      ],
+      "accounts": [
+        {
+          "name": "signer",
+          "signer": true
+        },
+        {
+          "name": "config",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        }
+      ],
+      "args": [
+        {
+          "name": "paused",
+          "type": "bool"
         }
       ]
     },
@@ -1951,10 +2278,6 @@
           ]
         },
         {
-          "name": "provider_usdc",
-          "writable": true
-        },
-        {
           "name": "token_program",
           "address": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
         }
@@ -2007,6 +2330,13 @@
           "writable": true
         },
         {
+          "name": "bond_vault",
+          "writable": true,
+          "relations": [
+            "provider"
+          ]
+        },
+        {
           "name": "model",
           "writable": true
         },
@@ -2038,10 +2368,6 @@
           "relations": [
             "block"
           ]
-        },
-        {
-          "name": "provider_usdc",
-          "writable": true
         },
         {
           "name": "instructions",
@@ -2199,12 +2525,6 @@
               "name": "ConfigParams"
             }
           }
-        },
-        {
-          "name": "new_admin",
-          "type": {
-            "option": "pubkey"
-          }
         }
       ]
     },
@@ -2326,6 +2646,56 @@
           "type": {
             "option": "pubkey"
           }
+        }
+      ]
+    },
+    {
+      "name": "verify_model",
+      "discriminator": [
+        125,
+        156,
+        62,
+        179,
+        43,
+        25,
+        126,
+        27
+      ],
+      "accounts": [
+        {
+          "name": "admin",
+          "signer": true,
+          "relations": [
+            "config"
+          ]
+        },
+        {
+          "name": "config",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "model",
+          "writable": true
+        }
+      ],
+      "args": [
+        {
+          "name": "verified",
+          "type": "bool"
         }
       ]
     },
@@ -2597,6 +2967,32 @@
   ],
   "events": [
     {
+      "name": "AdminAccepted",
+      "discriminator": [
+        174,
+        12,
+        76,
+        139,
+        158,
+        99,
+        110,
+        254
+      ]
+    },
+    {
+      "name": "AdminProposed",
+      "discriminator": [
+        129,
+        249,
+        226,
+        227,
+        199,
+        82,
+        110,
+        243
+      ]
+    },
+    {
       "name": "AuctionCleared",
       "discriminator": [
         14,
@@ -2659,6 +3055,19 @@
         244,
         231,
         155
+      ]
+    },
+    {
+      "name": "BlockClosed",
+      "discriminator": [
+        142,
+        35,
+        7,
+        53,
+        137,
+        45,
+        85,
+        73
       ]
     },
     {
@@ -2727,6 +3136,32 @@
       ]
     },
     {
+      "name": "ConfigUpdated",
+      "discriminator": [
+        40,
+        241,
+        230,
+        122,
+        11,
+        19,
+        198,
+        194
+      ]
+    },
+    {
+      "name": "DevFeesClaimed",
+      "discriminator": [
+        31,
+        40,
+        18,
+        11,
+        243,
+        101,
+        75,
+        23
+      ]
+    },
+    {
       "name": "MissReported",
       "discriminator": [
         184,
@@ -2750,6 +3185,32 @@
         237,
         219,
         138
+      ]
+    },
+    {
+      "name": "ModelVerified",
+      "discriminator": [
+        112,
+        189,
+        237,
+        141,
+        92,
+        31,
+        146,
+        186
+      ]
+    },
+    {
+      "name": "PauseSet",
+      "discriminator": [
+        175,
+        57,
+        198,
+        136,
+        192,
+        66,
+        204,
+        73
       ]
     },
     {
@@ -2818,6 +3279,19 @@
       ]
     },
     {
+      "name": "TreasuryWithdrawn",
+      "discriminator": [
+        143,
+        181,
+        157,
+        169,
+        87,
+        155,
+        170,
+        46
+      ]
+    },
+    {
       "name": "VoucherSettled",
       "discriminator": [
         17,
@@ -2845,7 +3319,7 @@
     {
       "code": 6002,
       "name": "InvalidDuration",
-      "msg": "A duration parameter is negative"
+      "msg": "A duration parameter is negative or longer than the protocol allows"
     },
     {
       "code": 6003,
@@ -3051,9 +3525,91 @@
       "code": 6043,
       "name": "InvalidAttestation",
       "msg": "Probe or spot check counts are inconsistent"
+    },
+    {
+      "code": 6044,
+      "name": "NotUpgradeAuthority",
+      "msg": "Only the program's upgrade authority can initialize the protocol"
+    },
+    {
+      "code": 6045,
+      "name": "InvalidMint",
+      "msg": "The USDC mint is not the expected mint"
+    },
+    {
+      "code": 6046,
+      "name": "Paused",
+      "msg": "The protocol is paused"
+    },
+    {
+      "code": 6047,
+      "name": "NotAdmin",
+      "msg": "Only the admin can do this"
+    },
+    {
+      "code": 6048,
+      "name": "NotPendingAdmin",
+      "msg": "No admin transfer is pending for this key"
+    },
+    {
+      "code": 6049,
+      "name": "FeeTooHigh",
+      "msg": "A fee is above the protocol's hard cap"
+    },
+    {
+      "code": 6050,
+      "name": "DepositBelowMinimum",
+      "msg": "Deposit is below the minimum bid deposit"
+    },
+    {
+      "code": 6051,
+      "name": "TreasuryReserved",
+      "msg": "Withdrawal would take developer fees still owed"
+    },
+    {
+      "code": 6052,
+      "name": "NothingToClaim",
+      "msg": "Nothing to claim"
+    },
+    {
+      "code": 6053,
+      "name": "BlockNotClosable",
+      "msg": "The block still has open bids, channels, listings or unclaimed refunds"
     }
   ],
   "types": [
+    {
+      "name": "AdminAccepted",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "previous",
+            "type": "pubkey"
+          },
+          {
+            "name": "admin",
+            "type": "pubkey"
+          }
+        ]
+      }
+    },
+    {
+      "name": "AdminProposed",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "admin",
+            "type": "pubkey"
+          },
+          {
+            "name": "pending_admin",
+            "type": "pubkey"
+          }
+        ]
+      }
+    },
     {
       "name": "AttestationInput",
       "type": {
@@ -3377,6 +3933,38 @@
             "type": "i64"
           },
           {
+            "name": "primary_fee_bps",
+            "type": "u16"
+          },
+          {
+            "name": "resale_fee_bps",
+            "type": "u16"
+          },
+          {
+            "name": "advance_bps",
+            "type": "u16"
+          },
+          {
+            "name": "bond_bps",
+            "type": "u16"
+          },
+          {
+            "name": "penalty_bps",
+            "type": "u16"
+          },
+          {
+            "name": "channel_dispute_secs",
+            "type": "i64"
+          },
+          {
+            "name": "settle_grace_secs",
+            "type": "i64"
+          },
+          {
+            "name": "clear_grace_secs",
+            "type": "i64"
+          },
+          {
             "name": "state",
             "type": {
               "defined": {
@@ -3440,6 +4028,13 @@
             "type": "u64"
           },
           {
+            "name": "bond_shortfall",
+            "docs": [
+              "Bond the provider could not lock at clearing, even after its advance was credited."
+            ],
+            "type": "u64"
+          },
+          {
             "name": "bond_slashed",
             "type": "u64"
           },
@@ -3483,6 +4078,22 @@
             "type": "i64"
           },
           {
+            "name": "open_channels",
+            "type": "u32"
+          },
+          {
+            "name": "open_listings",
+            "type": "u32"
+          },
+          {
+            "name": "refund_channels",
+            "type": "u32"
+          },
+          {
+            "name": "refunds_claimed",
+            "type": "u32"
+          },
+          {
             "name": "bump",
             "type": "u8"
           },
@@ -3505,6 +4116,22 @@
           {
             "name": "block",
             "type": "pubkey"
+          }
+        ]
+      }
+    },
+    {
+      "name": "BlockClosed",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "block",
+            "type": "pubkey"
+          },
+          {
+            "name": "dust_to_treasury",
+            "type": "u64"
           }
         ]
       }
@@ -3770,13 +4397,30 @@
     {
       "name": "Config",
       "docs": [
-        "Protocol parameters. One per program."
+        "Protocol parameters. One per program, created once by the program's upgrade authority."
       ],
       "type": {
         "kind": "struct",
         "fields": [
           {
             "name": "admin",
+            "docs": [
+              "Governance key (a Squads multisig vault in production): parameters, roles, unpause, treasury."
+            ],
+            "type": "pubkey"
+          },
+          {
+            "name": "pending_admin",
+            "docs": [
+              "Set by `propose_admin`; becomes admin once it signs `accept_admin`."
+            ],
+            "type": "pubkey"
+          },
+          {
+            "name": "guardian",
+            "docs": [
+              "May pause the protocol in an emergency (only the admin can unpause)."
+            ],
             "type": "pubkey"
           },
           {
@@ -3786,7 +4430,14 @@
           {
             "name": "treasury",
             "docs": [
-              "USDC token account owned by this config PDA; receives the protocol's share of fees."
+              "USDC token account owned by this config PDA: protocol fees, plus model developers' fees until claimed."
+            ],
+            "type": "pubkey"
+          },
+          {
+            "name": "fee_recipient",
+            "docs": [
+              "The only owner treasury withdrawals can be paid to."
             ],
             "type": "pubkey"
           },
@@ -3796,6 +4447,27 @@
               "The verification service: reports missed deliveries, latency, uptime and spot checks."
             ],
             "type": "pubkey"
+          },
+          {
+            "name": "paused",
+            "docs": [
+              "While set, new positions and settlement are halted; exits (refunds, withdrawals, closes) stay open."
+            ],
+            "type": "bool"
+          },
+          {
+            "name": "min_bid_deposit",
+            "docs": [
+              "Smallest sealed-bid deposit, so the bid slots of a block cannot be filled for free."
+            ],
+            "type": "u64"
+          },
+          {
+            "name": "dev_owed",
+            "docs": [
+              "Developer fees held in the treasury until each developer claims them."
+            ],
+            "type": "u64"
           },
           {
             "name": "primary_fee_bps",
@@ -3895,7 +4567,15 @@
         "kind": "struct",
         "fields": [
           {
+            "name": "guardian",
+            "type": "pubkey"
+          },
+          {
             "name": "attestor",
+            "type": "pubkey"
+          },
+          {
+            "name": "fee_recipient",
             "type": "pubkey"
           },
           {
@@ -3927,6 +4607,10 @@
             "type": "u64"
           },
           {
+            "name": "min_bid_deposit",
+            "type": "u64"
+          },
+          {
             "name": "channel_dispute_secs",
             "type": "i64"
           },
@@ -3937,6 +4621,38 @@
           {
             "name": "clear_grace_secs",
             "type": "i64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "ConfigUpdated",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "admin",
+            "type": "pubkey"
+          }
+        ]
+      }
+    },
+    {
+      "name": "DevFeesClaimed",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "model",
+            "type": "pubkey"
+          },
+          {
+            "name": "developer",
+            "type": "pubkey"
+          },
+          {
+            "name": "amount",
+            "type": "u64"
           }
         ]
       }
@@ -4096,6 +4812,21 @@
             "type": "u16"
           },
           {
+            "name": "verified",
+            "docs": [
+              "Set by the admin once the developer route is confirmed to belong to the model's developer. Unverified",
+              "models pay no developer share, so registering someone else's model id earns nothing."
+            ],
+            "type": "bool"
+          },
+          {
+            "name": "dev_owed",
+            "docs": [
+              "Developer fees accrued and not yet claimed."
+            ],
+            "type": "u64"
+          },
+          {
             "name": "registrar",
             "type": "pubkey"
           },
@@ -4151,6 +4882,38 @@
       }
     },
     {
+      "name": "ModelVerified",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "model",
+            "type": "pubkey"
+          },
+          {
+            "name": "verified",
+            "type": "bool"
+          }
+        ]
+      }
+    },
+    {
+      "name": "PauseSet",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "by",
+            "type": "pubkey"
+          },
+          {
+            "name": "paused",
+            "type": "bool"
+          }
+        ]
+      }
+    },
+    {
       "name": "Provider",
       "docs": [
         "A bonded inference provider. Registration is permissionless; the bond is the only gate."
@@ -4184,7 +4947,15 @@
           {
             "name": "bond_total",
             "docs": [
-              "USDC currently in the bond vault."
+              "USDC currently in the bond vault. Sale proceeds are credited here too (pull payments) and leave through",
+              "`withdraw_bond` once free."
+            ],
+            "type": "u64"
+          },
+          {
+            "name": "earned",
+            "docs": [
+              "Lifetime USDC credited from sales: advances, releases and settlement."
             ],
             "type": "u64"
           },
@@ -4444,6 +5215,22 @@
           },
           {
             "name": "price",
+            "type": "u64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "TreasuryWithdrawn",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "destination",
+            "type": "pubkey"
+          },
+          {
+            "name": "amount",
             "type": "u64"
           }
         ]

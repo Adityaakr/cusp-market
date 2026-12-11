@@ -31,7 +31,6 @@ test("a receipt binds the request, the response and the weights", () => {
   const body = { model: "cusp-stub/llama-3.1-8b-instruct", ...req };
   const out = stubComplete(weights, req);
   const receipt: ServeReceipt = {
-    v: 1,
     provider: key.publicKey.toBase58(),
     signer: key.publicKey.toBase58(),
     block: null,

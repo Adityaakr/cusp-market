@@ -3,15 +3,20 @@
  * using the OpenAI SDK, the verification service, and every on-chain step. Run it with scripts/e2e.sh, which starts
  * the validator and deploys the program first.
  *
- *   1. Protocol config, local USDC, a model with a developer funding route
+ *   1. Launch ceremony as on mainnet: a front-run init is refused, the upgrade authority initializes the config with
+ *      governance on a multisig stand-in, then hands the upgrade authority to it; local USDC; a verified model with a
+ *      developer funding route
  *   2. Three bonded providers: Atlas (honest), Borealis (goes down), Cirrus (serves a cheaper model)
  *   3. One block each, sealed bids, a late reveal that fails, uniform-price clearing, claims minted
  *   4. Alice's agent redeems through the gateway with the OpenAI SDK; every response carries a verified receipt
  *   5. Vouchers settle on chain, escrow releases to Atlas; Alice resells her unused claims to Bob
  *   6. Borealis goes down: Bob's requests are recorded as misses and fail over to Atlas
  *   7. Cirrus substitutes a cheaper model: spot checks against the reference output catch it
- *   8. Window ends: blocks settle, Borealis is slashed, Bob claims refund plus penalty; Score and Curve printed
+ *   8. Emergency pause drill: the guardian pauses, new positions are refused, exits still work, governance unpauses
+ *   9. Window ends: blocks settle, Borealis is slashed, Bob claims refund plus penalty; providers and the developer
+ *      pull their earnings, the treasury pays the fee recipient, block accounts close; Score and Curve printed
  */
+import { spawnSync } from "node:child_process";
 import { join } from "node:path";
 import { writeFileSync } from "node:fs";
 
@@ -43,7 +48,7 @@ import {
 import { airdrop, createLocalUsdc, loadOrCreateKeypair, mintLocalUsdc } from "@cusp/sdk/node";
 
 import { flags, jsonSafe, need, sleep } from "../shared/http";
-import { spawnService, stopService, waitHttp } from "../shared/procs";
+import { GATEWAY_DIR, spawnService, stopService, waitHttp } from "../shared/procs";
 import { stubWeightsHash } from "../shared/stub-llm";
 
 const f = flags();
@@ -55,6 +60,7 @@ const stubBase = Number(f["stub-port"] ?? 18101);
 const nodeBase = Number(f["node-port"] ?? 18201);
 const gw = `http://127.0.0.1:${gwPort}`;
 
+const DEPLOY_SCRIPT = join(GATEWAY_DIR, "..", "scripts", "deploy.sh");
 const MODEL = "cusp-stub/llama-3.1-8b-instruct";
 const WEIGHTS = "llama-3.1-8b-instruct";
 const CHEAP_WEIGHTS = "llama-3.2-1b-instruct";
@@ -119,7 +125,13 @@ async function main() {
   console.log(`models are served by a LABELED STUB model server (deterministic text, not an LLM); everything else is real.`);
 
   step("Actors, SOL and local test USDC");
+  // The deployer: initial upgrade authority, so the only key that can initialize the config.
   const admin = loadOrCreateKeypair(adminPath);
+  // Local stand-ins for production keys: governance is a Squads vault on mainnet, the others are separate keys.
+  const governance = key("governance-multisig");
+  const guardian = key("guardian");
+  const feeRecipient = key("fee-recipient");
+  const frontRunner = key("front-runner");
   const attestor = key("attestor");
   const relayer = key("relayer");
   const developer = key("model-developer");
@@ -129,26 +141,44 @@ async function main() {
   const bob = key("bob");
   const carol = key("carol");
   const dave = key("dave");
-  const everyone = [attestor, relayer, developer, alice, bob, carol, dave, ...names.flatMap((n) => [prov[n].authority])];
+  const everyone = [governance, guardian, frontRunner, attestor, relayer, developer, alice, bob, carol, dave, ...names.flatMap((n) => [prov[n].authority])];
   for (const k of everyone) await airdrop(connection, k.publicKey, 10);
   const usdcMint = await createLocalUsdc(connection, admin);
   for (const n of names) await mintLocalUsdc(connection, admin, usdcMint, prov[n].authority.publicKey, usdc(100));
   for (const b of [alice, bob, carol, dave]) await mintLocalUsdc(connection, admin, usdcMint, b.publicKey, usdc(50));
-  for (const k of [developer, relayer]) await mintLocalUsdc(connection, admin, usdcMint, k.publicKey, 0n);
+  for (const k of [developer, relayer, feeRecipient]) await mintLocalUsdc(connection, admin, usdcMint, k.publicKey, 0n);
   ok(`${everyone.length} wallets funded; local USDC mint ${short(usdcMint)} (a test mint, not real USDC)`);
 
-  step("Protocol config: 5% primary fee, 1% resale, 30% advance, 20% bond, 50% penalty");
+  step("Launch ceremony: config initialized by the upgrade authority, then governance takes the upgrade authority");
   const adminC = clientOf(admin);
-  await adminC.initConfig(usdcMint, defaultConfigParams(attestor.publicKey, { minProviderBond: usdc(10), channelDisputeSecs: 5, settleGraceSecs: GRACE_SECS, clearGraceSecs: 120 }));
+  const govC = clientOf(governance);
+  const params = defaultConfigParams(
+    { guardian: guardian.publicKey, attestor: attestor.publicKey, feeRecipient: feeRecipient.publicKey },
+    { minProviderBond: usdc(10), channelDisputeSecs: 5, settleGraceSecs: GRACE_SECS, clearGraceSecs: 120 },
+  );
+  expect("deployer is the upgrade authority after deploy", (await reader.programUpgradeAuthority())?.equals(admin.publicKey) ?? false, short(admin.publicKey));
+  try {
+    await clientOf(frontRunner).initConfig({ usdcMint, admin: frontRunner.publicKey, params });
+    expect("front-run init refused", false, "a stranger initialized the config");
+  } catch (e) {
+    expect("front-run init refused", e instanceof CuspTxError && e.code === "NotUpgradeAuthority", (e as CuspTxError).code ?? (e as Error).message);
+  }
+  await adminC.initConfig({ usdcMint, admin: governance.publicKey, params });
   const cfg = await reader.getConfig();
-  ok(`config ${short(cfg.address)}, treasury ${short(cfg.treasury)}, attestor ${short(cfg.attestor)}`);
+  ok(`config ${short(cfg.address)}: admin ${short(cfg.admin)} (multisig stand-in), guardian ${short(cfg.guardian)}, fee recipient ${short(cfg.feeRecipient)}, attestor ${short(cfg.attestor)}`);
+  ok("5% primary fee, 1% resale, 30% advance, 20% bond, 50% penalty; settlement mint has 6 decimals");
+  const handover = spawnSync("bash", [DEPLOY_SCRIPT, "set-upgrade-authority", "--url", rpc, "--authority", adminPath, "--new-authority", governance.publicKey.toBase58()], { encoding: "utf8" });
+  if (handover.status !== 0) throw new Error(`set-upgrade-authority failed: ${handover.stderr || handover.stdout}`);
+  const upgradeAuthority = await reader.programUpgradeAuthority();
+  expect("upgrade authority handed to the multisig", upgradeAuthority?.equals(governance.publicKey) ?? false, `${short(upgradeAuthority ?? PublicKey.default)} via scripts/deploy.sh`);
 
   step("Model registry with a developer funding route (local feature)");
   const devC = clientOf(developer);
   const weightsHash = stubWeightsHash(WEIGHTS);
   const { model } = await devC.registerModel({ modelId: MODEL, weightsHash, developer: developer.publicKey, devShareBps: 2_000 });
   ok(`${MODEL} registered by its developer; reference weights ${weightsHash.slice(0, 16)}…`);
-  ok(`20% of every primary and resale fee on this model goes to the developer ${short(developer.publicKey)}`);
+  await govC.verifyModel(model, true);
+  ok(`governance verified the developer route: 20% of every primary and resale fee on this model accrues to ${short(developer.publicKey)}`);
 
   step("Services: stub models, provider nodes, gateway");
   const stubs = {
@@ -184,7 +214,7 @@ async function main() {
   const gateway = spawnService(
     "gateway",
     "src/gateway.ts",
-    ["--port", `${gwPort}`, "--rpc", rpc, "--relayer", join(keyDir, "relayer.json"), "--attestor", join(keyDir, "attestor.json"), "--data", join(runDir, "gateway"), "--settle-ms", "2000", "--attest-ms", "2500"],
+    ["--port", `${gwPort}`, "--cluster", "localnet", "--rpc", rpc, "--relayer", join(keyDir, "relayer.json"), "--attestor", join(keyDir, "attestor.json"), "--data", join(runDir, "gateway"), "--settle-ms", "2000", "--attest-ms", "2500"],
     logDir,
   );
   for (let i = 0; i < 3; i++) await waitHttp(`http://127.0.0.1:${stubBase + i}/health`);
@@ -246,13 +276,14 @@ async function main() {
     expect("late reveal rejected", e instanceof CuspTxError && e.code === "RevealClosed", `dave revealed after the deadline: ${(e as CuspTxError).code ?? (e as Error).message}`);
   }
 
-  step("Clearing: one uniform price per block, 30% advance paid at sale");
-  const before = Object.fromEntries(await Promise.all(names.map(async (n) => [n, await reader.usdcBalance(prov[n].authority.publicKey)]))) as Record<string, bigint>;
+  step("Clearing: one uniform price per block, 30% advance credited at sale");
+  const earned = async (n: (typeof names)[number]) => (await reader.getProvider(prov[n].authority.publicKey))!.earned;
+  const before = Object.fromEntries(await Promise.all(names.map(async (n) => [n, await earned(n)]))) as Record<string, bigint>;
   for (const n of names) await adminC.clearAuction(blocks[n]);
   for (const n of names) {
     const b = (await reader.getBlock(blocks[n]))!;
-    const got = (await reader.usdcBalance(prov[n].authority.publicKey)) - before[n];
-    ok(`${display[n].padEnd(14)} cleared at ${formatPricePerM(b.clearingPrice)}, sold ${formatTokens(b.sold)}, proceeds ${formatUsdc(b.proceeds)}; advance ${formatUsdc(b.advancePaid)} less fee ${formatUsdc(b.feePaid)} = ${formatUsdc(got)} to the provider now`);
+    const got = (await earned(n)) - before[n];
+    ok(`${display[n].padEnd(14)} cleared at ${formatPricePerM(b.clearingPrice)}, sold ${formatTokens(b.sold)}, proceeds ${formatUsdc(b.proceeds)}; advance ${formatUsdc(b.advancePaid)} less fee ${formatUsdc(b.feePaid)} = ${formatUsdc(got)} credited to the provider's vault`);
   }
   const atlasBlock = (await reader.getBlock(blocks.atlas))!;
   expect("Atlas clears at the marginal bid", atlasBlock.clearingPrice === pricePerM("0.30"), formatPricePerM(atlasBlock.clearingPrice));
@@ -292,7 +323,7 @@ async function main() {
   ok(`metered ${formatTokens(aliceOwed)}; the session signed one cumulative voucher per response`);
 
   step("Gateway settles the vouchers on chain: claims burned, escrow released");
-  await fetch(`${gw}/cusp/v1/settle`, { method: "POST" });
+  await fetch(`${gw}/cusp/settle`, { method: "POST" });
   const aliceChain = (await reader.getChannel(blocks.atlas, alice.publicKey))!;
   expect("voucher settled on chain", aliceChain.settled === aliceOwed, `${formatTokens(aliceChain.settled)} settled`);
   const atlasMid = (await reader.getBlock(blocks.atlas))!;
@@ -302,13 +333,24 @@ async function main() {
   step("Resale: Alice sells her unused claims to Bob");
   const resalePrice = pricePerM("0.33");
   const aliceBefore = await reader.usdcBalance(alice.publicKey);
-  const devBefore = await reader.usdcBalance(developer.publicKey);
+  const devBefore = (await reader.getModel(model))!.devOwed;
   const { listing } = await ac.listResale({ block: blocks.atlas, qty: 2_000n, price: resalePrice });
   ok(`listed ${formatTokens(2_000n)} at ${formatPricePerM(resalePrice)} (listing ${short(listing)})`);
   await bc.buyResale({ listing, qty: 2_000n, maxPrice: resalePrice });
   const aliceGot = (await reader.usdcBalance(alice.publicKey)) - aliceBefore;
-  ok(`bob bought them; alice received ${formatUsdc(aliceGot)} after the 1% fee, the developer ${formatUsdc((await reader.usdcBalance(developer.publicKey)) - devBefore)}`);
+  ok(`bob bought them; alice received ${formatUsdc(aliceGot)} after the 1% fee, the developer accrued ${formatUsdc((await reader.getModel(model))!.devOwed - devBefore)}`);
   expect("bob holds the resold claims", (await claimsOf(bob, blocks.atlas)) === 2_000n);
+
+  step("Emergency pause drill: the guardian pauses, entries stop, exits stay open");
+  await clientOf(guardian).setPaused(true);
+  ok(`guardian ${short(guardian.publicKey)} paused the protocol`);
+  const code = async (p: Promise<unknown>) => p.then(() => "ok", (e) => (e as CuspTxError).code ?? (e as Error).message);
+  expect("new listings refused while paused", (await code(cc.listResale({ block: blocks.cirrus, qty: 100n, price: pricePerM("0.25") }))) === "Paused");
+  await ac.cancelResale(listing);
+  ok("alice closed her filled listing while paused (exits are never blocked)");
+  expect("only governance can unpause", (await code(clientOf(guardian).setPaused(false))) === "NotAdmin");
+  await govC.setPaused(false);
+  expect("governance unpaused", !(await reader.getConfig()).paused);
 
   step("Borealis goes down: misses are recorded, Bob fails over to Atlas");
   const kb = newSigningKey();
@@ -330,7 +372,7 @@ async function main() {
   const failover = await bobS.chat({ model: MODEL, messages: [{ role: "user", content: "Batch job 2" }], max_tokens: 300 });
   const servedBy = (await reader.getProvider(new PublicKey(failover.receipt.receipt.provider)))!;
   expect("unpinned request routed to a healthy provider", servedBy.name === display.atlas, `served by ${servedBy.name}, receipt verified`);
-  await fetch(`${gw}/cusp/v1/settle`, { method: "POST" });
+  await fetch(`${gw}/cusp/settle`, { method: "POST" });
   const bobCh = (await reader.getChannel(blocks.borealis, bob.publicKey))!;
   expect("misses reported on chain by the verification service", bobCh.missed > 0n, `${formatTokens(bobCh.missed)} missed on Borealis`);
 
@@ -340,14 +382,14 @@ async function main() {
   const carolS = new CuspGatewaySession({ gatewayUrl: gw, owner: carol.publicKey, signer: kc, verifyWith: reader });
   for (let i = 0; i < 3; i++) await carolS.chat({ model: MODEL, messages: [{ role: "user", content: `Classify ticket ${i}` }], max_tokens: 200 });
   ok("carol's requests were served and signed; a receipt alone cannot prove the weights");
-  for (let i = 0; i < 3; i++) await fetch(`${gw}/cusp/v1/attest`, { method: "POST" });
+  for (let i = 0; i < 3; i++) await fetch(`${gw}/cusp/attest`, { method: "POST" });
   const cirrusP = (await reader.getProvider(prov.cirrus.authority.publicKey))!;
   const atlasP = (await reader.getProvider(prov.atlas.authority.publicKey))!;
   expect("spot checks catch the substitution", cirrusP.spotChecksFailed > 0 && cirrusP.spotChecksPassed === 0, `Cirrus ${cirrusP.spotChecksFailed} failed, Atlas ${atlasP.spotChecksPassed} passed`);
 
   step("Final vouchers before the window closes");
-  await fetch(`${gw}/cusp/v1/settle`, { method: "POST" });
-  const status = (await (await fetch(`${gw}/cusp/v1/status`)).json()) as { totals: Record<string, unknown> };
+  await fetch(`${gw}/cusp/settle`, { method: "POST" });
+  const status = (await (await fetch(`${gw}/cusp/status`)).json()) as { totals: Record<string, unknown> };
   ok(`gateway: ${JSON.stringify(status.totals)}`);
 
   step("Window ends: settlement, slashing, refunds");
@@ -366,6 +408,20 @@ async function main() {
     [cc, blocks.cirrus],
   ] as [CuspClient, PublicKey][]) await c.closeChannel(blk);
   ok("channels closed; unserved claims in them were burned as expired");
+
+  step("Pull payments: providers, the developer and the fee recipient withdraw");
+  for (const n of names) {
+    const p = (await reader.getProvider(prov[n].authority.publicKey))!;
+    if (p.bondFree > 0n) await pc[n].withdrawBond(p.bondFree);
+    ok(`${display[n].padEnd(14)} earned ${formatUsdc(p.earned)} in total, withdrew ${formatUsdc(p.bondFree)} (bond plus earnings, less any slash)`);
+  }
+  const owed = (await reader.getModel(model))!.devOwed;
+  await clientOf(carol).claimDevFees(model);
+  ok(`developer fees of ${formatUsdc(owed)} claimed to the developer (anyone can crank it; it only pays the developer)`);
+  const cfgFees = await reader.getConfig();
+  const protocolFees = BigInt((await connection.getTokenAccountBalance(cfgFees.treasury)).value.amount) - cfgFees.devOwed;
+  await govC.withdrawTreasury(protocolFees);
+  expect("treasury paid to the fee recipient only", (await reader.usdcBalance(feeRecipient.publicKey)) === protocolFees, formatUsdc(protocolFees));
   await stopService(gateway);
   for (const n of names) {
     await stopService(nodes[n]);
@@ -382,7 +438,7 @@ async function main() {
       const p = providers[n];
       return {
         provider: display[n],
-        bond: formatUsdc(p.bondTotal),
+        earned: formatUsdc(p.earned),
         slashed: formatUsdc(p.bondSlashed),
         delivered: p.tokensDelivered.toString(),
         missed: p.tokensMissed.toString(),
@@ -419,7 +475,8 @@ async function main() {
   const treasury = (await connection.getTokenAccountBalance(cfgEnd.treasury)).value.amount;
   console.log("\n       Money (local test USDC)");
   const money: Record<string, string>[] = [
-    { account: "protocol treasury (fees)", usdc: formatUsdc(BigInt(treasury)) },
+    { account: "fee recipient (protocol fees)", usdc: formatUsdc(await reader.usdcBalance(feeRecipient.publicKey)) },
+    { account: "treasury left", usdc: formatUsdc(BigInt(treasury)) },
     { account: "model developer (fee share)", usdc: formatUsdc(await reader.usdcBalance(developer.publicKey)) },
   ];
   for (const n of names) money.push({ account: `${display[n]} (started 100)`, usdc: formatUsdc(await reader.usdcBalance(prov[n].authority.publicKey)) });
@@ -433,6 +490,9 @@ async function main() {
   expect("developer funded from usage fees", (await reader.usdcBalance(developer.publicKey)) > 0n);
   expect("every escrow emptied", (await Promise.all(names.map((n) => connection.getTokenAccountBalance(finalBlocks[n].escrow)))).every((b) => b.value.amount === "0"));
   expect("all blocks settled", names.every((n) => finalBlocks[n].state === "settled"));
+  for (const n of names) await adminC.closeBlock(blocks[n]);
+  const gone = await Promise.all(names.map(async (n) => !(await connection.getAccountInfo(blocks[n])) && !(await connection.getAccountInfo(finalBlocks[n].escrow))));
+  expect("block accounts closed, rent back to providers", gone.every(Boolean));
 
   const failed = checks.filter((c) => !c.ok);
   writeFileSync(join(runDir, "e2e-summary.json"), JSON.stringify({ rpc, program: reader.programId, blocks, providers, finalBlocks, curve, checks }, jsonSafe, 2));

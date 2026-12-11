@@ -17,10 +17,21 @@ export type BlockPhase =
 
 export interface ConfigView {
   address: PublicKey;
+  /** Governance key; a Squads multisig vault in production. */
   admin: PublicKey;
+  /** Proposed admin waiting to accept; `PublicKey.default` when none. */
+  pendingAdmin: PublicKey;
+  /** Can pause in an emergency; only the admin can unpause. */
+  guardian: PublicKey;
   usdcMint: PublicKey;
   treasury: PublicKey;
+  /** The only owner treasury withdrawals can go to. */
+  feeRecipient: PublicKey;
   attestor: PublicKey;
+  paused: boolean;
+  minBidDeposit: bigint;
+  /** Developer fees held in the treasury until claimed. */
+  devOwed: bigint;
   primaryFeeBps: number;
   resaleFeeBps: number;
   advanceBps: number;
@@ -45,6 +56,10 @@ export interface ModelView {
   weightsHash: string;
   developer: PublicKey;
   devShareBps: number;
+  /** The developer share is paid only once the admin has verified the developer route. */
+  verified: boolean;
+  /** Developer fees accrued and not yet claimed (`claimDevFees`). */
+  devOwed: bigint;
   registrar: PublicKey;
   blocks: number;
   tokensSold: bigint;
@@ -60,7 +75,10 @@ export interface ProviderView {
   name: string;
   endpoint: string;
   bondVault: PublicKey;
+  /** USDC in the vault: bond plus sale proceeds not yet withdrawn. */
   bondTotal: bigint;
+  /** Lifetime proceeds credited to the vault. */
+  earned: bigint;
   bondLocked: bigint;
   bondFree: bigint;
   bondSlashed: bigint;
@@ -103,6 +121,15 @@ export interface BlockView {
   revealEnd: number;
   windowStart: number;
   windowEnd: number;
+  /** Protocol parameters this block was listed under; later config changes do not apply to it. */
+  primaryFeeBps: number;
+  resaleFeeBps: number;
+  advanceBps: number;
+  bondBps: number;
+  penaltyBps: number;
+  channelDisputeSecs: number;
+  settleGraceSecs: number;
+  clearGraceSecs: number;
   state: BlockState;
   bidsCommitted: number;
   bidsRevealed: number;
@@ -117,6 +144,8 @@ export interface BlockView {
   missed: bigint;
   expired: bigint;
   bondLocked: bigint;
+  /** Bond the provider could not lock at clearing. */
+  bondShortfall: bigint;
   bondSlashed: bigint;
   refundPool: bigint;
   refundPart: bigint;
@@ -127,6 +156,10 @@ export interface BlockView {
   lastResalePrice: bigint;
   clearedAt: number;
   settledAt: number;
+  openChannels: number;
+  openListings: number;
+  refundChannels: number;
+  refundsClaimed: number;
 }
 
 export interface BookEntryView {

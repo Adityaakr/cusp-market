@@ -72,6 +72,8 @@ async function waitChain(t: number) {
 
 async function main() {
   const admin = loadOrCreateKeypair(adminPath);
+  const guardian = key("guardian");
+  const feeRecipient = key("fee-recipient");
   const attestor = key("attestor");
   const relayer = key("relayer");
   const developers = MODELS.map((_, i) => key(`model-developer-${i}`));
@@ -83,16 +85,21 @@ async function main() {
   const usdcMint = await createLocalUsdc(connection, admin);
   for (const p of provKeys) await mintLocalUsdc(connection, admin, usdcMint, p.authority.publicKey, usdc(10_000));
   for (const b of Object.values(buyers)) await mintLocalUsdc(connection, admin, usdcMint, b.publicKey, usdc(5_000));
-  for (const k of [relayer, ...developers]) await mintLocalUsdc(connection, admin, usdcMint, k.publicKey, 0n);
+  for (const k of [relayer, feeRecipient, ...developers]) await mintLocalUsdc(connection, admin, usdcMint, k.publicKey, 0n);
 
+  // The deployer is the program's upgrade authority, so it initializes the config. On this local stack it also stays
+  // the admin, so you can try governance calls (pause, verify a model) with its key; on mainnet the admin is a Squads
+  // vault and the upgrade authority moves there too (docs/mainnet-readiness.md).
   log("protocol config");
   const adminC = clientOf(admin);
-  await adminC.initConfig(usdcMint, defaultConfigParams(attestor.publicKey, { minProviderBond: usdc(100), channelDisputeSecs: 600, settleGraceSecs: DAY, clearGraceSecs: DAY }));
+  const roles = { guardian: guardian.publicKey, attestor: attestor.publicKey, feeRecipient: feeRecipient.publicKey };
+  await adminC.initConfig({ usdcMint, admin: admin.publicKey, params: defaultConfigParams(roles, { minProviderBond: usdc(100), channelDisputeSecs: 600, settleGraceSecs: DAY, clearGraceSecs: DAY }) });
 
   log("models");
   const modelAddrs: PublicKey[] = [];
   for (const [i, m] of MODELS.entries()) {
     const { model } = await clientOf(developers[i]).registerModel({ modelId: m.id, weightsHash: stubWeightsHash(m.weights), developer: developers[i].publicKey, devShareBps: m.devShareBps });
+    await adminC.verifyModel(model, true);
     modelAddrs.push(model);
   }
 
@@ -107,7 +114,7 @@ async function main() {
       logDir,
     );
   }
-  spawnService("gateway", "src/gateway.ts", ["--port", `${gwPort}`, "--rpc", rpc, "--relayer", join(keyDir, "relayer.json"), "--attestor", join(keyDir, "attestor.json"), "--data", join(runDir, "gateway"), "--settle-ms", "5000", "--attest-ms", "15000"], logDir);
+  spawnService("gateway", "src/gateway.ts", ["--port", `${gwPort}`, "--cluster", "localnet", "--rpc", rpc, "--relayer", join(keyDir, "relayer.json"), "--attestor", join(keyDir, "attestor.json"), "--data", join(runDir, "gateway"), "--settle-ms", "5000", "--attest-ms", "15000"], logDir);
   for (let i = 0; i < PROVIDERS.length; i++) await waitHttp(`http://127.0.0.1:${nodeBase + i}/health`);
   await waitHttp(`${gw}/health`);
 
@@ -168,19 +175,19 @@ async function main() {
   const demo = new CuspGatewaySession({ gatewayUrl: gw, owner: buyers.demo.publicKey, signer: session, verifyWith: reader });
   for (let i = 0; i < 5; i++) await demo.chat({ model: MODELS[0].id, messages: [{ role: "user", content: `Seed request ${i}: summarize the CUSP market.` }], max_tokens: 256 });
   await demo.deliver();
-  await fetch(`${gw}/cusp/v1/settle`, { method: "POST" });
+  await fetch(`${gw}/cusp/settle`, { method: "POST" });
 
   log("resale listings");
   const listing = (await bc.demo.listResale({ block: atlasBlock, qty: millionTokens(150), price: pricePerM("0.33") })).listing;
   const listingB = (await bc.b.listResale({ block: cirrusBlock, qty: millionTokens(50), price: pricePerM("0.99") })).listing;
-  await fetch(`${gw}/cusp/v1/attest`, { method: "POST" });
+  await fetch(`${gw}/cusp/attest`, { method: "POST" });
 
   const stack = {
     note: "Local CUSP stack: local validator, local test USDC, local test keys. Models are LABELED STUB servers, not LLMs.",
     rpc,
     rpcWs: rpc.replace(/^http/, "ws").replace(/:(\d+)$/, (_m, p) => `:${Number(p) + 1}`),
     gateway: `${gw}/v1`,
-    gatewayApi: { market: `${gw}/cusp/v1/market`, status: `${gw}/cusp/v1/status`, receipts: `${gw}/cusp/v1/receipts`, vouchers: `${gw}/cusp/v1/vouchers` },
+    gatewayApi: { market: `${gw}/cusp/market`, status: `${gw}/cusp/status`, receipts: `${gw}/cusp/receipts`, vouchers: `${gw}/cusp/vouchers` },
     faucet: `http://127.0.0.1:${faucetPort}/faucet`,
     programId: reader.programId,
     usdcMint,
@@ -234,7 +241,7 @@ CUSP local stack is up (Ctrl-C stops everything)
 
   RPC          ${rpc}
   Gateway      ${gw}/v1   (OpenAI-compatible; send x-cusp-buyer and vouchers, see sdk/README.md)
-  Market API   ${gw}/cusp/v1/market
+  Market API   ${gw}/cusp/market
   Faucet       POST http://127.0.0.1:${faucetPort}/faucet {"owner":"<pubkey>","usdc":1000}
   Program      ${reader.programId.toBase58()}
   Test USDC    ${usdcMint.toBase58()}

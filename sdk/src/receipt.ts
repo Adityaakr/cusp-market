@@ -8,7 +8,6 @@ import { bytesToHex, hexToBytes, sha256Hex, sign, SigningKey, verify } from "./c
  * registered on chain; the buyer checks it against the chain and against its own request and response.
  */
 export interface ServeReceipt {
-  v: 1;
   /** Provider account (PDA) on chain. */
   provider: string;
   /** Receipt signing key; must equal the provider's registered `receipt_signer`. */

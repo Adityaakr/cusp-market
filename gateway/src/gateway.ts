@@ -11,13 +11,19 @@
  * - Runs the verification service: health probes, latency, spot checks against reference outputs, and reports
  *   missed deliveries. These are the on-chain CUSP Score inputs.
  *
- *   tsx src/gateway.ts --port 18080 --rpc http://127.0.0.1:18899 --relayer relayer.json --attestor attestor.json --data ./.local
+ *   tsx src/gateway.ts --port 18080 --relayer relayer.json --attestor attestor.json --data ./.local
+ *     [--cluster localnet|mainnet-beta] [--rpc <url>] [--program-id <pubkey>]
+ *
+ * The cluster defaults to localnet. On any other cluster the gateway checks that the on-chain config settles in that
+ * cluster's USDC, does not run the stub-model spot checks (they only make sense against local stub models) and does
+ * not offer the manual POST /cusp/settle and /cusp/attest triggers.
  */
 import { appendFileSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
 
 import {
   canonicalJson,
+  clusterConfig,
   Connection,
   createCuspClient,
   HEADERS,
@@ -30,6 +36,7 @@ import {
   verifyVoucher,
   type BlockView,
   type ChannelView,
+  type ClusterName,
   type CuspClient,
   type ModelView,
   type ProviderView,
@@ -43,15 +50,20 @@ import { promptTokens, STUB_DEFAULT_TOKENS, stubComplete } from "./shared/stub-l
 
 const f = flags();
 const port = Number(f.port ?? process.env.GATEWAY_PORT ?? 18080);
-const rpc = f.rpc ?? process.env.CUSP_RPC ?? "http://127.0.0.1:18899";
+const cluster = clusterConfig((f.cluster ?? process.env.CUSP_CLUSTER ?? "localnet") as ClusterName, f.rpc ?? process.env.CUSP_RPC);
+const rpc = cluster.rpcUrl;
+const programIdFlag = f["program-id"] ?? process.env.CUSP_PROGRAM_ID;
+const programId = programIdFlag ? new PublicKey(programIdFlag) : undefined;
+/** Stub spot checks compare against the local deterministic stub; they never run against a public cluster. */
+const stubSpotChecks = cluster.name === "localnet";
 const dataDir = f.data ?? process.env.GATEWAY_DATA ?? ".local/gateway";
 const settleMs = Number(f["settle-ms"] ?? 4_000);
 const attestMs = Number(f["attest-ms"] ?? 5_000);
 mkdirSync(dataDir, { recursive: true });
 
 const connection = new Connection(rpc, "confirmed");
-const relayer: CuspClient = createCuspClient({ connection, wallet: keypairWallet(loadKeypair(need(f, "relayer", "GATEWAY_RELAYER"))) });
-const attestor: CuspClient = createCuspClient({ connection, wallet: keypairWallet(loadKeypair(need(f, "attestor", "GATEWAY_ATTESTOR"))) });
+const relayer: CuspClient = createCuspClient({ connection, programId, wallet: keypairWallet(loadKeypair(need(f, "relayer", "GATEWAY_RELAYER"))) });
+const attestor: CuspClient = createCuspClient({ connection, programId, wallet: keypairWallet(loadKeypair(need(f, "attestor", "GATEWAY_ATTESTOR"))) });
 
 const log = (msg: string) => console.log(`[gateway] ${msg}`);
 const record = (file: string, entry: unknown) => appendFileSync(join(dataDir, file), JSON.stringify(entry, jsonSafe) + "\n");
@@ -446,7 +458,9 @@ async function attestPass(submit: boolean): Promise<string[]> {
       }
       h.healthy = ok;
       // Spot check against the reference output, for models the verifier can run (the stub family).
-      const modelIds = [...new Set(live.map((b) => mk.modelsByAddress.get(b.model.toBase58())).filter((m): m is ModelView => !!m && m.modelId.startsWith("cusp-stub/")))];
+      const modelIds = stubSpotChecks
+        ? [...new Set(live.map((b) => mk.modelsByAddress.get(b.model.toBase58())).filter((m): m is ModelView => !!m && m.modelId.startsWith("cusp-stub/")))]
+        : [];
       if (ok && modelIds.length) {
         const m = modelIds[Math.floor(Math.random() * modelIds.length)];
         const req = { model: m.modelId, messages: [{ role: "user", content: `CUSP spot check ${Date.now()} ${Math.random().toString(36).slice(2)}` }], max_tokens: 24, temperature: 0, seed: 7 };
@@ -551,13 +565,27 @@ async function models() {
 
 function status() {
   return {
+    cluster: cluster.name,
     rpc,
+    programId: relayer.programId.toBase58(),
     relayer: relayer.walletKey.toBase58(),
     attestor: attestor.walletKey.toBase58(),
     totals,
     channels: [...channels.values()].map((s) => ({ ...s, signer: s.signer.toBase58(), pendingEvidence: s.pendingEvidence.length })),
     providers: [...health.values()].map((h) => ({ ...h, evidence: h.evidence.length })),
   };
+}
+
+// Refuse to run against a config that settles in the wrong mint for this cluster; warn when the protocol is paused.
+try {
+  const c = await relayer.getConfig();
+  if (cluster.usdcMint && !c.usdcMint.equals(cluster.usdcMint)) {
+    console.error(`[gateway] config settles in ${c.usdcMint.toBase58()}, not ${cluster.name} USDC ${cluster.usdcMint.toBase58()}`);
+    process.exit(1);
+  }
+  if (c.paused) log("the protocol is PAUSED: settlement and miss reports will fail until the admin unpauses");
+} catch {
+  log(`no CUSP config on ${cluster.name} yet (program ${relayer.programId.toBase58()})`);
 }
 
 await serve(
@@ -567,12 +595,18 @@ await serve(
     "GET /health": () => ({ json: { ok: true } }),
     "GET /v1/models": async () => ({ json: await models() }),
     "POST /v1/chat/completions": async (req, body) => chat(req.headers, body),
-    "POST /cusp/v1/vouchers": async (_req, body) => ({ json: await ingestVouchers(((JSON.parse(body) as { vouchers?: Voucher[] }).vouchers ?? []) as Voucher[]) }),
-    "POST /cusp/v1/settle": async () => ({ json: await settleNow() }),
-    "POST /cusp/v1/attest": async () => ({ json: { signatures: await attestRound(true) } }),
-    "GET /cusp/v1/status": () => ({ json: status() }),
-    "GET /cusp/v1/market": async () => ({ json: await marketSnapshot() }),
-    "GET /cusp/v1/receipts": (_req, _b, url) => {
+    "POST /cusp/vouchers": async (_req, body) => ({ json: await ingestVouchers(((JSON.parse(body) as { vouchers?: Voucher[] }).vouchers ?? []) as Voucher[]) }),
+    // Manual triggers spend the relayer's and attestor's SOL on demand, so they exist only on localnet, where the e2e
+    // and the local stack use them to skip waiting for the timers.
+    ...(cluster.name === "localnet"
+      ? {
+          "POST /cusp/settle": async () => ({ json: await settleNow() }),
+          "POST /cusp/attest": async () => ({ json: { signatures: await attestRound(true) } }),
+        }
+      : {}),
+    "GET /cusp/status": () => ({ json: status() }),
+    "GET /cusp/market": async () => ({ json: await marketSnapshot() }),
+    "GET /cusp/receipts": (_req, _b, url) => {
       const ch = url.searchParams.get("channel");
       return { json: recentReceipts.filter((r) => !ch || r.channel === ch).slice(-100) };
     },
@@ -594,4 +628,4 @@ function every(ms: number, name: string, job: () => Promise<unknown>) {
 }
 every(settleMs, "settle loop", () => settleNow());
 every(attestMs, "attest loop", () => attestRound(++rounds % 2 === 0));
-log(`OpenAI-compatible endpoint on http://127.0.0.1:${port}/v1 (rpc ${rpc}); relayer ${relayer.walletKey.toBase58().slice(0, 8)}…, attestor ${attestor.walletKey.toBase58().slice(0, 8)}…`);
+log(`OpenAI-compatible endpoint on http://127.0.0.1:${port}/v1 (${cluster.name}, rpc ${rpc}); relayer ${relayer.walletKey.toBase58().slice(0, 8)}…, attestor ${attestor.walletKey.toBase58().slice(0, 8)}…`);
