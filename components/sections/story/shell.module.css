@@ -1,0 +1,47 @@
+/*
+ * Section shell shared by Problem, Features and Use Cases.
+ * The template's sections are full width with their own padding
+ * (120px 40px desktop and tablet, 100px 24px 50px phone) and clip their content,
+ * so the grid frame can sit at the 1440px column edges.
+ */
+.shell {
+  overflow: clip;
+}
+
+/* Beat the Section primitive's 1360px inner cap: the grid frame needs the full width. */
+.shell .inner {
+  max-width: none;
+}
+
+.content {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 60px;
+  max-width: var(--content-max);
+  margin-inline: auto;
+  padding: 120px 40px;
+  box-sizing: content-box;
+}
+
+/* Section Header instance: the template stretches it to the content width. */
+.header {
+  max-width: none;
+}
+
+.desktopBreak {
+  display: inline;
+}
+
+@media (max-width: 809.98px) {
+  .content {
+    gap: 40px;
+    padding: 100px 24px 50px;
+  }
+
+  .desktopBreak {
+    display: none;
+  }
+}
