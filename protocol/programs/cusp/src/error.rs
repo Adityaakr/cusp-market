@@ -6,7 +6,7 @@ pub enum CuspError {
     InvalidBps,
     #[msg("The advance must be at least the primary fee, since the fee is paid out of it")]
     AdvanceBelowFee,
-    #[msg("A duration parameter is negative")]
+    #[msg("A duration parameter is negative or longer than the protocol allows")]
     InvalidDuration,
     #[msg("Arithmetic overflow")]
     Overflow,
@@ -90,4 +90,24 @@ pub enum CuspError {
     WrongAccount,
     #[msg("Probe or spot check counts are inconsistent")]
     InvalidAttestation,
+    #[msg("Only the program's upgrade authority can initialize the protocol")]
+    NotUpgradeAuthority,
+    #[msg("The USDC mint is not the expected mint")]
+    InvalidMint,
+    #[msg("The protocol is paused")]
+    Paused,
+    #[msg("Only the admin can do this")]
+    NotAdmin,
+    #[msg("No admin transfer is pending for this key")]
+    NotPendingAdmin,
+    #[msg("A fee is above the protocol's hard cap")]
+    FeeTooHigh,
+    #[msg("Deposit is below the minimum bid deposit")]
+    DepositBelowMinimum,
+    #[msg("Withdrawal would take developer fees still owed")]
+    TreasuryReserved,
+    #[msg("Nothing to claim")]
+    NothingToClaim,
+    #[msg("The block still has open bids, channels, listings or unclaimed refunds")]
+    BlockNotClosable,
 }

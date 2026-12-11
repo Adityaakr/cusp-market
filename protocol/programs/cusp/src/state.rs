@@ -9,22 +9,38 @@ pub const BPS: u64 = 10_000;
 /// Inference tokens per priced unit: prices are quoted per 1M tokens.
 pub const TOKENS_PER_PRICE_UNIT: u128 = 1_000_000;
 pub const CLAIM_DECIMALS: u8 = 6;
-/// Revealed bids a block can hold. Commits are capped at this, so every reveal fits.
-pub const MAX_BIDS: usize = 32;
+/// Bids a block can hold. Commits are capped at this, so every reveal fits.
+pub const MAX_BIDS: usize = 64;
+/// Guard rails on what governance can set: fees at most 20%, durations at most 90 days.
+pub const MAX_FEE_BPS: u16 = 2_000;
+pub const MAX_DURATION_SECS: i64 = 90 * 86_400;
 pub const MAX_NAME: usize = 48;
 pub const MAX_ENDPOINT: usize = 128;
 pub const MAX_MODEL_ID: usize = 64;
 
-/// Protocol parameters. One per program.
+/// Protocol parameters. One per program, created once by the program's upgrade authority.
 #[account]
 #[derive(InitSpace)]
 pub struct Config {
+    /// Governance key (a Squads multisig vault in production): parameters, roles, unpause, treasury.
     pub admin: Pubkey,
+    /// Set by `propose_admin`; becomes admin once it signs `accept_admin`.
+    pub pending_admin: Pubkey,
+    /// May pause the protocol in an emergency (only the admin can unpause).
+    pub guardian: Pubkey,
     pub usdc_mint: Pubkey,
-    /// USDC token account owned by this config PDA; receives the protocol's share of fees.
+    /// USDC token account owned by this config PDA: protocol fees, plus model developers' fees until claimed.
     pub treasury: Pubkey,
+    /// The only owner treasury withdrawals can be paid to.
+    pub fee_recipient: Pubkey,
     /// The verification service: reports missed deliveries, latency, uptime and spot checks.
     pub attestor: Pubkey,
+    /// While set, new positions and settlement are halted; exits (refunds, withdrawals, closes) stay open.
+    pub paused: bool,
+    /// Smallest sealed-bid deposit, so the bid slots of a block cannot be filled for free.
+    pub min_bid_deposit: u64,
+    /// Developer fees held in the treasury until each developer claims them.
+    pub dev_owed: u64,
     pub primary_fee_bps: u16,
     pub resale_fee_bps: u16,
     /// Share of sale proceeds released to the provider at clearing. The primary fee is paid out of it.
@@ -66,6 +82,11 @@ pub struct ModelEntry {
     pub weights_hash: [u8; 32],
     pub developer: Pubkey,
     pub dev_share_bps: u16,
+    /// Set by the admin once the developer route is confirmed to belong to the model's developer. Unverified
+    /// models pay no developer share, so registering someone else's model id earns nothing.
+    pub verified: bool,
+    /// Developer fees accrued and not yet claimed.
+    pub dev_owed: u64,
     pub registrar: Pubkey,
     pub blocks: u32,
     pub tokens_sold: u64,
@@ -91,8 +112,11 @@ pub struct Provider {
     #[max_len(MAX_ENDPOINT)]
     pub endpoint: String,
     pub bond_vault: Pubkey,
-    /// USDC currently in the bond vault.
+    /// USDC currently in the bond vault. Sale proceeds are credited here too (pull payments) and leave through
+    /// `withdraw_bond` once free.
     pub bond_total: u64,
+    /// Lifetime USDC credited from sales: advances, releases and settlement.
+    pub earned: u64,
     /// Part of the bond locked against live blocks.
     pub bond_locked: u64,
     pub bond_slashed: u64,
@@ -164,6 +188,15 @@ pub struct Block {
     pub reveal_end: i64,
     pub window_start: i64,
     pub window_end: i64,
+    // Protocol parameters at listing time: governance changes never apply to a live block.
+    pub primary_fee_bps: u16,
+    pub resale_fee_bps: u16,
+    pub advance_bps: u16,
+    pub bond_bps: u16,
+    pub penalty_bps: u16,
+    pub channel_dispute_secs: i64,
+    pub settle_grace_secs: i64,
+    pub clear_grace_secs: i64,
     pub state: BlockState,
     pub bids_committed: u32,
     pub bids_revealed: u32,
@@ -179,6 +212,8 @@ pub struct Block {
     pub missed: u64,
     pub expired: u64,
     pub bond_locked: u64,
+    /// Bond the provider could not lock at clearing, even after its advance was credited.
+    pub bond_shortfall: u64,
     pub bond_slashed: u64,
     /// USDC set aside at settlement for holders of missed tokens: refund at the clearing price plus penalty.
     pub refund_pool: u64,
@@ -190,6 +225,11 @@ pub struct Block {
     pub last_resale_price: u64,
     pub cleared_at: i64,
     pub settled_at: i64,
+    // Open accounts that still need this block; it can only be closed once they are gone.
+    pub open_channels: u32,
+    pub open_listings: u32,
+    pub refund_channels: u32,
+    pub refunds_claimed: u32,
     pub bump: u8,
     pub mint_bump: u8,
     pub escrow_bump: u8,

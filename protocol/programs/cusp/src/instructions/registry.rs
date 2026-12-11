@@ -5,8 +5,8 @@ use anchor_spl::token::{Mint, Token, TokenAccount};
 
 use crate::{
     error::CuspError,
-    events::{BondChanged, ModelRegistered, ProviderRegistered},
-    instructions::shared::{pay_from_pda, pay_from_user},
+    events::{BondChanged, DevFeesClaimed, ModelRegistered, ModelVerified, ProviderRegistered},
+    instructions::shared::{pay_from_pda, pay_from_user, require_live},
     math::{model_hash, score_bps},
     state::*,
 };
@@ -34,6 +34,7 @@ pub fn handle_register_model(
     require!(!model_id.is_empty() && model_id.len() <= MAX_MODEL_ID, CuspError::StringTooLong);
     require!(model_hash(&model_id) == model_hash_arg, CuspError::ModelHashMismatch);
     let config = &mut ctx.accounts.config;
+    require_live(config)?;
     require!(dev_share_bps <= config.max_dev_share_bps, CuspError::DevShareTooHigh);
     let m = &mut ctx.accounts.model;
     m.model_id = model_id.clone();
@@ -48,7 +49,8 @@ pub fn handle_register_model(
     Ok(())
 }
 
-/// The registered developer can move its payout address or change its share within the protocol maximum.
+/// The registered developer can move its payout address or change its share within the protocol maximum. Moving
+/// the address clears verification until the admin confirms the new one.
 #[derive(Accounts)]
 pub struct UpdateModel<'info> {
     pub developer: Signer<'info>,
@@ -61,8 +63,68 @@ pub struct UpdateModel<'info> {
 pub fn handle_update_model(ctx: Context<UpdateModel>, new_developer: Pubkey, dev_share_bps: u16) -> Result<()> {
     require!(dev_share_bps <= ctx.accounts.config.max_dev_share_bps, CuspError::DevShareTooHigh);
     let m = &mut ctx.accounts.model;
+    if new_developer != m.developer {
+        m.verified = false;
+    }
     m.developer = new_developer;
     m.dev_share_bps = dev_share_bps;
+    Ok(())
+}
+
+#[derive(Accounts)]
+pub struct VerifyModel<'info> {
+    pub admin: Signer<'info>,
+    #[account(seeds = [Config::SEED], bump = config.bump, has_one = admin @ CuspError::NotAdmin)]
+    pub config: Box<Account<'info, Config>>,
+    #[account(mut)]
+    pub model: Box<Account<'info, ModelEntry>>,
+}
+
+/// Registration stays open to anyone, but the developer share is only paid on models whose developer route the
+/// admin has confirmed. That stops someone from registering a popular model id to collect its developer's fees.
+pub fn handle_verify_model(ctx: Context<VerifyModel>, verified: bool) -> Result<()> {
+    let m = &mut ctx.accounts.model;
+    m.verified = verified;
+    emit!(ModelVerified { model: m.key(), verified });
+    Ok(())
+}
+
+#[derive(Accounts)]
+pub struct ClaimDevFees<'info> {
+    #[account(mut, seeds = [Config::SEED], bump = config.bump, has_one = usdc_mint @ CuspError::WrongAccount, has_one = treasury @ CuspError::WrongAccount)]
+    pub config: Box<Account<'info, Config>>,
+    pub usdc_mint: Box<Account<'info, Mint>>,
+    #[account(mut)]
+    pub model: Box<Account<'info, ModelEntry>>,
+    #[account(mut)]
+    pub treasury: Box<Account<'info, TokenAccount>>,
+    #[account(mut, token::mint = usdc_mint, constraint = developer_usdc.owner == model.developer @ CuspError::WrongAccount)]
+    pub developer_usdc: Box<Account<'info, TokenAccount>>,
+    pub token_program: Program<'info, Token>,
+}
+
+/// Permissionless: pays a model's accrued developer fees from the treasury to the developer's USDC account.
+pub fn handle_claim_dev_fees(ctx: Context<ClaimDevFees>) -> Result<()> {
+    let amount = ctx.accounts.model.dev_owed;
+    require!(amount > 0, CuspError::NothingToClaim);
+    let bump = [ctx.accounts.config.bump];
+    let seeds: &[&[u8]] = &[Config::SEED, &bump];
+    pay_from_pda(
+        &ctx.accounts.token_program,
+        ctx.accounts.treasury.to_account_info(),
+        ctx.accounts.usdc_mint.to_account_info(),
+        ctx.accounts.usdc_mint.decimals,
+        ctx.accounts.developer_usdc.to_account_info(),
+        ctx.accounts.config.to_account_info(),
+        &[seeds],
+        amount,
+    )?;
+    let m = &mut ctx.accounts.model;
+    m.dev_owed = 0;
+    let c = &mut ctx.accounts.config;
+    c.dev_owed = c.dev_owed.saturating_sub(amount);
+    c.dev_fees_paid = c.dev_fees_paid.checked_add(amount).ok_or(CuspError::Overflow)?;
+    emit!(DevFeesClaimed { model: m.key(), developer: m.developer, amount });
     Ok(())
 }
 
@@ -86,6 +148,7 @@ pub struct RegisterProvider<'info> {
 pub fn handle_register_provider(ctx: Context<RegisterProvider>, name: String, endpoint: String, receipt_signer: Pubkey, bond: u64) -> Result<()> {
     require!(name.len() <= MAX_NAME && endpoint.len() <= MAX_ENDPOINT, CuspError::StringTooLong);
     let config = &mut ctx.accounts.config;
+    require_live(config)?;
     require!(bond >= config.min_provider_bond && bond > 0, CuspError::BondTooSmall);
     pay_from_user(
         &ctx.accounts.token_program,
@@ -162,7 +225,7 @@ pub fn handle_withdraw_bond(ctx: Context<ProviderBond>, amount: u64) -> Result<(
         amount,
     )?;
     let p = &mut ctx.accounts.provider;
-    p.bond_total -= amount;
+    p.bond_total = p.bond_total.checked_sub(amount).ok_or(CuspError::Overflow)?;
     emit!(BondChanged { provider: p.key(), bond_total: p.bond_total, bond_locked: p.bond_locked });
     Ok(())
 }

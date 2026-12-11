@@ -9,6 +9,9 @@
 //! A share of every fee can be routed to the developer of the model being served. Every delivery, miss, latency
 //! sample and spot check feeds the provider's on-chain CUSP Score; every clearing and resale price is a point on
 //! the CUSP Curve.
+//!
+//! Governance is a single admin key (meant to be a Squads multisig vault) with a two-step handover, a guardian that
+//! can pause the protocol in an emergency, and a fee recipient that is the only place treasury funds can go.
 
 pub mod error;
 pub mod events;
@@ -22,20 +25,42 @@ use anchor_lang::prelude::*;
 pub use instructions::*;
 pub use state::*;
 
+// Localnet program id. Its keypair is committed in protocol/keys for local runs, so it must never be used on a public
+// cluster.
+#[cfg(not(feature = "mainnet"))]
 declare_id!("7JkpSxtF48dJx37B5A8oMPYg6cpxRhSXnPntvo7KRLhM");
+
+// Mainnet program id, generated offline in the key ceremony (docs/mainnet-readiness.md) and pasted here. Until then
+// it is the system program's address, where nothing can be deployed, and protocol/scripts/build.sh --mainnet
+// refuses to produce a release artifact.
+#[cfg(feature = "mainnet")]
+declare_id!("11111111111111111111111111111111");
 
 #[program]
 pub mod cusp {
     use super::*;
 
-    // Protocol parameters.
+    // Governance: config, admin handover, emergency pause, treasury.
 
-    pub fn init_config(ctx: Context<InitConfig>, params: ConfigParams) -> Result<()> {
-        instructions::config::handle_init_config(ctx, params)
+    /// Signed by the program's upgrade authority; sets the admin (e.g. a Squads multisig vault) and every role.
+    pub fn init_config(ctx: Context<InitConfig>, admin: Pubkey, params: ConfigParams) -> Result<()> {
+        instructions::config::handle_init_config(ctx, admin, params)
     }
 
-    pub fn update_config(ctx: Context<UpdateConfig>, params: ConfigParams, new_admin: Option<Pubkey>) -> Result<()> {
-        instructions::config::handle_update_config(ctx, params, new_admin)
+    pub fn update_config(ctx: Context<AdminOnly>, params: ConfigParams) -> Result<()> {
+        instructions::config::handle_update_config(ctx, params)
+    }
+
+    pub fn propose_admin(ctx: Context<AdminOnly>, new_admin: Pubkey) -> Result<()> {
+        instructions::config::handle_propose_admin(ctx, new_admin)
+    }
+
+    pub fn accept_admin(ctx: Context<AcceptAdmin>) -> Result<()> {
+        instructions::config::handle_accept_admin(ctx)
+    }
+
+    pub fn set_paused(ctx: Context<SetPaused>, paused: bool) -> Result<()> {
+        instructions::config::handle_set_paused(ctx, paused)
     }
 
     pub fn withdraw_treasury(ctx: Context<WithdrawTreasury>, amount: u64) -> Result<()> {
@@ -50,6 +75,14 @@ pub mod cusp {
 
     pub fn update_model(ctx: Context<UpdateModel>, new_developer: Pubkey, dev_share_bps: u16) -> Result<()> {
         instructions::registry::handle_update_model(ctx, new_developer, dev_share_bps)
+    }
+
+    pub fn verify_model(ctx: Context<VerifyModel>, verified: bool) -> Result<()> {
+        instructions::registry::handle_verify_model(ctx, verified)
+    }
+
+    pub fn claim_dev_fees(ctx: Context<ClaimDevFees>) -> Result<()> {
+        instructions::registry::handle_claim_dev_fees(ctx)
     }
 
     pub fn register_provider(ctx: Context<RegisterProvider>, name: String, endpoint: String, receipt_signer: Pubkey, bond: u64) -> Result<()> {
@@ -148,5 +181,9 @@ pub mod cusp {
 
     pub fn claim_refund(ctx: Context<ClaimRefund>) -> Result<()> {
         instructions::settle::handle_claim_refund(ctx)
+    }
+
+    pub fn close_block(ctx: Context<CloseBlock>) -> Result<()> {
+        instructions::settle::handle_close_block(ctx)
     }
 }

@@ -163,3 +163,51 @@ pub struct RefundClaimed {
     pub owner: Pubkey,
     pub amount: u64,
 }
+
+#[event]
+pub struct ConfigUpdated {
+    pub admin: Pubkey,
+}
+
+#[event]
+pub struct AdminProposed {
+    pub admin: Pubkey,
+    pub pending_admin: Pubkey,
+}
+
+#[event]
+pub struct AdminAccepted {
+    pub previous: Pubkey,
+    pub admin: Pubkey,
+}
+
+#[event]
+pub struct PauseSet {
+    pub by: Pubkey,
+    pub paused: bool,
+}
+
+#[event]
+pub struct TreasuryWithdrawn {
+    pub destination: Pubkey,
+    pub amount: u64,
+}
+
+#[event]
+pub struct ModelVerified {
+    pub model: Pubkey,
+    pub verified: bool,
+}
+
+#[event]
+pub struct DevFeesClaimed {
+    pub model: Pubkey,
+    pub developer: Pubkey,
+    pub amount: u64,
+}
+
+#[event]
+pub struct BlockClosed {
+    pub block: Pubkey,
+    pub dust_to_treasury: u64,
+}

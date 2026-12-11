@@ -1,5 +1,5 @@
 //! Payment-channel vouchers. A voucher is the buyer's signature over
-//! `"CUSP-VOUCHER-V1" || channel || cumulative_tokens (u64 LE)`. Settlement runs the ed25519 precompile on it in the
+//! `"CUSP-VOUCHER" || channel || cumulative_tokens (u64 LE)`. Settlement runs the ed25519 precompile on it in the
 //! instruction just before `settle_channel`; the program reads that instruction back through the instructions
 //! sysvar and checks it signed this exact message with the channel's signer key.
 
@@ -7,14 +7,15 @@ use anchor_lang::prelude::*;
 
 use crate::error::CuspError;
 
-pub const VOUCHER_DOMAIN: &[u8] = b"CUSP-VOUCHER-V1";
-pub const VOUCHER_LEN: usize = 15 + 32 + 8;
+pub const VOUCHER_DOMAIN: &[u8] = b"CUSP-VOUCHER";
+const D: usize = VOUCHER_DOMAIN.len();
+pub const VOUCHER_LEN: usize = D + 32 + 8;
 
 pub fn voucher_message(channel: &Pubkey, cumulative: u64) -> [u8; VOUCHER_LEN] {
     let mut m = [0u8; VOUCHER_LEN];
-    m[..15].copy_from_slice(VOUCHER_DOMAIN);
-    m[15..47].copy_from_slice(channel.as_ref());
-    m[47..].copy_from_slice(&cumulative.to_le_bytes());
+    m[..D].copy_from_slice(VOUCHER_DOMAIN);
+    m[D..D + 32].copy_from_slice(channel.as_ref());
+    m[D + 32..].copy_from_slice(&cumulative.to_le_bytes());
     m
 }
 

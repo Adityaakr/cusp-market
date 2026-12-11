@@ -10,7 +10,7 @@ use anchor_spl::{
 use crate::{
     error::CuspError,
     events::{AuctionCleared, BidCommitted, BidRevealed, BidSettled, BlockCancelled, BlockListed},
-    instructions::shared::{mint_claims, pay_from_pda, pay_from_user},
+    instructions::shared::{credit_provider, mint_claims, pay_from_pda, pay_from_user, require_live},
     math::{bid_commitment, bps_ceil, bps_floor, clear_uniform, split_fee, value_ceil},
     state::*,
 };
@@ -53,14 +53,16 @@ pub struct ListBlock<'info> {
 
 pub fn handle_list_block(ctx: Context<ListBlock>, block_id: u64, p: ListBlockParams) -> Result<()> {
     let now = Clock::get()?.unix_timestamp;
+    let config = &ctx.accounts.config;
+    require_live(config)?;
     let provider = &mut ctx.accounts.provider;
     require!(block_id == provider.next_block_id, CuspError::WrongBlockId);
     require!(p.quantity > 0 && p.reserve_price > 0, CuspError::ZeroAmount);
     require!(now < p.commit_end && p.commit_end < p.reveal_end && p.reveal_end <= p.window_start && p.window_start < p.window_end, CuspError::InvalidSchedule);
     // Lock the bond at the reserve now; clearing tops it up to the share of actual proceeds.
-    let bond = bps_ceil(value_ceil(p.quantity, p.reserve_price)?, ctx.accounts.config.bond_bps);
+    let bond = bps_ceil(value_ceil(p.quantity, p.reserve_price)?, config.bond_bps);
     require!(bond <= provider.free_bond(), CuspError::InsufficientBond);
-    provider.bond_locked += bond;
+    provider.bond_locked = provider.bond_locked.checked_add(bond).ok_or(CuspError::Overflow)?;
     provider.next_block_id += 1;
     provider.blocks_listed += 1;
 
@@ -79,6 +81,14 @@ pub fn handle_list_block(ctx: Context<ListBlock>, block_id: u64, p: ListBlockPar
     b.reveal_end = p.reveal_end;
     b.window_start = p.window_start;
     b.window_end = p.window_end;
+    b.primary_fee_bps = config.primary_fee_bps;
+    b.resale_fee_bps = config.resale_fee_bps;
+    b.advance_bps = config.advance_bps;
+    b.bond_bps = config.bond_bps;
+    b.penalty_bps = config.penalty_bps;
+    b.channel_dispute_secs = config.channel_dispute_secs;
+    b.settle_grace_secs = config.settle_grace_secs;
+    b.clear_grace_secs = config.clear_grace_secs;
     b.state = BlockState::Bidding;
     b.bond_locked = bond;
     b.bump = ctx.bumps.block;
@@ -122,14 +132,17 @@ pub struct CommitBid<'info> {
     pub system_program: Program<'info, System>,
 }
 
-/// Commit phase: publish `sha256("CUSP-BID-V1" || block || bidder || price || qty || salt)` and deposit USDC. The
-/// deposit must cover the revealed bid; depositing more hides the bid's size.
+/// Commit phase: publish `sha256("CUSP-BID" || block || bidder || price || qty || salt)` and deposit USDC. The
+/// deposit must cover the revealed bid; depositing more hides the bid's size. The protocol's minimum deposit makes
+/// filling a block's bid slots expensive.
 pub fn handle_commit_bid(ctx: Context<CommitBid>, commitment: [u8; 32], deposit: u64) -> Result<()> {
     let now = Clock::get()?.unix_timestamp;
     let block = &mut ctx.accounts.block;
     require!(block.state == BlockState::Bidding, CuspError::WrongBlockState);
+    require_live(&ctx.accounts.config)?;
     require!(now < block.commit_end, CuspError::CommitClosed);
     require!(deposit > 0, CuspError::ZeroAmount);
+    require!(deposit >= ctx.accounts.config.min_bid_deposit, CuspError::DepositBelowMinimum);
     require!((block.bids_committed as usize) < MAX_BIDS, CuspError::TooManyBids);
     pay_from_user(
         &ctx.accounts.token_program,
@@ -155,6 +168,8 @@ pub fn handle_commit_bid(ctx: Context<CommitBid>, commitment: [u8; 32], deposit:
 #[derive(Accounts)]
 pub struct RevealBid<'info> {
     pub bidder: Signer<'info>,
+    #[account(seeds = [Config::SEED], bump = config.bump)]
+    pub config: Box<Account<'info, Config>>,
     #[account(mut)]
     pub block: Box<Account<'info, Block>>,
     #[account(mut, seeds = [Bid::SEED, block.key().as_ref(), bidder.key().as_ref()], bump = bid.bump)]
@@ -169,6 +184,7 @@ pub fn handle_reveal_bid(ctx: Context<RevealBid>, price: u64, qty: u64, salt: [u
     let now = Clock::get()?.unix_timestamp;
     let block = &mut ctx.accounts.block;
     let bid = &mut ctx.accounts.bid;
+    require_live(&ctx.accounts.config)?;
     require!(block.state == BlockState::Bidding, CuspError::WrongBlockState);
     require!(now >= block.commit_end, CuspError::RevealNotOpen);
     require!(now < block.reveal_end, CuspError::RevealClosed);
@@ -192,8 +208,10 @@ pub struct ClearAuction<'info> {
     #[account(mut, seeds = [Config::SEED], bump = config.bump, has_one = usdc_mint @ CuspError::WrongAccount, has_one = treasury @ CuspError::WrongAccount)]
     pub config: Box<Account<'info, Config>>,
     pub usdc_mint: Box<Account<'info, Mint>>,
-    #[account(mut, address = block.provider @ CuspError::WrongAccount)]
+    #[account(mut, address = block.provider @ CuspError::WrongAccount, has_one = bond_vault @ CuspError::WrongAccount)]
     pub provider: Box<Account<'info, Provider>>,
+    #[account(mut)]
+    pub bond_vault: Box<Account<'info, TokenAccount>>,
     #[account(mut, address = block.model @ CuspError::WrongAccount)]
     pub model: Box<Account<'info, ModelEntry>>,
     #[account(mut, has_one = escrow @ CuspError::WrongAccount)]
@@ -204,29 +222,31 @@ pub struct ClearAuction<'info> {
     pub escrow: Box<Account<'info, TokenAccount>>,
     #[account(mut)]
     pub treasury: Box<Account<'info, TokenAccount>>,
-    #[account(mut, constraint = provider_usdc.mint == usdc_mint.key() && provider_usdc.owner == block.provider_authority @ CuspError::WrongAccount)]
-    pub provider_usdc: Box<Account<'info, TokenAccount>>,
-    #[account(mut, constraint = developer_usdc.mint == usdc_mint.key() && developer_usdc.owner == model.developer @ CuspError::WrongAccount)]
-    pub developer_usdc: Box<Account<'info, TokenAccount>>,
     pub token_program: Program<'info, Token>,
 }
 
-/// Permissionless once the reveal phase is over. Sets one clearing price, sizes the bond to the proceeds and pays
-/// the advance at sale: the primary fee (split with the model's developer) and the rest of the advance to the
-/// provider. The remaining 70% stays in escrow until delivery receipts release it.
+/// Permissionless once the reveal phase is over. Sets one clearing price and pays the advance at sale: the primary
+/// fee to the treasury (the model developer's share is held there for it) and the rest of the advance to the
+/// provider's vault. The remaining 70% stays in escrow until delivery releases it.
+///
+/// Clearing cannot be blocked by the provider: proceeds are credited to the provider's own vault, and if its free
+/// bond cannot cover the bond the proceeds require, the advance just credited is locked to cover it. Whatever is
+/// still short is recorded as `bond_shortfall` instead of failing, so a provider who sees the revealed bids cannot
+/// back out of the sale by withdrawing bond.
 pub fn handle_clear_auction(ctx: Context<ClearAuction>) -> Result<()> {
     let now = Clock::get()?.unix_timestamp;
     let config = &mut ctx.accounts.config;
+    require_live(config)?;
     let provider = &mut ctx.accounts.provider;
     let block = &mut ctx.accounts.block;
     require!(block.state == BlockState::Bidding, CuspError::WrongBlockState);
     require!(now >= block.reveal_end, CuspError::AuctionNotOver);
-    require!(now <= block.reveal_end.saturating_add(config.clear_grace_secs), CuspError::ClearDeadlinePassed);
+    require!(now <= block.reveal_end.saturating_add(block.clear_grace_secs), CuspError::ClearDeadlinePassed);
 
     let entries = &mut ctx.accounts.book.entries;
     let c = clear_uniform(entries, block.quantity);
     if c.sold == 0 {
-        provider.bond_locked -= block.bond_locked;
+        provider.bond_locked = provider.bond_locked.saturating_sub(block.bond_locked);
         block.bond_locked = 0;
         block.state = BlockState::Cancelled;
         provider.blocks_cancelled += 1;
@@ -237,19 +257,11 @@ pub fn handle_clear_auction(ctx: Context<ClearAuction>) -> Result<()> {
     for e in entries.iter().filter(|e| e.alloc > 0) {
         proceeds = proceeds.checked_add(value_ceil(e.alloc, c.clearing_price)?).ok_or(CuspError::Overflow)?;
     }
-    let bond_needed = bps_ceil(proceeds, config.bond_bps);
-    if bond_needed > block.bond_locked {
-        let extra = bond_needed - block.bond_locked;
-        require!(extra <= provider.free_bond(), CuspError::InsufficientBond);
-        provider.bond_locked += extra;
-    } else {
-        provider.bond_locked -= block.bond_locked - bond_needed;
-    }
-    block.bond_locked = bond_needed;
 
-    let advance = bps_floor(proceeds, config.advance_bps);
-    let fee = bps_ceil(proceeds, config.primary_fee_bps).min(advance);
-    let (treasury_cut, dev_cut) = split_fee(fee, ctx.accounts.model.dev_share_bps);
+    let advance = bps_floor(proceeds, block.advance_bps);
+    let fee = bps_ceil(proceeds, block.primary_fee_bps).min(advance);
+    let model = &mut ctx.accounts.model;
+    let dev_cut = if model.verified { split_fee(fee, model.dev_share_bps).1 } else { 0 };
     let to_provider = advance - fee;
 
     let provider_key = block.provider;
@@ -261,9 +273,21 @@ pub fn handle_clear_auction(ctx: Context<ClearAuction>) -> Result<()> {
     let mint = ctx.accounts.usdc_mint.to_account_info();
     let dec = ctx.accounts.usdc_mint.decimals;
     let escrow = ctx.accounts.escrow.to_account_info();
-    pay_from_pda(tp, escrow.clone(), mint.clone(), dec, ctx.accounts.treasury.to_account_info(), block_info.clone(), &[seeds], treasury_cut)?;
-    pay_from_pda(tp, escrow.clone(), mint.clone(), dec, ctx.accounts.developer_usdc.to_account_info(), block_info.clone(), &[seeds], dev_cut)?;
-    pay_from_pda(tp, escrow, mint, dec, ctx.accounts.provider_usdc.to_account_info(), block_info, &[seeds], to_provider)?;
+    pay_from_pda(tp, escrow.clone(), mint.clone(), dec, ctx.accounts.treasury.to_account_info(), block_info.clone(), &[seeds], fee)?;
+    credit_provider(tp, escrow, mint, dec, ctx.accounts.bond_vault.to_account_info(), block_info, &[seeds], provider, to_provider)?;
+
+    // Size the bond to the proceeds, drawing on free bond, which now includes the advance just credited.
+    let bond_needed = bps_ceil(proceeds, block.bond_bps);
+    if bond_needed > block.bond_locked {
+        let extra = bond_needed - block.bond_locked;
+        let take = extra.min(provider.free_bond());
+        provider.bond_locked += take;
+        block.bond_locked += take;
+        block.bond_shortfall = extra - take;
+    } else {
+        provider.bond_locked -= block.bond_locked - bond_needed;
+        block.bond_locked = bond_needed;
+    }
 
     block.clearing_price = c.clearing_price;
     block.sold = c.sold;
@@ -272,12 +296,12 @@ pub fn handle_clear_auction(ctx: Context<ClearAuction>) -> Result<()> {
     block.fee_paid = fee;
     block.cleared_at = now;
     block.state = BlockState::Cleared;
-    provider.tokens_sold += c.sold;
-    let model = &mut ctx.accounts.model;
-    model.tokens_sold += c.sold;
-    model.dev_earned += dev_cut;
-    config.fees_collected += fee;
-    config.dev_fees_paid += dev_cut;
+    provider.tokens_sold = provider.tokens_sold.checked_add(c.sold).ok_or(CuspError::Overflow)?;
+    model.tokens_sold = model.tokens_sold.checked_add(c.sold).ok_or(CuspError::Overflow)?;
+    model.dev_earned = model.dev_earned.checked_add(dev_cut).ok_or(CuspError::Overflow)?;
+    model.dev_owed = model.dev_owed.checked_add(dev_cut).ok_or(CuspError::Overflow)?;
+    config.fees_collected = config.fees_collected.checked_add(fee).ok_or(CuspError::Overflow)?;
+    config.dev_owed = config.dev_owed.checked_add(dev_cut).ok_or(CuspError::Overflow)?;
     emit!(AuctionCleared {
         block: block.key(),
         model: model.key(),
@@ -375,10 +399,10 @@ pub fn handle_cancel_block(ctx: Context<CancelBlock>) -> Result<()> {
     let block = &mut ctx.accounts.block;
     require!(block.state == BlockState::Bidding, CuspError::WrongBlockState);
     let by_provider = ctx.accounts.signer.key() == block.provider_authority && block.bids_committed == 0;
-    let expired = now > block.reveal_end.saturating_add(ctx.accounts.config.clear_grace_secs);
+    let expired = now > block.reveal_end.saturating_add(block.clear_grace_secs);
     require!(by_provider || expired, CuspError::CannotCancel);
     let provider = &mut ctx.accounts.provider;
-    provider.bond_locked -= block.bond_locked;
+    provider.bond_locked = provider.bond_locked.saturating_sub(block.bond_locked);
     provider.blocks_cancelled += 1;
     block.bond_locked = 0;
     block.state = BlockState::Cancelled;

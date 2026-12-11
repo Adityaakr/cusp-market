@@ -42,9 +42,12 @@ pub fn split_fee(fee: u64, dev_share_bps: u16) -> (u64, u64) {
     (fee - dev, dev)
 }
 
+/// Domain separator for sealed-bid commitments.
+pub const BID_DOMAIN: &[u8] = b"CUSP-BID";
+
 /// The commitment a bidder publishes in the commit phase.
 pub fn bid_commitment(block: &Pubkey, bidder: &Pubkey, price: u64, qty: u64, salt: &[u8; 32]) -> [u8; 32] {
-    solana_sha256_hasher::hashv(&[b"CUSP-BID-V1", block.as_ref(), bidder.as_ref(), &price.to_le_bytes(), &qty.to_le_bytes(), salt]).to_bytes()
+    solana_sha256_hasher::hashv(&[BID_DOMAIN, block.as_ref(), bidder.as_ref(), &price.to_le_bytes(), &qty.to_le_bytes(), salt]).to_bytes()
 }
 
 pub fn model_hash(model_id: &str) -> [u8; 32] {
