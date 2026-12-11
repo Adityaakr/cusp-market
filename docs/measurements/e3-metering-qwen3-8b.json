@@ -1,0 +1,487 @@
+{
+  "model": "Qwen/Qwen3-8B@b968826d9c46dd6066d109eabc6255188de91218",
+  "tokenizerManifestRoot": "1b5a3500ad508a15737ea1b60c5bf157ed4fbbcd140a328713cb07c43dbac95e",
+  "server": "http://127.0.0.1:28511",
+  "requests": 19,
+  "promptEngineMinusGateway": {
+    "0": 19
+  },
+  "completionEngineMinusGateway": {
+    "stop": {
+      "1": 8
+    },
+    "length": {
+      "0": 11
+    }
+  },
+  "billedEqualsEngine": 19,
+  "flagged": 0,
+  "cacheOnLaterTurns": [
+    {
+      "engine": 24,
+      "gateway": 24,
+      "prompt": 139
+    },
+    {
+      "engine": 135,
+      "gateway": 135,
+      "prompt": 251
+    },
+    {
+      "engine": 247,
+      "gateway": 247,
+      "prompt": 366
+    },
+    {
+      "engine": 47,
+      "gateway": 47,
+      "prompt": 173
+    },
+    {
+      "engine": 169,
+      "gateway": 169,
+      "prompt": 283
+    }
+  ],
+  "rows": [
+    {
+      "kind": "single",
+      "finish": "length",
+      "engine": {
+        "prompt": 20,
+        "completion": 96,
+        "cached": 3
+      },
+      "gateway": {
+        "prompt": 20,
+        "completion": 96,
+        "cached": 0
+      },
+      "billed": {
+        "prompt": 20,
+        "cachedPrompt": 0,
+        "uncachedPrompt": 20,
+        "completion": 96
+      },
+      "flags": [
+        "cache_mismatch"
+      ]
+    },
+    {
+      "kind": "single",
+      "finish": "stop",
+      "engine": {
+        "prompt": 19,
+        "completion": 21,
+        "cached": 3
+      },
+      "gateway": {
+        "prompt": 19,
+        "completion": 20,
+        "cached": 0
+      },
+      "billed": {
+        "prompt": 19,
+        "cachedPrompt": 0,
+        "uncachedPrompt": 19,
+        "completion": 21
+      },
+      "flags": [
+        "cache_mismatch"
+      ]
+    },
+    {
+      "kind": "single",
+      "finish": "stop",
+      "engine": {
+        "prompt": 28,
+        "completion": 4,
+        "cached": 3
+      },
+      "gateway": {
+        "prompt": 28,
+        "completion": 3,
+        "cached": 0
+      },
+      "billed": {
+        "prompt": 28,
+        "cachedPrompt": 0,
+        "uncachedPrompt": 28,
+        "completion": 4
+      },
+      "flags": [
+        "cache_mismatch"
+      ]
+    },
+    {
+      "kind": "single",
+      "finish": "stop",
+      "engine": {
+        "prompt": 24,
+        "completion": 12,
+        "cached": 3
+      },
+      "gateway": {
+        "prompt": 24,
+        "completion": 11,
+        "cached": 0
+      },
+      "billed": {
+        "prompt": 24,
+        "cachedPrompt": 0,
+        "uncachedPrompt": 24,
+        "completion": 12
+      },
+      "flags": [
+        "cache_mismatch"
+      ]
+    },
+    {
+      "kind": "single",
+      "finish": "length",
+      "engine": {
+        "prompt": 23,
+        "completion": 128,
+        "cached": 3
+      },
+      "gateway": {
+        "prompt": 23,
+        "completion": 128,
+        "cached": 0
+      },
+      "billed": {
+        "prompt": 23,
+        "cachedPrompt": 0,
+        "uncachedPrompt": 23,
+        "completion": 128
+      },
+      "flags": [
+        "cache_mismatch"
+      ]
+    },
+    {
+      "kind": "single",
+      "finish": "stop",
+      "engine": {
+        "prompt": 23,
+        "completion": 18,
+        "cached": 3
+      },
+      "gateway": {
+        "prompt": 23,
+        "completion": 17,
+        "cached": 0
+      },
+      "billed": {
+        "prompt": 23,
+        "cachedPrompt": 0,
+        "uncachedPrompt": 23,
+        "completion": 18
+      },
+      "flags": [
+        "cache_mismatch"
+      ]
+    },
+    {
+      "kind": "single",
+      "finish": "stop",
+      "engine": {
+        "prompt": 20,
+        "completion": 35,
+        "cached": 3
+      },
+      "gateway": {
+        "prompt": 20,
+        "completion": 34,
+        "cached": 0
+      },
+      "billed": {
+        "prompt": 20,
+        "cachedPrompt": 0,
+        "uncachedPrompt": 20,
+        "completion": 35
+      },
+      "flags": [
+        "cache_mismatch"
+      ]
+    },
+    {
+      "kind": "single",
+      "finish": "stop",
+      "engine": {
+        "prompt": 18,
+        "completion": 18,
+        "cached": 3
+      },
+      "gateway": {
+        "prompt": 18,
+        "completion": 17,
+        "cached": 0
+      },
+      "billed": {
+        "prompt": 18,
+        "cachedPrompt": 0,
+        "uncachedPrompt": 18,
+        "completion": 18
+      },
+      "flags": [
+        "cache_mismatch"
+      ]
+    },
+    {
+      "kind": "single",
+      "finish": "stop",
+      "engine": {
+        "prompt": 25,
+        "completion": 6,
+        "cached": 3
+      },
+      "gateway": {
+        "prompt": 25,
+        "completion": 5,
+        "cached": 0
+      },
+      "billed": {
+        "prompt": 25,
+        "cachedPrompt": 0,
+        "uncachedPrompt": 25,
+        "completion": 6
+      },
+      "flags": [
+        "cache_mismatch"
+      ]
+    },
+    {
+      "kind": "single",
+      "finish": "length",
+      "engine": {
+        "prompt": 25,
+        "completion": 24,
+        "cached": 3
+      },
+      "gateway": {
+        "prompt": 25,
+        "completion": 24,
+        "cached": 0
+      },
+      "billed": {
+        "prompt": 25,
+        "cachedPrompt": 0,
+        "uncachedPrompt": 25,
+        "completion": 24
+      },
+      "flags": [
+        "cache_mismatch"
+      ]
+    },
+    {
+      "kind": "single",
+      "finish": "length",
+      "engine": {
+        "prompt": 22,
+        "completion": 40,
+        "cached": 3
+      },
+      "gateway": {
+        "prompt": 22,
+        "completion": 40,
+        "cached": 0
+      },
+      "billed": {
+        "prompt": 22,
+        "cachedPrompt": 0,
+        "uncachedPrompt": 22,
+        "completion": 40
+      },
+      "flags": [
+        "cache_mismatch"
+      ]
+    },
+    {
+      "kind": "single",
+      "finish": "length",
+      "engine": {
+        "prompt": 22,
+        "completion": 30,
+        "cached": 3
+      },
+      "gateway": {
+        "prompt": 22,
+        "completion": 30,
+        "cached": 0
+      },
+      "billed": {
+        "prompt": 22,
+        "cachedPrompt": 0,
+        "uncachedPrompt": 22,
+        "completion": 30
+      },
+      "flags": [
+        "cache_mismatch"
+      ]
+    },
+    {
+      "kind": "turn",
+      "conversation": 0,
+      "turn": 0,
+      "finish": "length",
+      "engine": {
+        "prompt": 28,
+        "completion": 96,
+        "cached": 3
+      },
+      "gateway": {
+        "prompt": 28,
+        "completion": 96,
+        "cached": 0
+      },
+      "billed": {
+        "prompt": 28,
+        "cachedPrompt": 0,
+        "uncachedPrompt": 28,
+        "completion": 96
+      },
+      "flags": [
+        "cache_mismatch"
+      ]
+    },
+    {
+      "kind": "turn",
+      "conversation": 0,
+      "turn": 1,
+      "finish": "length",
+      "engine": {
+        "prompt": 139,
+        "completion": 96,
+        "cached": 24
+      },
+      "gateway": {
+        "prompt": 139,
+        "completion": 96,
+        "cached": 24
+      },
+      "billed": {
+        "prompt": 139,
+        "cachedPrompt": 24,
+        "uncachedPrompt": 115,
+        "completion": 96
+      },
+      "flags": []
+    },
+    {
+      "kind": "turn",
+      "conversation": 0,
+      "turn": 2,
+      "finish": "length",
+      "engine": {
+        "prompt": 251,
+        "completion": 96,
+        "cached": 135
+      },
+      "gateway": {
+        "prompt": 251,
+        "completion": 96,
+        "cached": 135
+      },
+      "billed": {
+        "prompt": 251,
+        "cachedPrompt": 135,
+        "uncachedPrompt": 116,
+        "completion": 96
+      },
+      "flags": []
+    },
+    {
+      "kind": "turn",
+      "conversation": 0,
+      "turn": 3,
+      "finish": "stop",
+      "engine": {
+        "prompt": 366,
+        "completion": 27,
+        "cached": 247
+      },
+      "gateway": {
+        "prompt": 366,
+        "completion": 26,
+        "cached": 247
+      },
+      "billed": {
+        "prompt": 366,
+        "cachedPrompt": 247,
+        "uncachedPrompt": 119,
+        "completion": 27
+      },
+      "flags": []
+    },
+    {
+      "kind": "turn",
+      "conversation": 1,
+      "turn": 0,
+      "finish": "length",
+      "engine": {
+        "prompt": 51,
+        "completion": 96,
+        "cached": 0
+      },
+      "gateway": {
+        "prompt": 51,
+        "completion": 96,
+        "cached": 0
+      },
+      "billed": {
+        "prompt": 51,
+        "cachedPrompt": 0,
+        "uncachedPrompt": 51,
+        "completion": 96
+      },
+      "flags": []
+    },
+    {
+      "kind": "turn",
+      "conversation": 1,
+      "turn": 1,
+      "finish": "length",
+      "engine": {
+        "prompt": 173,
+        "completion": 96,
+        "cached": 47
+      },
+      "gateway": {
+        "prompt": 173,
+        "completion": 96,
+        "cached": 47
+      },
+      "billed": {
+        "prompt": 173,
+        "cachedPrompt": 47,
+        "uncachedPrompt": 126,
+        "completion": 96
+      },
+      "flags": []
+    },
+    {
+      "kind": "turn",
+      "conversation": 1,
+      "turn": 2,
+      "finish": "length",
+      "engine": {
+        "prompt": 283,
+        "completion": 96,
+        "cached": 169
+      },
+      "gateway": {
+        "prompt": 283,
+        "completion": 96,
+        "cached": 169
+      },
+      "billed": {
+        "prompt": 283,
+        "cachedPrompt": 169,
+        "uncachedPrompt": 114,
+        "completion": 96
+      },
+      "flags": []
+    }
+  ]
+}
