@@ -3,12 +3,17 @@
  *
  *   tsx src/agent-registry/cli.ts scenario --cluster localnet|devnet --rpc URL --keys DIR [--out FILE] [--logs FILE] [--airdrop]
  *   tsx src/agent-registry/cli.ts read --cluster localnet|devnet --rpc URL --asset ASSET --attestors K1,K2
+ *        [--owner OWNER --receipt-signers R1,R2] [--provider CUSP_PROVIDER --save FILE]
  *
  * `scenario` registers a CUSP provider as an agent (card in metadata, a receipt key as the agent wallet), writes CUSP
  * outcomes as feedback from the attestor key, writes one open review from another key, revokes one attestation,
  * checks that the owner cannot review itself, recomputes every SEAL hash locally, reads identity and reputation
  * back, and prints the evidence (signatures, reading, lamports spent per write) as JSON. `--logs` also saves the
  * program logs of the feedback, open review and revocation transactions (the SDK's decoder tests use such a file).
+ *
+ * `read` prints one agent's reading. With --owner and --receipt-signers (the provider's CUSP account, as read from
+ * the CUSP program) it also runs the owner and agent-wallet checks; --save stores it under --provider in the file the
+ * gateway serves at GET /cusp/agent-registry.
  *
  * DIR holds three throwaway keypairs in solana-keygen format: owner.json (the provider), attestor.json (CUSP's
  * attestor) and reviewer.json (anyone else). They are never generated inside the repository. `--airdrop` funds them
@@ -25,6 +30,7 @@ import { deliveryOutcome, outcomeHash, type CuspOutcome, type NewFeedbackEvent, 
 import { flags, need } from "../shared/http";
 import { AgentRegistryClient, type RegistryCluster } from "./client";
 import { settlementOutcome } from "./outcomes";
+import { saveReading } from "./readings";
 
 const json = (v: unknown) => JSON.stringify(v, (_k, x) => (typeof x === "bigint" ? x.toString() : x instanceof Uint8Array ? Buffer.from(x).toString("hex") : x), 2);
 const loadKey = (dir: string, name: string) => Keypair.fromSecretKey(Uint8Array.from(JSON.parse(readFileSync(join(dir, `${name}.json`), "utf8")) as number[]));
@@ -201,7 +207,9 @@ async function main() {
   const f = flags(process.argv.slice(3));
   if (cmd === "scenario") return scenario(f);
   if (cmd === "read") {
-    const reading = await client(f).read(need(f, "asset"), need(f, "attestors").split(","));
+    const provider = f.owner ? { owner: f.owner, receiptSigners: (f["receipt-signers"] ?? "").split(",").filter(Boolean) } : undefined;
+    const reading = await client(f).read(need(f, "asset"), need(f, "attestors").split(","), provider);
+    if (f.save) saveReading(f.save, need(f, "provider"), reading);
     process.stdout.write(json(reading) + "\n");
     return;
   }

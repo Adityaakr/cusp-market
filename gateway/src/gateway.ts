@@ -76,6 +76,7 @@ import {
 import { MAINNET_USDC_MINT } from "@cusp/sdk";
 import { loadKeypair } from "@cusp/sdk/node";
 
+import { loadReadings } from "./agent-registry/readings";
 import {
   classifyFailure,
   CompletionStats,
@@ -105,6 +106,8 @@ const programId = programIdFlag ? new PublicKey(programIdFlag) : undefined;
 /** Stub spot checks compare against the local deterministic stub; they never run against a public cluster. */
 const stubSpotChecks = cluster.name === "localnet";
 const dataDir = f.data ?? process.env.GATEWAY_DATA ?? ".local/gateway";
+/** Solana Agent Registry (8004) readings by provider, written by `src/agent-registry/cli.ts read --save`. */
+const agentRegistryFile = f["agent-registry"] ?? process.env.CUSP_8004_READINGS ?? join(dataDir, "agent-registry.json");
 const settleMs = Number(f["settle-ms"] ?? 4_000);
 const attestMs = Number(f["attest-ms"] ?? 5_000);
 mkdirSync(dataDir, { recursive: true });
@@ -1036,6 +1039,7 @@ await serve(
     "POST /v1/chat/completions": async (req, body, url) => chat(req.headers, body, url.pathname),
     "POST /cusp/manifests": async (_req, body) => addManifest(body),
     "GET /cusp/manifests": () => ({ json: Object.fromEntries(manifests) }),
+    "GET /cusp/agent-registry": () => ({ json: loadReadings(agentRegistryFile) }),
     "GET /cusp/voucher": async (req, _b, url) => voucherState(req.headers, url),
     "POST /cusp/vouchers": async (_req, body) => ({ json: await ingestVouchers(((JSON.parse(body) as { vouchers?: Voucher[] }).vouchers ?? []) as Voucher[]) }),
     // Manual triggers spend the relayer's and attestor's SOL on demand, so they exist only on localnet, where the e2e

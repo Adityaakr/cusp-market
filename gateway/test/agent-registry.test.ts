@@ -3,13 +3,17 @@
  * outcomes. The end-to-end run against the devnet programs is scripts/agent-registry.sh.
  */
 import assert from "node:assert/strict";
+import { mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { test } from "node:test";
 
 import type { Connection } from "@solana/web3.js";
-import { MAINNET_GENESIS_HASH } from "@cusp/sdk/agent-registry";
+import { MAINNET_GENESIS_HASH, type AgentRegistryReading } from "@cusp/sdk/agent-registry";
 
 import { AgentRegistryClient, assertNotMainnet, MainnetRefused } from "../src/agent-registry/client";
 import { settlementOutcome } from "../src/agent-registry/outcomes";
+import { loadReadings, saveReading } from "../src/agent-registry/readings";
 import type { SettlerEvent } from "../src/spot/settler";
 
 const genesis = (hash: string) => ({ getGenesisHash: async () => hash }) as unknown as Connection;
@@ -53,4 +57,19 @@ test("nothing else becomes a settlement outcome", () => {
   assert.equal(settlementOutcome(ev({ kind: "error" }), "Prov"), null);
   assert.equal(settlementOutcome(ev({ detail: { cumulative: "500000", previouslySettled: "500000", signature: "sig" } }), "Prov"), null);
   assert.equal(settlementOutcome(ev({ detail: { cumulative: "9", previouslySettled: "1" } }), "Prov"), null);
+});
+
+test("readings are stored per provider and a missing or malformed file serves nothing", () => {
+  const dir = mkdtempSync(join(tmpdir(), "cusp-8004-"));
+  const path = join(dir, "agent-registry.json");
+  assert.deepEqual(loadReadings(path), {});
+  const r = { asset: "A", readAt: 1 } as unknown as AgentRegistryReading;
+  saveReading(path, "P1", r);
+  saveReading(path, "P2", { ...r, asset: "B" });
+  saveReading(path, "P1", { ...r, readAt: 2 });
+  const all = loadReadings(path);
+  assert.deepEqual(Object.keys(all).sort(), ["P1", "P2"]);
+  assert.equal(all.P1.readAt, 2);
+  writeFileSync(path, "[1,2]");
+  assert.deepEqual(loadReadings(path), {});
 });
