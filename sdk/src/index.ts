@@ -5,6 +5,8 @@ export * from "./client";
 export * from "./constants";
 export * from "./crypto";
 export * from "./gateway-client";
+export * from "./halts";
+export * from "./manifest";
 export * from "./pda";
 export * from "./receipt";
 export * from "./request-auth";

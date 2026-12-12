@@ -140,7 +140,7 @@ export class CuspGatewaySession {
   private readonly owed = new Map<string, bigint>();
   private readonly latest = new Map<string, Voucher>();
   private inflight: SessionState["inflight"] = [];
-  private readonly signerCache = new Map<string, PublicKey>();
+  private readonly signerCache = new Map<string, PublicKey[]>();
   private readonly weightsCache = new Map<string, string>();
   private readonly f: typeof fetch;
   private queue: Promise<unknown> = Promise.resolve();
@@ -242,7 +242,7 @@ export class CuspGatewaySession {
       }
       const expect: Parameters<typeof verifyReceipt>[1] = { requestHash: p.requestHash };
       if (this.opts.verifyWith) {
-        expect.receiptSigner = await this.receiptSigner(p.receipt.receipt.provider);
+        expect.receiptSigners = await this.receiptSigners(p.receipt.receipt.provider);
         expect.weightsHash = await this.weights(p.receipt.receipt.model);
       }
       const check = verifyReceipt(p.receipt, expect);
@@ -275,7 +275,7 @@ export class CuspGatewaySession {
 
   /** Read the gateway's state for a channel and adopt its voucher if this session's key signed it. */
   private async readBack(channel: string): Promise<ChannelVoucherState> {
-    const path = "/cusp/v1/voucher";
+    const path = "/cusp/voucher";
     const query = `?channel=${encodeURIComponent(channel)}`;
     const r = await this.f(this.url(path + query), { method: "GET", headers: this.signedHeaders("GET", path, "", channel) });
     const text = await r.text();
@@ -329,7 +329,7 @@ export class CuspGatewaySession {
     const content = completion.choices[0]?.message.content ?? "";
     const expect: Parameters<typeof verifyReceipt>[1] = { model: body.model, requestHash: requestHash(body), responseText: content };
     if (this.opts.verifyWith) {
-      expect.receiptSigner = await this.receiptSigner(receipt.receipt.provider);
+      expect.receiptSigners = await this.receiptSigners(receipt.receipt.provider);
       expect.weightsHash = await this.weights(receipt.receipt.model);
     }
     const verification = verifyReceipt(receipt, expect);
@@ -362,7 +362,7 @@ export class CuspGatewaySession {
 
   /** Hand vouchers to the gateway, which settles them on chain in batches. */
   async deliver(vouchers: Voucher[] = this.vouchers()): Promise<void> {
-    const r = await this.f(this.url("/cusp/v1/vouchers"), { method: "POST", headers: this.headers(), body: JSON.stringify({ vouchers }) });
+    const r = await this.f(this.url("/cusp/vouchers"), { method: "POST", headers: this.headers(), body: JSON.stringify({ vouchers }) });
     if (!r.ok) throw new GatewayError(r.status, await r.text());
   }
 
@@ -389,10 +389,10 @@ export class CuspGatewaySession {
     }
   };
 
-  private async receiptSigner(provider: string): Promise<PublicKey | undefined> {
+  private async receiptSigners(provider: string): Promise<PublicKey[] | undefined> {
     if (!this.signerCache.has(provider)) {
       const p = await this.opts.verifyWith!.getProvider(new PublicKey(provider));
-      if (p) this.signerCache.set(provider, p.receiptSigner);
+      if (p) this.signerCache.set(provider, p.receiptSigners);
     }
     return this.signerCache.get(provider);
   }

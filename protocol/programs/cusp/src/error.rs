@@ -6,7 +6,7 @@ pub enum CuspError {
     InvalidBps,
     #[msg("The advance must be at least the primary fee, since the fee is paid out of it")]
     AdvanceBelowFee,
-    #[msg("A duration parameter is negative")]
+    #[msg("A duration parameter is negative or longer than the protocol allows")]
     InvalidDuration,
     #[msg("Arithmetic overflow")]
     Overflow,
@@ -90,4 +90,68 @@ pub enum CuspError {
     WrongAccount,
     #[msg("Probe or spot check counts are inconsistent")]
     InvalidAttestation,
+    #[msg("Only the program's upgrade authority can initialize the protocol")]
+    NotUpgradeAuthority,
+    #[msg("The USDC mint is not the expected mint")]
+    InvalidMint,
+    #[msg("The protocol is paused")]
+    Paused,
+    #[msg("Only the admin can do this")]
+    NotAdmin,
+    #[msg("No admin transfer is pending for this key")]
+    NotPendingAdmin,
+    #[msg("A fee is above the protocol's hard cap")]
+    FeeTooHigh,
+    #[msg("Deposit is below the minimum bid deposit")]
+    DepositBelowMinimum,
+    #[msg("Withdrawal would take developer fees still owed")]
+    TreasuryReserved,
+    #[msg("Nothing to claim")]
+    NothingToClaim,
+    #[msg("The block still has open bids, channels, listings or unclaimed refunds")]
+    BlockNotClosable,
+    #[msg("The protocol is frozen")]
+    Frozen,
+    #[msg("A pause is already in force; only the admin can renew it")]
+    PauseActive,
+    #[msg("A freeze is already in force and cannot be renewed")]
+    FreezeActive,
+    #[msg("Only the emergency role can do this")]
+    NotEmergency,
+    #[msg("Only the guardian or the admin can do this")]
+    NotGuardian,
+    #[msg("Bond must cover the advance net of the primary fee plus the margin (bond + fee >= advance + margin)")]
+    BondBelowAdvance,
+    #[msg("Penalty plus primary fee must reach the bond margin (penalty + fee >= margin)")]
+    PenaltyBelowMargin,
+    #[msg("The throughput floor over the delivery window does not cover the block's quantity")]
+    ThroughputFloorTooLow,
+    #[msg("The voucher has expired")]
+    VoucherExpired,
+    #[msg("The channel's voucher signer has been revoked")]
+    SignerRevoked,
+    #[msg("The voucher expires after the signer's own expiry")]
+    VoucherOutlivesSigner,
+    #[msg("Settling this voucher would exceed the channel's hourly limit")]
+    RateLimited,
+    #[msg("A managed settlement is still waiting out its lock")]
+    SettlementPending,
+    #[msg("No managed settlement is pending on this channel")]
+    NoPendingSettlement,
+    #[msg("The managed settlement is still locked")]
+    SettlementLocked,
+    #[msg("The batch does not match its signature instruction")]
+    BatchMismatch,
+    #[msg("A batch must hold between 1 and the maximum number of vouchers")]
+    BatchSize,
+    #[msg("Too many receipt signers")]
+    TooManySigners,
+    #[msg("Fees or counters still need sweep_fees")]
+    FeesNotSwept,
+    #[msg("Expired claims can still be redeemed")]
+    ExpiryClaimOpen,
+    #[msg("Nothing to redeem: no expired escrow was withheld")]
+    NothingToRedeem,
+    #[msg("Redemption exceeds the expired tokens left")]
+    RedeemExceedsExpired,
 }

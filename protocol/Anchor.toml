@@ -1,4 +1,6 @@
-# CUSP protocol: Anchor workspace for local runs only (no devnet or mainnet config on purpose).
+# CUSP protocol: Anchor workspace. Localnet is the default for builds and tests. A mainnet release is built with
+# `protocol/scripts/build.sh --mainnet` and deployed with `scripts/deploy.sh` following docs/mainnet-readiness.md;
+# there is deliberately no [programs.mainnet] entry or mainnet wallet here, so `anchor deploy` cannot reach mainnet.
 [toolchain]
 anchor_version = "1.2.0"
 

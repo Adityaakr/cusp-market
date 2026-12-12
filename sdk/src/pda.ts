@@ -19,6 +19,10 @@ export class CuspPdas {
     return PublicKey.findProgramAddressSync(seeds, this.programId)[0];
   }
 
+  /** The event-CPI authority every instruction passes (events are self-CPIs signed by it, `emit_cpi!`). */
+  eventAuthority(): PublicKey {
+    return this.find([enc("__event_authority")]);
+  }
   config(): PublicKey {
     return this.find([enc(SEEDS.config)]);
   }

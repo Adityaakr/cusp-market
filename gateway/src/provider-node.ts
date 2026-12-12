@@ -69,7 +69,6 @@ await serve(
       const prompt = completion.usage?.prompt_tokens ?? promptTokens(r.messages);
       const out = completion.usage?.completion_tokens ?? countTokens(content);
       const receipt: ServeReceipt = {
-        v: 1,
         provider,
         signer: receiptKey.publicKey.toBase58(),
         block: null,

@@ -9,26 +9,37 @@
  *   never the buyer, block or channel.
  * - Checks the buyer's channel balance and that every earlier request is covered by a buyer-signed voucher, and
  *   serves one request at a time per channel (credit is one request deep).
+ * - Reaches each provider through its off-chain manifest (POST /cusp/manifests), used only while its hash matches
+ *   the provider's `manifest_hash` on chain and every key in it is registered there.
  * - Classifies provider failures (see policy.ts): only failures that are the provider's fault become misses, sized
  *   at the prompt plus the model's median completion, at most five per channel per hour.
  * - Meters every response with the model's tokenizer, bills the lower of its count and the provider's, and flags a
  *   deviation beyond max(1%, 32 tokens).
- * - Verifies the provider-signed receipt against the chain (registered receipt key, reference weights) and the
+ * - Verifies the provider-signed receipt against the chain (registered receipt keys, reference weights) and the
  *   request and response, meters the tokens it records, and returns it to the buyer as proof of which model served.
- * - Settles the latest vouchers on chain in batches (burning claims, releasing escrow to providers). A voucher that
- *   can no longer settle raises an alert; it is never marked settled.
+ * - Settles the latest vouchers on chain with `settle_batch`, grouped by block (burning claims, releasing escrow to
+ *   providers). A voucher the program skips, or one that can no longer settle, raises an alert; it is never marked
+ *   settled.
  * - Runs the verification service: health probes, latency, spot checks against reference outputs, and reports
  *   missed deliveries. These are the on-chain CUSP Score inputs.
  *
- *   tsx src/gateway.ts --port 18080 --rpc http://127.0.0.1:18899 --relayer relayer.json --attestor attestor.json --data ./.local
+ *   tsx src/gateway.ts --port 18080 --relayer relayer.json --attestor attestor.json --data ./.local
+ *     [--cluster localnet|mainnet-beta] [--rpc <url>] [--program-id <pubkey>]
+ *
+ * The cluster defaults to localnet. On any other cluster the gateway checks that the on-chain config settles in that
+ * cluster's USDC, does not run the stub-model spot checks (they only make sense against local stub models) and does
+ * not offer the manual POST /cusp/settle and /cusp/attest triggers.
  */
 import { randomBytes } from "node:crypto";
-import { appendFileSync, mkdirSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import type { IncomingMessage } from "node:http";
 import { join } from "node:path";
 
 import {
+  blockClock,
   canonicalJson,
+  checkManifest,
+  clusterConfig,
   Connection,
   createCuspClient,
   HEADERS,
@@ -45,10 +56,13 @@ import {
   verifyRequestAuth,
   verifyVoucher,
   type ConfigView,
+  voucherExpiry,
   type BlockView,
   type ChannelView,
+  type ClusterName,
   type CuspClient,
   type ModelView,
+  type ProviderManifest,
   type ProviderView,
   type SignedReceipt,
   type Voucher,
@@ -76,15 +90,20 @@ import { stubComplete } from "./shared/stub-llm";
 
 const f = flags();
 const port = Number(f.port ?? process.env.GATEWAY_PORT ?? 18080);
-const rpc = f.rpc ?? process.env.CUSP_RPC ?? "http://127.0.0.1:18899";
+const cluster = clusterConfig((f.cluster ?? process.env.CUSP_CLUSTER ?? "localnet") as ClusterName, f.rpc ?? process.env.CUSP_RPC);
+const rpc = cluster.rpcUrl;
+const programIdFlag = f["program-id"] ?? process.env.CUSP_PROGRAM_ID;
+const programId = programIdFlag ? new PublicKey(programIdFlag) : undefined;
+/** Stub spot checks compare against the local deterministic stub; they never run against a public cluster. */
+const stubSpotChecks = cluster.name === "localnet";
 const dataDir = f.data ?? process.env.GATEWAY_DATA ?? ".local/gateway";
 const settleMs = Number(f["settle-ms"] ?? 4_000);
 const attestMs = Number(f["attest-ms"] ?? 5_000);
 mkdirSync(dataDir, { recursive: true });
 
 const connection = new Connection(rpc, "confirmed");
-const relayer: CuspClient = createCuspClient({ connection, wallet: keypairWallet(loadKeypair(need(f, "relayer", "GATEWAY_RELAYER"))) });
-const attestor: CuspClient = createCuspClient({ connection, wallet: keypairWallet(loadKeypair(need(f, "attestor", "GATEWAY_ATTESTOR"))) });
+const relayer: CuspClient = createCuspClient({ connection, programId, wallet: keypairWallet(loadKeypair(need(f, "relayer", "GATEWAY_RELAYER"))) });
+const attestor: CuspClient = createCuspClient({ connection, programId, wallet: keypairWallet(loadKeypair(need(f, "attestor", "GATEWAY_ATTESTOR"))) });
 
 const log = (msg: string) => console.log(`[gateway] ${msg}`);
 const record = (file: string, entry: unknown) => appendFileSync(join(dataDir, file), JSON.stringify(entry, jsonSafe) + "\n");
@@ -120,7 +139,7 @@ interface Alert {
 }
 const alerts: Alert[] = [];
 const alerted = new Set<string>();
-/** Loud, recorded and kept for /cusp/v1/status. `once` dedupes an alert that would repeat every settle pass. */
+/** Loud, recorded and kept for /cusp/status. `once` dedupes an alert that would repeat every settle pass. */
 function alert(a: Omit<Alert, "at">, once?: string) {
   if (once) {
     if (alerted.has(once)) return;
@@ -138,6 +157,8 @@ function alert(a: Omit<Alert, "at">, once?: string) {
 interface Market {
   at: number;
   now: number;
+  /** Each block's clock (`now` less protocol halts since it was listed), by block address. */
+  clocks: Map<string, number>;
   models: Map<string, ModelView>; // by model id
   modelsByAddress: Map<string, ModelView>;
   providers: Map<string, ProviderView>;
@@ -147,10 +168,12 @@ interface Market {
 let market: Market | null = null;
 async function getMarket(maxAgeMs = 1_500): Promise<Market> {
   if (market && Date.now() - market.at < maxAgeMs) return market;
-  const [models, providers, blocks, now] = await Promise.all([relayer.listModels(), relayer.listProviders(), relayer.listBlocks(), relayer.chainTime()]);
+  const [models, providers, blocks, now, config] = await Promise.all([relayer.listModels(), relayer.listProviders(), relayer.listBlocks(), relayer.chainTime(), relayer.getConfig()]);
+  const halt = { ...config, paused: config.pauseSet };
   market = {
     at: Date.now(),
     now,
+    clocks: new Map(blocks.map((b) => [b.address.toBase58(), blockClock(b, halt, now)])),
     models: new Map(models.map((m) => [m.modelId, m])),
     modelsByAddress: new Map(models.map((m) => [m.address.toBase58(), m])),
     providers: new Map(providers.map((p) => [p.address.toBase58(), p])),
@@ -159,8 +182,46 @@ async function getMarket(maxAgeMs = 1_500): Promise<Market> {
   return market;
 }
 
-function inWindow(b: BlockView, now: number): boolean {
-  return b.state === "cleared" && now >= b.windowStart && now <= b.windowEnd;
+/** Whether the block is delivering, on its own clock (protocol halts stop it, as on chain). */
+function inWindow(b: BlockView, mk: Market): boolean {
+  const t = mk.clocks.get(b.address.toBase58()) ?? mk.now;
+  return b.state === "cleared" && t >= b.windowStart && t <= b.windowEnd;
+}
+
+// ---------------------------------------------------------------- provider manifests
+
+const manifestFile = join(dataDir, "manifests.json");
+/** Manifests by provider account (PDA), as posted; each use re-checks it against the chain. */
+const manifests = new Map<string, ProviderManifest>(existsSync(manifestFile) ? Object.entries(JSON.parse(readFileSync(manifestFile, "utf8")) as Record<string, ProviderManifest>) : []);
+
+/** The endpoint to reach a provider at, or null when no manifest matching the chain is held for it. */
+function endpointOf(p: ProviderView): string | null {
+  const m = manifests.get(p.address.toBase58());
+  return m && checkManifest(m, p).ok ? m.endpoints[0] : null;
+}
+
+async function addManifest(raw: string) {
+  let m: ProviderManifest;
+  try {
+    m = JSON.parse(raw) as ProviderManifest;
+  } catch {
+    return err(400, "invalid_request_error", "body is not JSON");
+  }
+  let authority: PublicKey;
+  try {
+    authority = new PublicKey(m.provider);
+  } catch {
+    return err(400, "invalid_request_error", "manifest.provider is not a public key");
+  }
+  const p = await relayer.getProvider(authority);
+  if (!p) return err(404, "provider_not_found", `no provider registered by ${m.provider}`);
+  const check = checkManifest(m, p);
+  if (!check.ok) return err(422, "manifest_rejected", check.reason ?? "manifest does not match the chain");
+  manifests.set(p.address.toBase58(), m);
+  writeFileSync(manifestFile, JSON.stringify(Object.fromEntries(manifests), null, 2));
+  market = null;
+  log(`manifest for ${p.name} accepted: ${m.endpoints.join(", ")}`);
+  return { json: { provider: p.address.toBase58(), endpoints: m.endpoints } };
 }
 
 // ---------------------------------------------------------------- channel and provider state
@@ -298,6 +359,11 @@ async function ingestVouchers(vs: Voucher[]): Promise<{ accepted: number; reject
       rejected.push({ channel: v.channel, reason: "bad signature" });
       continue;
     }
+    const exp = voucherExpiry(v);
+    if (exp !== 0n && exp <= BigInt(Math.floor(Date.now() / 1000))) {
+      rejected.push({ channel: v.channel, reason: "voucher expired" });
+      continue;
+    }
     const cum = BigInt(v.cumulative);
     if (cum > s.owed) {
       rejected.push({ channel: v.channel, reason: `voucher for ${cum} exceeds metered usage ${s.owed}` });
@@ -411,19 +477,21 @@ async function chat(headers: Headers, raw: string, path: string): Promise<Reply>
   }
   const need = BigInt(valid.promptTokens + valid.maxTokens);
 
-  type Cand = { c: ChannelView; b: BlockView; p: ProviderView; s: ChannelState; remaining: bigint; healthy: boolean };
+  type Cand = { c: ChannelView; b: BlockView; p: ProviderView; endpoint: string; s: ChannelState; remaining: bigint; healthy: boolean };
   const remainingOf = (c: ChannelView, s: ChannelState) => c.deposited - (s.missRecorded > c.missed ? s.missRecorded : c.missed) - s.owed;
   /** Why a channel cannot take this request right now; re-checked with no await before the lock is taken. */
-  const blocked = (c: ChannelView, b: BlockView, s: ChannelState): string | null =>
-    !inWindow(b, mk.now)
+  const blocked = (c: ChannelView, b: BlockView, s: ChannelState, endpoint: string | null): string | null =>
+    !inWindow(b, mk)
       ? "outside the delivery window"
-      : c.closeRequestedAt > 0
-        ? "channel is closing"
-        : s.owed > BigInt(s.voucher?.cumulative ?? "0") && s.owed > s.settledOnChain
-          ? `unpaid usage: ${s.owed - BigInt(s.voucher?.cumulative ?? "0")} tokens need a voucher`
-          : remainingOf(c, s) < need
-            ? `${remainingOf(c, s)} tokens left, request needs up to ${need}`
-            : null;
+      : !endpoint
+        ? "the gateway holds no manifest for this provider that matches the chain"
+        : c.closeRequestedAt > 0
+          ? "channel is closing"
+          : s.owed > BigInt(s.voucher?.cumulative ?? "0") && s.owed > s.settledOnChain
+            ? `unpaid usage: ${s.owed - BigInt(s.voucher?.cumulative ?? "0")} tokens need a voucher`
+            : remainingOf(c, s) < need
+              ? `${remainingOf(c, s)} tokens left, request needs up to ${need}`
+              : null;
   const cands: Cand[] = [];
   const skipped: { channel: string; reason: string }[] = [];
   for (const c of owned) {
@@ -433,9 +501,10 @@ async function chat(headers: Headers, raw: string, path: string): Promise<Reply>
     const p = mk.providers.get(b.provider.toBase58());
     if (!p) continue;
     const s = stateFor(c, b);
-    const reason = blocked(c, b, s);
+    const endpoint = endpointOf(p);
+    const reason = blocked(c, b, s, endpoint);
     if (reason) skipped.push({ channel: s.channel, reason });
-    else cands.push({ c, b, p, s, remaining: remainingOf(c, s), healthy: healthOf(p).healthy });
+    else cands.push({ c, b, p, endpoint: endpoint!, s, remaining: remainingOf(c, s), healthy: healthOf(p).healthy });
   }
   if (cands.length === 0) {
     return err(402, "cusp_no_claims", `no channel can pay for ${body.model}: hold claims on a live block of this model and open a channel`, { skipped });
@@ -450,7 +519,7 @@ async function chat(headers: Headers, raw: string, path: string): Promise<Reply>
   let rejected: { status: number; text: string } | null = null;
   for (const k of cands) {
     // Re-check and lock with no await in between: one request in flight per channel, credit one request deep.
-    const late = blocked(k.c, k.b, k.s);
+    const late = blocked(k.c, k.b, k.s, k.endpoint);
     if (late) {
       skipped.push({ channel: k.s.channel, reason: late });
       continue;
@@ -517,7 +586,7 @@ type Served = { signed: SignedReceipt; completion: Record<string, unknown> & { c
 type Failed = { kind: OutcomeKind; reason: string; tokens: bigint; miss: boolean; status?: number };
 
 /** One attempt on one provider. Providers see the normalized request and an opaque id: no buyer, block or channel. */
-async function tryProvider(k: { p: ProviderView; s: ChannelState; b: BlockView; remaining: bigint }, t: TryInput): Promise<{ served: Served } | { failed: Failed }> {
+async function tryProvider(k: { p: ProviderView; endpoint: string; s: ChannelState; b: BlockView; remaining: bigint }, t: TryInput): Promise<{ served: Served } | { failed: Failed }> {
   const started = Date.now();
   const h = healthOf(k.p);
   let kind: OutcomeKind | null = null;
@@ -530,7 +599,7 @@ async function tryProvider(k: { p: ProviderView; s: ChannelState; b: BlockView; 
   totals.peakChannelConcurrency = Math.max(totals.peakChannelConcurrency, now);
   try {
     const r = await fetchWithTimeout(
-      `${k.p.endpoint.replace(/\/$/, "")}/v1/chat/completions`,
+      `${k.endpoint}/v1/chat/completions`,
       { method: "POST", headers: { "content-type": "application/json", "x-cusp-request-id": randomBytes(12).toString("hex") }, body: t.forwarded },
       t.timeoutMs,
     );
@@ -561,7 +630,7 @@ async function tryProvider(k: { p: ProviderView; s: ChannelState; b: BlockView; 
   const latency = Date.now() - started;
   const content = completion.choices?.[0]?.message.content ?? "";
   if (!kind && signed) {
-    const check = verifyReceipt(signed, { receiptSigner: k.p.receiptSigner, weightsHash: t.modelWeights, model: t.body.model, requestHash: t.rh, responseText: content });
+    const check = verifyReceipt(signed, { receiptSigners: k.p.receiptSigners, weightsHash: t.modelWeights, model: t.body.model, requestHash: t.rh, responseText: content });
     if (signed.receipt.provider !== k.s.provider) check.checks.push({ name: "provider", ok: false });
     if (!check.checks.every((c) => c.ok)) {
       kind = "receipt_invalid";
@@ -664,6 +733,13 @@ function serialized<A extends unknown[], R>(job: (...args: A) => Promise<R>): (.
   };
 }
 
+/** A voucher that cannot settle now: stop retrying it until a newer one arrives, alert, never mark it settled. */
+function strand(s: ChannelState, v: Voucher, reason: string) {
+  const unsettled = BigInt(v.cumulative) - s.settledOnChain;
+  s.stranded = { cumulative: BigInt(v.cumulative), reason, at: Date.now() };
+  alert({ kind: "voucher_past_grace", channel: v.channel, provider: s.provider, detail: `voucher for ${v.cumulative} tokens (${unsettled} unsettled) can no longer settle: ${reason}` });
+}
+
 const settleNow = serialized(settlePass);
 async function settlePass(): Promise<{ vouchers: string[]; misses: string[]; errors: string[] }> {
   const out = { vouchers: [] as string[], misses: [] as string[], errors: [] as string[] };
@@ -676,8 +752,8 @@ async function settlePass(): Promise<{ vouchers: string[]; misses: string[]; err
         if (s.stranded && s.stranded.cumulative >= BigInt(s.voucher.cumulative)) continue;
         const c = await relayer.getChannelAt(new PublicKey(s.channel));
         if (!c) continue;
-        s.settledOnChain = c.settled;
-        if (BigInt(s.voucher.cumulative) > c.settled) {
+        s.settledOnChain = c.pendingCumulative;
+        if (BigInt(s.voucher.cumulative) > c.pendingCumulative) {
           due.push(s.voucher);
           const b = await relayer.getBlock(c.block);
           if (b && b.windowEnd > 0 && graceStatus({ windowEnd: b.windowEnd, settleGraceSecs: cfg.settleGraceSecs }, now) === "near_end") {
@@ -686,26 +762,55 @@ async function settlePass(): Promise<{ vouchers: string[]; misses: string[]; err
         }
       }
     }
-    // One settlement per channel covers every request since the last one; a failure stays on its own channel.
+    // One voucher per channel covers every request since the last one. Vouchers of one block settle together with
+    // settle_batch, which skips an entry that can no longer settle; if a whole batch fails, each voucher is retried
+    // on its own so a failure stays on its own channel.
+    const byBlock = new Map<string, Voucher[]>();
     for (const v of due) {
-      const s = channels.get(v.channel)!;
+      const blk = channels.get(v.channel)!.block;
+      byBlock.set(blk, [...(byBlock.get(blk) ?? []), v]);
+    }
+    for (const group of byBlock.values()) {
       try {
-        const [tx] = await relayer.settleVouchers([v]);
-        s.settledOnChain = BigInt(v.cumulative);
-        totals.vouchersSettled++;
-        totals.settleTxs++;
-        out.vouchers.push(tx.signature);
-        log(`settled voucher ${v.channel.slice(0, 8)}… cumulative ${v.cumulative} tokens`);
+        const txs = await relayer.settleBatch(group);
+        totals.settleTxs += txs.length;
+        out.vouchers.push(...txs.map((t) => t.signature));
+        for (const v of group) {
+          const s = channels.get(v.channel)!;
+          const c = await relayer.getChannelAt(new PublicKey(v.channel));
+          // A managed channel's settlement waits out its lock, so count what the program accepted, pending or not.
+          const accepted = c ? c.pendingCumulative : BigInt(v.cumulative);
+          if (accepted >= BigInt(v.cumulative)) {
+            totals.vouchersSettled++;
+            s.settledOnChain = BigInt(v.cumulative);
+            log(`settled voucher ${v.channel.slice(0, 8)}… cumulative ${v.cumulative} tokens`);
+          } else {
+            // Skipped on chain (see the VoucherSkipped event): never record it as settled. It is retried once a newer
+            // voucher arrives on the channel; until then an operator must hear about it.
+            s.settledOnChain = accepted;
+            strand(s, v, "VoucherSkipped");
+          }
+        }
+        continue;
       } catch (e) {
-        const code = (e as { code?: string }).code;
-        out.errors.push(`settle ${v.channel}: ${(e as Error).message}`);
-        log(`settle failed on ${v.channel.slice(0, 8)}…: ${(e as Error).message}`);
-        // Past the grace period the voucher can never settle. Stop retrying it, but never record it as settled:
-        // the provider lost this payment, and an operator must hear about it.
-        if (code === "GraceOver" || code === "WrongBlockState") {
-          const unsettled = BigInt(v.cumulative) - s.settledOnChain;
-          s.stranded = { cumulative: BigInt(v.cumulative), reason: code, at: Date.now() };
-          alert({ kind: "voucher_past_grace", channel: v.channel, provider: s.provider, detail: `voucher for ${v.cumulative} tokens (${unsettled} unsettled) can no longer settle: ${code}` });
+        log(`settle_batch failed (${(e as Error).message}); settling one by one`);
+      }
+      for (const v of group) {
+        const s = channels.get(v.channel)!;
+        try {
+          const [tx] = await relayer.settleVouchers([v]);
+          s.settledOnChain = BigInt(v.cumulative);
+          totals.vouchersSettled++;
+          totals.settleTxs++;
+          out.vouchers.push(tx.signature);
+          log(`settled voucher ${v.channel.slice(0, 8)}… cumulative ${v.cumulative} tokens`);
+        } catch (e) {
+          const code = (e as { code?: string }).code;
+          out.errors.push(`settle ${v.channel}: ${(e as Error).message}`);
+          log(`settle failed on ${v.channel.slice(0, 8)}…: ${(e as Error).message}`);
+          // Past the grace period, or once expired, the voucher can never settle. Stop retrying it, but never record
+          // it as settled: the provider lost this payment, and an operator must hear about it.
+          if (code === "GraceOver" || code === "WrongBlockState" || code === "VoucherExpired") strand(s, v, code);
         }
       }
     }
@@ -747,7 +852,9 @@ async function attestPass(submit: boolean): Promise<string[]> {
     for (const p of mk.providers.values()) {
       const h = healthOf(p);
       const live = [...mk.blocks.values()].filter((b) => b.provider.equals(p.address) && (b.state === "cleared" || b.state === "bidding"));
-      const endpoint = p.endpoint.replace(/\/$/, "");
+      const endpoint = endpointOf(p);
+      // No manifest that matches the chain: the gateway cannot reach this provider, so it neither probes nor attests.
+      if (!endpoint) continue;
       // Uptime probe.
       const t0 = Date.now();
       let ok = false;
@@ -765,7 +872,9 @@ async function attestPass(submit: boolean): Promise<string[]> {
       }
       h.healthy = ok;
       // Spot check against the reference output, for models the verifier can run (the stub family).
-      const modelIds = [...new Set(live.map((b) => mk.modelsByAddress.get(b.model.toBase58())).filter((m): m is ModelView => !!m && m.modelId.startsWith("cusp-stub/")))];
+      const modelIds = stubSpotChecks
+        ? [...new Set(live.map((b) => mk.modelsByAddress.get(b.model.toBase58())).filter((m): m is ModelView => !!m && m.modelId.startsWith("cusp-stub/")))]
+        : [];
       if (ok && modelIds.length) {
         const m = modelIds[Math.floor(Math.random() * modelIds.length)];
         const req = { model: m.modelId, messages: [{ role: "user", content: `CUSP spot check ${Date.now()} ${Math.random().toString(36).slice(2)}` }], max_tokens: 24, temperature: 0, seed: 7 };
@@ -775,7 +884,7 @@ async function attestPass(submit: boolean): Promise<string[]> {
           const r = await fetchWithTimeout(`${endpoint}/v1/chat/completions`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(req) }, 10_000);
           const j = (await r.json()) as { choices: { message: { content: string } }[]; cusp_receipt?: SignedReceipt };
           const content = j.choices?.[0]?.message.content ?? "";
-          const receiptOk = !!j.cusp_receipt && verifyReceipt(j.cusp_receipt, { receiptSigner: p.receiptSigner, weightsHash: m.weightsHash }).ok;
+          const receiptOk = !!j.cusp_receipt && verifyReceipt(j.cusp_receipt, { receiptSigners: p.receiptSigners, weightsHash: m.weightsHash }).ok;
           const pass = r.ok && receiptOk && content === reference;
           const lat = Date.now() - s0;
           h.latencySum += lat;
@@ -832,7 +941,7 @@ async function marketSnapshot() {
     now: mk.now,
     config,
     models: [...mk.models.values()],
-    providers: [...mk.providers.values()].map((p) => ({ ...p, healthy: health.get(p.address.toBase58())?.healthy ?? null })),
+    providers: [...mk.providers.values()].map((p) => ({ ...p, endpoint: endpointOf(p), healthy: health.get(p.address.toBase58())?.healthy ?? null })),
     blocks,
     listings,
     curve,
@@ -844,7 +953,7 @@ async function models() {
   return {
     object: "list",
     data: [...mk.models.values()].map((m) => {
-      const live = [...mk.blocks.values()].filter((b) => b.model.equals(m.address) && inWindow(b, mk.now));
+      const live = [...mk.blocks.values()].filter((b) => b.model.equals(m.address) && inWindow(b, mk));
       const byProvider = new Map<string, string[]>();
       for (const b of live) byProvider.set(b.provider.toBase58(), [...(byProvider.get(b.provider.toBase58()) ?? []), b.address.toBase58()]);
       return {
@@ -871,7 +980,9 @@ async function models() {
 
 function status() {
   return {
+    cluster: cluster.name,
     rpc,
+    programId: relayer.programId.toBase58(),
     relayer: relayer.walletKey.toBase58(),
     attestor: attestor.walletKey.toBase58(),
     realMoney,
@@ -882,6 +993,19 @@ function status() {
   };
 }
 
+// Refuse to run against a config that settles in the wrong mint for this cluster; warn when the protocol is paused.
+try {
+  const c = await relayer.getConfig();
+  if (cluster.usdcMint && !c.usdcMint.equals(cluster.usdcMint)) {
+    console.error(`[gateway] config settles in ${c.usdcMint.toBase58()}, not ${cluster.name} USDC ${cluster.usdcMint.toBase58()}`);
+    process.exit(1);
+  }
+  if (c.frozen) log(`the protocol is FROZEN until ${new Date(c.frozenUntil * 1000).toISOString()}: nothing settles until it lifts`);
+  else if (c.paused) log(`the protocol is PAUSED until ${new Date(c.pauseExpiresAt * 1000).toISOString()}: only channels with a close pending settle`);
+} catch {
+  log(`no CUSP config on ${cluster.name} yet (program ${relayer.programId.toBase58()})`);
+}
+
 await serve(
   port,
   "127.0.0.1",
@@ -889,13 +1013,21 @@ await serve(
     "GET /health": () => ({ json: { ok: true } }),
     "GET /v1/models": async () => ({ json: await models() }),
     "POST /v1/chat/completions": async (req, body, url) => chat(req.headers, body, url.pathname),
-    "GET /cusp/v1/voucher": async (req, _b, url) => voucherState(req.headers, url),
-    "POST /cusp/v1/vouchers": async (_req, body) => ({ json: await ingestVouchers(((JSON.parse(body) as { vouchers?: Voucher[] }).vouchers ?? []) as Voucher[]) }),
-    "POST /cusp/v1/settle": async () => ({ json: await settleNow() }),
-    "POST /cusp/v1/attest": async () => ({ json: { signatures: await attestRound(true) } }),
-    "GET /cusp/v1/status": () => ({ json: status() }),
-    "GET /cusp/v1/market": async () => ({ json: await marketSnapshot() }),
-    "GET /cusp/v1/receipts": (_req, _b, url) => {
+    "POST /cusp/manifests": async (_req, body) => addManifest(body),
+    "GET /cusp/manifests": () => ({ json: Object.fromEntries(manifests) }),
+    "GET /cusp/voucher": async (req, _b, url) => voucherState(req.headers, url),
+    "POST /cusp/vouchers": async (_req, body) => ({ json: await ingestVouchers(((JSON.parse(body) as { vouchers?: Voucher[] }).vouchers ?? []) as Voucher[]) }),
+    // Manual triggers spend the relayer's and attestor's SOL on demand, so they exist only on localnet, where the e2e
+    // and the local stack use them to skip waiting for the timers.
+    ...(cluster.name === "localnet"
+      ? {
+          "POST /cusp/settle": async () => ({ json: await settleNow() }),
+          "POST /cusp/attest": async () => ({ json: { signatures: await attestRound(true) } }),
+        }
+      : {}),
+    "GET /cusp/status": () => ({ json: status() }),
+    "GET /cusp/market": async () => ({ json: await marketSnapshot() }),
+    "GET /cusp/receipts": (_req, _b, url) => {
       const ch = url.searchParams.get("channel");
       return { json: recentReceipts.filter((r) => !ch || r.channel === ch).slice(-100) };
     },
@@ -917,4 +1049,4 @@ function every(ms: number, name: string, job: () => Promise<unknown>) {
 }
 every(settleMs, "settle loop", () => settleNow());
 every(attestMs, "attest loop", () => attestRound(++rounds % 2 === 0));
-log(`OpenAI-compatible endpoint on http://127.0.0.1:${port}/v1 (rpc ${rpc}${realMoney ? ", REAL MONEY floors enforced" : ", local"}); relayer ${relayer.walletKey.toBase58().slice(0, 8)}…, attestor ${attestor.walletKey.toBase58().slice(0, 8)}…`);
+log(`OpenAI-compatible endpoint on http://127.0.0.1:${port}/v1 (${cluster.name}, rpc ${rpc}${realMoney ? ", REAL MONEY floors enforced" : ""}); relayer ${relayer.walletKey.toBase58().slice(0, 8)}…, attestor ${attestor.walletKey.toBase58().slice(0, 8)}…`);

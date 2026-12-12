@@ -23,7 +23,9 @@ import {
   CuspTxError,
   GatewayError,
   PublicKey,
+  buildManifest,
   createCuspClient,
+  manifestHash,
   signingKeyFromSecret,
   type BlockPhase,
   type BlockView,
@@ -31,6 +33,7 @@ import {
   type CuspClient as SdkClient,
   type ListingView,
   type ModelView,
+  type ProviderManifest,
   type ProviderView,
   type SealedBid,
   type SignedReceipt,
@@ -115,6 +118,8 @@ type Snapshot = {
   providers: ProviderView[];
   blocks: { v: BlockView; phase: BlockPhase }[];
   listings: ListingView[];
+  /** Provider address -> first endpoint of the off-chain manifest the gateway holds for it (none on chain). */
+  endpoints: Map<string, string>;
 };
 
 /** Receipts carry no block or channel (providers never see either); the gateway's row says which channel paid. */
@@ -233,18 +238,22 @@ export class ChainCuspClient implements CuspClient {
     if (this.snap) return this.snap;
     if (!this.snapPromise) {
       this.snapPromise = (async () => {
-        const [chainNow, config, models, providers, blocks, listings] = await Promise.all([
+        const [chainNow, config, models, providers, blocks, listings, manifests] = await Promise.all([
           this.reader.chainTime(),
           this.reader.getConfig().catch(() => null),
           this.reader.listModels(),
           this.reader.listProviders(),
           this.reader.listBlocks(),
           this.reader.listListings(),
+          fetch(`${GATEWAY_URL}/cusp/manifests`)
+            .then((r) => (r.ok ? (r.json() as Promise<Record<string, ProviderManifest>>) : {}))
+            .catch(() => ({}) as Record<string, ProviderManifest>),
         ]);
+        const endpoints = new Map(Object.entries(manifests).map(([provider, m]) => [provider, m.endpoints[0] ?? ""]));
         this.clockSkew = ms(chainNow) - Date.now();
         const phased = await Promise.all(blocks.map(async (v) => ({ v, phase: await this.reader.blockPhase(v, chainNow) })));
         registerModels(models.map((m) => m.modelId));
-        const snap: Snapshot = { chainNow, config, models, providers, blocks: phased, listings };
+        const snap: Snapshot = { chainNow, config, models, providers, blocks: phased, listings, endpoints };
         this.snap = snap;
         return snap;
       })().finally(() => (this.snapPromise = null));
@@ -484,7 +493,7 @@ export class ChainCuspClient implements CuspClient {
       id,
       owner: b58(p.authority),
       name: p.name,
-      endpoint: p.endpoint,
+      endpoint: s.endpoints.get(id) ?? "",
       models,
       bond: usd(p.bondTotal),
       bondLocked: usd(p.bondLocked),
@@ -716,7 +725,7 @@ export class ChainCuspClient implements CuspClient {
 
   private async gatewayReceipts(): Promise<GatewayReceiptRow[]> {
     if (this.receiptsCache && Date.now() - this.receiptsCache.at < REFRESH_MS) return this.receiptsCache.rows;
-    const rows = (await fetch(`${GATEWAY_URL}/cusp/v1/receipts`).then((r) => r.json())) as GatewayReceiptRow[];
+    const rows = (await fetch(`${GATEWAY_URL}/cusp/receipts`).then((r) => r.json())) as GatewayReceiptRow[];
     this.receiptsCache = { at: Date.now(), rows };
     return rows;
   }
@@ -862,8 +871,13 @@ export class ChainCuspClient implements CuspClient {
 
   async registerProvider(signer: CuspSigner, input: { name: string; endpoint: string; bond: number }): Promise<TxResult<Provider>> {
     return this.tx(async () => {
-      // The wallet doubles as the receipt key: a provider node run with this wallet signs receipts.
-      const r = await this.writer(signer).registerProvider({ name: input.name, endpoint: input.endpoint, receiptSigner: new PublicKey(signer.publicKey), bond: micro(input.bond) });
+      // The wallet doubles as the receipt key: a provider node run with this wallet signs receipts. The endpoint goes
+      // in the provider's off-chain manifest; the chain holds its hash, and the gateway routes by it.
+      const key = new PublicKey(signer.publicKey);
+      const manifest = buildManifest({ provider: key, name: input.name, endpoints: [input.endpoint], receiptSigners: [key], statementSigner: key });
+      const r = await this.writer(signer).registerProvider({ name: input.name, manifestHash: manifestHash(manifest), receiptSigners: [key], bond: micro(input.bond) });
+      const posted = await fetch(`${GATEWAY_URL}/cusp/manifests`, { method: "POST", body: JSON.stringify(manifest) }).catch(() => null);
+      if (!posted?.ok) throw new Error("Registered on chain, but the gateway did not accept the provider manifest; post it to /cusp/manifests to be routed.");
       this.invalidate();
       return { value: (await this.getProvider(b58(r.provider)))!, signature: r.signature };
     });

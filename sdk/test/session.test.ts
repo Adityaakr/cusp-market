@@ -39,7 +39,7 @@ test("a signed request verifies, and only for exactly what was signed", () => {
   const h = signRequest(k, req, now);
   const ok = verifyRequestAuth(h, req, now);
   assert.ok(ok.ok && ok.signer.equals(k.publicKey));
-  for (const changed of [{ body: '{"model":"n"}' }, { owner: Keypair.generate().publicKey.toBase58() }, { channel: "x" }, { path: "/cusp/v1/voucher" }, { method: "GET" }]) {
+  for (const changed of [{ body: '{"model":"n"}' }, { owner: Keypair.generate().publicKey.toBase58() }, { channel: "x" }, { path: "/cusp/voucher" }, { method: "GET" }]) {
     assert.equal(verifyRequestAuth(h, { ...req, ...changed }, now).ok, false, JSON.stringify(changed));
   }
 });
@@ -60,10 +60,11 @@ test("an unsigned, malformed, stale or foreign-signed request is refused", () =>
 // ---------------------------------------------------------------- O-2: real-money floors
 
 test("default config meets the real-money floors; the old 1 h / 10 USDC defaults do not", () => {
-  const d = defaultConfigParams(Keypair.generate().publicKey);
+  const d = defaultConfigParams();
   assert.equal(d.channelDisputeSecs, DEFAULT_WINDOW_SECS);
   assert.equal(d.settleGraceSecs, 72 * 3_600);
   assert.equal(d.minProviderBond, 1_000_000_000n);
+  assert.equal(d.minBidDeposit, REAL_MONEY_FLOORS.minBidDeposit);
   assert.deepEqual(realMoneyViolations(d), []);
   const old = { channelDisputeSecs: 3_600, settleGraceSecs: 3_600, clearGraceSecs: 3_600, minProviderBond: 10_000_000n };
   assert.equal(realMoneyViolations(old).length, 4);
@@ -114,7 +115,7 @@ class FakeGateway {
     const headers = new Headers(init?.headers);
     const body = typeof init?.body === "string" ? init.body : "";
     const method = (init?.method ?? "GET").toUpperCase();
-    if (url.pathname === "/cusp/v1/vouchers") {
+    if (url.pathname === "/cusp/vouchers") {
       for (const v of (JSON.parse(body) as { vouchers: Voucher[] }).vouchers) {
         if (verifyVoucher(v, this.signer) && BigInt(v.cumulative) <= this.owed && BigInt(v.cumulative) > BigInt(this.voucher?.cumulative ?? "0")) this.voucher = v;
         if (BigInt(v.cumulative) >= this.owed) this.unvouchered = [];
@@ -123,7 +124,7 @@ class FakeGateway {
     }
     const auth = verifyRequestAuth(headers.get(HEADERS.auth), { method, path: url.pathname, owner: headers.get(HEADERS.buyer) ?? "", channel: headers.get(HEADERS.channel), body });
     if (!auth.ok || !auth.signer.equals(this.signer)) return Response.json({ error: { message: "unauthorized" } }, { status: 401 });
-    if (url.pathname === "/cusp/v1/voucher") return Response.json({ channel: CHANNEL, voucher: this.voucher, owed: this.owed.toString(), pending: this.unvouchered });
+    if (url.pathname === "/cusp/voucher") return Response.json({ channel: CHANNEL, voucher: this.voucher, owed: this.owed.toString(), pending: this.unvouchered });
     // chat
     if (this.owed > BigInt(this.voucher?.cumulative ?? "0")) return Response.json({ error: { message: "unpaid usage" } }, { status: 402 });
     if (this.inflight > 0) return Response.json({ error: { message: "busy" } }, { status: 429 });
@@ -134,7 +135,6 @@ class FakeGateway {
     const chat = JSON.parse(body) as ChatRequest;
     const content = `[stub] answer ${this.served}`;
     const receipt: ServeReceipt = {
-      v: 1,
       provider: this.receiptKey.publicKey.toBase58(),
       signer: this.receiptKey.publicKey.toBase58(),
       block: null,

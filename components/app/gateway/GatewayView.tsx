@@ -647,7 +647,7 @@ await openai.chat.completions.create({
         </>
       )}
       <p className={styles.fine}>
-        Market snapshot: <code>GET {CHAIN_GATEWAY_URL}/cusp/v1/market</code>. Models here are served by labelled stub model servers on the local stack.
+        Market snapshot: <code>GET {CHAIN_GATEWAY_URL}/cusp/market</code>. Models here are served by labelled stub model servers on the local stack.
       </p>
     </div>
   );

@@ -7,7 +7,8 @@
 #   scripts/local-stack.sh --build    # rebuild the program first
 #
 # Ports: RPC 18899 (ws 18900), gateway 18080, faucet 18090, stub models 18101+, provider nodes 18201+.
-# Environment: CUSP_RUN_DIR (gateway/.local/stack), CUSP_RPC_PORT, CUSP_GATEWAY_PORT, CUSP_FAUCET_PORT.
+# Environment: CUSP_RUN_DIR (gateway/.local/stack), CUSP_RPC_PORT, CUSP_GATEWAY_PORT, CUSP_FAUCET_PORT,
+# CUSP_GOSSIP_PORT, CUSP_DYNAMIC_PORTS, CUSP_DEV_FAUCET_PORT, CUSP_STUB_PORT, CUSP_NODE_PORT.
 # Local only: test USDC, test keys, a throwaway ledger reset on every start.
 set -euo pipefail
 . "$(dirname "${BASH_SOURCE[0]}")/lib/local-validator.sh"
@@ -24,7 +25,8 @@ for a in "$@"; do
 done
 
 cusp_check_tools
-cusp_check_ports "$RPC_PORT" "$((RPC_PORT + 1))" "$FAUCET_PORT" "$GATEWAY_PORT" "$GOSSIP_PORT" "$DEV_FAUCET_PORT"
+# shellcheck disable=SC2086
+cusp_check_ports "$RPC_PORT" "$((RPC_PORT + 1))" "$FAUCET_PORT" "$GATEWAY_PORT" "$GOSSIP_PORT" "$DEV_FAUCET_PORT" $SERVICE_PORTS
 # Only what a previous run wrote: the ledger is reset anyway, keys are reused.
 rm -rf "$RUN_DIR/ledger" "$RUN_DIR/gateway" "$RUN_DIR/logs" "$RUN_DIR/stack.json" "$RUN_DIR/buyer-c-sealed-bid.json"
 mkdir -p "$RUN_DIR/keys" "$RUN_DIR/logs"
@@ -51,6 +53,6 @@ cusp_deploy "$RUN_DIR"
 say "Seeding the market and starting services"
 (cd "$ROOT/gateway" && exec node_modules/.bin/tsx src/e2e/stack.ts \
   --rpc "$RPC" --run-dir "$RUN_DIR" --admin "$ADMIN" \
-  --gateway-port "$GATEWAY_PORT" --faucet-port "$DEV_FAUCET_PORT") &
+  --gateway-port "$GATEWAY_PORT" --faucet-port "$DEV_FAUCET_PORT" --stub-port "$STUB_PORT" --node-port "$NODE_PORT") &
 STACK_PID=$!
 wait "$STACK_PID"

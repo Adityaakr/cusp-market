@@ -29,14 +29,26 @@ npx tsx src/provider-node.ts --port 18201 --backend http://127.0.0.1:18101 \
   --provider <provider PDA> --receipt-key receipt-keypair.json \
   --model cusp-stub/llama-3.1-8b-instruct --weights-hash <registered weights hash>
 
-npx tsx src/gateway.ts --port 18080 --rpc http://127.0.0.1:18899 \
+npx tsx src/gateway.ts --port 18080 --cluster localnet \
   --relayer relayer-keypair.json --attestor attestor-keypair.json --data .local/gateway
 ```
 
 The relayer pays fees for voucher settlement. The attestor must be the config's `attestor` for miss reports and
-attestations to land. Gateway flags: `--settle-ms` (how often vouchers settle, default 4000) and `--attest-ms`
-(probe and spot-check interval, default 5000; every second round is written on chain). Provider node flag:
-`--decode-tps` (declared decode rate, default 20; the backend gets `max_tokens` at this rate, with slack).
+attestations to land. Gateway flags:
+
+| Flag | Env | Default | Meaning |
+|---|---|---|---|
+| `--cluster` | `CUSP_CLUSTER` | `localnet` | `localnet` or `mainnet-beta`. Picks the default RPC URL and the USDC mint the protocol config must use; the gateway refuses to start if the deployed config settles in another mint, and warns when the protocol is paused |
+| `--rpc` | `CUSP_RPC` | the cluster's | RPC URL override (use a dedicated provider on mainnet) |
+| `--program-id` | `CUSP_PROGRAM_ID` | the localnet id | the deployed program |
+| `--settle-ms` | | 4000 | how often vouchers settle |
+| `--attest-ms` | | 5000 | probe and spot-check interval; every second round is written on chain |
+
+Provider node flag: `--decode-tps` (declared decode rate, default 20; the backend gets `max_tokens` at this rate,
+with slack).
+
+`GET /cusp/status` reports the cluster, program id, relayer and attestor. While the protocol is paused, voucher
+settlement and miss reports fail on chain; the gateway keeps the latest vouchers and retries until the pause lifts.
 
 Against any RPC that is not on this machine, the gateway checks the protocol config first and refuses to start if
 it is under the real-money floors (48 h dispute and grace windows, 1,000 USDC minimum bond; see `../sdk/README.md`),
@@ -50,20 +62,22 @@ and receipts carry no block or channel.
 
 ## Alerts
 
-`GET /cusp/v1/status` lists alerts, also written to `alerts.jsonl` in the data directory and to stderr:
-`voucher_past_grace` (a voucher can no longer settle; it is never marked settled), `voucher_near_grace` (24 h, or
-half of a shorter grace, before that happens), `miss_past_grace` and `token_deviation` (a provider's token count is
-off the gateway's by more than max(1%, 32) after its usual bias; the lower count is billed).
+`GET /cusp/status` lists alerts, also written to `alerts.jsonl` in the data directory and to stderr:
+`voucher_past_grace` (a voucher can no longer settle, or `settle_batch` skipped it; it is never marked settled),
+`voucher_near_grace` (24 h, or half of a shorter grace, before that happens), `miss_past_grace` and
+`token_deviation` (a provider's token count is off the gateway's by more than max(1%, 32) after its usual bias; the
+lower count is billed).
 
 ## A real model behind a provider node
 
 `provider-node.ts` speaks to any OpenAI-compatible `/v1/chat/completions` (vLLM, llama.cpp server, Ollama, TGI)
 and only needs `--backend` pointed at it and `--model` set to the registered model id. The spot checks in the
-verification service recompute reference outputs only for the `cusp-stub/` family today. Real models get no output
-check: `/v1/models` and every response say `verification: "not-verified"`, and the app shows their spot-check
-component as not verified. Exact-match checks would fail honest providers of real models (temperature 0 is not
-deterministic across engines), so their verification is statistical and is not built yet. The gateway also has no
-tokenizer for real models yet, so it cannot meter them independently.
+verification service recompute reference outputs only for the `cusp-stub/` family, and only on localnet. Real
+models get no output check: `/v1/models` and every response say `verification: "not-verified"`, and the app shows
+their spot-check component as not verified. Exact-match checks would fail honest providers of real models
+(temperature 0 is not deterministic across engines), so their verification is statistical and is not built yet; it
+is on the launch list in `../docs/mainnet-readiness.md`. The gateway also has no tokenizer for real models yet, so it
+cannot meter them independently.
 
 ## Test
 
