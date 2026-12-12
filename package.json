@@ -8,7 +8,8 @@
     "build": "next build",
     "start": "next start",
     "typecheck": "tsc --noEmit",
-    "test:cusp": "node --import ./scripts/test/ts-resolve.mjs --test lib/**/*.test.mts"
+    "test:cusp": "node --import ./scripts/test/ts-resolve.mjs --test lib/**/*.test.mts",
+    "postinstall": "npm ci --prefix sdk --no-audit --no-fund --loglevel=error"
   },
   "dependencies": {
     "@anchor-lang/core": "^1.2.2",
