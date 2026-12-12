@@ -11,6 +11,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./node": "./src/node.ts",
+    "./agent-registry": "./src/agent-registry.ts",
     "./payment-channels": "./src/payment-channels.ts",
     "./idl/cusp.json": "./src/idl/cusp.json"
   },
