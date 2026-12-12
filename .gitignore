@@ -22,3 +22,7 @@ npm-debug.log*
 
 # rust build output (indexer/)
 indexer/target/
+
+# program keypairs: never committed (protocol/keys/README.md)
+protocol/keys/*.json
+*-keypair.json

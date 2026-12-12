@@ -14,8 +14,12 @@ NODE_PORT="${CUSP_NODE_PORT:-18201}"
 SERVICE_PORTS="$STUB_PORT $((STUB_PORT + 1)) $((STUB_PORT + 2)) $NODE_PORT $((NODE_PORT + 1)) $((NODE_PORT + 2))"
 RPC="http://127.0.0.1:${RPC_PORT}"
 SO="$ROOT/protocol/target/deploy/cusp.so"
+# The localnet program keypair is not in the repository (protocol/keys/README.md). With it, runs deploy through
+# scripts/deploy.sh; without it, the program is loaded at genesis at its fixed localnet id.
 PROGRAM_KEY="$ROOT/protocol/keys/cusp-program-keypair.json"
+LOCAL_PROGRAM_ID="$(sed -n 's/^cusp = "\([1-9A-HJ-NP-Za-km-z]*\)"$/\1/p' "$ROOT/protocol/Anchor.toml" | head -n1)"
 VALIDATOR_PID=""
+PRELOAD_ARGS=()
 
 say() { printf '\n==> %s\n' "$*"; }
 
@@ -59,8 +63,24 @@ cusp_install_node_deps() {
   done
 }
 
+# cusp_prepare_program RUN_DIR: creates the run's deployer key (ADMIN), which becomes the program's upgrade
+# authority. Without the localnet program keypair it also sets PRELOAD_ARGS, so cusp_start_validator loads the built
+# program at genesis at its fixed id with that upgrade authority. Call it before cusp_start_validator.
+cusp_prepare_program() {
+  local dir="$1"
+  mkdir -p "$dir/keys"
+  ADMIN="$dir/keys/admin.json"
+  solana-keygen new --no-bip39-passphrase --silent --force --outfile "$ADMIN" >/dev/null
+  PRELOAD_ARGS=()
+  if [ ! -f "$PROGRAM_KEY" ]; then
+    [ -n "$LOCAL_PROGRAM_ID" ] || { echo "could not read the localnet program id from protocol/Anchor.toml" >&2; exit 1; }
+    PRELOAD_ARGS=(--upgradeable-program "$LOCAL_PROGRAM_ID" "$SO" "$(solana-keygen pubkey "$ADMIN")")
+  fi
+}
+
 # cusp_start_validator RUN_DIR [EXTRA_VALIDATOR_ARGS...]: a fresh ledger on 127.0.0.1, waits until healthy.
-# Extra arguments go to solana-test-validator as is (for example --bpf-program or --account). Sets VALIDATOR_PID.
+# Extra arguments go to solana-test-validator as is (for example --bpf-program or --account), after the program
+# preload cusp_prepare_program set up, if any. Sets VALIDATOR_PID.
 cusp_start_validator() {
   local dir="$1" i
   shift
@@ -75,6 +95,7 @@ cusp_start_validator() {
     --faucet-port "$FAUCET_PORT" \
     --gossip-port "$GOSSIP_PORT" \
     --dynamic-port-range "$DYN_PORTS" \
+    ${PRELOAD_ARGS[@]+"${PRELOAD_ARGS[@]}"} \
     "$@" \
     >"$dir/logs/validator.log" 2>&1 &
   VALIDATOR_PID=$!
@@ -101,16 +122,21 @@ cusp_stop_validator() {
   fi
 }
 
-# cusp_deploy RUN_DIR: a fresh deployer key funded by the local faucet deploys the program at its fixed local id
-# through scripts/deploy.sh, the same path a real launch takes. The deployer is the initial upgrade authority, so it
-# is the only key that can initialize the config. Sets ADMIN to its keypair file.
+# cusp_deploy RUN_DIR: funds the deployer key from cusp_prepare_program. With the localnet program keypair it deploys
+# the program at its fixed local id through scripts/deploy.sh, the same path a real launch takes; without it the
+# program is already loaded at genesis, and this checks its upgrade authority. Either way the deployer is the initial
+# upgrade authority, so it is the only key that can initialize the config.
 cusp_deploy() {
   local dir="$1"
-  mkdir -p "$dir/keys" "$dir/logs"
-  ADMIN="$dir/keys/admin.json"
-  say "Deploying the program"
-  solana-keygen new --no-bip39-passphrase --silent --force --outfile "$ADMIN" >/dev/null
+  mkdir -p "$dir/logs"
+  [ -n "${ADMIN:-}" ] && [ -f "$ADMIN" ] || { echo "call cusp_prepare_program before cusp_start_validator" >&2; exit 1; }
   solana airdrop 100 "$(solana-keygen pubkey "$ADMIN")" --url "$RPC" --commitment confirmed >/dev/null
-  "$ROOT/scripts/deploy.sh" program --url "$RPC" --keypair "$ADMIN" --program-keypair "$PROGRAM_KEY" --so "$SO" \
-    2>&1 | tee "$dir/logs/deploy.log"
+  if [ -f "$PROGRAM_KEY" ]; then
+    say "Deploying the program"
+    "$ROOT/scripts/deploy.sh" program --url "$RPC" --keypair "$ADMIN" --program-keypair "$PROGRAM_KEY" --so "$SO" \
+      2>&1 | tee "$dir/logs/deploy.log"
+  else
+    say "Program loaded at genesis (no localnet program keypair; see protocol/keys/README.md)"
+    "$ROOT/scripts/deploy.sh" show --url "$RPC" --keypair "$ADMIN" 2>&1 | tee "$dir/logs/deploy.log"
+  fi
 }

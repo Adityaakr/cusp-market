@@ -35,7 +35,7 @@ The local-only conveniences are confined to localnet:
 - the test faucet and the stub model server, which only the local scripts start.
 
 `scripts/deploy.sh` refuses any URL but localhost unless `CUSP_ALLOW_PUBLIC_CLUSTER=1` is set. Even then it refuses
-the committed local program key. It never reads or changes the Solana CLI config.
+the localnet program id. It never reads or changes the Solana CLI config.
 
 ### Fixes from the instruction review
 
@@ -222,7 +222,7 @@ Each step needs the person named in the launch record. Nothing in this repositor
      --program-keypair <mainnet program keypair> --so <verified cusp.so>
    ```
 
-   The script refuses the committed local key and any binary that was not built for the program id. It also
+   The script refuses the localnet program id and any binary that was not built for the program id. It also
    refuses a localnet build.
 8. [ ] At once, with the same deployer key, initialize the config. The settlement mint is mainnet USDC, `admin` is
    the Squads vault, and the roles are the guardian, attestor, fee recipient and emergency key from the launch record:

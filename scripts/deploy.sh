@@ -10,15 +10,17 @@
 # authority to the multisig. The new authority does not sign, because a Squads vault cannot.
 #
 # The cluster defaults to the local validator (http://127.0.0.1:$CUSP_RPC_PORT, 18899). Any other URL is refused
-# unless CUSP_ALLOW_PUBLIC_CLUSTER=1 is set, and the program keypair committed in protocol/keys is never accepted
-# off localhost: it is public, so anyone could take that address on a public cluster. `program` also checks that the
+# unless CUSP_ALLOW_PUBLIC_CLUSTER=1 is set, and the localnet program id (protocol/Anchor.toml) is never accepted off
+# localhost: whoever holds its keypair could take that address on a public cluster. `program` also checks that the
 # binary was built for the program id it is deployed to, and never sends a localnet build to a public cluster. Every
 # command passes its URL and keypair explicitly and never changes your Solana CLI config.
 set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 export PATH="$HOME/.local/share/solana/install/active_release/bin:$HOME/.cargo/bin:$PATH"
 
+# The localnet program keypair is not in the repository (protocol/keys/README.md); its id is in Anchor.toml.
 LOCAL_PROGRAM_KEY="$ROOT/protocol/keys/cusp-program-keypair.json"
+LOCAL_PROGRAM_ID="$(sed -n 's/^cusp = "\([1-9A-HJ-NP-Za-km-z]*\)"$/\1/p' "$ROOT/protocol/Anchor.toml" | head -n1)"
 URL="http://127.0.0.1:${CUSP_RPC_PORT:-18899}"
 KEYPAIR=""
 PROGRAM_KEY="$LOCAL_PROGRAM_KEY"
@@ -52,8 +54,14 @@ if ! is_local; then
   [ "${CUSP_ALLOW_PUBLIC_CLUSTER:-0}" = "1" ] || die "refusing $URL: only the local validator is allowed. A public cluster needs CUSP_ALLOW_PUBLIC_CLUSTER=1 and the launch checklist in docs/mainnet-readiness.md."
 fi
 
-local_program_id() { solana-keygen pubkey "$LOCAL_PROGRAM_KEY"; }
-[ -n "$PROGRAM_ID" ] || PROGRAM_ID="$(solana-keygen pubkey "$PROGRAM_KEY")"
+[ -n "$LOCAL_PROGRAM_ID" ] || die "could not read the localnet program id from protocol/Anchor.toml"
+local_program_id() { echo "$LOCAL_PROGRAM_ID"; }
+if [ -z "$PROGRAM_ID" ]; then
+  if [ -f "$PROGRAM_KEY" ]; then PROGRAM_ID="$(solana-keygen pubkey "$PROGRAM_KEY")"
+  elif [ "$PROGRAM_KEY" = "$LOCAL_PROGRAM_KEY" ]; then PROGRAM_ID="$LOCAL_PROGRAM_ID"
+  else die "no program keypair at $PROGRAM_KEY"
+  fi
+fi
 
 # `solana program show` wants a signer even to read; give it one explicitly so the CLI config is never consulted.
 if [ -n "$KEYPAIR" ]; then READ_KEY="$KEYPAIR"
@@ -88,13 +96,14 @@ case "$cmd" in
   program)
     [ -n "$KEYPAIR" ] || die "--keypair (the deployer, which becomes the initial upgrade authority) is required"
     [ -f "$SO" ] || die "no program at $SO; run protocol/scripts/build.sh"
+    [ -f "$PROGRAM_KEY" ] || die "no program keypair at $PROGRAM_KEY; deploying needs the keypair of the program id (protocol/keys/README.md)"
     if ! is_local && [ "$PROGRAM_ID" = "$(local_program_id)" ]; then
-      die "refusing to deploy the committed local program id $PROGRAM_ID to $URL; generate a fresh program keypair (key ceremony)"
+      die "refusing to deploy the localnet program id $PROGRAM_ID to $URL; generate a fresh program keypair (key ceremony)"
     fi
     # The binary must be built for this program id (declare_id!), and a public cluster never gets a localnet build.
     so_has_id "$SO" "$PROGRAM_ID" || die "$SO was not built for program id $PROGRAM_ID; set declare_id! (protocol/scripts/build.sh --mainnet for mainnet) and rebuild"
     if ! is_local && so_has_id "$SO" "$(local_program_id)"; then
-      die "$SO is a localnet build (it declares the committed local program id); build the release with protocol/scripts/build.sh --mainnet"
+      die "$SO is a localnet build (it declares the localnet program id); build the release with protocol/scripts/build.sh --mainnet"
     fi
     solana program deploy "$SO" \
       --program-id "$PROGRAM_KEY" \

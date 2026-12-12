@@ -47,6 +47,7 @@ trap cleanup EXIT INT TERM
 
 cusp_build_if_needed "$BUILD"
 cusp_install_node_deps
+cusp_prepare_program "$RUN_DIR"
 cusp_start_validator "$RUN_DIR"
 cusp_deploy "$RUN_DIR"
 

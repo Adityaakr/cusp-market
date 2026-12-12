@@ -112,6 +112,7 @@ cat >"$RUN_DIR/geyser.json" <<EOF
   "grpc": { "address": "127.0.0.1:$GRPC_PORT", "replay_stored_slots": 1500, "channel_capacity": "100_000", "unary_concurrency_limit": 100 }
 }
 EOF
+cusp_prepare_program "$RUN_DIR"
 cusp_start_validator "$RUN_DIR" --geyser-plugin-config "$RUN_DIR/geyser.json"
 cusp_deploy "$RUN_DIR"
 

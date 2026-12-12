@@ -24,9 +24,13 @@ for a in "$@"; do
   esac
 done
 
-# anchor build creates target/deploy/cusp-keypair.json when it is missing; keep it equal to the committed local key.
+# anchor build creates target/deploy/cusp-keypair.json when it is missing. Keep it equal to the localnet program key
+# when you hold it (it is not in the repository; see keys/README.md). The build itself only needs declare_id!.
 mkdir -p "$here/target/deploy"
-cp "$here/keys/cusp-program-keypair.json" "$here/target/deploy/cusp-keypair.json"
+if [ -f "$here/keys/cusp-program-keypair.json" ]; then
+  cp "$here/keys/cusp-program-keypair.json" "$here/target/deploy/cusp-keypair.json"
+fi
+local_id="$(sed -n 's/^cusp = "\([1-9A-HJ-NP-Za-km-z]*\)"$/\1/p' "$here/Anchor.toml" | head -n1)"
 
 if [ "$mainnet" = 1 ]; then
   lib="$here/programs/cusp/src/lib.rs"
@@ -55,4 +59,4 @@ sdk="$here/../sdk/src/idl"
 mkdir -p "$sdk"
 cp "$here/target/idl/cusp.json" "$sdk/cusp.json"
 cp "$here/target/types/cusp.ts" "$sdk/cusp.ts"
-echo "built $(solana-keygen pubkey "$here/keys/cusp-program-keypair.json"), IDL synced to sdk/src/idl"
+echo "built $local_id, IDL synced to sdk/src/idl"

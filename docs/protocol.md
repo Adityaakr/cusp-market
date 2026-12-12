@@ -26,8 +26,8 @@ The other entry points:
 | Command | What it does |
 |---|---|
 | `protocol/scripts/test.sh` | the program's test suite (LiteSVM, 62 integration tests and 8 unit tests in a few seconds) |
-| `protocol/scripts/build.sh` | `anchor build` with the committed localnet program key, then copies the IDL and TS types into `sdk/src/idl/`. `--mainnet` builds the release artifact instead (see mainnet-readiness.md) |
-| `scripts/deploy.sh` | deploys the program and hands its upgrade authority to governance. Localhost only unless `CUSP_ALLOW_PUBLIC_CLUSTER=1`; never accepts the committed program key off localhost |
+| `protocol/scripts/build.sh` | `anchor build` (with the localnet program key when you hold it), then copies the IDL and TS types into `sdk/src/idl/`. `--mainnet` builds the release artifact instead (see mainnet-readiness.md) |
+| `scripts/deploy.sh` | deploys the program and hands its upgrade authority to governance. Localhost only unless `CUSP_ALLOW_PUBLIC_CLUSTER=1`; never accepts the localnet program id off localhost |
 | `scripts/local-stack.sh` | a long-running local market to build apps against: seeded data, gateway, provider nodes, a test faucet. See `sdk/README.md` |
 | `(cd sdk && npm test)`, `(cd gateway && npm test)` | TypeScript unit tests |
 
@@ -52,7 +52,7 @@ protocol/                      Anchor workspace
     instructions/              config, registry, auction, channel, attest, resale, settle
   programs/cusp/tests/         LiteSVM tests: lifecycle, auction, channel, governance, registry, resale_settle,
                                settlement, halts, economics
-  keys/cusp-program-keypair.json   LOCALNET-ONLY program key (see "Program id" below)
+  keys/README.md               the localnet program key is not committed (see "Program id" below)
   scripts/build.sh, test.sh
 sdk/                           @cusp/sdk: CuspClient, CuspGatewaySession, units, crypto, receipts, manifests,
                                halt clocks, Score
@@ -367,10 +367,12 @@ PASS: 44/44 checks
 
 ## Program id
 
-Localnet: `7JkpSxtF48dJx37B5A8oMPYg6cpxRhSXnPntvo7KRLhM`. Its keypair is committed at
-`protocol/keys/cusp-program-keypair.json` so every local run deploys to the same address and the SDK's IDL matches.
-That key is public, so anyone could take the address on a public cluster: `scripts/deploy.sh` refuses to deploy it
-anywhere but localhost. The mainnet id is a separate `declare_id!` behind the `mainnet` cargo feature, set in the key
+Localnet: `7JkpSxtF48dJx37B5A8oMPYg6cpxRhSXnPntvo7KRLhM`, fixed in `declare_id!`, `Anchor.toml` and the SDK's IDL so
+every local run uses the same address. Its keypair is not in the repository: whoever holds a program keypair can take
+that address on a public cluster. Without it, the local scripts load the built program at genesis at that id, with
+the run's deployer key as upgrade authority; with it at `protocol/keys/cusp-program-keypair.json` (gitignored), they
+deploy through `scripts/deploy.sh` (`protocol/keys/README.md`). `scripts/deploy.sh` refuses the localnet id anywhere
+but localhost. The mainnet id is a separate `declare_id!` behind the `mainnet` cargo feature, set in the key
 ceremony; until then it is a placeholder and `protocol/scripts/build.sh --mainnet` refuses to build a release.
 
 ## Not built yet
