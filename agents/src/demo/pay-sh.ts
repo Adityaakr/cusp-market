@@ -16,6 +16,7 @@
  */
 import { spawn, spawnSync, type ChildProcess } from "node:child_process";
 import { mkdirSync, openSync, readFileSync, writeFileSync } from "node:fs";
+import { createServer } from "node:net";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -92,6 +93,35 @@ async function waitFor(url: string, ms: number, proc: ChildProcess): Promise<voi
   throw new Error(`timed out waiting for ${url}`);
 }
 
+/** Refuses to start when something already listens on the gate port: a stale gate would answer for this run. */
+function assertPortFree(port: number): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const srv = createServer();
+    srv.once("error", () => reject(new Error(`127.0.0.1:${port} is already in use (a pay gate left from an earlier run?); free it or pass --gate-port`)));
+    srv.listen(port, "127.0.0.1", () => srv.close(() => resolve()));
+  });
+}
+
+/**
+ * Stops a process started with `detached: true` and everything in its process group. `pay gate` forks the server that
+ * listens and ignores SIGTERM, so signalling only the spawned pid leaves the server running: send SIGTERM to the group,
+ * then SIGKILL if any member is left after `ms`.
+ */
+async function stopGroup(p: ChildProcess, ms = 3_000): Promise<void> {
+  if (p.pid === undefined) return;
+  const signal = (sig: NodeJS.Signals | 0) => {
+    try {
+      process.kill(-p.pid!, sig);
+      return true;
+    } catch {
+      return false; // ESRCH: nothing left in the group
+    }
+  };
+  if (!signal("SIGTERM")) return;
+  for (const end = Date.now() + ms; Date.now() < end; await new Promise((r) => setTimeout(r, 100))) if (!signal(0)) return;
+  signal("SIGKILL");
+}
+
 function run(cmd: string, args: string[], env: Record<string, string>, timeoutMs: number): Promise<{ status: number | null; stdout: string; stderr: string }> {
   return new Promise((resolve) => {
     const p = spawn(cmd, args, { env, stdio: ["ignore", "pipe", "pipe"] });
@@ -147,8 +177,11 @@ async function main() {
 
   const env = { ...process.env, HOME: home, NO_COLOR: "1", PAY_RPC_URL: payRpc, CUSP_HOUSE_URL: upstream.url } as Record<string, string>;
   log(`pay gate on 127.0.0.1:${gatePort} (${GATE_YML})`);
+  await assertPortFree(gatePort);
   const gateLog = openSync(join(work, "logs", "pay-gate.log"), "w");
-  const gate = spawn(payBin, ["--sandbox", "gate", "api", GATE_YML, "--no-register", "--bind", `127.0.0.1:${gatePort}`], { env, stdio: ["ignore", gateLog, gateLog] });
+  const gate = spawn(payBin, ["--sandbox", "gate", "api", GATE_YML, "--no-register", "--bind", `127.0.0.1:${gatePort}`], { env, stdio: ["ignore", gateLog, gateLog], detached: true });
+  // Detached, so Ctrl-C does not reach it: stop its group on the way out.
+  for (const sig of ["SIGINT", "SIGTERM"] as const) process.once(sig, () => void stopGroup(gate).finally(() => process.exit(130)));
   const gateUrl = `http://127.0.0.1:${gatePort}`;
   const evidence: Record<string, unknown> = { payCli: spawnSync(payBin, ["--version"], { encoding: "utf8" }).stdout.trim(), model: MODEL, houseChannel: channel };
   try {
@@ -202,7 +235,7 @@ async function main() {
       await mcp.close();
     }
   } finally {
-    gate.kill("SIGTERM");
+    await stopGroup(gate);
     await upstream.close();
   }
   evidence.checks = checks;
