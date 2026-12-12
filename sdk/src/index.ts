@@ -5,6 +5,7 @@ export * from "./client";
 export * from "./constants";
 export * from "./crypto";
 export * from "./gateway-client";
+export * from "./indexer";
 export * from "./pda";
 export * from "./receipt";
 export * from "./score";
