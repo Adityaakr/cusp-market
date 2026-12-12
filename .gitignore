@@ -19,3 +19,6 @@ npm-debug.log*
 
 # local agent settings
 .claude/settings.local.json
+
+# rust build output (indexer/)
+indexer/target/
