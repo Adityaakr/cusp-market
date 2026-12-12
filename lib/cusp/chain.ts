@@ -34,7 +34,9 @@ import {
   type ProviderView,
   type SealedBid,
   type SignedReceipt,
+  type SessionState,
   type Voucher,
+  type VoucherStore,
 } from "@cusp/sdk";
 import { registerModels } from "./models";
 import { MONTH_CODES } from "./seed";
@@ -115,7 +117,8 @@ type Snapshot = {
   listings: ListingView[];
 };
 
-type GatewayReceiptRow = { at: number; channel: string; provider: string; receipt: SignedReceipt };
+/** Receipts carry no block or channel (providers never see either); the gateway's row says which channel paid. */
+type GatewayReceiptRow = { at: number; channel: string; block?: string; provider: string; receipt: SignedReceipt };
 
 export type ChainRedeemResult = {
   text: string;
@@ -723,7 +726,7 @@ export class ChainCuspClient implements CuspClient {
     return {
       id: `rcp_${r.nonce.slice(0, 16)}`,
       channelId: row.channel,
-      blockId: r.block ?? "",
+      blockId: row.block ?? r.block ?? "",
       providerId: r.provider,
       owner,
       model: r.model,
@@ -757,7 +760,7 @@ export class ChainCuspClient implements CuspClient {
       .slice()
       .reverse()
       .slice(0, filter.limit ?? 50)
-      .map((r) => this.toReceipt(r, ownerOf.get(r.channel) ?? "", price(r.receipt.receipt.block)));
+      .map((r) => this.toReceipt(r, ownerOf.get(r.channel) ?? "", price(r.block ?? r.receipt.receipt.block)));
   }
 
   async listModelUsage(): Promise<ModelUsage[]> {
@@ -1090,30 +1093,36 @@ export class ChainCuspClient implements CuspClient {
     messages: { role: "user" | "assistant" | "system"; content: string }[];
     maxTokens: number;
   }): Promise<ChainRedeemResult> {
+    // The session keeps its own signed vouchers (and requests it sent but has not paid for) in this browser, so a
+    // reload resumes from the buyer's latest voucher. A channel address repeats when the same owner reopens on the
+    // same block (and across fresh local ledgers), so the store is keyed by the transaction that opened it. A
+    // voucher from an earlier channel, signed by another key, fails the session's signature check and is ignored.
+    await this.syncEvents();
+    const opened = this.events.find((e) => e.name === "channelOpened" && e.data.channel === input.channelId);
+    const voucherKey = `${input.channelId}.${opened?.signature ?? this.eventCacheKey ?? "unknown"}`;
+    const store: VoucherStore = {
+      load: () => {
+        const saved = loadVoucher(voucherKey);
+        return saved ? { vouchers: saved.voucher ? [saved.voucher] : [], inflight: saved.inflight ?? [] } : null;
+      },
+      save: (st) => {
+        const v = st.vouchers.find((x) => x.channel === input.channelId) ?? null;
+        saveVoucher(voucherKey, { cumulative: v?.cumulative ?? "0", voucher: v, inflight: st.inflight });
+      },
+    };
     const session = new CuspGatewaySession({
       gatewayUrl: GATEWAY_URL,
       owner: new PublicKey(input.owner),
       signer: signingKeyFromSecret(input.sessionSecret),
       verifyWith: this.reader,
+      store,
     });
-    // A session starts empty; carry the channel's last voucher over from earlier requests in this browser.
-    // A channel address repeats when the same owner reopens on the same block (and across fresh local
-    // ledgers), so the saved voucher is keyed by the transaction that opened this channel.
-    await this.syncEvents();
-    const opened = this.events.find((e) => e.name === "channelOpened" && e.data.channel === input.channelId);
-    const voucherKey = `${input.channelId}.${opened?.signature ?? this.eventCacheKey ?? "unknown"}`;
-    const saved = loadVoucher(voucherKey);
-    if (saved) {
-      const internals = session as unknown as { owed: Map<string, bigint>; latest: Map<string, Voucher> };
-      internals.owed.set(input.channelId, BigInt(saved.cumulative));
-      internals.latest.set(input.channelId, saved.voucher);
-    }
     try {
       const r = await session.chat({ model: input.model, messages: input.messages, max_tokens: input.maxTokens }, { channel: input.channelId });
-      saveVoucher(voucherKey, { cumulative: r.owed.toString(), voucher: r.voucher });
       const s = await this.snapshot();
-      const block = s.blocks.find((b) => b58(b.v.address) === r.receipt.receipt.block);
-      const receipt = this.toReceipt({ at: Date.now(), channel: r.channel, provider: r.receipt.receipt.provider, receipt: r.receipt }, input.owner, usd(block?.v.clearingPrice ?? 0n));
+      const blockId = (await this.listChannels(input.owner)).find((c) => c.id === r.channel)?.blockId;
+      const block = s.blocks.find((b) => b58(b.v.address) === blockId);
+      const receipt = this.toReceipt({ at: Date.now(), channel: r.channel, block: blockId, provider: r.receipt.receipt.provider, receipt: r.receipt }, input.owner, usd(block?.v.clearingPrice ?? 0n));
       receipt.cumulative = Number(r.owed);
       receipt.voucherSignature = r.voucher.signature;
       const label: Record<string, string> = {
@@ -1131,7 +1140,7 @@ export class ChainCuspClient implements CuspClient {
         "reference weights": (d) => `${d.slice(0, 16)}… matches the model registry`,
         request: () => "sha256 of the request this browser sent",
         response: () => "sha256 of the text this browser received",
-        "metered tokens": (d) => `gateway metered ${d} tokens, as the receipt says`,
+        "metered tokens": (d) => `gateway billed ${d} tokens: the lower of its own count and the provider's signed count`,
       };
       const checks: ReceiptCheck[] = r.verification.checks.map((c) => ({
         label: label[c.name] ?? c.name,
@@ -1149,7 +1158,7 @@ export class ChainCuspClient implements CuspClient {
   }
 }
 
-type SavedVoucher = { cumulative: string; voucher: Voucher };
+type SavedVoucher = { cumulative: string; voucher: Voucher | null; inflight?: SessionState["inflight"] };
 
 function loadVoucher(key: string): SavedVoucher | null {
   if (typeof window === "undefined") return null;

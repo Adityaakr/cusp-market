@@ -155,7 +155,14 @@ accepts a cumulative total higher than the last one, which makes double redempti
 one request of credit: it will not serve a channel again until the previous response is covered by a voucher.
 
 **Receipts.** The provider node signs a receipt per request. The gateway checks it before charging anything, and the
-buyer's SDK checks it again before signing the voucher (including that the metered tokens match the receipt).
+buyer's SDK checks it again before signing the voucher (including that the tokens billed are the lower of the
+gateway's own count and the receipt's, never more than the receipt says).
+
+**Gateway safety (M0).** Every request that spends is signed by the channel's voucher signer; a header naming the
+buyer authorises nothing. Requests are validated against the model's manifest before routing, providers see neither
+buyer nor channel, each channel serves one request at a time, only provider faults become misses (sized at the
+prompt plus the median completion, capped per channel per hour), deadlines follow `max_tokens`, and a voucher that
+misses the grace period raises an alert instead of being written off. `gateway/src/policy.ts` holds the rules.
 
 **Score.**
 
@@ -201,7 +208,8 @@ enabled.
 | `math.rs` | unit tests for clearing, the fee split, release, the settlement split and Score |
 
 Every one of the 27 instructions is exercised, including its failure paths. The SDK and gateway have unit tests for
-units, vouchers, receipts, Score parity with the program, PDAs and the stub. `scripts/e2e.sh` is the integration
+units, vouchers, receipts, Score parity with the program, PDAs, the stub, request signing, the real-money floors,
+gateway sessions (serialization, resume, crash recovery, metering) and every gateway safety rule in `policy.ts`. `scripts/e2e.sh` is the integration
 test.
 
 ## What the e2e run shows
@@ -212,18 +220,27 @@ From a run on solana-test-validator 4.1.2:
 Atlas Compute  cleared at $0.30/1M, sold 12,000 tokens, proceeds $0.0036; advance $0.00108 less fee $0.00018 = $0.0009 to the provider now
 ✓ late reveal rejected: dave revealed after the deadline: RevealClosed
 ✓ every response carried a valid provider-signed receipt: 10 receipts checked against the chain
-✓ voucher settled on chain: 5,150 tokens settled
-✓ pinned to Borealis: HTTP 502, miss of 909 tokens recorded against Borealis GPU
+✓ voucher settled on chain: 4,150 tokens settled
+✓ forged buyer header gets 401: HTTP 401 for a request that names alice and signs nothing
+✓ a replayed signed request gets 401: first HTTP 400 (invalid, refused before routing), replay HTTP 401
+✓ provider 400 on a bad request records no miss: misses 0 -> 0; 1 held for verifier replay
+✓ restarted session resumes from its own voucher: new session object, same key: owed 4150 -> 4259, voucher signed
+✓ 10 concurrent requests through one session all served, one at a time: peak provider calls on one channel: 1
+✓ the gateway serves one request at a time per channel: statuses: 429 429 200 429 429 429 429 429 429 429
+✓ a 25 s generation is served and records no miss: 1000 tokens from Borealis in 25.0s (the old fixed 15 s limit made this a miss)
+✓ pinned to Borealis: HTTP 502, miss of 109 tokens recorded against Borealis GPU
 ✓ unpinned request routed to a healthy provider: served by Atlas Compute, receipt verified
-✓ spot checks catch the substitution: Cirrus 14 failed, Atlas 15 passed
-✓ Borealis: 1,818 tokens missed -> refund $0.000509 at the clearing price + penalty $0.000255 slashed from the bond
+✓ token inflation above max(1%, 32) is flagged and the lower count billed: Cirrus signed for 409 tokens, the gateway counts 209; carol paid for 209
+✓ spot checks catch the substitution: Cirrus 27 failed, Atlas 28 passed
+✓ a past-grace voucher raises an alert and is not marked settled: voucher for 41 tokens (41 unsettled) can no longer settle: GraceOver
+✓ Borealis: 218 tokens missed -> refund $0.000061 at the clearing price + penalty $0.000031 slashed from the bond
 
-provider        bond       slashed    delivered  missed  uptime  spot checks      score
-Atlas Compute   $40.00     $0.00      5459       0       48/48   36 ok / 0 fail   100.0
-Borealis GPU    $39.999745 $0.000255  0          1818    12/37   11 ok / 1 fail   34.8
-Cirrus Cloud    $40.00     $0.00      627        0       40/40   0 ok / 36 fail   80.0
+provider        bond        slashed    delivered  missed  uptime  spot checks      score
+Atlas Compute   $40.00      $0.00      5158       0       98/98   75 ok / 0 fail   100.0
+Borealis GPU    $39.999969  $0.000031  1010       218     23/78   21 ok / 0 fail   76.2
+Cirrus Cloud    $40.00      $0.00      627        0       78/78   0 ok / 74 fail   80.0
 
-PASS: 17/17 checks
+PASS: 32/32 checks
 ```
 
 ## Program id

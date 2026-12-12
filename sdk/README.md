@@ -161,11 +161,14 @@ provider that served it, and the buyer pays for each response with a voucher for
 import OpenAI from "openai";
 import { createCuspClient, CuspGatewaySession, signingKeyFromSecret } from "@cusp/sdk";
 
+import { FileVoucherStore } from "@cusp/sdk/node";
+
 const session = new CuspGatewaySession({
   gatewayUrl: "http://127.0.0.1:18080",   // with or without /v1
   owner: wallet.publicKey,                 // owner of the channels
-  signer: signingKeyFromSecret(sessionKeypair.secretKey), // the channel's voucher signer
+  signer: signingKeyFromSecret(sessionKeypair.secretKey), // the channel's voucher signer; it also signs each request
   verifyWith: createCuspClient({ connection }),           // also check receipts against the chain
+  store: new FileVoucherStore(".cusp/session.json"),      // optional: resume after a crash mid-request
 });
 
 const openai = new OpenAI({ baseURL: "http://127.0.0.1:18080/v1", apiKey: "cusp", fetch: session.fetch });
@@ -175,46 +178,88 @@ const r = await openai.chat.completions.create({ model: "cusp-stub/llama-3.1-8b-
 const { text, receipt, verification, channel, owed, voucher } = await session.chat({ model, messages });
 ```
 
+Every request is signed with the session key (`x-cusp-auth`, see the wire protocol below). The gateway spends only
+from the owner's channels whose voucher signer is that key; the `x-cusp-buyer` header alone authorises nothing.
+
 For every response the session:
 
 1. Checks the receipt: the signature by the provider's registered `receiptSigner`, the model, the reference
    `weightsHash` from the registry, the request hash, and the response hash against the text it received.
-2. Checks that the tokens the gateway metered equal the receipt's `totalTokens`.
+2. Checks the tokens billed: the gateway bills the lower of its own count (the model's tokenizer) and the
+   provider's signed count, so the increase in `owed` must equal `cusp.metering.billed` and never exceed the
+   receipt's `totalTokens`.
 3. Only then signs a voucher for the new cumulative total and delivers it to the gateway.
 
 The gateway settles the latest voucher per channel on chain in batches. Credit is one request deep: the gateway
-will not serve a channel whose earlier usage is not yet covered by a voucher. Streaming is not supported yet.
+will not serve a channel whose earlier usage is not yet covered by a voucher, and serves one request at a time per
+channel. Calls on one session are queued and sent one at a time. Streaming is not supported yet.
+
+**Restarts.** A new session with the same key resumes on its own: before using a channel it has not seen, it reads
+back the latest voucher the gateway holds for it (`GET /cusp/v1/voucher`, signed) and adopts it only if its own key
+signed it. With a `store`, the session also records each request before sending it; if it stops after a request
+was served but before it signed, it pays on restart for that request only, after checking the provider's receipt,
+and refuses any usage it has no record of sending. `session.restore(vouchers)` adopts saved vouchers directly.
+
+**Output verification.** Only the labelled stub models (`cusp-stub/…`) can be checked against a reference output.
+Real models get no output check until statistical verification ships: `outputVerification(model)` and
+`cusp.verification` say `"not-verified"`, and the spot-check part of their Score is the neutral 50%.
 
 Errors come back as `GatewayError` with `status` and `body`, or as an OpenAI `APIError` when going through the
 OpenAI SDK:
 
 | Status | `error.type` | Meaning |
 |---|---|---|
-| 401 | `cusp_buyer_required` | no `x-cusp-buyer` header |
+| 400 | `invalid_request_error` | the request fails the model's manifest (unsupported parameter, `max_tokens` over the limit, prompt over the context). Refused before routing: no provider sees it, no miss |
+| 400 (or the provider's 4xx) | `cusp_provider_rejected` | the provider refused a request the gateway validated. Held for verifier replay, not recorded as a miss |
+| 401 | `cusp_auth_required`, `cusp_auth_failed`, `cusp_api_keys_not_issued`, `cusp_buyer_required` | the request is unsigned, the signature is wrong, stale or replayed, the key signs none of the owner's channels, or it sent a bearer key (API keys come with accounts) |
 | 402 | `cusp_no_claims` | no open channel on a live block of this model has enough balance. `error.skipped` says why for each channel |
 | 404 | `model_not_found` | the model id is not registered |
-| 502 | `cusp_provider_unavailable` | every provider holding the buyer's claims failed. Each failure is recorded as a miss and refunded with a penalty at settlement. `error.misses` lists them |
+| 429 | `cusp_channel_busy` | a request is already in flight on the channel; retry after it completes |
+| 502 | `cusp_provider_unavailable` | every provider holding the buyer's claims failed. `error.misses` lists each failure with its `kind` and whether it was recorded as a miss |
+
+Only failures that are the provider's fault are misses: unreachable, timed out, 5xx, or 429 while the block is under
+its guaranteed throughput. A miss is sized at the prompt plus the smaller of `max_tokens` and the model's median
+completion, at most five per channel per hour. The deadline for a non-streamed request is set from `max_tokens` and
+the model's declared decode rate, not a fixed 15 s.
 
 ### Wire protocol
 
 For clients in other languages, see `src/constants.ts` (`HEADERS`), `src/crypto.ts` and `src/receipt.ts`.
 
-- Request headers: `x-cusp-buyer` (base58 owner), `x-cusp-vouchers` (JSON array of the latest vouchers) and
-  optionally `x-cusp-channel` (pin one channel).
+- Request headers: `x-cusp-buyer` (base58 owner), `x-cusp-auth` (request signature), `x-cusp-vouchers` (JSON array
+  of the latest vouchers) and optionally `x-cusp-channel` (pin one channel).
+- Request signature: `x-cusp-auth: v1 signer=<base58> ts=<unix seconds> nonce=<hex> sig=<hex>`, ed25519 by the
+  channel's voucher signer over the lines `"CUSP-REQUEST-V1"`, method, path, owner, pinned channel or `-`, ts, nonce
+  and the hex sha256 of the body, joined with `\n` (`signRequest`, `verifyRequestAuth`). The gateway refuses a
+  signature more than 120 s from its clock, or a nonce it has seen.
 - Response headers: `x-cusp-receipt` (base64 JSON of the signed receipt), `x-cusp-paid-channel` and
-  `x-cusp-owed` (cumulative tokens). The body also carries `cusp: { receipt, channel, owed, provider, stub, misses }`.
+  `x-cusp-owed` (cumulative tokens). The body also carries
+  `cusp: { receipt, channel, owed, provider, stub, verification, metering: { provider, gateway, billed, flagged }, misses }`.
 - Voucher: `{ channel, cumulative, signature }`. The signature is ed25519 over
   `"CUSP-VOUCHER-V1" || channel (32 bytes) || cumulative (u64 LE)`, by the channel's `signer`. Deliver vouchers
   with `POST /cusp/v1/vouchers {"vouchers":[...]}`.
 - Receipt: `{ receipt, signature }`. The signature is ed25519 over `"CUSP-RECEIPT-V1\n" + canonicalJson(receipt)`
-  (sorted keys), by the provider's `receiptSigner`. `receipt` holds the provider, signer, block, channel, model,
+  (sorted keys), by the provider's `receiptSigner`. `receipt` holds the provider, signer, block and channel (always
+  null: the gateway forwards neither to providers, so a buyer's request and a verifier's probe look alike), model,
   `weightsHash`, `requestHash` (sha256 of the canonical JSON of model, messages, max_tokens, temperature, seed),
   `responseHash` (sha256 of the text), the token counts, latency, a timestamp and a nonce.
 - Sealed bid commitment: `sha256("CUSP-BID-V1" || block || bidder || price (u64 LE) || qty (u64 LE) || salt (32 bytes))`.
 
 Other gateway routes: `GET /v1/models` (with providers, Score and blocks per model under `cusp`),
 `GET /cusp/v1/market` (one snapshot of config, models, providers, blocks with phases, listings and the Curve),
-`GET /cusp/v1/status`, `GET /cusp/v1/receipts?channel=`, `POST /cusp/v1/settle` and `POST /cusp/v1/attest`.
+`GET /cusp/v1/status` (totals and alerts, such as a voucher that can no longer settle), `GET /cusp/v1/receipts?channel=`,
+`GET /cusp/v1/voucher?channel=` (signed; the latest voucher held and any usage it does not cover),
+`POST /cusp/v1/settle` and `POST /cusp/v1/attest`.
+
+## Real-money floors
+
+`defaultConfigParams` uses 72 h dispute and grace windows and a 1,000 USDC minimum provider bond. With 1 h
+windows, a settlement that runs late lets a buyer close a channel and take back claims they were already served.
+`realMoneyViolations(config)` lists every parameter under `REAL_MONEY_FLOORS` (48 h windows, 1,000 USDC bond), and
+`minBidDeposit(block)` gives the smallest sealed-bid deposit a real-money deployment should take: 5 USDC or 0.5% of
+the block's reserve value. The gateway refuses to start against a non-loopback RPC whose config is under the
+floors, and there refuses models it has no tokenizer for. Local runs override the windows to compress a month into
+minutes. Bond and advance shares are not floors here: they are a pending product decision.
 
 ## CUSP Score
 
@@ -224,7 +269,7 @@ Other gateway routes: `GET /v1/models` (with providers, Score and blocks per mod
 |---|---|---|
 | Delivery | 50% | tokens delivered / (delivered + missed). Expired claims the buyer never used do not count against the provider |
 | Uptime | 20% | probes ok / probes total |
-| Spot checks | 20% | passed / (passed + failed), against reference outputs |
+| Spot checks | 20% | passed / (passed + failed), against reference outputs. Only stub models can be checked today; a provider of real models has none, so this part is the neutral 50% and reads "not verified" |
 | Latency | 10% | full marks at 500 ms average or less, zero at 5 s or more, linear between |
 
 A component with no observations scores 50%. `rated` is false until any component has data.

@@ -24,6 +24,7 @@ import { bidCommitment, bytesToHex, hexToBytes, modelHash, randomSalt, voucherMe
 import idlJson from "./idl/cusp.json";
 import type { Cusp } from "./idl/cusp";
 import { CuspPdas } from "./pda";
+import { DEFAULT_WINDOW_SECS, REAL_MONEY_FLOORS } from "./safety";
 import { scoreBreakdown } from "./score";
 import type {
   BidView,
@@ -102,7 +103,12 @@ export interface ConfigParamsInput {
   clearGraceSecs: number;
 }
 
-/** The product doc's parameters: 5% primary fee, 1% resale fee, 30% advance, 20% bond, 50% penalty. */
+/**
+ * The product doc's parameters: 5% primary fee, 1% resale fee, 30% advance, 20% bond, 50% penalty. Windows and the
+ * minimum bond meet the real-money floors (`REAL_MONEY_FLOORS`, ARC O-2): 72 h dispute and grace windows and a
+ * 1,000 USDC minimum bond. Local runs that compress a month into minutes override them explicitly. Bond and advance
+ * shares are product decision K8; they stay at the product doc's values until it is made.
+ */
 export function defaultConfigParams(attestor: PublicKey, overrides: Partial<ConfigParamsInput> = {}): ConfigParamsInput {
   return {
     attestor,
@@ -112,10 +118,10 @@ export function defaultConfigParams(attestor: PublicKey, overrides: Partial<Conf
     bondBps: 2_000,
     penaltyBps: 5_000,
     maxDevShareBps: 5_000,
-    minProviderBond: 10_000_000n,
-    channelDisputeSecs: 3_600,
-    settleGraceSecs: 3_600,
-    clearGraceSecs: 3_600,
+    minProviderBond: REAL_MONEY_FLOORS.minProviderBond,
+    channelDisputeSecs: DEFAULT_WINDOW_SECS,
+    settleGraceSecs: DEFAULT_WINDOW_SECS,
+    clearGraceSecs: DEFAULT_WINDOW_SECS,
     ...overrides,
   };
 }

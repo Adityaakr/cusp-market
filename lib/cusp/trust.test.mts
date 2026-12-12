@@ -66,6 +66,14 @@ test("measured facts carry their counts", () => {
   assert.equal(t.spot.value, "5 of 5 passed");
 });
 
+test("a real model's spot checks read not verified, whatever the record says (M0 G-5)", () => {
+  const t = byKey(
+    trustProfile(provider({ models: ["GLM-5.3"] }, { spotChecksRun: 9, spotChecksPassed: 9 }), "chain").verified,
+  ) as Record<string, { value: string; hasData: boolean }>;
+  assert.equal(t.spot.value, "Not verified");
+  assert.equal(t.spot.hasData, false);
+});
+
 test("hardware attestation and model claims are self-reported, never verified", () => {
   const prof = trustProfile(provider({ attestation: true }), "chain");
   assert.ok(prof.selfReported.every((f) => f.source === "provider"));

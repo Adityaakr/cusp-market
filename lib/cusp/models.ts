@@ -189,3 +189,18 @@ export function modelInfo(name: string): ModelInfo {
 export function isStubModel(name: string): boolean {
   return name.startsWith("cusp-stub/");
 }
+
+/**
+ * Whether a model's outputs can be checked today. Only the labelled stub models (deterministic, `cusp-stub/…`) can be
+ * compared with a reference output. Real models get no output check until statistical verification ships, so their
+ * spot-check component reads "not verified" and counts as the neutral 50% the program uses when no checks ran.
+ * Mirrors `outputVerification` in @cusp/sdk.
+ */
+export function outputVerified(model: string): boolean {
+  return model.startsWith("cusp-stub/");
+}
+
+/** A provider's spot checks mean something only when every model it serves can be checked. */
+export function spotChecksApply(models: string[]): boolean {
+  return models.length > 0 && models.every(outputVerified);
+}

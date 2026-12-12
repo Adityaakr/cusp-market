@@ -11,6 +11,7 @@
  * Pure functions, no React: the trust page renders them and `trust.test.mts` checks them.
  */
 import { pct, tokens, usd } from "./format";
+import { spotChecksApply } from "./models";
 import type { CuspMode, Provider } from "./types";
 
 export type FactSource = "program" | "attestor" | "provider";
@@ -105,14 +106,23 @@ export function trustProfile(p: Provider, mode: CuspMode): TrustProfile {
       source: "attestor",
       hasData: hasLatency,
     },
-    {
-      key: "spot",
-      label: "Spot checks",
-      value: r.spotChecksRun > 0 ? `${r.spotChecksPassed} of ${r.spotChecksRun} passed` : NO_DATA,
-      basis: `Sampled responses compared with reference outputs for the declared model. A check cannot prove which weights served every request.${sim}`,
-      source: "attestor",
-      hasData: r.spotChecksRun > 0,
-    },
+    spotChecksApply(p.models)
+      ? {
+          key: "spot",
+          label: "Spot checks",
+          value: r.spotChecksRun > 0 ? `${r.spotChecksPassed} of ${r.spotChecksRun} passed` : NO_DATA,
+          basis: `Sampled responses compared with reference outputs for the declared model. A check cannot prove which weights served every request.${sim}`,
+          source: "attestor",
+          hasData: r.spotChecksRun > 0,
+        }
+      : {
+          key: "spot",
+          label: "Spot checks",
+          value: "Not verified",
+          basis: "Real models get no output check until statistical verification ships; this part of the Score counts as a neutral 50%.",
+          source: "attestor",
+          hasData: false,
+        },
   ];
 
   const selfReported: TrustFact[] = [

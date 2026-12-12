@@ -93,8 +93,6 @@ type ProviderSeed = {
   uptime: number;
   p50: number;
   p95: number;
-  checks: number;
-  passed: number;
   days: number;
   reliability: number;
 };
@@ -108,12 +106,12 @@ const L70 = "Llama 3.3 70B";
 
 /** Fictional demo providers. `attestation` is what each one declares; nothing in the demo checks it. */
 const PROVIDERS: ProviderSeed[] = [
-  { name: "Lattice Compute", slug: "lattice", models: [GLM, L70], attestation: true, uptime: 0.998, p50: 410, p95: 980, checks: 212, passed: 212, days: 150, reliability: 0.995 },
-  { name: "Northbeam GPU", slug: "northbeam", models: [MMX, DSF, NEM], attestation: false, uptime: 0.994, p50: 520, p95: 1300, checks: 180, passed: 179, days: 128, reliability: 0.985 },
-  { name: "Ember Nodes", slug: "ember", models: [DSF, KIM], attestation: true, uptime: 0.991, p50: 640, p95: 1550, checks: 140, passed: 139, days: 112, reliability: 0.98 },
-  { name: "Halcyon Inference", slug: "halcyon", models: [NEM, GLM], attestation: false, uptime: 0.989, p50: 380, p95: 890, checks: 96, passed: 96, days: 84, reliability: 0.99 },
-  { name: "Tessera Labs", slug: "tessera", models: [L70, KIM], attestation: true, uptime: 0.996, p50: 450, p95: 1100, checks: 160, passed: 158, days: 140, reliability: 0.99 },
-  { name: "Kite Hosting", slug: "kite", models: [MMX, NEM, DSF], attestation: false, uptime: 0.962, p50: 760, p95: 2100, checks: 88, passed: 84, days: 70, reliability: 0.9 },
+  { name: "Lattice Compute", slug: "lattice", models: [GLM, L70], attestation: true, uptime: 0.998, p50: 410, p95: 980, days: 150, reliability: 0.995 },
+  { name: "Northbeam GPU", slug: "northbeam", models: [MMX, DSF, NEM], attestation: false, uptime: 0.994, p50: 520, p95: 1300, days: 128, reliability: 0.985 },
+  { name: "Ember Nodes", slug: "ember", models: [DSF, KIM], attestation: true, uptime: 0.991, p50: 640, p95: 1550, days: 112, reliability: 0.98 },
+  { name: "Halcyon Inference", slug: "halcyon", models: [NEM, GLM], attestation: false, uptime: 0.989, p50: 380, p95: 890, days: 84, reliability: 0.99 },
+  { name: "Tessera Labs", slug: "tessera", models: [L70, KIM], attestation: true, uptime: 0.996, p50: 450, p95: 1100, days: 140, reliability: 0.99 },
+  { name: "Kite Hosting", slug: "kite", models: [MMX, NEM, DSF], attestation: false, uptime: 0.962, p50: 760, p95: 2100, days: 70, reliability: 0.9 },
 ];
 
 const QUANTITIES = [250, 500, 750, 1000, 1500, 2000];
@@ -169,8 +167,9 @@ export function createSeed(now: number): LocalState {
       uptime: p.uptime,
       latencyP50Ms: p.p50,
       latencyP95Ms: p.p95,
-      spotChecksRun: p.checks,
-      spotChecksPassed: p.passed,
+      // Real models get no output check until statistical verification ships, so no seeded record claims one.
+      spotChecksRun: 0,
+      spotChecksPassed: 0,
       loggingSince: now - (p.days + 30) * DAY,
       slashEvents: [],
     },

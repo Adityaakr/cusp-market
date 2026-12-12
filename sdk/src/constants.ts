@@ -33,11 +33,17 @@ export const SEEDS = {
 export const VOUCHER_DOMAIN = "CUSP-VOUCHER-V1";
 export const BID_DOMAIN = "CUSP-BID-V1";
 export const RECEIPT_DOMAIN = "CUSP-RECEIPT-V1";
+export const REQUEST_DOMAIN = "CUSP-REQUEST-V1";
 
 /** Headers the gateway reads and writes. */
 export const HEADERS = {
-  /** Base58 owner of the channels a request may draw on. */
+  /**
+   * Base58 owner of the channels a request may draw on. It names the account; it proves nothing on its own: every
+   * request that spends must also carry `auth`, signed by the voucher signer of one of the owner's channels.
+   */
   buyer: "x-cusp-buyer",
+  /** Request signature by a channel's voucher signer (see `signRequest`). */
+  auth: "x-cusp-auth",
   /** JSON array of signed vouchers for usage so far (see `Voucher`). */
   vouchers: "x-cusp-vouchers",
   /** Optional: pin the request to one channel. */

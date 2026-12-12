@@ -6,6 +6,7 @@ import { createMint, getOrCreateAssociatedTokenAccount, mintTo } from "@solana/s
 import { Connection, Keypair, LAMPORTS_PER_SOL, PublicKey } from "@solana/web3.js";
 
 import { signingKeyFromSecret, type SigningKey } from "./crypto";
+import type { SessionState, VoucherStore } from "./gateway-client";
 
 /** Read a Solana CLI keypair file (a JSON array of 64 bytes). */
 export function loadKeypair(path: string): Keypair {
@@ -50,4 +51,22 @@ export async function mintLocalUsdc(connection: Connection, authority: Keypair, 
   const acct = await getOrCreateAssociatedTokenAccount(connection, authority, mint, owner, true, "confirmed");
   if (amount > 0n) await mintTo(connection, authority, mint, acct.address, authority, amount, [], { commitment: "confirmed" });
   return acct.address;
+}
+
+// ---------------------------------------------------------------- gateway sessions
+
+/** A session store in a JSON file, so an agent that restarts resumes from its own latest signed vouchers. */
+export class FileVoucherStore implements VoucherStore {
+  constructor(readonly path: string) {}
+  load(): SessionState | null {
+    try {
+      return JSON.parse(readFileSync(this.path, "utf8")) as SessionState;
+    } catch {
+      return null;
+    }
+  }
+  save(state: SessionState): void {
+    mkdirSync(dirname(this.path), { recursive: true });
+    writeFileSync(this.path, JSON.stringify(state), { mode: 0o600 });
+  }
 }

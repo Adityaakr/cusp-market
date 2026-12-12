@@ -1,19 +1,30 @@
 /**
  * CUSP gateway: one OpenAI-compatible endpoint in front of every bonded provider.
  *
+ * - Authenticates every request that spends: it must be signed by the voucher signer of the buyer's channel
+ *   (`x-cusp-auth`), and only channels that key signs for can pay. The `x-cusp-buyer` header alone proves nothing.
+ * - Validates each request against the model's manifest before routing, so a bad request reaches no provider.
  * - Routes each request to the best provider the buyer holds claims on (health, then CUSP Score, then balance),
- *   failing over to the next when a provider does not serve.
- * - Checks the buyer's channel balance and that every earlier request is covered by a buyer-signed voucher
- *   (credit is one request deep).
+ *   failing over to the next when a provider does not serve. Providers see the request and an opaque request id,
+ *   never the buyer, block or channel.
+ * - Checks the buyer's channel balance and that every earlier request is covered by a buyer-signed voucher, and
+ *   serves one request at a time per channel (credit is one request deep).
+ * - Classifies provider failures (see policy.ts): only failures that are the provider's fault become misses, sized
+ *   at the prompt plus the model's median completion, at most five per channel per hour.
+ * - Meters every response with the model's tokenizer, bills the lower of its count and the provider's, and flags a
+ *   deviation beyond max(1%, 32 tokens).
  * - Verifies the provider-signed receipt against the chain (registered receipt key, reference weights) and the
  *   request and response, meters the tokens it records, and returns it to the buyer as proof of which model served.
- * - Settles the latest vouchers on chain in batches (burning claims, releasing escrow to providers).
+ * - Settles the latest vouchers on chain in batches (burning claims, releasing escrow to providers). A voucher that
+ *   can no longer settle raises an alert; it is never marked settled.
  * - Runs the verification service: health probes, latency, spot checks against reference outputs, and reports
  *   missed deliveries. These are the on-chain CUSP Score inputs.
  *
  *   tsx src/gateway.ts --port 18080 --rpc http://127.0.0.1:18899 --relayer relayer.json --attestor attestor.json --data ./.local
  */
+import { randomBytes } from "node:crypto";
 import { appendFileSync, mkdirSync } from "node:fs";
+import type { IncomingMessage } from "node:http";
 import { join } from "node:path";
 
 import {
@@ -21,13 +32,19 @@ import {
   Connection,
   createCuspClient,
   HEADERS,
+  isLoopbackUrl,
   keypairWallet,
+  outputVerification,
   PublicKey,
+  realMoneyViolations,
+  REQUEST_AUTH_MAX_SKEW_SECS,
   requestHash,
   responseHash,
   sha256Hex,
   verifyReceipt,
+  verifyRequestAuth,
   verifyVoucher,
+  type ConfigView,
   type BlockView,
   type ChannelView,
   type CuspClient,
@@ -38,8 +55,24 @@ import {
 } from "@cusp/sdk";
 import { loadKeypair } from "@cusp/sdk/node";
 
-import { fetchWithTimeout, flags, jsonSafe, need, serve } from "./shared/http";
-import { promptTokens, STUB_DEFAULT_TOKENS, stubComplete } from "./shared/stub-llm";
+import {
+  classifyFailure,
+  CompletionStats,
+  generationTimeoutMs,
+  graceStatus,
+  InflightLocks,
+  kindForStatus,
+  manifestFor,
+  Meter,
+  MissLimiter,
+  missTokens,
+  NonceCache,
+  ThroughputTracker,
+  validateChat,
+  type OutcomeKind,
+} from "./policy";
+import { fetchWithTimeout, flags, jsonSafe, need, serve, type Reply } from "./shared/http";
+import { stubComplete } from "./shared/stub-llm";
 
 const f = flags();
 const port = Number(f.port ?? process.env.GATEWAY_PORT ?? 18080);
@@ -55,6 +88,50 @@ const attestor: CuspClient = createCuspClient({ connection, wallet: keypairWalle
 
 const log = (msg: string) => console.log(`[gateway] ${msg}`);
 const record = (file: string, entry: unknown) => appendFileSync(join(dataDir, file), JSON.stringify(entry, jsonSafe) + "\n");
+
+/**
+ * Real money means any RPC off this machine. The gateway then refuses to start on a config below the real-money
+ * floors (72 h windows and a 1,000 USDC bond by default; at least 48 h), and refuses models it cannot meter itself.
+ */
+const realMoney = !isLoopbackUrl(rpc);
+if (realMoney) {
+  const violations = realMoneyViolations(await relayer.getConfig());
+  if (violations.length) {
+    console.error(`[gateway] refusing to start against ${rpc}: the protocol config is below the real-money floors:\n  - ${violations.join("\n  - ")}`);
+    process.exit(1);
+  }
+}
+
+let configCache: { at: number; config: ConfigView } | null = null;
+async function getConfig(): Promise<ConfigView> {
+  if (configCache && Date.now() - configCache.at < 60_000) return configCache.config;
+  configCache = { at: Date.now(), config: await relayer.getConfig() };
+  return configCache.config;
+}
+
+// ---------------------------------------------------------------- alerts
+
+interface Alert {
+  at: number;
+  kind: "voucher_past_grace" | "voucher_near_grace" | "miss_past_grace" | "token_deviation";
+  channel?: string;
+  provider?: string;
+  detail: string;
+}
+const alerts: Alert[] = [];
+const alerted = new Set<string>();
+/** Loud, recorded and kept for /cusp/v1/status. `once` dedupes an alert that would repeat every settle pass. */
+function alert(a: Omit<Alert, "at">, once?: string) {
+  if (once) {
+    if (alerted.has(once)) return;
+    alerted.add(once);
+  }
+  const full = { at: Date.now(), ...a };
+  alerts.push(full);
+  if (alerts.length > 500) alerts.shift();
+  record("alerts.jsonl", full);
+  console.error(`[gateway] ALERT ${a.kind}${a.channel ? ` on ${a.channel}` : ""}: ${a.detail}`);
+}
 
 // ---------------------------------------------------------------- market snapshot
 
@@ -104,6 +181,10 @@ interface ChannelState {
   pendingMiss: bigint;
   pendingEvidence: unknown[];
   receipts: number;
+  /** Served usage no voucher covers yet (at most one request, since credit is one request deep). */
+  unvouchered: { requestHash: string; billed: string; receipt: SignedReceipt }[];
+  /** A voucher that can no longer settle: kept, alerted on, never counted as settled. */
+  stranded: { cumulative: bigint; reason: string; at: number } | null;
 }
 
 const channels = new Map<string, ChannelState>();
@@ -125,6 +206,8 @@ function stateFor(c: ChannelView, b: BlockView): ChannelState {
       pendingMiss: 0n,
       pendingEvidence: [],
       receipts: 0,
+      unvouchered: [],
+      stranded: null,
     };
     channels.set(key, s);
   }
@@ -160,8 +243,40 @@ function healthOf(p: ProviderView): Health {
   return h;
 }
 
-const totals = { requests: 0, served: 0, tokensServed: 0n, failovers: 0, misses: 0, missTokens: 0n, vouchersSettled: 0, settleTxs: 0, attestTxs: 0, rejectedVouchers: 0 };
-const recentReceipts: { at: number; channel: string; provider: string; receipt: SignedReceipt }[] = [];
+const totals = {
+  requests: 0,
+  served: 0,
+  tokensServed: 0n,
+  failovers: 0,
+  misses: 0,
+  missTokens: 0n,
+  /** Misses over the per-channel hourly cap: kept as evidence, not refunded. */
+  missesCapped: 0,
+  /** Provider 4xx on validated requests, waiting for verifier replay. */
+  heldForReplay: 0,
+  /** Requests refused before routing: bad auth, replays, invalid against the manifest. */
+  unauthorized: 0,
+  replays: 0,
+  invalid: 0,
+  /** Requests turned away because their channel already had one in flight. */
+  busy: 0,
+  /** Most provider calls ever running at once on one channel; 1 while the in-flight lock holds. */
+  peakChannelConcurrency: 0,
+  tokenFlags: 0,
+  vouchersSettled: 0,
+  settleTxs: 0,
+  attestTxs: 0,
+  rejectedVouchers: 0,
+};
+const recentReceipts: { at: number; channel: string; block: string; provider: string; receipt: SignedReceipt }[] = [];
+
+const locks = new InflightLocks();
+const running = new Map<string, number>();
+const nonces = new NonceCache(2 * REQUEST_AUTH_MAX_SKEW_SECS * 1000);
+const meter = new Meter();
+const completions = new CompletionStats();
+const missLimiter = new MissLimiter();
+const throughput = new ThroughputTracker();
 
 // ---------------------------------------------------------------- vouchers
 
@@ -192,6 +307,7 @@ async function ingestVouchers(vs: Voucher[]): Promise<{ accepted: number; reject
       s.voucher = v;
       accepted++;
     }
+    if (cum >= s.owed) s.unvouchered = [];
   }
   totals.rejectedVouchers += rejected.length;
   return { accepted, rejected };
@@ -207,146 +323,333 @@ function parseVoucherHeader(h: string | string[] | undefined): Voucher[] {
   }
 }
 
-// ---------------------------------------------------------------- chat completions
+// ---------------------------------------------------------------- authentication
 
-interface ChatBody {
-  model: string;
-  messages: { role: string; content: string }[];
-  max_tokens?: number;
-  temperature?: number;
-  seed?: number;
-  stream?: boolean;
-}
+type Headers = IncomingMessage["headers"];
+type AuthOk = { ok: true; owner: PublicKey; signer: PublicKey; pinned: string | null };
+type AuthFail = { ok: false; status: number; json: unknown };
 
 const err = (status: number, type: string, message: string, extra: Record<string, unknown> = {}) => ({ status, json: { error: { message, type, ...extra } } });
 
-async function chat(headers: Record<string, string | string[] | undefined>, raw: string) {
-  totals.requests++;
-  let body: ChatBody;
+/**
+ * A request that spends must be signed by a channel's voucher signer (x-cusp-auth), fresh, and not replayed. API
+ * keys bound to accounts (G-18, M3) will plug in here; until then a bearer key is answered with how to sign.
+ */
+function authenticate(headers: Headers, method: string, path: string, body: string): AuthOk | AuthFail {
+  const buyerHeader = headers[HEADERS.buyer];
+  const authHeader = headers[HEADERS.auth];
+  const pinned = typeof headers[HEADERS.channel] === "string" ? (headers[HEADERS.channel] as string) : null;
+  if (typeof authHeader !== "string") {
+    totals.unauthorized++;
+    const bearer = typeof headers.authorization === "string" && /^bearer\s+\S/i.test(headers.authorization);
+    const how = `sign each request with your channel's session key in ${HEADERS.auth} (the SDK's CuspGatewaySession does this)`;
+    return {
+      ok: false,
+      ...err(401, bearer ? "cusp_api_keys_not_issued" : "cusp_auth_required", bearer ? `this gateway issues no API keys yet; ${how}` : `unauthenticated request: ${how}`),
+    };
+  }
+  if (typeof buyerHeader !== "string") {
+    totals.unauthorized++;
+    return { ok: false, ...err(401, "cusp_buyer_required", `send ${HEADERS.buyer}: the base58 owner of your CUSP channels`) };
+  }
+  let owner: PublicKey;
   try {
-    body = JSON.parse(raw) as ChatBody;
+    owner = new PublicKey(buyerHeader);
+  } catch {
+    totals.unauthorized++;
+    return { ok: false, ...err(401, "cusp_auth_failed", `${HEADERS.buyer} is not a public key`) };
+  }
+  const v = verifyRequestAuth(authHeader, { method, path, owner: owner.toBase58(), channel: pinned, body });
+  if (!v.ok) {
+    totals.unauthorized++;
+    return { ok: false, ...err(401, "cusp_auth_failed", v.reason) };
+  }
+  if (!nonces.claim(v.signer.toBase58(), v.nonce)) {
+    totals.unauthorized++;
+    totals.replays++;
+    return { ok: false, ...err(401, "cusp_auth_failed", "request nonce already used: this is a replay") };
+  }
+  return { ok: true, owner, signer: v.signer, pinned };
+}
+
+/** The owner's channels whose voucher signer is the authenticated key: the only channels this request may spend. */
+async function channelsFor(a: AuthOk): Promise<ChannelView[]> {
+  return (await relayer.listChannels({ owner: a.owner })).filter((c) => c.signer.equals(a.signer));
+}
+
+// ---------------------------------------------------------------- chat completions
+
+async function chat(headers: Headers, raw: string, path: string): Promise<Reply> {
+  totals.requests++;
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
   } catch {
     return err(400, "invalid_request_error", "body is not JSON");
   }
-  if (typeof body.model !== "string" || !Array.isArray(body.messages)) return err(400, "invalid_request_error", "model and messages are required");
-  if (body.stream) return err(400, "invalid_request_error", "this gateway does not stream yet; send stream: false");
-  const buyerHeader = headers[HEADERS.buyer];
-  if (typeof buyerHeader !== "string") return err(401, "cusp_buyer_required", `send ${HEADERS.buyer}: the base58 owner of your CUSP channels`);
-  let buyer: PublicKey;
-  try {
-    buyer = new PublicKey(buyerHeader);
-  } catch {
-    return err(400, "invalid_request_error", `${HEADERS.buyer} is not a public key`);
-  }
+  const auth = authenticate(headers, "POST", path, raw);
+  if (!auth.ok) return auth;
   await ingestVouchers(parseVoucherHeader(headers[HEADERS.vouchers]));
 
+  const modelId = (parsed as { model?: unknown })?.model;
+  if (typeof modelId !== "string") return err(400, "invalid_request_error", "model is required");
   const mk = await getMarket();
-  const model = mk.models.get(body.model);
-  if (!model) return err(404, "model_not_found", `model ${body.model} is not registered on CUSP`);
-  const pinned = typeof headers[HEADERS.channel] === "string" ? (headers[HEADERS.channel] as string) : null;
-  const owned = await relayer.listChannels({ owner: buyer });
-  const need = BigInt(promptTokens(body.messages) + (body.max_tokens ?? STUB_DEFAULT_TOKENS));
+  const model = mk.models.get(modelId);
+  if (!model) return err(404, "model_not_found", `model ${modelId} is not registered on CUSP`);
+  const manifest = manifestFor(model.modelId);
+  const valid = validateChat(parsed, manifest);
+  if (!valid.ok) {
+    totals.invalid++;
+    return err(400, "invalid_request_error", valid.message, valid.param ? { param: valid.param } : {});
+  }
+  if (realMoney && !manifest.tokenizer) return err(503, "cusp_model_not_metered", `the gateway has no tokenizer for ${model.modelId}, so it cannot meter it independently`);
+  const body = valid.body;
+  const owned = await channelsFor(auth);
+  if (owned.length === 0) {
+    totals.unauthorized++;
+    return err(401, "cusp_auth_failed", `the signing key holds no channel of ${auth.owner.toBase58()}`);
+  }
+  const need = BigInt(valid.promptTokens + valid.maxTokens);
 
   type Cand = { c: ChannelView; b: BlockView; p: ProviderView; s: ChannelState; remaining: bigint; healthy: boolean };
-  const cands: Cand[] = [];
-  const skipped: { channel: string; reason: string }[] = [];
-  for (const c of owned) {
-    const b = mk.blocks.get(c.block.toBase58()) ?? (await relayer.getBlock(c.block));
-    if (!b || !b.model.equals(model.address)) continue;
-    if (pinned && c.address.toBase58() !== pinned) continue;
-    const p = mk.providers.get(b.provider.toBase58());
-    if (!p) continue;
-    const s = stateFor(c, b);
-    const reason = !inWindow(b, mk.now)
+  const remainingOf = (c: ChannelView, s: ChannelState) => c.deposited - (s.missRecorded > c.missed ? s.missRecorded : c.missed) - s.owed;
+  /** Why a channel cannot take this request right now; re-checked with no await before the lock is taken. */
+  const blocked = (c: ChannelView, b: BlockView, s: ChannelState): string | null =>
+    !inWindow(b, mk.now)
       ? "outside the delivery window"
       : c.closeRequestedAt > 0
         ? "channel is closing"
         : s.owed > BigInt(s.voucher?.cumulative ?? "0") && s.owed > s.settledOnChain
           ? `unpaid usage: ${s.owed - BigInt(s.voucher?.cumulative ?? "0")} tokens need a voucher`
-          : null;
-    const missed = s.missRecorded > c.missed ? s.missRecorded : c.missed;
-    const remaining = c.deposited - missed - s.owed;
+          : remainingOf(c, s) < need
+            ? `${remainingOf(c, s)} tokens left, request needs up to ${need}`
+            : null;
+  const cands: Cand[] = [];
+  const skipped: { channel: string; reason: string }[] = [];
+  for (const c of owned) {
+    const b = mk.blocks.get(c.block.toBase58()) ?? (await relayer.getBlock(c.block));
+    if (!b || !b.model.equals(model.address)) continue;
+    if (auth.pinned && c.address.toBase58() !== auth.pinned) continue;
+    const p = mk.providers.get(b.provider.toBase58());
+    if (!p) continue;
+    const s = stateFor(c, b);
+    const reason = blocked(c, b, s);
     if (reason) skipped.push({ channel: s.channel, reason });
-    else if (remaining < need) skipped.push({ channel: s.channel, reason: `${remaining} tokens left, request needs up to ${need}` });
-    else cands.push({ c, b, p, s, remaining, healthy: healthOf(p).healthy });
+    else cands.push({ c, b, p, s, remaining: remainingOf(c, s), healthy: healthOf(p).healthy });
   }
   if (cands.length === 0) {
     return err(402, "cusp_no_claims", `no channel can pay for ${body.model}: hold claims on a live block of this model and open a channel`, { skipped });
   }
   cands.sort((x, y) => Number(y.healthy) - Number(x.healthy) || y.p.scoreBps - x.p.scoreBps || (y.remaining > x.remaining ? 1 : -1));
 
-  const misses: { provider: string; channel: string; tokens: string; reason: string }[] = [];
+  const misses: { provider: string; channel: string; tokens: string; reason: string; kind: OutcomeKind; miss: boolean }[] = [];
   const rh = requestHash(body);
+  const forwarded = JSON.stringify(body);
+  const timeoutMs = generationTimeoutMs(valid.promptTokens, valid.maxTokens, manifest);
+  let busy = 0;
+  let rejected: { status: number; text: string } | null = null;
   for (const k of cands) {
-    const started = Date.now();
-    const h = healthOf(k.p);
-    let failure: string | null = null;
-    let completion: Record<string, unknown> & { choices?: { message: { content: string } }[] } = {};
-    let signed: SignedReceipt | undefined;
-    try {
-      const r = await fetchWithTimeout(
-        `${k.p.endpoint.replace(/\/$/, "")}/v1/chat/completions`,
-        { method: "POST", headers: { "content-type": "application/json", "x-cusp-block": k.s.block, "x-cusp-channel": k.s.channel }, body: raw },
-        15_000,
-      );
-      const text = await r.text();
-      if (!r.ok) failure = `provider returned ${r.status}: ${text.slice(0, 160)}`;
-      else {
-        completion = JSON.parse(text);
-        signed = completion.cusp_receipt as SignedReceipt | undefined;
-        if (!signed) failure = "no receipt";
-      }
-    } catch (e) {
-      failure = `provider unreachable: ${(e as Error).message}`;
-    }
-    const latency = Date.now() - started;
-    if (!failure && signed) {
-      const content = completion.choices?.[0]?.message.content ?? "";
-      const check = verifyReceipt(signed, { receiptSigner: k.p.receiptSigner, weightsHash: model.weightsHash, model: body.model, requestHash: rh, responseText: content });
-      if (signed.receipt.provider !== k.s.provider) check.checks.push({ name: "provider", ok: false });
-      if (!check.checks.every((c) => c.ok)) failure = `receipt rejected: ${check.checks.filter((c) => !c.ok).map((c) => c.name).join(", ")}`;
-      else if (BigInt(signed.receipt.totalTokens) > k.remaining) failure = `metered ${signed.receipt.totalTokens} tokens exceeds the channel's ${k.remaining}`;
-    }
-    h.probesTotal++;
-    if (failure || !signed) {
-      h.healthy = false;
-      h.lastError = failure;
-      const tokens = need < k.remaining ? need : k.remaining;
-      k.s.missRecorded += tokens;
-      k.s.pendingMiss += tokens;
-      const evidence = { at: Date.now(), kind: "miss", channel: k.s.channel, block: k.s.block, provider: k.s.provider, tokens: tokens.toString(), requestHash: rh, reason: failure };
-      k.s.pendingEvidence.push(evidence);
-      record("misses.jsonl", evidence);
-      totals.misses++;
-      totals.missTokens += tokens;
-      misses.push({ provider: k.p.name, channel: k.s.channel, tokens: tokens.toString(), reason: failure ?? "no receipt" });
-      log(`miss: ${k.p.name} on ${k.s.channel.slice(0, 8)}… (${tokens} tokens): ${failure}`);
-      totals.failovers++;
+    // Re-check and lock with no await in between: one request in flight per channel, credit one request deep.
+    const late = blocked(k.c, k.b, k.s);
+    if (late) {
+      skipped.push({ channel: k.s.channel, reason: late });
       continue;
     }
-    h.healthy = true;
-    h.probesOk++;
-    h.latencySum += latency;
-    h.latencyN++;
-    h.latencyMax = Math.max(h.latencyMax, latency);
-    k.s.owed += BigInt(signed.receipt.totalTokens);
-    k.s.receipts++;
-    totals.served++;
-    totals.tokensServed += BigInt(signed.receipt.totalTokens);
-    recentReceipts.push({ at: Date.now(), channel: k.s.channel, provider: k.s.provider, receipt: signed });
-    if (recentReceipts.length > 500) recentReceipts.shift();
-    record("receipts.jsonl", signed);
-    const { cusp_receipt: _r, ...rest } = completion;
-    const out = {
-      ...rest,
-      cusp: { receipt: signed, channel: k.s.channel, owed: k.s.owed.toString(), provider: k.s.provider, providerName: k.p.name, stub: body.model.startsWith("cusp-stub/"), misses },
-    };
-    return {
-      headers: { [HEADERS.receipt]: Buffer.from(JSON.stringify(signed)).toString("base64"), [HEADERS.paidChannel]: k.s.channel, [HEADERS.owed]: k.s.owed.toString() },
-      json: out,
-    };
+    if (!locks.tryAcquire(k.s.channel)) {
+      busy++;
+      skipped.push({ channel: k.s.channel, reason: "a request is already in flight on this channel" });
+      continue;
+    }
+    k.remaining = remainingOf(k.c, k.s);
+    try {
+      const done = await tryProvider(k, { body, forwarded, rh, timeoutMs, promptTokens: valid.promptTokens, maxTokens: valid.maxTokens, modelWeights: model.weightsHash, manifest });
+      if ("served" in done) {
+        const { signed, completion, metering } = done.served;
+        const { cusp_receipt: _r, ...rest } = completion;
+        const out = {
+          ...rest,
+          cusp: {
+            receipt: signed,
+            channel: k.s.channel,
+            owed: k.s.owed.toString(),
+            provider: k.s.provider,
+            providerName: k.p.name,
+            stub: body.model.startsWith("cusp-stub/"),
+            verification: outputVerification(body.model),
+            metering,
+            misses,
+          },
+        };
+        return {
+          headers: { [HEADERS.receipt]: Buffer.from(JSON.stringify(signed)).toString("base64"), [HEADERS.paidChannel]: k.s.channel, [HEADERS.owed]: k.s.owed.toString() },
+          json: out,
+        };
+      }
+      misses.push({ provider: k.p.name, channel: k.s.channel, tokens: done.failed.tokens.toString(), reason: done.failed.reason, kind: done.failed.kind, miss: done.failed.miss });
+      if (done.failed.kind === "provider_rejected") rejected = { status: done.failed.status ?? 400, text: done.failed.reason };
+      totals.failovers++;
+    } finally {
+      locks.release(k.s.channel);
+    }
   }
-  return err(502, "cusp_provider_unavailable", "every provider holding your claims failed to serve; the misses are recorded and will be refunded with a penalty at settlement", { misses });
+  if (misses.length === 0 && busy > 0) {
+    totals.busy++;
+    return { ...err(429, "cusp_channel_busy", "a request is already in flight on your channel; self-custody channels serve one request at a time", { skipped }), headers: { "retry-after": "1" } };
+  }
+  if (rejected && misses.every((m) => m.kind === "provider_rejected" || !m.miss)) {
+    return err(rejected.status, "cusp_provider_rejected", `the provider rejected this request (${rejected.text}); it is held for verifier replay and is not recorded as a miss`, { misses });
+  }
+  if (misses.length === 0) return err(402, "cusp_no_claims", `no channel can pay for ${body.model} right now`, { skipped });
+  return err(502, "cusp_provider_unavailable", "every provider holding your claims failed to serve; misses are recorded and refunded with a penalty at settlement", { misses });
+}
+
+interface TryInput {
+  body: { model: string; messages: { role: string; content: string }[] };
+  forwarded: string;
+  rh: string;
+  timeoutMs: number;
+  promptTokens: number;
+  maxTokens: number;
+  modelWeights: string;
+  manifest: ReturnType<typeof manifestFor>;
+}
+type Served = { signed: SignedReceipt; completion: Record<string, unknown> & { choices?: { message: { content: string } }[] }; metering: { provider: string; gateway: string | null; billed: string; flagged: boolean } };
+type Failed = { kind: OutcomeKind; reason: string; tokens: bigint; miss: boolean; status?: number };
+
+/** One attempt on one provider. Providers see the normalized request and an opaque id: no buyer, block or channel. */
+async function tryProvider(k: { p: ProviderView; s: ChannelState; b: BlockView; remaining: bigint }, t: TryInput): Promise<{ served: Served } | { failed: Failed }> {
+  const started = Date.now();
+  const h = healthOf(k.p);
+  let kind: OutcomeKind | null = null;
+  let reason = "";
+  let status: number | undefined;
+  let completion: Served["completion"] = {};
+  let signed: SignedReceipt | undefined;
+  const now = (running.get(k.s.channel) ?? 0) + 1;
+  running.set(k.s.channel, now);
+  totals.peakChannelConcurrency = Math.max(totals.peakChannelConcurrency, now);
+  try {
+    const r = await fetchWithTimeout(
+      `${k.p.endpoint.replace(/\/$/, "")}/v1/chat/completions`,
+      { method: "POST", headers: { "content-type": "application/json", "x-cusp-request-id": randomBytes(12).toString("hex") }, body: t.forwarded },
+      t.timeoutMs,
+    );
+    const text = await r.text();
+    if (!r.ok) {
+      status = r.status;
+      kind = kindForStatus(r.status, throughput.withinFloor(k.s.block, k.b.minTpm));
+      reason = `provider returned ${r.status}: ${text.slice(0, 160)}`;
+    } else {
+      try {
+        completion = JSON.parse(text);
+        signed = completion.cusp_receipt as SignedReceipt | undefined;
+      } catch {
+        signed = undefined;
+      }
+      if (!signed) {
+        kind = "receipt_invalid";
+        reason = "no receipt";
+      }
+    }
+  } catch (e) {
+    const aborted = (e as Error).name === "AbortError";
+    kind = aborted ? "timeout" : "unreachable";
+    reason = aborted ? `no answer within ${t.timeoutMs} ms` : `provider unreachable: ${(e as Error).message}`;
+  } finally {
+    running.set(k.s.channel, (running.get(k.s.channel) ?? 1) - 1);
+  }
+  const latency = Date.now() - started;
+  const content = completion.choices?.[0]?.message.content ?? "";
+  if (!kind && signed) {
+    const check = verifyReceipt(signed, { receiptSigner: k.p.receiptSigner, weightsHash: t.modelWeights, model: t.body.model, requestHash: t.rh, responseText: content });
+    if (signed.receipt.provider !== k.s.provider) check.checks.push({ name: "provider", ok: false });
+    if (!check.checks.every((c) => c.ok)) {
+      kind = "receipt_invalid";
+      reason = `receipt rejected: ${check.checks.filter((c) => !c.ok).map((c) => c.name).join(", ")}`;
+    }
+  }
+
+  if (kind || !signed) {
+    const cls = classifyFailure(kind ?? "receipt_invalid");
+    let tokens = 0n;
+    let counted = false;
+    if (cls.uptimeFailure) {
+      h.probesTotal++;
+      h.healthy = false;
+      h.lastError = reason;
+    }
+    if (cls.miss) {
+      tokens = missTokens(t.promptTokens, t.maxTokens, completions.p50(t.body.model, t.manifest.p50CompletionTokens), k.remaining);
+      counted = missLimiter.allow(k.s.channel);
+    }
+    const evidence = { at: Date.now(), kind: cls.miss ? "miss" : cls.kind, outcome: cls.kind, channel: k.s.channel, block: k.s.block, provider: k.s.provider, tokens: tokens.toString(), requestHash: t.rh, reason, counted, replay: cls.heldForReplay ? "pending" : undefined };
+    if (cls.miss && counted) {
+      k.s.missRecorded += tokens;
+      k.s.pendingMiss += tokens;
+      k.s.pendingEvidence.push(evidence);
+      totals.misses++;
+      totals.missTokens += tokens;
+      record("misses.jsonl", evidence);
+      log(`miss: ${k.p.name} on ${k.s.channel.slice(0, 8)}… (${tokens} tokens, ${cls.kind}): ${reason}`);
+    } else if (cls.miss) {
+      totals.missesCapped++;
+      record("misses.jsonl", evidence);
+      log(`miss over the hourly cap on ${k.s.channel.slice(0, 8)}…, kept as evidence only: ${reason}`);
+    } else if (cls.heldForReplay) {
+      totals.heldForReplay++;
+      record("held-for-replay.jsonl", evidence);
+      log(`${k.p.name} rejected a validated request (${reason}); held for verifier replay, no miss`);
+    } else {
+      if (cls.attestation) h.evidence.push(evidence);
+      record("provider-events.jsonl", evidence);
+      log(`${k.p.name}: ${cls.kind}, no miss: ${reason}`);
+    }
+    return { failed: { kind: cls.kind, reason, tokens: cls.miss && counted ? tokens : 0n, miss: cls.miss && counted, status } };
+  }
+
+  // Served. Meter with the model's tokenizer and bill the lower count.
+  const tk = t.manifest.tokenizer;
+  const gatewayTotal = tk ? tk.prompt(t.body.messages) + tk.completion(content) : null;
+  const m = meter.meter(k.s.provider, signed.receipt.totalTokens, gatewayTotal);
+  if (m.flagged) {
+    totals.tokenFlags++;
+    const ev = { at: Date.now(), kind: "token_deviation", provider: k.s.provider, channel: k.s.channel, requestHash: t.rh, providerTotal: m.providerTotal, gatewayTotal: m.gatewayTotal, deviation: m.deviation, baseline: m.baseline };
+    h.evidence.push(ev);
+    record("token-flags.jsonl", ev);
+    alert({ kind: "token_deviation", provider: k.s.provider, channel: k.s.channel, detail: `${k.p.name} reported ${m.providerTotal} tokens, the gateway counts ${m.gatewayTotal}; billed ${m.billed}` });
+  }
+  const billed = BigInt(m.billed);
+  h.healthy = true;
+  h.probesTotal++;
+  h.probesOk++;
+  h.latencySum += latency;
+  h.latencyN++;
+  h.latencyMax = Math.max(h.latencyMax, latency);
+  k.s.owed += billed;
+  k.s.receipts++;
+  k.s.unvouchered.push({ requestHash: t.rh, billed: billed.toString(), receipt: signed });
+  completions.add(t.body.model, signed.receipt.completionTokens);
+  throughput.add(k.s.block, m.billed);
+  totals.served++;
+  totals.tokensServed += billed;
+  recentReceipts.push({ at: Date.now(), channel: k.s.channel, block: k.s.block, provider: k.s.provider, receipt: signed });
+  if (recentReceipts.length > 500) recentReceipts.shift();
+  record("receipts.jsonl", { ...signed, metering: m });
+  return { served: { signed, completion, metering: { provider: String(m.providerTotal), gateway: m.gatewayTotal === null ? null : String(m.gatewayTotal), billed: String(m.billed), flagged: m.flagged } } };
+}
+
+/** The latest voucher the gateway holds for a channel, and usage it does not cover: lets a restarted buyer resume. */
+async function voucherState(headers: Headers, url: URL): Promise<Reply> {
+  const channel = url.searchParams.get("channel") ?? "";
+  if (headers[HEADERS.channel] !== channel) return err(400, "invalid_request_error", `pin the channel in ${HEADERS.channel} as well as in the query`);
+  const auth = authenticate(headers, "GET", url.pathname, "");
+  if (!auth.ok) return auth;
+  const c = (await channelsFor(auth)).find((x) => x.address.toBase58() === channel);
+  if (!c) return err(401, "cusp_auth_failed", "the signing key is not this channel's signer");
+  const b = await relayer.getBlock(c.block);
+  if (!b) return err(404, "not_found", "unknown block");
+  const s = stateFor(c, b);
+  return { json: { channel, voucher: s.voucher, owed: s.owed.toString(), pending: s.unvouchered } };
 }
 
 // ---------------------------------------------------------------- settlement
@@ -366,12 +669,21 @@ async function settlePass(): Promise<{ vouchers: string[]; misses: string[]; err
   const out = { vouchers: [] as string[], misses: [] as string[], errors: [] as string[] };
   try {
     const due: Voucher[] = [];
+    const cfg = await getConfig();
+    const now = await relayer.chainTime();
     for (const s of channels.values()) {
       if (s.voucher && BigInt(s.voucher.cumulative) > s.settledOnChain) {
+        if (s.stranded && s.stranded.cumulative >= BigInt(s.voucher.cumulative)) continue;
         const c = await relayer.getChannelAt(new PublicKey(s.channel));
         if (!c) continue;
         s.settledOnChain = c.settled;
-        if (BigInt(s.voucher.cumulative) > c.settled) due.push(s.voucher);
+        if (BigInt(s.voucher.cumulative) > c.settled) {
+          due.push(s.voucher);
+          const b = await relayer.getBlock(c.block);
+          if (b && b.windowEnd > 0 && graceStatus({ windowEnd: b.windowEnd, settleGraceSecs: cfg.settleGraceSecs }, now) === "near_end") {
+            alert({ kind: "voucher_near_grace", channel: s.channel, detail: `voucher for ${s.voucher.cumulative} tokens is unsettled and the grace period ends at ${b.windowEnd + cfg.settleGraceSecs}` }, `near:${s.channel}:${s.voucher.cumulative}`);
+          }
+        }
       }
     }
     // One settlement per channel covers every request since the last one; a failure stays on its own channel.
@@ -388,8 +700,13 @@ async function settlePass(): Promise<{ vouchers: string[]; misses: string[]; err
         const code = (e as { code?: string }).code;
         out.errors.push(`settle ${v.channel}: ${(e as Error).message}`);
         log(`settle failed on ${v.channel.slice(0, 8)}…: ${(e as Error).message}`);
-        // Past the grace period the voucher can never settle; stop retrying it.
-        if (code === "GraceOver" || code === "WrongBlockState") s.settledOnChain = BigInt(v.cumulative);
+        // Past the grace period the voucher can never settle. Stop retrying it, but never record it as settled:
+        // the provider lost this payment, and an operator must hear about it.
+        if (code === "GraceOver" || code === "WrongBlockState") {
+          const unsettled = BigInt(v.cumulative) - s.settledOnChain;
+          s.stranded = { cumulative: BigInt(v.cumulative), reason: code, at: Date.now() };
+          alert({ kind: "voucher_past_grace", channel: v.channel, provider: s.provider, detail: `voucher for ${v.cumulative} tokens (${unsettled} unsettled) can no longer settle: ${code}` });
+        }
       }
     }
     for (const s of channels.values()) {
@@ -407,6 +724,8 @@ async function settlePass(): Promise<{ vouchers: string[]; misses: string[]; err
         log(`report_miss failed: ${(e as Error).message}`);
         const code = (e as { code?: string }).code;
         if (code === "GraceOver" || code === "WrongBlockState") {
+          alert({ kind: "miss_past_grace", channel: s.channel, provider: s.provider, detail: `${tokens} missed tokens could not be reported: ${code}` });
+          record("unreported-misses.jsonl", { at: Date.now(), channel: s.channel, tokens: tokens.toString(), evidence: s.pendingEvidence, code });
           s.pendingMiss = 0n;
           s.pendingEvidence = [];
         }
@@ -539,6 +858,7 @@ async function models() {
           developer: m.developer.toBase58(),
           devShareBps: m.devShareBps,
           stub: m.modelId.startsWith("cusp-stub/"),
+          verification: outputVerification(m.modelId),
           providers: [...byProvider.entries()].map(([prov, blocks]) => {
             const p = mk.providers.get(prov)!;
             return { provider: prov, name: p.name, scoreBps: p.scoreBps, healthy: health.get(prov)?.healthy ?? true, blocks };
@@ -554,8 +874,10 @@ function status() {
     rpc,
     relayer: relayer.walletKey.toBase58(),
     attestor: attestor.walletKey.toBase58(),
+    realMoney,
     totals,
-    channels: [...channels.values()].map((s) => ({ ...s, signer: s.signer.toBase58(), pendingEvidence: s.pendingEvidence.length })),
+    alerts,
+    channels: [...channels.values()].map((s) => ({ ...s, signer: s.signer.toBase58(), pendingEvidence: s.pendingEvidence.length, unvouchered: s.unvouchered.length })),
     providers: [...health.values()].map((h) => ({ ...h, evidence: h.evidence.length })),
   };
 }
@@ -566,7 +888,8 @@ await serve(
   {
     "GET /health": () => ({ json: { ok: true } }),
     "GET /v1/models": async () => ({ json: await models() }),
-    "POST /v1/chat/completions": async (req, body) => chat(req.headers, body),
+    "POST /v1/chat/completions": async (req, body, url) => chat(req.headers, body, url.pathname),
+    "GET /cusp/v1/voucher": async (req, _b, url) => voucherState(req.headers, url),
     "POST /cusp/v1/vouchers": async (_req, body) => ({ json: await ingestVouchers(((JSON.parse(body) as { vouchers?: Voucher[] }).vouchers ?? []) as Voucher[]) }),
     "POST /cusp/v1/settle": async () => ({ json: await settleNow() }),
     "POST /cusp/v1/attest": async () => ({ json: { signatures: await attestRound(true) } }),
@@ -594,4 +917,4 @@ function every(ms: number, name: string, job: () => Promise<unknown>) {
 }
 every(settleMs, "settle loop", () => settleNow());
 every(attestMs, "attest loop", () => attestRound(++rounds % 2 === 0));
-log(`OpenAI-compatible endpoint on http://127.0.0.1:${port}/v1 (rpc ${rpc}); relayer ${relayer.walletKey.toBase58().slice(0, 8)}…, attestor ${attestor.walletKey.toBase58().slice(0, 8)}…`);
+log(`OpenAI-compatible endpoint on http://127.0.0.1:${port}/v1 (rpc ${rpc}${realMoney ? ", REAL MONEY floors enforced" : ", local"}); relayer ${relayer.walletKey.toBase58().slice(0, 8)}…, attestor ${attestor.walletKey.toBase58().slice(0, 8)}…`);

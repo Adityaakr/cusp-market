@@ -10,6 +10,7 @@ import { Badge } from "@/components/ui/Badge";
 import type { Provider } from "@/lib/cusp";
 import { num, pct, usd } from "@/lib/cusp/format";
 import { cuspScore } from "@/lib/cusp/math";
+import { spotChecksApply } from "@/lib/cusp/models";
 import { displayScore, trustProfile } from "@/lib/cusp/trust";
 import { useCusp, useCuspQuery, useSigner } from "../cusp";
 import { Meter, Note, PageHeader, Panel, Rise, Skeleton, Stat, StatGrid, cx, ui } from "../ui";
@@ -17,10 +18,20 @@ import pages from "../pages.module.css";
 import { SourceLegend, SourceTag } from "./Source";
 import styles from "./Providers.module.css";
 
-/** The local demo's Score: the same formula the program computes, over the simulated record. */
+/**
+ * The local demo's Score: the same formula the program computes, over the simulated record. Real models get no
+ * output check yet, so their spot-check component is the neutral 50% the program uses when no checks ran.
+ */
 export function localScore(p: Provider): number {
   const r = p.record;
-  return cuspScore({ deliveredShare: r.deliveredShare, uptime: r.uptime, spotChecksRun: r.spotChecksRun, spotChecksPassed: r.spotChecksPassed, latencyMs: r.latencyP50Ms });
+  const verified = spotChecksApply(p.models);
+  return cuspScore({
+    deliveredShare: r.deliveredShare,
+    uptime: r.uptime,
+    spotChecksRun: verified ? r.spotChecksRun : 0,
+    spotChecksPassed: verified ? r.spotChecksPassed : 0,
+    latencyMs: r.latencyP50Ms,
+  });
 }
 
 export function ProvidersView() {
@@ -33,8 +44,9 @@ export function ProvidersView() {
   const ranked = all
     .map((p) => ({ p, score: displayScore(p, localScore(p)), trust: trustProfile(p, mode) }))
     .sort((a, b) => (b.score ?? -1) - (a.score ?? -1));
-  const checks = all.reduce((s, p) => s + p.record.spotChecksRun, 0);
-  const passed = all.reduce((s, p) => s + p.record.spotChecksPassed, 0);
+  const checkable = all.filter((p) => spotChecksApply(p.models));
+  const checks = checkable.reduce((s, p) => s + p.record.spotChecksRun, 0);
+  const passed = checkable.reduce((s, p) => s + p.record.spotChecksPassed, 0);
   const slashes = all.reduce((s, p) => s + p.record.slashEvents.length, 0);
   const bonds = all.reduce((s, p) => s + p.bond, 0);
 
@@ -48,7 +60,11 @@ export function ProvidersView() {
       <StatGrid cols={4}>
         <Stat i={0} label="Providers" value={all.length} format={(n) => Math.round(n).toString()} hint={mode === "chain" ? "registered on this network" : "fictional, in this browser"} />
         <Stat i={1} label="Bonds posted" value={bonds} format={usd} hint="USDC that pays buyers on a miss" />
-        <Stat i={2} label="Spot checks passed" value={checks ? `${pct(passed / checks)}` : "No data yet"} hint={checks ? `${num(passed)} of ${num(checks)}` : "the attestor has not run any"} />
+        {checks ? (
+          <Stat i={2} label="Spot checks passed" value={pct(passed / checks)} hint={`${num(passed)} of ${num(checks)}, stub models only`} />
+        ) : (
+          <Stat i={2} label="Spot checks" value="not verified" hint="real models get no output check yet" />
+        )}
         <Stat i={3} label="Missed deliveries" value={slashes} format={(n) => Math.round(n).toString()} hint="settled with refund and bond penalty" />
       </StatGrid>
 
@@ -56,7 +72,7 @@ export function ProvidersView() {
         <Rise>
           <Panel
             title="Leaderboard"
-            subtitle="Score = 50% share of sold tokens delivered + 20% uptime + 20% spot checks passed + 10% latency (full marks at 500 ms or less, zero at 5 s), the formula the CUSP program computes. A provider stays unrated until the program has enough record to score."
+            subtitle="Score = 50% share of sold tokens delivered + 20% uptime + 20% spot checks passed + 10% latency (full marks at 500 ms or less, zero at 5 s), the formula the CUSP program computes. Real models get no output check yet: their spot-check part is not verified and counts as a neutral 50%. A provider stays unrated until the program has enough record to score."
             flush
           >
             <div className={styles.legendRow}>
@@ -132,7 +148,15 @@ export function ProvidersView() {
                           <td className={ui.num}>{usd(p.bond)}</td>
                           <td className={ui.num}>{fact("uptime").hasData ? pct(p.record.uptime) : <span className={ui.muted}>no probes</span>}</td>
                           <td className={ui.num}>
-                            {p.record.spotChecksRun ? `${p.record.spotChecksPassed}/${p.record.spotChecksRun}` : <span className={ui.muted}>none run</span>}
+                            {!spotChecksApply(p.models) ? (
+                              <span className={ui.muted} title="Real models get no output check until statistical verification ships; this part of the Score counts as a neutral 50%.">
+                                not verified
+                              </span>
+                            ) : p.record.spotChecksRun ? (
+                              `${p.record.spotChecksPassed}/${p.record.spotChecksRun}`
+                            ) : (
+                              <span className={ui.muted}>none run</span>
+                            )}
                           </td>
                           <td>
                             <span className={ui.cellSub}>{p.attestation ? "TEE" : "—"}</span>

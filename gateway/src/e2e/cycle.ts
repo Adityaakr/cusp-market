@@ -7,10 +7,16 @@
  *   2. Three bonded providers: Atlas (honest), Borealis (goes down), Cirrus (serves a cheaper model)
  *   3. One block each, sealed bids, a late reveal that fails, uniform-price clearing, claims minted
  *   4. Alice's agent redeems through the gateway with the OpenAI SDK; every response carries a verified receipt
- *   5. Vouchers settle on chain, escrow releases to Atlas; Alice resells her unused claims to Bob
- *   6. Borealis goes down: Bob's requests are recorded as misses and fail over to Atlas
- *   7. Cirrus substitutes a cheaper model: spot checks against the reference output catch it
- *   8. Window ends: blocks settle, Borealis is slashed, Bob claims refund plus penalty; Score and Curve printed
+ *   5. Vouchers settle on chain, escrow releases to Atlas
+ *   6. M0 safety checks: forged and replayed requests get 401; bad requests and provider 400s record no miss; a
+ *      restarted session resumes from its own voucher; concurrent requests on one channel are serialized
+ *   7. Alice resells her unused claims to Bob
+ *   8. Bob's 25 s generation is served with no miss; then Borealis goes down: Bob's requests are recorded as misses
+ *      and fail over to Atlas
+ *   9. Cirrus substitutes a cheaper model and inflates token counts: spot checks catch the model, the meter flags
+ *      the tokens and bills the gateway's lower count
+ *  10. Window ends: a voucher delivered past grace raises an alert (never marked settled); blocks settle, Borealis
+ *      is slashed, Bob claims refund plus penalty; Score and Curve printed
  */
 import { join } from "node:path";
 import { writeFileSync } from "node:fs";
@@ -29,10 +35,13 @@ import {
   formatTokens,
   formatUsdc,
   GatewayError,
+  HEADERS,
   keypairWallet,
   newSigningKey,
   pricePerM,
   PublicKey,
+  signRequest,
+  signVoucher,
   usdc,
   type BlockView,
   type CuspClient,
@@ -60,7 +69,7 @@ const WEIGHTS = "llama-3.1-8b-instruct";
 const CHEAP_WEIGHTS = "llama-3.2-1b-instruct";
 const COMMIT_SECS = 12;
 const REVEAL_SECS = 10;
-const WINDOW_SECS = 60;
+const WINDOW_SECS = 150;
 const GRACE_SECS = 5;
 
 const connection = new Connection(rpc, "confirmed");
@@ -152,9 +161,12 @@ async function main() {
 
   step("Services: stub models, provider nodes, gateway");
   const stubs = {
-    atlas: spawnService("stub-atlas", "src/stub-model.ts", ["--port", `${stubBase}`, "--model", MODEL, "--weights", WEIGHTS, "--latency-ms", "30"], logDir),
-    borealis: spawnService("stub-borealis", "src/stub-model.ts", ["--port", `${stubBase + 1}`, "--model", MODEL, "--weights", WEIGHTS, "--latency-ms", "60"], logDir),
-    cirrus: spawnService("stub-cirrus", "src/stub-model.ts", ["--port", `${stubBase + 2}`, "--model", MODEL, "--weights", CHEAP_WEIGHTS, "--latency-ms", "10"], logDir),
+    // Atlas's deployment has a smaller context than the model's manifest, as a real deployment might: it answers 400.
+    atlas: spawnService("stub-atlas", "src/stub-model.ts", ["--port", `${stubBase}`, "--model", MODEL, "--weights", WEIGHTS, "--latency-ms", "30", "--context", "1024"], logDir),
+    // Borealis generates at 40 tok/s, so a 1,000-token answer takes 25 s.
+    borealis: spawnService("stub-borealis", "src/stub-model.ts", ["--port", `${stubBase + 1}`, "--model", MODEL, "--weights", WEIGHTS, "--latency-ms", "60", "--tps", "40"], logDir),
+    // Cirrus runs cheaper weights and over-reports prompt tokens by 200.
+    cirrus: spawnService("stub-cirrus", "src/stub-model.ts", ["--port", `${stubBase + 2}`, "--model", MODEL, "--weights", CHEAP_WEIGHTS, "--latency-ms", "10", "--inflate-usage", "200"], logDir),
   };
   const nodes = Object.fromEntries(
     names.map((n, i) => [
@@ -282,7 +294,7 @@ async function main() {
   const listed = await openai.models.list();
   ok(`GET /v1/models: ${listed.data.map((m) => m.id).join(", ")}`);
   for (let i = 0; i < 10; i++) {
-    const r = await openai.chat.completions.create({ model: MODEL, messages: [{ role: "user", content: `Agent task ${i}: price a 30-day block of inference.` }], max_tokens: 500 });
+    const r = await openai.chat.completions.create({ model: MODEL, messages: [{ role: "user", content: `Agent task ${i}: price a 30-day block of inference.` }], max_tokens: 400 });
     if (i === 0) line(`first reply: "${r.choices[0].message.content?.split(" ").slice(0, 10).join(" ")} …" (${r.usage?.total_tokens} tokens)`);
   }
   const firstReceipt = aliceS.receipts[0];
@@ -298,6 +310,78 @@ async function main() {
   const atlasMid = (await reader.getBlock(blocks.atlas))!;
   ok(`Atlas block: ${formatTokens(atlasMid.delivered)} delivered, ${formatUsdc(atlasMid.escrowReleased)} of escrow released (delivery beyond the advance)`);
   expect("escrow released past the advance", atlasMid.escrowReleased > 0n, formatUsdc(atlasMid.escrowReleased));
+
+  step("M0: every request is authenticated; a forged buyer header spends nothing");
+  type GwStatus = { totals: Record<string, number | string>; alerts: { kind: string; channel?: string; detail: string }[]; channels: { channel: string; owed: string; settledOnChain: string; stranded: unknown }[] };
+  const gwStatus = async () => (await (await fetch(`${gw}/cusp/v1/status`)).json()) as GwStatus;
+  const owedAt = async (ch: string) => (await gwStatus()).channels.find((c) => c.channel === ch)?.owed;
+  const chatBody = (content: string, max = 32) => JSON.stringify({ model: MODEL, messages: [{ role: "user", content }], max_tokens: max });
+  const post = (headers: Record<string, string>, body: string) => fetch(`${gw}/v1/chat/completions`, { method: "POST", headers: { "content-type": "application/json", ...headers }, body });
+  const signed = (key: ReturnType<typeof newSigningKey>, owner: PublicKey, body: string, channel: string | null = null) => ({
+    [HEADERS.buyer]: owner.toBase58(),
+    [HEADERS.auth]: signRequest(key, { method: "POST", path: "/v1/chat/completions", owner: owner.toBase58(), channel, body }),
+    ...(channel ? { [HEADERS.channel]: channel } : {}),
+  });
+  const owedBefore = await owedAt(aliceCh.toBase58());
+  const forged = await post({ [HEADERS.buyer]: alice.publicKey.toBase58() }, chatBody("stranger, header only"));
+  expect("forged buyer header gets 401", forged.status === 401, `HTTP ${forged.status} for a request that names alice and signs nothing`);
+  const stranger = newSigningKey();
+  const b1 = chatBody("stranger with its own key");
+  const strangerRes = await post(signed(stranger, alice.publicKey, b1), b1);
+  expect("a key that signs none of alice's channels gets 401", strangerRes.status === 401, `HTTP ${strangerRes.status}`);
+  const bearer = await post({ authorization: "Bearer sk-anything", [HEADERS.buyer]: alice.publicKey.toBase58() }, chatBody("bearer"));
+  ok(`a bearer key gets HTTP ${bearer.status}: ${((await bearer.json()) as { error: { type: string } }).error.type} (API keys arrive with accounts)`);
+  const b2 = chatBody("too long an answer", 5_000);
+  const once = signed(ka, alice.publicKey, b2);
+  const first = await post(once, b2);
+  const replay = await post(once, b2);
+  expect("a replayed signed request gets 401", first.status === 400 && replay.status === 401, `first HTTP ${first.status} (invalid, refused before routing), replay HTTP ${replay.status}`);
+  expect("alice's channel is untouched", (await owedAt(aliceCh.toBase58())) === owedBefore, `owed ${owedBefore} tokens before and after`);
+
+  step("M0: bad requests and provider 400s record no miss");
+  const missesBefore = Number((await gwStatus()).totals.misses);
+  try {
+    await aliceS.chat({ model: MODEL, messages: [{ role: "user", content: "x" }], max_tokens: 5_000 });
+    expect("an invalid request is refused by the gateway", false);
+  } catch (e) {
+    expect("an invalid request is refused by the gateway", e instanceof GatewayError && e.status === 400, `HTTP ${(e as GatewayError).status}: max_tokens over the manifest's limit, never routed`);
+  }
+  try {
+    await aliceS.chat({ model: MODEL, messages: [{ role: "user", content: "word ".repeat(1_000) }], max_tokens: 64 });
+    expect("a provider 400 is passed through", false);
+  } catch (e) {
+    const body = (e as GatewayError).body as { error?: { type?: string } };
+    expect("a provider 400 is passed through, not turned into a 502", e instanceof GatewayError && e.status === 400 && body.error?.type === "cusp_provider_rejected", `HTTP ${(e as GatewayError).status} ${body.error?.type}: Atlas's deployment has a 1,024-token context`);
+  }
+  const after400 = await gwStatus();
+  expect("provider 400 on a bad request records no miss", Number(after400.totals.misses) === missesBefore && Number(after400.totals.heldForReplay) >= 1, `misses ${missesBefore} -> ${after400.totals.misses}; ${after400.totals.heldForReplay} held for verifier replay`);
+  expect("nothing missed on alice's channel on chain", (await reader.getChannel(blocks.atlas, alice.publicKey))!.missed === 0n);
+
+  step("M0: a restarted agent resumes from its own latest voucher");
+  const aliceS2 = new CuspGatewaySession({ gatewayUrl: gw, owner: alice.publicKey, signer: ka, verifyWith: reader });
+  const resumed = await aliceS2.chat({ model: MODEL, messages: [{ role: "user", content: "after a restart" }], max_tokens: 100 });
+  expect("restarted session resumes from its own voucher", resumed.verification.ok && resumed.owed > aliceOwed, `new session object, same key: owed ${aliceOwed} -> ${resumed.owed}, voucher signed`);
+
+  step("M0: concurrent requests on one self-custody channel are serialized");
+  const openai2 = new OpenAI({ baseURL: `${gw}/v1`, apiKey: "cusp-local", fetch: aliceS2.fetch });
+  const burst = await Promise.all(Array.from({ length: 10 }, (_, i) => openai2.chat.completions.create({ model: MODEL, messages: [{ role: "user", content: `Parallel task ${i}` }], max_tokens: 50 })));
+  const st1 = await gwStatus();
+  expect("10 concurrent requests through one session all served, one at a time", burst.length === 10 && Number(st1.totals.peakChannelConcurrency) === 1, `peak provider calls on one channel: ${st1.totals.peakChannelConcurrency}`);
+  // The same burst sent raw, around the session's queue, on Carol's Atlas channel.
+  const kca = newSigningKey();
+  const { channel: carolAtlas } = await cc.openChannel({ block: blocks.atlas, amount: 3_000n, signer: kca.publicKey });
+  const raw = await Promise.all(
+    Array.from({ length: 10 }, async (_, i) => {
+      const body = chatBody(`raw parallel ${i}`);
+      const r = await post(signed(kca, carol.publicKey, body, carolAtlas.toBase58()), body);
+      return { status: r.status, owed: r.headers.get(HEADERS.owed) };
+    }),
+  );
+  const servedRaw = raw.filter((r) => r.status === 200);
+  expect("the gateway serves one request at a time per channel", servedRaw.length === 1 && raw.every((r) => r.status === 200 || r.status === 429 || r.status === 402), `statuses: ${raw.map((r) => r.status).join(" ")}`);
+  expect("no channel ever had two provider calls at once", Number((await gwStatus()).totals.peakChannelConcurrency) === 1);
+  // Carol signs for that request but delivers the voucher only after the grace period: see the last step.
+  const lateVoucher = signVoucher(kca, carolAtlas, BigInt(servedRaw[0]?.owed ?? "0"));
 
   step("Resale: Alice sells her unused claims to Bob");
   const resalePrice = pricePerM("0.33");
@@ -315,6 +399,11 @@ async function main() {
   const { channel: bobBorealis } = await bc.openChannel({ block: blocks.borealis, amount: 6_000n, signer: kb.publicKey });
   await bc.openChannel({ block: blocks.atlas, amount: 2_000n, signer: kb.publicKey });
   const bobS = new CuspGatewaySession({ gatewayUrl: gw, owner: bob.publicKey, signer: kb, verifyWith: reader });
+  const missesPre = Number((await gwStatus()).totals.misses);
+  const longStart = Date.now();
+  const long = await bobS.chat({ model: MODEL, messages: [{ role: "user", content: "Write the long report." }], max_tokens: 1_000 }, { channel: bobBorealis.toBase58() });
+  const longSecs = (Date.now() - longStart) / 1000;
+  expect("a 25 s generation is served and records no miss", long.receipt.receipt.completionTokens === 1_000 && longSecs >= 24 && Number((await gwStatus()).totals.misses) === missesPre, `${long.receipt.receipt.completionTokens} tokens from Borealis in ${longSecs.toFixed(1)}s (the old fixed 15 s limit made this a miss)`);
   await stopService(nodes.borealis);
   ok("Borealis provider node stopped (simulated outage)");
   for (let i = 0; i < 2; i++) {
@@ -338,8 +427,17 @@ async function main() {
   const kc = newSigningKey();
   await cc.openChannel({ block: blocks.cirrus, amount: 6_000n, signer: kc.publicKey });
   const carolS = new CuspGatewaySession({ gatewayUrl: gw, owner: carol.publicKey, signer: kc, verifyWith: reader });
-  for (let i = 0; i < 3; i++) await carolS.chat({ model: MODEL, messages: [{ role: "user", content: `Classify ticket ${i}` }], max_tokens: 200 });
+  const carolRes = [];
+  for (let i = 0; i < 3; i++) carolRes.push(await carolS.chat({ model: MODEL, messages: [{ role: "user", content: `Classify ticket ${i}` }], max_tokens: 200 }));
   ok("carol's requests were served and signed; a receipt alone cannot prove the weights");
+  const met = carolRes[0].completion.cusp?.metering;
+  expect(
+    "token inflation above max(1%, 32) is flagged and the lower count billed",
+    carolRes.every((r) => r.completion.cusp?.metering?.flagged === true && BigInt(r.completion.cusp.metering.billed) < BigInt(r.receipt.receipt.totalTokens)),
+    `Cirrus signed for ${met?.provider} tokens, the gateway counts ${met?.gateway}; carol paid for ${met?.billed}`,
+  );
+  const flagAlerts = (await gwStatus()).alerts.filter((a) => a.kind === "token_deviation").length;
+  ok(`${flagAlerts} token-deviation alerts raised against Cirrus`);
   for (let i = 0; i < 3; i++) await fetch(`${gw}/cusp/v1/attest`, { method: "POST" });
   const cirrusP = (await reader.getProvider(prov.cirrus.authority.publicKey))!;
   const atlasP = (await reader.getProvider(prov.atlas.authority.publicKey))!;
@@ -352,6 +450,13 @@ async function main() {
 
   step("Window ends: settlement, slashing, refunds");
   await waitChain(sched.windowEnd + GRACE_SECS + 1, "the window and grace period to end");
+  // Carol's withheld voucher arrives after the grace period: it can never settle now.
+  await fetch(`${gw}/cusp/v1/vouchers`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ vouchers: [lateVoucher] }) });
+  await fetch(`${gw}/cusp/v1/settle`, { method: "POST" });
+  const graceSt = await gwStatus();
+  const pastGrace = graceSt.alerts.find((a) => a.kind === "voucher_past_grace" && a.channel === carolAtlas.toBase58());
+  const carolRow = graceSt.channels.find((c) => c.channel === carolAtlas.toBase58());
+  expect("a past-grace voucher raises an alert and is not marked settled", !!pastGrace && carolRow?.settledOnChain === "0" && !!carolRow?.stranded, pastGrace?.detail ?? "no alert");
   for (const n of names) await adminC.settleBlock(blocks[n]);
   const bobBefore = await reader.usdcBalance(bob.publicKey);
   await bc.claimRefund(blocks.borealis);
@@ -363,6 +468,7 @@ async function main() {
     [ac, blocks.atlas],
     [bc, blocks.atlas],
     [bc, blocks.borealis],
+    [cc, blocks.atlas],
     [cc, blocks.cirrus],
   ] as [CuspClient, PublicKey][]) await c.closeChannel(blk);
   ok("channels closed; unserved claims in them were burned as expired");
