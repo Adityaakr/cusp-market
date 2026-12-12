@@ -91,6 +91,13 @@ export class PinnedTokenizer {
     return this.encode(text).length;
   }
 
+  /** Text of token ids (special tokens kept). */
+  decode(ids: number[]): string {
+    // tokenizers.js rejects an empty list; the text of no tokens is "".
+    if (ids.length === 0) return "";
+    return this.tok.decode(ids, { skip_special_tokens: false });
+  }
+
   get hasChatTemplate(): boolean {
     return this.template !== null;
   }
