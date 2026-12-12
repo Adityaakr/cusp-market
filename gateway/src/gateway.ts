@@ -73,6 +73,7 @@ import {
   type SignedReceipt,
   type Voucher,
 } from "@cusp/sdk";
+import { MAINNET_USDC_MINT } from "@cusp/sdk";
 import { loadKeypair } from "@cusp/sdk/node";
 
 import {
@@ -93,6 +94,7 @@ import {
 } from "./policy";
 import { fetchWithTimeout, flags, jsonSafe, need, serve, type Reply } from "./shared/http";
 import { stubComplete } from "./shared/stub-llm";
+import { frontDoorFromEnv } from "./spot/front-door";
 
 const f = flags();
 const port = Number(f.port ?? process.env.GATEWAY_PORT ?? 18080);
@@ -119,6 +121,9 @@ const relayer: CuspClient = createCuspClient({ connection, programId, accounts: 
 const attestor: CuspClient = createCuspClient({ connection, programId, accounts: indexer, wallet: keypairWallet(loadKeypair(need(f, "attestor", "GATEWAY_ATTESTOR"))) });
 
 const log = (msg: string) => console.log(`[gateway] ${msg}`);
+// The spot lane's 402 front door (CUSP_SPOT_FRONT_DOOR=1): a request with no buyer header pays per call over
+// x402 `upto` or an MPP `session` instead of being refused (gateway/src/spot/front-door.ts).
+const frontDoor = frontDoorFromEnv(process.env, { connection, mint: cluster.usdcMint ?? MAINNET_USDC_MINT, cluster: cluster.name, loadKeypair });
 const record = (file: string, entry: unknown) => appendFileSync(join(dataDir, file), JSON.stringify(entry, jsonSafe) + "\n");
 
 /**
@@ -466,6 +471,9 @@ async function chat(headers: Headers, raw: string, path: string): Promise<Reply>
   } catch {
     return err(400, "invalid_request_error", "body is not JSON");
   }
+  // No CUSP account (no signed request, no buyer, no bearer key): the spot front door, when on, answers with a 402.
+  const paying = headers.authorization === undefined || /^payment\s/i.test(String(headers.authorization));
+  if (frontDoor && paying && headers[HEADERS.auth] === undefined && headers[HEADERS.buyer] === undefined) return frontDoor.handle(headers, raw, path);
   const auth = authenticate(headers, "POST", path, raw);
   if (!auth.ok) return auth;
   await ingestVouchers(parseVoucherHeader(headers[HEADERS.vouchers]));
