@@ -12,6 +12,7 @@
  * - prices are USDC per 1M inference tokens;
  * - money is USDC as a decimal number rounded to 6 places (USDC has 6 decimals).
  */
+import type { AgentRegistryReading } from "@cusp/sdk/agent-registry";
 
 export type CuspMode = "local" | "chain";
 
@@ -90,6 +91,8 @@ export type Provider = {
   record: ProviderRecord;
   /** The CUSP Score as the program computes it, 0-100; null while unrated. Absent in local mode. */
   score?: number | null;
+  /** The provider's Solana Agent Registry (8004) record as the gateway read it; absent when it has none. */
+  agentRegistry?: AgentRegistryReading;
 };
 
 export type BlockStatus =

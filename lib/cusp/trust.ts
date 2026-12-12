@@ -7,14 +7,18 @@
  *   (`attest_provider`, `report_miss`). Today that is one key; the verification tiers (T1 to T3) and the
  *   attestor set are decided later (K13), and plug in through `source` and `basis`.
  * - `provider`: the provider declares it. Nothing in CUSP checks it yet.
+ * - `registry`: CUSP's own record on the Solana Agent Registry (8004 on Solana): the agent's owner and wallet checked
+ *   against the provider's CUSP account, and feedback CUSP's attestor key wrote there (`agent-registry.ts`).
+ * - `open`: the 8004 registry's open reputation (ATOM, other reviewers). On chain, but anyone can write it.
  *
  * Pure functions, no React: the trust page renders them and `trust.test.mts` checks them.
  */
+import { agentRegistryFacts } from "./agent-registry";
 import { pct, tokens, usd } from "./format";
 import { spotChecksApply } from "./models";
 import type { CuspMode, Provider } from "./types";
 
-export type FactSource = "program" | "attestor" | "provider";
+export type FactSource = "program" | "attestor" | "provider" | "registry" | "open";
 
 export type TrustFact = {
   key: string;
@@ -30,12 +34,16 @@ export type TrustFact = {
 export type TrustProfile = {
   verified: TrustFact[];
   selfReported: TrustFact[];
+  /** Open reputation from the 8004 registry; empty when the provider has no 8004 record. */
+  open: TrustFact[];
 };
 
 export const SOURCE_LABEL: Record<FactSource, string> = {
   program: "On chain · program",
   attestor: "Measured · CUSP attestor",
   provider: "Self-reported",
+  registry: "On chain · 8004, CUSP-attested",
+  open: "On chain · 8004, open reviews",
 };
 
 const NO_DATA = "No data yet";
@@ -168,7 +176,9 @@ export function trustProfile(p: Provider, mode: CuspMode): TrustProfile {
     },
   ];
 
-  return { verified, selfReported };
+  if (!p.agentRegistry) return { verified, selfReported, open: [] };
+  const reg = agentRegistryFacts(p.agentRegistry, p);
+  return { verified: [...verified, ...reg.verified], selfReported: [...selfReported, ...reg.selfReported], open: reg.open };
 }
 
 /** The Score to show: the program's when it computes one (chain), otherwise the local formula's value. */
