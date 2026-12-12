@@ -1,0 +1,34 @@
+# CUSP
+
+> CUSP is the forward market for LLM inference on Solana. Providers sell blocks of tokens for a model and a delivery month in sealed-bid auctions; buyers hold the tokens as SPL claims, resell them on a resale board, and redeem them through one OpenAI-compatible gateway. Every response carries a provider-signed receipt checked against the chain, and providers post bonds that are slashed for missed delivery. Settlement is in USDC.
+
+Status: pre-mainnet. Everything below runs on a local validator (`scripts/local-stack.sh`); the mainnet program id is not set yet. The models on the local stack are labeled stub servers, not LLMs. Links below are paths in the CUSP repository, which has no public URL yet.
+
+## How an agent buys inference
+
+An agent with a Solana wallet and USDC:
+
+1. **Quote**: find the cheapest live resale listing for a model that covers the tokens it needs. Prices are micro-USDC per 1M tokens.
+2. **Buy**: `buy_resale` pays `ceil(qty * price / 1e6)` micro-USDC for that many claims (the resale fee is inside that amount).
+3. **Open a channel**: `open_channel` deposits the claims, with a fresh session key as the voucher signer. The wallet signs transactions; the session key only signs vouchers.
+4. **Call**: `POST /v1/chat/completions` on the gateway, OpenAI-compatible, with the `x-cusp-buyer` header and the vouchers signed so far. Verify the receipt (provider signature, registered signer, reference weights, request and response hashes, token count), then sign a voucher for the new cumulative total.
+5. **Close**: `request_close_channel`; after the block's dispute period, `close_channel` returns unserved claims, which can be resold.
+
+## Ways in
+
+- [MCP server](agents/src/mcp/server.ts): tools `cusp_models`, `cusp_quote`, `cusp_buy_inference`, `cusp_chat`, `cusp_close`; resource `cusp://llms.txt`. Run with `CUSP_RPC`, `CUSP_GATEWAY` and `CUSP_WALLET` set (no wallet means read-only).
+- [Solana Agent Kit plugin](agents/src/agent-kit/plugin.ts): `createCuspPlugin({ gatewayUrl })` adds `CUSP_QUOTE_INFERENCE`, `CUSP_BUY_INFERENCE`, `CUSP_CALL_INFERENCE` and `CUSP_CLOSE_CHANNEL`.
+- [Agent skill](distribution/skills/cusp/SKILL.md): when and how an agent should use CUSP, with spend limits.
+- [pay.sh listing](distribution/pay-skills/providers/cusp/inference/PAY.md): the pay-skills catalog entry (x402 `upto` and MPP `session`, priced per token). Not yet submitted: it needs a public HTTPS gateway.
+- [TypeScript SDK](sdk/README.md): `CuspClient` for every instruction and `CuspGatewaySession` for verified gateway calls.
+
+## Reference
+
+- [Protocol](docs/protocol.md): accounts, instructions, auctions, channels, slashing, the CUSP Score.
+- [Solana AI and CUSP](docs/solana-ai.md): how CUSP uses payment channels, x402 and MPP, pay.sh, the Solana Agent Registry, Confidential Compute, Agent Kit and MCP.
+- [Spot lane on Foundation payment channels](docs/spot-payment-channels.md): CUSP's spot payments on `CHNLxYvVA28MJP9PrFuDXccuoGXAx7jBacfLEkahyGsX`.
+- [Gateway](gateway/README.md): endpoints `/v1/models`, `/v1/chat/completions`, `/cusp/market`, `/cusp/vouchers`, `/cusp/receipts`.
+
+## Optional
+
+- [Mainnet readiness](docs/mainnet-readiness.md): what is left before launch.
