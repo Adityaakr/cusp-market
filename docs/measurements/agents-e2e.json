@@ -1,0 +1,250 @@
+{
+  "schema": "cusp.agents-e2e/1",
+  "ranAt": "2026-12-13",
+  "script": "scripts/agents-e2e.sh",
+  "environment": {
+    "machine": "Apple M5",
+    "validator": "Agave 4.1.2 solana-test-validator (local)",
+    "payCli": "pay 0.30.0",
+    "solanaAgentKit": "2.0.10",
+    "mcpSdk": "1.32.2",
+    "paymentChannelsBinarySha256": "e85f751cc886752d63d054c365bdd747d996f22dd48c30f3f1060532b2b25e17",
+    "note": "Local validators only, labeled stub models, local test keys and test USDC. Nothing was sent to mainnet."
+  },
+  "localnet": {
+    "agentKit": {
+      "quote": {
+        "modelId": "cusp-stub/llama-3.1-8b-instruct",
+        "listing": "EUiAtZPXf7UmqU5MKYZCuQBTpVmb27U4N9GzpfGKiyHw",
+        "block": "512bjBUMAft4FdM38FKf4gZqNUFMhDyQpxi2dgN3Pg23",
+        "provider": "Ehieu5HJHJeBivNrY5iaN2CxuePQHRB7WUtGKbPrLJ9j",
+        "providerName": "Atlas Compute",
+        "providerScoreBps": 10000,
+        "pricePerM": "330000",
+        "qty": "3000",
+        "cost": "990",
+        "windowEnd": 1799696830,
+        "channelDisputeSecs": 600,
+        "priceUsdPerMillionTokens": "0.330000",
+        "costUsd": "0.000990"
+      },
+      "buy": {
+        "cost": "990",
+        "channel": "CqzawXVETDWSQTWvLBscrX3PVgVMU611uFFgiFfLDoMz",
+        "owed": "76",
+        "checks": [
+          {
+            "name": "signature",
+            "ok": true
+          },
+          {
+            "name": "registered signer",
+            "ok": true
+          },
+          {
+            "name": "reference weights",
+            "ok": true
+          },
+          {
+            "name": "model",
+            "ok": true
+          },
+          {
+            "name": "request",
+            "ok": true
+          },
+          {
+            "name": "response",
+            "ok": true
+          },
+          {
+            "name": "token count",
+            "ok": true
+          },
+          {
+            "name": "metered tokens",
+            "ok": true
+          }
+        ]
+      },
+      "followUp": {
+        "owed": "149"
+      },
+      "close": {
+        "status": "success",
+        "block": "512bjBUMAft4FdM38FKf4gZqNUFMhDyQpxi2dgN3Pg23",
+        "channel": "CqzawXVETDWSQTWvLBscrX3PVgVMU611uFFgiFfLDoMz",
+        "state": "close-requested",
+        "closableAt": 1797105444,
+        "signatures": [
+          "5fAtPqy34xgwJSd6ngy9ByXEJ2XjLzi4Cruj8a5FZ5eAQTHuAD3EQbHECQzq9DMntccDTiwkdG1atwn4JYmV1abt"
+        ]
+      }
+    },
+    "mcp": {
+      "tools": [
+        "cusp_buy_inference",
+        "cusp_chat",
+        "cusp_close",
+        "cusp_models",
+        "cusp_quote"
+      ],
+      "buy": {
+        "cost": "825",
+        "channel": "GffkorkDaBzkJR5X9zzidt4cqyE7VEfmFesEg1TbLae",
+        "owed": "59"
+      },
+      "chat": {
+        "owed": "116"
+      },
+      "close": {
+        "block": "512bjBUMAft4FdM38FKf4gZqNUFMhDyQpxi2dgN3Pg23",
+        "channel": "GffkorkDaBzkJR5X9zzidt4cqyE7VEfmFesEg1TbLae",
+        "state": "close-requested",
+        "closableAt": 1797105447,
+        "signatures": [
+          "3t1Hk78UypMrzzKCGnorT2EChdanqgTUAWQ1EmB9MQrJLyAvTYfo72SdfEqgaW6y2xCJ4Xctp5SSTKXYZTouHWgV"
+        ]
+      }
+    },
+    "houseBuyer": {
+      "channel": "942oDoJhgNwzPsXmaPF8As2jpyMTPzfXjMRPnseiJtqk",
+      "usage": {
+        "prompt_tokens": 12,
+        "completion_tokens": 40,
+        "total_tokens": 52
+      },
+      "receiptProvider": "Ehieu5HJHJeBivNrY5iaN2CxuePQHRB7WUtGKbPrLJ9j"
+    }
+  },
+  "paySh": {
+    "payCli": "pay 0.30.0",
+    "model": "cusp-stub/llama-3.1-8b-instruct",
+    "houseChannel": "BCehYeQ8J13iXf28tvsXCfjZiLDGWbyZbLWv2FRo4krE",
+    "challenge": {
+      "status": 402,
+      "x402Version": 2,
+      "scheme": "upto",
+      "network": "solana:EtWTRABZaYq6iMfeYKouRu166VU2xqa1",
+      "asset": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+      "ceilingMicroUsdc": "50000",
+      "withdrawDelaySecs": 900
+    },
+    "payCurl": {
+      "status": 200,
+      "usage": {
+        "prompt_tokens": 12,
+        "completion_tokens": 48,
+        "total_tokens": 60
+      },
+      "paidMicroUsdc": "30",
+      "operatorReceivedMicroUsdc": "30",
+      "settlement": {
+        "success": true,
+        "payer": "DyHL6gdwgQpFt7ru7H12w2vE9hVywjb42MGmmkS7XeEM",
+        "transaction": "5dKDHTAnQR15ng3yC2AiEvgPHqz33L72WMFoKFKMYVadWeA6bCfJyWFJHwAeq5kZfRLTTQZR7QrXtN2WJGdyMypb",
+        "network": "solana:EtWTRABZaYq6iMfeYKouRu166VU2xqa1",
+        "amount": "30"
+      },
+      "receiptProvider": "Ehieu5HJHJeBivNrY5iaN2CxuePQHRB7WUtGKbPrLJ9j",
+      "cuspChannel": "BCehYeQ8J13iXf28tvsXCfjZiLDGWbyZbLWv2FRo4krE"
+    },
+    "payMcp": {
+      "tools": [
+        "create_skill",
+        "curl",
+        "get_balance",
+        "get_catalog_entry",
+        "list_catalog",
+        "search_catalog",
+        "sell_inference",
+        "topup"
+      ],
+      "object": "chat.completion",
+      "receiptProvider": "Ehieu5HJHJeBivNrY5iaN2CxuePQHRB7WUtGKbPrLJ9j"
+    },
+    "checks": [
+      {
+        "name": "unpaid request is answered 402 Payment Required",
+        "ok": true,
+        "detail": 402
+      },
+      {
+        "name": "the challenge offers x402 upto in USDC",
+        "ok": true,
+        "detail": {
+          "scheme": "upto",
+          "network": "solana:EtWTRABZaYq6iMfeYKouRu166VU2xqa1",
+          "amount": "50000",
+          "asset": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+          "payTo": "9ktBrs8K53SAvoJDBkC2ZV3EkdcUCMhXzXJkdLLohurd",
+          "maxTimeoutSeconds": 300,
+          "extra": {
+            "tokenProgram": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+            "feePayer": "9ktBrs8K53SAvoJDBkC2ZV3EkdcUCMhXzXJkdLLohurd",
+            "receiverAuthorizer": "9ktBrs8K53SAvoJDBkC2ZV3EkdcUCMhXzXJkdLLohurd",
+            "withdrawDelay": 900,
+            "recentBlockhash": "6Zpq66bKafki4PfV2YqAo2qBZ4QSmioof9y7q24wKgey",
+            "lastValidBlockHeight": "158",
+            "recentSlot": "8",
+            "memo": "x402-upto:a330717ddc88072051a67cd6671eb70f"
+          }
+        }
+      },
+      {
+        "name": "pay curl gets 200 after paying",
+        "ok": true,
+        "detail": {
+          "status": 200,
+          "exit": 0,
+          "stderr": "",
+          "head": "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nx-cusp-receipt: eyJyZWNlaXB0Ijp7InByb3ZpZGVyIjoiRWhpZXU1SEpISmVCaXZOclk1aWFOMkN4dWVQUUhSQjdXVXRHS2JQckxKOWoiLCJzaWduZXIiOiI0TW5nR2FYRDN4NGpxeTZUOVg2dWR4RHA4V0IxRFpzeHhDR1hNR0dUbjdFUyIsImJsb2NrIjoiNTEyYmpCVU1BZnQ0RmRNMzhGS2Y0Z1pxTlVGTWhEeVFweGkyZGdOM1B"
+        }
+      },
+      {
+        "name": "the response carries a CUSP receipt that verifies",
+        "ok": true
+      },
+      {
+        "name": "the house verified the provider receipt against the chain",
+        "ok": true
+      },
+      {
+        "name": "the client paid only the metered tokens at $0.50/1M, not the ceiling",
+        "ok": true,
+        "detail": {
+          "paid": "30",
+          "metered": "30",
+          "tokens": 60
+        }
+      },
+      {
+        "name": "the gate's operator received what the client paid",
+        "ok": true,
+        "detail": {
+          "received": "30",
+          "paid": "30"
+        }
+      },
+      {
+        "name": "pay mcp offers its curl tool",
+        "ok": true,
+        "detail": [
+          "create_skill",
+          "curl",
+          "get_balance",
+          "get_catalog_entry",
+          "list_catalog",
+          "search_catalog",
+          "sell_inference",
+          "topup"
+        ]
+      },
+      {
+        "name": "pay mcp's curl tool pays and returns the CUSP completion with its receipt",
+        "ok": true,
+        "detail": "{\"id\":\"chatcmpl-stub-ce7052dd4733\",\"object\":\"chat.completion\",\"created\":1797104878,\"model\":\"cusp-stub/llama-3.1-8b-instruct\",\"system_fingerprint\":\"cusp-stub-24c9c768695d\",\"choices\":[{\"index\":0,\"message\":{\"role\":\"assistant\",\"content\":\"[stub] minute escrow second curve refund throughput reputation res"
+      }
+    ]
+  }
+}
