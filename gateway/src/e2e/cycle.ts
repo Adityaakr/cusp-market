@@ -649,5 +649,8 @@ async function main() {
 
 main().catch((e) => {
   console.error("\nE2E FAILED:", e instanceof CuspTxError ? `${e.message}\n${e.logs.join("\n")}` : e);
+  // API errors from the gateway carry a body (for example the channels it skipped and why): print it whole.
+  const body = (e as { error?: unknown }).error;
+  if (body && typeof body === "object") console.error("error body:", JSON.stringify(body, null, 2));
   process.exit(1);
 });

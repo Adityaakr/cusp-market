@@ -1,0 +1,26 @@
+[package]
+name = "carbon-cusp-decoder"
+version = "0.1.0"
+rust-version = { workspace = true }
+edition = { workspace = true }
+[lib]
+crate-type = ["rlib"]
+
+[features]
+default = []
+
+serde = ["dep:serde"]
+
+[dependencies]
+carbon-core = { workspace = true, features = ["macros"] }
+borsh = { workspace = true, features = ["derive"] }
+solana-pubkey = { workspace = true, features = ["borsh"] }
+solana-account = { workspace = true }
+solana-instruction = { workspace = true }
+serde_json = { workspace = true }
+
+serde = { workspace = true, features = ["derive"], optional = true }
+
+
+[dev-dependencies]
+carbon-test-utils = { workspace = true }

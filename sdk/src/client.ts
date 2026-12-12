@@ -25,6 +25,7 @@ import { bidCommitment, bytesToHex, hexToBytes, modelHash, randomSalt, voucherEx
 import { blockClock, haltedSecs, isFrozen, isPaused } from "./halts";
 import idlJson from "./idl/cusp.json";
 import type { Cusp } from "./idl/cusp";
+import { type AccountSource, type IndexedNamespace, type MemcmpFilter } from "./indexer";
 import { CuspPdas } from "./pda";
 import { DEFAULT_WINDOW_SECS, REAL_MONEY_FLOORS } from "./safety";
 import { scoreBreakdown } from "./score";
@@ -339,6 +340,11 @@ export interface CuspClientOptions {
   wallet?: CuspWallet;
   programId?: PublicKey;
   commitment?: Commitment;
+  /**
+   * Where list calls read program accounts. Default: RPC getProgramAccounts. Pass `indexerAccounts(url, ...)` from
+   * `@cusp/sdk` to read the indexer instead (see src/indexer.ts).
+   */
+  accounts?: AccountSource;
 }
 
 const bn = (n: bigint | number) => new BN(n.toString());
@@ -371,8 +377,10 @@ class AnchorCuspClient implements CuspClient {
   private readonly wallet: CuspWallet;
   private readonly commitment: Commitment;
   private configCache: ConfigView | null = null;
+  private readonly accounts?: AccountSource;
 
   constructor(opts: CuspClientOptions) {
+    this.accounts = opts.accounts;
     this.connection = opts.connection;
     this.programId = opts.programId ?? CUSP_PROGRAM_ID;
     this.wallet = opts.wallet ?? readOnlyWallet;
@@ -479,6 +487,14 @@ class AnchorCuspClient implements CuspClient {
     return out;
   }
 
+  /** Every account of one type matching `filters`: from the indexer when one is configured, else getProgramAccounts. */
+  private async all(ns: IndexedNamespace, filters: MemcmpFilter[] = []): Promise<{ publicKey: PublicKey; account: Raw }[]> {
+    if (!this.accounts) return (this.program.account[ns] as unknown as { all(f: MemcmpFilter[]): Promise<{ publicKey: PublicKey; account: Raw }[]> }).all(filters);
+    const rows = await this.accounts.all(ns, filters);
+    // Program converts IDL names to camelCase, so the coder knows each account by its namespace name ("modelEntry").
+    return rows.map((r) => ({ publicKey: r.publicKey, account: this.program.coder.accounts.decode(ns, r.data) }));
+  }
+
   async chainTime(): Promise<number> {
     const slot = await this.connection.getSlot(this.commitment);
     const t = await this.connection.getBlockTime(slot);
@@ -564,7 +580,7 @@ class AnchorCuspClient implements CuspClient {
   }
 
   async listModels(): Promise<ModelView[]> {
-    const all = await this.program.account.modelEntry.all();
+    const all = await this.all("modelEntry");
     return all.map((a) => this.modelView(a.publicKey, a.account)).sort((a, b) => a.modelId.localeCompare(b.modelId));
   }
 
@@ -616,7 +632,7 @@ class AnchorCuspClient implements CuspClient {
   }
 
   async listProviders(): Promise<ProviderView[]> {
-    const all = await this.program.account.provider.all();
+    const all = await this.all("provider");
     return all.map((a) => this.providerView(a.publicKey, a.account)).sort((a, b) => b.scoreBps - a.scoreBps);
   }
 
@@ -696,10 +712,10 @@ class AnchorCuspClient implements CuspClient {
   }
 
   async listBlocks(filter: { provider?: PublicKey; model?: PublicKey; state?: BlockState } = {}): Promise<BlockView[]> {
-    const filters = [];
+    const filters: MemcmpFilter[] = [];
     if (filter.provider) filters.push({ memcmp: { offset: 8, bytes: filter.provider.toBase58() } });
     if (filter.model) filters.push({ memcmp: { offset: 8 + 64, bytes: filter.model.toBase58() } });
-    const all = await this.program.account.block.all(filters);
+    const all = await this.all("block", filters);
     return all
       .map((a) => this.blockView(a.publicKey, a.account))
       .filter((b) => !filter.state || b.state === filter.state)
@@ -783,12 +799,12 @@ class AnchorCuspClient implements CuspClient {
   }
 
   async listChannels(filter: { owner?: PublicKey; block?: PublicKey; signer?: PublicKey } = {}): Promise<ChannelView[]> {
-    const filters = [];
+    const filters: MemcmpFilter[] = [];
     if (filter.block) filters.push({ memcmp: { offset: 8, bytes: filter.block.toBase58() } });
     if (filter.owner) filters.push({ memcmp: { offset: 8 + 32, bytes: filter.owner.toBase58() } });
     // block, owner, rent_payer, then signer.
     if (filter.signer) filters.push({ memcmp: { offset: 8 + 96, bytes: filter.signer.toBase58() } });
-    const all = await this.program.account.channel.all(filters);
+    const all = await this.all("channel", filters);
     return all.map((a) => this.channelView(a.publicKey, a.account));
   }
 
@@ -813,10 +829,10 @@ class AnchorCuspClient implements CuspClient {
   }
 
   async listListings(filter: { block?: PublicKey; seller?: PublicKey } = {}): Promise<ListingView[]> {
-    const filters = [];
+    const filters: MemcmpFilter[] = [];
     if (filter.block) filters.push({ memcmp: { offset: 8, bytes: filter.block.toBase58() } });
     if (filter.seller) filters.push({ memcmp: { offset: 8 + 32, bytes: filter.seller.toBase58() } });
-    const all = await this.program.account.listing.all(filters);
+    const all = await this.all("listing", filters);
     return all.map((a) => this.listingView(a.publicKey, a.account)).sort((a, b) => (a.price < b.price ? -1 : a.price > b.price ? 1 : 0));
   }
 

@@ -1,0 +1,32 @@
+{
+  "runtime": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/153.0.0.0 Safari/537.36",
+  "library": "tlock-js 0.9.0",
+  "chain": "drand quicknet (bls-unchained-g1-rfc9380, 3 s rounds)",
+  "chainInfoMs": 247.29999999701977,
+  "chainHash": "52db9ba70e0cc0f6eaf7803dd07447a1f5477735fd3f661792ba94600c84e971",
+  "sealMs": 176.89999999850988,
+  "round": 34740339,
+  "unlocksAtMinusCommitEnd": 2,
+  "payloadBytes": 113,
+  "armoredBytes": 710,
+  "ciphertextSample": "-----BEGIN AGE ENCRYPTED FILE----- / YWdlLWVuY3J5cHRpb24ub3JnL3YxCi0+IHRsb2NrIDM0NzQwMzM5IDUyZGI5YmE3",
+  "earlyDecrypt": "refused: It's too early to decrypt the ciphertext - decryptable at round 34740339",
+  "earlyDecryptMs": 1.1000000014901161,
+  "openMs": 285.3999999985099,
+  "openedMatches": true,
+  "secondsAfterUnlock": 1.88,
+  "tampered": "refused: XorSigma is of invalid length",
+  "swapped": "refused: decrypted bid does not match the on-chain commitment",
+  "encryptMsMedian": 58,
+  "decryptMsMedian": 102,
+  "decryptMsFirst": 277.29999999701977,
+  "farRound": {
+    "round": 35604339,
+    "unlocksAt": "2027-01-10T21:26:21.000Z",
+    "armoredBytes": 710
+  },
+  "iterations": {
+    "encrypt": 30,
+    "decrypt": 10
+  }
+}

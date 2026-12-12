@@ -24,7 +24,11 @@
  *   missed deliveries. These are the on-chain CUSP Score inputs.
  *
  *   tsx src/gateway.ts --port 18080 --relayer relayer.json --attestor attestor.json --data ./.local
- *     [--cluster localnet|mainnet-beta] [--rpc <url>] [--program-id <pubkey>]
+ *     [--cluster localnet|mainnet-beta] [--rpc <url>] [--program-id <pubkey>] [--indexer <url> [--forbid-gpa]]
+ *
+ * With --indexer (or CUSP_INDEXER) every list read (models, providers, blocks, channels, listings) goes to the CUSP
+ * indexer instead of RPC getProgramAccounts, each one requiring the indexer to have applied the current confirmed
+ * slot. --forbid-gpa (or CUSP_FORBID_GPA=1) makes any getProgramAccounts call from the gateway throw: the M8 gate.
  *
  * The cluster defaults to localnet. On any other cluster the gateway checks that the on-chain config settles in that
  * cluster's USDC, does not run the stub-model spot checks (they only make sense against local stub models) and does
@@ -42,8 +46,10 @@ import {
   clusterConfig,
   Connection,
   createCuspClient,
+  forbidGetProgramAccounts,
   HEADERS,
   isLoopbackUrl,
+  indexerAccounts,
   keypairWallet,
   outputVerification,
   PublicKey,
@@ -102,8 +108,15 @@ const attestMs = Number(f["attest-ms"] ?? 5_000);
 mkdirSync(dataDir, { recursive: true });
 
 const connection = new Connection(rpc, "confirmed");
-const relayer: CuspClient = createCuspClient({ connection, programId, wallet: keypairWallet(loadKeypair(need(f, "relayer", "GATEWAY_RELAYER"))) });
-const attestor: CuspClient = createCuspClient({ connection, programId, wallet: keypairWallet(loadKeypair(need(f, "attestor", "GATEWAY_ATTESTOR"))) });
+const indexerUrl = f.indexer ?? process.env.CUSP_INDEXER;
+const indexer = indexerUrl ? indexerAccounts(indexerUrl, { connection }) : undefined;
+const forbidGpa = "forbid-gpa" in f || process.env.CUSP_FORBID_GPA === "1";
+if (forbidGpa) {
+  if (!indexer) throw new Error("--forbid-gpa needs --indexer: list reads have nowhere else to go");
+  forbidGetProgramAccounts(connection);
+}
+const relayer: CuspClient = createCuspClient({ connection, programId, accounts: indexer, wallet: keypairWallet(loadKeypair(need(f, "relayer", "GATEWAY_RELAYER"))) });
+const attestor: CuspClient = createCuspClient({ connection, programId, accounts: indexer, wallet: keypairWallet(loadKeypair(need(f, "attestor", "GATEWAY_ATTESTOR"))) });
 
 const log = (msg: string) => console.log(`[gateway] ${msg}`);
 const record = (file: string, entry: unknown) => appendFileSync(join(dataDir, file), JSON.stringify(entry, jsonSafe) + "\n");
@@ -1010,7 +1023,7 @@ await serve(
   port,
   "127.0.0.1",
   {
-    "GET /health": () => ({ json: { ok: true } }),
+    "GET /health": () => ({ json: { ok: true, reads: indexer ? { source: "indexer", indexer: indexerUrl, calls: indexer.calls, getProgramAccounts: forbidGpa ? "forbidden" : "allowed" } : { source: "rpc" } } }),
     "GET /v1/models": async () => ({ json: await models() }),
     "POST /v1/chat/completions": async (req, body, url) => chat(req.headers, body, url.pathname),
     "POST /cusp/manifests": async (_req, body) => addManifest(body),

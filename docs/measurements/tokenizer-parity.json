@@ -1,0 +1,127 @@
+{
+  "corpus": 20,
+  "chats": 3,
+  "results": [
+    {
+      "slug": "deepseek-v4.1-flash-1017",
+      "repo": "deepseek-ai/DeepSeek-V4.1-Flash-1017",
+      "commit": "08c8657f02291e11b6f6b63e0e16014f8e748518",
+      "tokenizerPath": "tokenizer.json",
+      "templateRendered": true,
+      "templateExact": 3,
+      "templateDiffs": [],
+      "texts": 23,
+      "exact": 23,
+      "mismatches": [],
+      "tokensCompared": 689
+    },
+    {
+      "slug": "glm-5.3",
+      "repo": "zai-org/GLM-5.3",
+      "commit": "ba32f8c19c8738e2c57c71798c601d477a7bf844",
+      "tokenizerPath": "tokenizer.json",
+      "templateRendered": true,
+      "templateExact": 3,
+      "templateDiffs": [],
+      "texts": 23,
+      "exact": 23,
+      "mismatches": [],
+      "tokensCompared": 627
+    },
+    {
+      "slug": "glm-5.3-flash",
+      "repo": "zai-org/GLM-5.3-Flash",
+      "commit": "46a050bec13002ad29ee795c16e61cf4fa3c4a9c",
+      "skipped": "same tokenizer.json as an earlier model"
+    },
+    {
+      "slug": "kimi-k3",
+      "repo": "moonshotai/Kimi-K3",
+      "commit": "0352df43ab9ad7b90c37b473adbcdda2d4a7a66b",
+      "skipped": "no tokenizer.json pinned (tiktoken.model, tokenizer_config.json)"
+    },
+    {
+      "slug": "minimax-m3",
+      "repo": "MiniMaxAI/MiniMax-M3",
+      "commit": "8f11016727d9e05be3ca12d45ce8ad88ccb2bafe",
+      "tokenizerPath": "tokenizer.json",
+      "templateRendered": true,
+      "templateExact": 3,
+      "templateDiffs": [],
+      "texts": 23,
+      "exact": 23,
+      "mismatches": [],
+      "tokensCompared": 1084
+    },
+    {
+      "slug": "nemotron-3-ultra",
+      "repo": "nvidia/NVIDIA-Nemotron-3-Ultra-550B-A55B-BF16",
+      "commit": "77df655d5e9f8362164ed14dd8b48f8bce657498",
+      "tokenizerPath": "tokenizer.json",
+      "templateRendered": true,
+      "templateExact": 3,
+      "templateDiffs": [],
+      "texts": 23,
+      "exact": 23,
+      "mismatches": [],
+      "tokensCompared": 812
+    },
+    {
+      "slug": "nemotron-3-ultra-nvfp4",
+      "repo": "nvidia/NVIDIA-Nemotron-3-Ultra-550B-A55B-NVFP4",
+      "commit": "02462641f13d3af838b904f48195b9bb8a1e4ebc",
+      "skipped": "same tokenizer.json as an earlier model"
+    },
+    {
+      "slug": "gpt-oss-120b",
+      "repo": "openai/gpt-oss-120b",
+      "commit": "b5c939de8f754692c1647ca79fbf85e8c1e70f8a",
+      "tokenizerPath": "tokenizer.json",
+      "templateRendered": true,
+      "templateExact": 3,
+      "templateDiffs": [],
+      "texts": 23,
+      "exact": 23,
+      "mismatches": [],
+      "tokensCompared": 798
+    },
+    {
+      "slug": "qwen4-35b-a3b",
+      "repo": "Qwen/Qwen4-35B-A3B",
+      "commit": "c93e56b88723044caa5fb44d752795e41f7a0cc8",
+      "tokenizerPath": "tokenizer-compat/tokenizer.json",
+      "templateRendered": true,
+      "templateExact": 3,
+      "templateDiffs": [],
+      "texts": 23,
+      "exact": 23,
+      "mismatches": [],
+      "tokensCompared": 700
+    },
+    {
+      "slug": "qwen4-35b-a3b-fp8",
+      "repo": "Qwen/Qwen4-35B-A3B-FP8",
+      "commit": "96ea0a8503cae69ab63ba4710bce595e50d2998e",
+      "skipped": "same tokenizer.json as an earlier model"
+    },
+    {
+      "slug": "qwen3-8b",
+      "repo": "Qwen/Qwen3-8B",
+      "commit": "b968826d9c46dd6066d109eabc6255188de91218",
+      "tokenizerPath": "tokenizer.json",
+      "templateRendered": true,
+      "templateExact": 3,
+      "templateDiffs": [],
+      "texts": 23,
+      "exact": 23,
+      "mismatches": [],
+      "tokensCompared": 650
+    },
+    {
+      "slug": "qwen3-8b-gguf-q4km",
+      "repo": "Qwen/Qwen3-8B-GGUF",
+      "commit": "7c41481f57cb95916b40956ab2f0b139b296d974",
+      "skipped": "no tokenizer.json pinned (none)"
+    }
+  ]
+}

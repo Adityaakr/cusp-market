@@ -39,6 +39,8 @@
     "node_modules",
     "protocol",
     "sdk",
-    "gateway"
+    "gateway",
+    "indexer",
+    "spikes"
   ]
 }

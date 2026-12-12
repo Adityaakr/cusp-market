@@ -1,0 +1,122 @@
+{
+  "model": "Qwen/Qwen3-8B@b968826d9c46dd6066d109eabc6255188de91218",
+  "server": "http://127.0.0.1:47511",
+  "serverInfo": {
+    "engine": "llama.cpp",
+    "build": "b11669-620d2225c",
+    "model": "ollama-blob:sha256-a3de86cd1c132c822487ededd47a324c50491393e6565cd14bafa40d0b8e686f",
+    "n_ctx": 2048,
+    "slots": 4
+  },
+  "machine": {
+    "platform": "darwin 27.0.0",
+    "cpu": "Apple M5",
+    "cores": 10,
+    "memoryGiB": 24
+  },
+  "workload": {
+    "inputTokens": 768,
+    "outputTokens": 256,
+    "requestsPerLevel": 12,
+    "temperature": 0,
+    "ignoreEos": true,
+    "distinctPrompts": true
+  },
+  "levels": [
+    {
+      "concurrency": 1,
+      "requests": 12,
+      "failed": 0,
+      "errors": [],
+      "exactLengths": true,
+      "wallS": 153.22073075,
+      "outputTokensPerS": 20.049506257820795,
+      "totalTokensPerS": 80.19802503128318,
+      "ttftMs": {
+        "p50": 1571.3542080000043,
+        "p90": 1671.7064170000012,
+        "p99": 1707.788833999999,
+        "mean": 1590.257920416668
+      },
+      "tpotMs": {
+        "p50": 43.66278218823524,
+        "p90": 44.31506732156866,
+        "p99": 47.543527615686315,
+        "mean": 43.83521937647058
+      },
+      "e2eMs": {
+        "p50": 12758.13175,
+        "p90": 12937.983084000007,
+        "p99": 13695.21437500001,
+        "mean": 12768.3860975
+      }
+    },
+    {
+      "concurrency": 2,
+      "requests": 12,
+      "failed": 0,
+      "errors": [],
+      "exactLengths": true,
+      "wallS": 129.21124245900003,
+      "outputTokensPerS": 23.775020977565283,
+      "totalTokensPerS": 95.10008391026113,
+      "ttftMs": {
+        "p50": 3247.0927500000107,
+        "p90": 3315.392917000019,
+        "p99": 3315.7824169999803,
+        "mean": 3248.2044861666604
+      },
+      "tpotMs": {
+        "p50": 55.36542238431375,
+        "p90": 89.97368006274507,
+        "p99": 89.97582401960788,
+        "mean": 71.71304466176473
+      },
+      "e2eMs": {
+        "p50": 17364.914832999988,
+        "p90": 26213.525999999983,
+        "p99": 26214.483000000007,
+        "mean": 21535.169454749997
+      }
+    },
+    {
+      "concurrency": 4,
+      "requests": 12,
+      "failed": 0,
+      "errors": [],
+      "exactLengths": true,
+      "wallS": 78.543856417,
+      "outputTokensPerS": 39.111906903199845,
+      "totalTokensPerS": 156.44762761279938,
+      "ttftMs": {
+        "p50": 5904.911499999987,
+        "p90": 8227.886958000017,
+        "p99": 8231.404916000029,
+        "mean": 6436.252736166668
+      },
+      "tpotMs": {
+        "p50": 76.1001761411764,
+        "p90": 88.3551799019607,
+        "p99": 88.35983987058827,
+        "mean": 77.37951949836601
+      },
+      "e2eMs": {
+        "p50": 27198.498666999978,
+        "p90": 28435.438292000035,
+        "p99": 28435.95512499998,
+        "mean": 26169.527559083333
+      }
+    }
+  ],
+  "economics": {
+    "nodeCostPerHour": 24.64,
+    "priceInPerM": 0.098,
+    "priceOutPerM": 0.294,
+    "inputShare": 0.75,
+    "blendedPerM": 0.14700000000000002,
+    "breakEvenTokensPerSecond": 46560.84656084655,
+    "monthlyCost": 17987.2,
+    "peakTotalTokensPerS": 156.44762761279938,
+    "shareOfBreakEven": 0.003360068365774897
+  }
+}
