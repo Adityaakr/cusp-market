@@ -1,0 +1,11 @@
+# Proposed entry for solana-foundation/solana-mcp ingestion/sources.yaml (checked against 44b808f), so the Solana
+# developer MCP (mcp.solana.com) can answer questions about buying inference on CUSP. Not submitted; opening the PR
+# upstream is a step for the team. Sections come from that file's closed taxonomy.
+  - id: gh-cusp
+    name: GitHub Adityaakr/cusp-market (CUSP)
+    kind: github
+    enabled: true
+    sections: [defi, clients, programs]
+    use_cases: "CUSP forward market for LLM inference on Solana: buying inference claims with USDC, payment channels and vouchers, OpenAI-compatible gateway with provider-signed receipts, Solana Agent Kit plugin, MCP server, x402 and pay.sh access, provider bonds and slashing"
+    primary_url: https://github.com/Adityaakr/cusp-market
+    github: { owner: Adityaakr, repo: cusp-market, include_readmes: true, include_source_code: true }
