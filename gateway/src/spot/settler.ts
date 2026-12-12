@@ -26,6 +26,7 @@ import {
   verifyPcVoucher,
   type PcChannel,
   type PcVoucher,
+  type SplitEntry,
 } from "@cusp/sdk/payment-channels";
 
 export interface PayeeSigner {
@@ -69,6 +70,8 @@ export interface SettlerOptions {
 
 interface Tracked {
   channel: PublicKey;
+  /** The splits preimage the channel committed to at open; `distribute` must repeat it. Empty for no splits. */
+  splits: SplitEntry[];
   best: PcVoucher | null;
   firstUnsettledAt: number | null;
   closeSeenAt: number | null;
@@ -91,9 +94,40 @@ export class SpotSettler {
     this.programId = opts.programId ?? PAYMENT_CHANNELS_PROGRAM_ID;
   }
 
-  track(channel: PublicKey): void {
+  /** Watch a channel. Pass the splits preimage it committed to (admission checked it), or nothing for none. */
+  track(channel: PublicKey, splits: SplitEntry[] = []): void {
     const k = channel.toBase58();
-    if (!this.tracked.has(k)) this.tracked.set(k, { channel, best: null, firstUnsettledAt: null, closeSeenAt: null, done: false });
+    if (!this.tracked.has(k)) this.tracked.set(k, { channel, splits, best: null, firstUnsettledAt: null, closeSeenAt: null, done: false });
+  }
+
+  /** Whether the settler has finished with a channel (distributed or gone). */
+  isDone(channel: PublicKey): boolean {
+    return this.tracked.get(channel.toBase58())?.done ?? false;
+  }
+
+  /**
+   * Cooperative close now, in one transaction: `settleAndSeal` with the best voucher held (if it advances the
+   * watermark), then `distribute`. Used for an x402 `upto` claim, where the request's channel is closed before the
+   * response goes out, and for an MPP `close`. Returns the signature of the transaction that ran `distribute`.
+   */
+  async closeNow(channel: PublicKey): Promise<{ signature: string; settled: bigint }> {
+    const t = this.tracked.get(channel.toBase58());
+    if (!t) throw new Error("channel not tracked");
+    const info = await this.connection.getAccountInfo(channel, "confirmed");
+    if (!info) throw new Error("channel account not found");
+    const ch = decodePcChannel(info.data);
+    if (ch.status !== PcChannelStatus.Open && ch.status !== PcChannelStatus.Closing) throw new Error(`channel is ${PcChannelStatus[ch.status]}, not OPEN or CLOSING`);
+    const best = t.best && BigInt(t.best.cumulative) > ch.settled ? t.best : null;
+    const ixs = [
+      ...settleAndSealIxs(channel, this.payee.publicKey, best, this.programId),
+      distributeIx({ channel, state: ch, splits: t.splits, treasuryOwner: this.opts.treasuryOwner, programId: this.programId }),
+    ];
+    const signature = await this.send(ixs, [this.payee]);
+    t.done = true;
+    const settled = best ? BigInt(best.cumulative) : ch.settled;
+    this.emit(best ? "sealed_with_voucher" : "sealed_without_voucher", channel.toBase58(), { cumulative: settled.toString(), signature, cooperative: true });
+    this.emit("distributed", channel.toBase58(), { signature });
+    return { signature, settled };
   }
 
   /** The highest voucher held for a channel, if any. */
@@ -184,7 +218,7 @@ export class SpotSettler {
   }
 
   private async distribute(t: Tracked, ch: PcChannel): Promise<void> {
-    const sig = await this.send([distributeIx({ channel: t.channel, state: ch, treasuryOwner: this.opts.treasuryOwner, programId: this.programId })], []);
+    const sig = await this.send([distributeIx({ channel: t.channel, state: ch, splits: t.splits, treasuryOwner: this.opts.treasuryOwner, programId: this.programId })], []);
     t.done = true;
     this.emit("distributed", t.channel.toBase58(), { signature: sig });
   }
