@@ -41,6 +41,7 @@ import {
   type Voucher,
   type VoucherStore,
 } from "@cusp/sdk";
+import type { AgentRegistryReading } from "@cusp/sdk/agent-registry";
 import { registerModels } from "./models";
 import { MONTH_CODES } from "./seed";
 import type {
@@ -120,6 +121,8 @@ type Snapshot = {
   listings: ListingView[];
   /** Provider address -> first endpoint of the off-chain manifest the gateway holds for it (none on chain). */
   endpoints: Map<string, string>;
+  /** Provider address -> its Solana Agent Registry (8004) reading, as the gateway last read it. */
+  agentRegistry: Map<string, AgentRegistryReading>;
 };
 
 /** Receipts carry no block or channel (providers never see either); the gateway's row says which channel paid. */
@@ -238,7 +241,7 @@ export class ChainCuspClient implements CuspClient {
     if (this.snap) return this.snap;
     if (!this.snapPromise) {
       this.snapPromise = (async () => {
-        const [chainNow, config, models, providers, blocks, listings, manifests] = await Promise.all([
+        const [chainNow, config, models, providers, blocks, listings, manifests, readings] = await Promise.all([
           this.reader.chainTime(),
           this.reader.getConfig().catch(() => null),
           this.reader.listModels(),
@@ -248,12 +251,15 @@ export class ChainCuspClient implements CuspClient {
           fetch(`${GATEWAY_URL}/cusp/manifests`)
             .then((r) => (r.ok ? (r.json() as Promise<Record<string, ProviderManifest>>) : {}))
             .catch(() => ({}) as Record<string, ProviderManifest>),
+          fetch(`${GATEWAY_URL}/cusp/agent-registry`)
+            .then((r) => (r.ok ? (r.json() as Promise<Record<string, AgentRegistryReading>>) : {}))
+            .catch(() => ({}) as Record<string, AgentRegistryReading>),
         ]);
         const endpoints = new Map(Object.entries(manifests).map(([provider, m]) => [provider, m.endpoints[0] ?? ""]));
         this.clockSkew = ms(chainNow) - Date.now();
         const phased = await Promise.all(blocks.map(async (v) => ({ v, phase: await this.reader.blockPhase(v, chainNow) })));
         registerModels(models.map((m) => m.modelId));
-        const snap: Snapshot = { chainNow, config, models, providers, blocks: phased, listings, endpoints };
+        const snap: Snapshot = { chainNow, config, models, providers, blocks: phased, listings, endpoints, agentRegistry: new Map(Object.entries(readings)) };
         this.snap = snap;
         return snap;
       })().finally(() => (this.snapPromise = null));
@@ -501,6 +507,7 @@ export class ChainCuspClient implements CuspClient {
       status: p.blocksSlashed > 0 ? "slashed" : "active",
       registeredAt: ms(p.registeredAt),
       score: p.score.rated ? p.score.score : null,
+      agentRegistry: s.agentRegistry.get(id),
       record: {
         deliveredShare: owed > 0n ? Number(p.tokensDelivered) / Number(owed) : 1,
         uptime: p.probesTotal > 0n ? Number(p.probesOk) / Number(p.probesTotal) : 1,
