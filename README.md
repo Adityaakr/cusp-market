@@ -1,20 +1,63 @@
-# CUSP site
+# CUSP
 
-The marketing site for CUSP, the forward market for inference on Solana.
-It is a code rebuild of the Verseo Framer template (Next.js App Router, TypeScript, and Framer Motion through the `motion` package). The Framer projects are a design reference only; nothing here is exported from Framer.
+CUSP is a forward market and spot marketplace for open-weight inference on Solana. Providers sell blocks of tokens
+for a future delivery month in sealed-bid auctions and post a USDC bond against delivery. Buyers hold the claims,
+redeem them through an OpenAI-compatible gateway with payment-channel vouchers, or resell them. The program settles
+what was delivered, refunds what was missed and pays the penalty from the bond.
 
-## Run it locally
+Nothing in this repository is deployed on mainnet. Localnet is the development default, and the mainnet launch
+checklist is in `docs/mainnet-readiness.md`.
 
-Requires Node.js 20 or newer.
+## Repository layout
+
+| Path | What it is |
+| --- | --- |
+| `app/`, `components/`, `lib/`, `public/` | Next.js site: the marketing pages and the product app under `/app` |
+| `protocol/` | Anchor workspace: the CUSP program and its LiteSVM tests |
+| `sdk/` | `@cusp/sdk`: typed TypeScript client, voucher and receipt crypto, gateway sessions |
+| `gateway/` | OpenAI-compatible gateway, provider node, stub models, registry, metering and benchmarks |
+| `indexer/` | Yellowstone to Carbon to Postgres indexer with a read API (M8 prototype) |
+| `scripts/` | local validator, local stack, end-to-end run, deploy and helper scripts |
+| `spikes/` | time-boxed experiments (drand time-lock for sealed bids) |
+| `docs/` | protocol guide, mainnet readiness, indexer, registry, measurements, design system |
+| `content/` | site content notes |
+
+## Quick start
+
+Requires Node.js 22 or newer.
+
+**Site and app, local mode** (no chain; the market is simulated in the browser):
 
 ```bash
 npm install
-npm run dev
+npm run dev            # http://localhost:3000, the app at http://localhost:3000/app
 ```
 
-Then open http://localhost:3000.
+**Tests** for each package:
 
-Other scripts:
+```bash
+npm run typecheck && npm run test:cusp        # site and app
+(cd sdk && npm ci && npm test)                # SDK
+(cd gateway && npm ci && npm test)            # gateway
+protocol/scripts/test.sh                      # program (Rust, LiteSVM); needs Rust, Anchor and the Solana CLI
+```
+
+**Localnet** (needs the Solana (Agave) CLI, and Anchor to build the program):
+
+```bash
+scripts/e2e.sh --build   # build, start a throwaway validator, run the full market cycle
+npm run dev:chain        # seeded local stack plus the app in chain mode on http://localhost:3020/app
+```
+
+The program's localnet id is fixed in `declare_id!`, but its keypair is not in the repository. Without
+`protocol/keys/cusp-program-keypair.json` the local scripts load the program into the validator at genesis, with the
+run's deployer key as upgrade authority. With that file present they deploy it through `scripts/deploy.sh`. See
+`protocol/keys/README.md`.
+
+## The site
+
+The marketing site is a code rebuild of the Verseo Framer template (Next.js App Router, TypeScript, and Framer Motion
+through the `motion` package). The Framer projects are a design reference only; nothing here is exported from Framer.
 
 ```bash
 npm run build      # production build (also type-checks)
