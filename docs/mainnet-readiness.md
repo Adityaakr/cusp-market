@@ -176,6 +176,13 @@ they cost about 0.0015 SOL per block.
    - the model verification policy;
    - who holds the guardian and emergency keys;
    - whether to cap total value locked at launch.
+10. **Agent distribution.** The Solana Agent Kit plugin, the CUSP MCP server, the agent skill and `llms.txt` run
+    against the local stack today. Publishing them needs a public HTTPS gateway on mainnet. The steps:
+    - submit the pay-skills listing once its `service_url` is real and the endpoint answers a mainnet 402;
+    - propose the Solana MCP source entry upstream;
+    - publish the Agent Kit plugin.
+
+    See [solana-ai.md](solana-ai.md), which also covers how CUSP uses each solana.ai component.
 
 ### Known limitations to state in the audit scope
 

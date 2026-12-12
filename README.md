@@ -17,9 +17,11 @@ checklist is in `docs/mainnet-readiness.md`.
 | `sdk/` | `@cusp/sdk`: typed TypeScript client, voucher and receipt crypto, gateway sessions |
 | `gateway/` | OpenAI-compatible gateway, provider node, stub models, registry, metering and benchmarks |
 | `indexer/` | Yellowstone to Carbon to Postgres indexer with a read API (M8 prototype) |
+| `agents/` | `@cusp/agents`: Solana Agent Kit plugin, MCP server and pay.sh house buyer for agents buying inference |
+| `distribution/` | pay.sh gate config, pay-skills listing, agent skill and Solana MCP source entry |
 | `scripts/` | local validator, local stack, end-to-end run, deploy and helper scripts |
 | `spikes/` | time-boxed experiments (drand time-lock for sealed bids) |
-| `docs/` | protocol guide, mainnet readiness, indexer, registry, measurements, design system |
+| `docs/` | protocol guide, mainnet readiness, Solana AI, indexer, registry, measurements, design system |
 | `content/` | site content notes |
 
 ## Quick start
@@ -112,5 +114,10 @@ Localnet is the development default. To point the app at another cluster, set th
 - `npm run test:cusp`: unit tests for the app's math, catalogue, trust, network and account helpers, plus the copy rules in `lib/cusp/copy.test.mts` (no resale-gain or below-spot pitch, no mainnet or verified-TEE claim)
 - `lib/`: site copy and navigation (`site.ts`), breakpoints and motion presets (`tokens.ts`)
 - `public/template/`: assets downloaded from the template, with sources in `SOURCES.md`
+- `public/llms.txt`: CUSP for agents, served at `/llms.txt`
+- `agents/`, `distribution/`: how agents buy CUSP inference: a Solana Agent Kit plugin, an MCP server, a pay.sh
+  listing and gate, and an agent skill (`scripts/agents-e2e.sh` runs them end to end on local validators)
 
-See `docs/design-system.md` for the tokens, the primitives, and how to add a section.
+See `docs/design-system.md` for the tokens, the primitives, and how to add a section. See `docs/solana-ai.md` for how
+CUSP uses the Solana Foundation's AI stack (solana.ai): payment channels, x402 and MPP, pay.sh, the Agent Registry,
+Confidential Compute, Agent Kit, MCP, skills and the Developer Platform API.
