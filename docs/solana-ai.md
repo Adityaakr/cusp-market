@@ -13,7 +13,7 @@ Read 2026-12-13. The sources are solana.ai and the repositories named below, at 
 | **Payment channels** ([solana-foundation/payment-channels](https://github.com/solana-foundation/payment-channels), program `CHNLxYvVA28MJP9PrFuDXccuoGXAx7jBacfLEkahyGsX`) | The Foundation's audited channel program: authorize once, pay as you go with signed vouchers, settle once | The spot lane's settlement. The gateway admits a channel only if the payee, splits, grace period, mint and voucher signer are safe for CUSP, then settles the best voucher | Client, admission check, settler and a localnet harness on the mainnet binary: [spot-payment-channels.md](spot-payment-channels.md) |
 | **x402 and MPP** ([x402](https://github.com/x402-foundation/x402) `upto` for SVM; [mpp-specs](https://github.com/solana-foundation/mpp-specs), [paymentauth.org](https://paymentauth.org) `session`) | HTTP 402 payment standards. `upto` and `session` are the metered flavours, and both settle on the payment-channels program | The pay-per-call front door, so any agent can pay per request with no account. The gateway answers 402 with an `upto` or `session` challenge | Built: `gateway/src/spot/front-door.ts`, behind `CUSP_SPOT_FRONT_DOOR=1`, offering MPP `session` and x402 `upto` ([below](#402-front-door-and-the-k1-admission-switch-plan-items-1-and-2)) |
 | **pay.sh** ([solana-foundation/pay](https://github.com/solana-foundation/pay), [pay-skills](https://github.com/solana-foundation/pay-skills)) | A CLI and MCP server that pay 402 challenges with a local wallet (`pay curl`, `pay claude`, `pay codex`), plus the open pay-skills catalog of paid APIs | Distribution: a pay-skills listing for CUSP inference. `pay curl` and `pay mcp` pay CUSP per call | Listing ready, not submitted. `pay curl` works against the native front door ([below](#402-front-door-and-the-k1-admission-switch-plan-items-1-and-2)) and through `pay gate` ([below](#agent-distribution-paysh-agent-kit-mcp-skills)) |
-| **Agent Registry** ([8004 on Solana](https://github.com/QuantuLabs/8004-solana)) | On-chain identity and reputation for agents: each agent is a Metaplex Core asset with metadata, feedback is written as program events, and the ATOM engine keeps an aggregate score | Provider identity, and a public feed of CUSP's own outcomes (delivery, settlements, misses) written by CUSP's attestor key, so agents can pick providers outside CUSP too. The CUSP Score stays on the CUSP program | Built and run against the devnet programs on a local validator; the devnet run waits on devnet SOL ([below](#provider-identity-and-reputation-on-the-solana-agent-registry-plan-item-3)) |
+| **Agent Registry** ([8004 on Solana](https://github.com/QuantuLabs/8004-solana)) | On-chain identity and reputation for agents: each agent is a Metaplex Core asset with metadata, feedback is written as program events, and the ATOM engine keeps an aggregate score | Provider identity, and a public feed of CUSP's own outcomes (delivery, settlements, misses) written by CUSP's attestor key, so agents can pick providers outside CUSP too. The CUSP Score stays on the CUSP program | Built, and run on devnet with throwaway keys: one provider registered, CUSP outcomes attested and read back ([below](#provider-identity-and-reputation-on-the-solana-agent-registry-plan-item-3)) |
 | **Confidential Compute** ([solana.ai/confidential-compute](https://solana.ai/confidential-compute)) | Code runs sealed in attested hardware (AMD SEV-SNP on Google Cloud, AWS Nitro Enclaves, Google Confidential Space). A Solana program checks the attestation once and writes a public record, which anyone can check for at most 1,500 compute units. In beta on devnet, mainnet after its audit | CUSP's top verified tier: providers whose serving stack runs in an attested enclave, so prompts are private and "which weights served this" is proven by hardware rather than spot checks | Research write-up on its own branch |
 | **Solana Agent Kit** ([sendaifun/solana-agent-kit](https://github.com/sendaifun/solana-agent-kit)) | A toolkit that gives any agent framework Solana actions through plugins | A CUSP plugin: quote, buy inference, call, close | Built and tested ([below](#agent-distribution-paysh-agent-kit-mcp-skills)) |
 | **Solana MCP** ([mcp.solana.com](https://mcp.solana.com), [solana-foundation/solana-mcp](https://github.com/solana-foundation/solana-mcp)) | The official Solana developer docs MCP, which ingests sources listed in `ingestion/sources.yaml` | Two parts. CUSP ships its own MCP server for buying inference, and an entry for the Solana MCP's source list so developer agents can find CUSP's docs | MCP server built and tested. Source entry prepared, not submitted |
@@ -243,7 +243,7 @@ pay claude    # Claude Code with pay's MCP injected; its curl tool pays the same
 | Outcomes from the gateway's records | `gateway/src/agent-registry/outcomes.ts`, `deliveryOutcome` in the SDK | A spot settler `settled` event becomes a settlement outcome. A window's signed receipts become a delivery outcome, counting only receipts that verify against the provider's registered receipt keys |
 | Readings for the app | `gateway/src/agent-registry/readings.ts`, `GET /cusp/agent-registry` | `cli.ts read --save` stores a reading per CUSP provider; the gateway serves the file (`CUSP_8004_READINGS`), and chain mode attaches it to the provider (`lib/cusp/chain.ts`) |
 | Trust page | `lib/cusp/agent-registry.ts`, `lib/cusp/trust.ts`, `components/app/providers/` | Three groups that never mix (below) |
-| Harness and scenario | `scripts/agent-registry.sh`, `gateway/src/agent-registry/cli.ts` | A throwaway validator loaded with the devnet binaries (sha256-pinned) and the registry's four config accounts, or devnet itself with `--devnet DIR` |
+| Harness and scenario | `scripts/agent-registry.sh`, `gateway/src/agent-registry/cli.ts` | Devnet itself with `--devnet DIR` (funded throwaway keys), or a throwaway validator loaded with the devnet binaries (sha256-pinned) and the registry's four config accounts |
 
 **The card** (self-reported, set by the provider's owner key):
 
@@ -279,30 +279,58 @@ If the owner check fails or was not run, none of the Verified facts count. Feedb
 
 ### Evidence
 
-`scripts/agent-registry.sh` loads the devnet binaries of agent-registry-8004 (sha256 `d1f95a54…`), ATOM (`aad68092…`) and Metaplex Core (`7e033fd2…`), plus the registry's root config, registry config, base collection and ATOM config read from devnet, onto a throwaway validator. Keys are generated per run outside the repository. Run on 2026-12-13, exit 0:
+**On devnet** (`scripts/agent-registry.sh --devnet`, 2026-12-13, exit 0). Genesis `EtWTRABZaYq6iMfeYKouRu166VU2xqa1wcaWoxPkrZBG`, programs `8oo4J9tBB3Hna1jRQ3rWvJjojqM5DYTDJo5cejUuJy3C` and `AToMufS4QD6hEXvcvBDg9m1AHeCLpmZQsyfYa5h9MwAF`, at the binaries pinned below (still at deploy slots 444635021 and 455650472 after the run). The three throwaway keys:
 
-- **Registration.** One provider registered with ATOM on, 5 card entries, and its receipt key as agent wallet. Read back: `ownerMatchesProvider: true`, `walletIsReceiptSigner: true`, and the card identical to what was written.
-- **Attestations.** 3 outcomes written by the attestor key: delivery 91.66% (11,000 of 12,000 tokens; a third receipt signed by an unregistered key was rejected and not counted), a 2.25 USDC settlement, and a 1.20 USDC miss. A fourth was written and then revoked by SEAL hash.
-- **SEAL.** For all 4 records, the SEAL hash computed locally from the outcome equals the one the program emitted, and the on-chain `feedback_file_hash` equals the outcome's sha256.
-- **Self-review.** The owner reviewing its own agent was refused on chain: `SelfFeedbackNotAllowed` (error 12300).
-- **Open review.** A review by a third key (`starred`, 80) is counted under open reputation, not as a CUSP attestation.
-- **The reading.** 3 attested and 1 revoked, delivered 0.9166, settled 2.25 USDC, 1 miss, 1 other review from 1 reviewer. ATOM after 4 live reviews: tier Unrated, quality 4, confidence 0, about 2 distinct reviewers.
+- owner (the provider): `2BZC2geMwfhaRTVG2foMbDvj4SG2nuGyPvauFDbVrwE1`
+- CUSP attestor: `5SEzryoSCWBqyL49Nyx1hGdhnUqc5L54MnzTwVgUv24o`
+- open reviewer: `EHgLH9Q7SmXTttNx1j7Rc6iZ14qWBrG3SE6ifnAVB4se`
 
-The decoder tests (`sdk/test/agent-registry.test.ts`, 11 tests) run on the logs of that run (`sdk/test/fixtures/agent-registry-8004-logs.json`). They include impostor `Program data:` lines logged by another program, which are ignored. The gateway tests (`gateway/test/agent-registry.test.ts`, 5 tests) cover the mainnet refusal by genesis hash and URL, settlement outcomes and the readings store. The site tests (`lib/cusp/agent-registry.test.mts`, 8 tests) cover the three-way split and unlinked or unchecked owners.
+The provider's receipt key, set as the agent wallet, was `4HV6w2BdPs5kjVywBz6NUijJnwhUzQxohLFfmKH293pb`.
 
-**Cost per write, measured** (lamports, base fee only, no priority fee):
+| Step | Devnet record |
+|---|---|
+| Agent (Core asset) | `9o3Tu16sXvApFGrpQxif9xPM6wjiN4euFSYxWDcY5xaQ` |
+| Register with ATOM | `4KJ7KvdtJcvJpmdXiQDraWPbEhQ4GJs1NyDF4hxvQvcaLm2rTYbs7MCtSQD6ha6Bb7JB5FD3Ltg2b9NJNEqmBYGq` |
+| Card: `cusp.provider`, `cusp.endpoint`, `cusp.models`, `cusp.lanes`, `cusp.tier` | `2Y16aZAY…`, `3QSuHmkn…`, `5Td3nWxz…`, `2ninsuvh…`, `T8LwvroP…` |
+| Agent wallet = receipt key | `3WYjwurUtEyvcGKTv6LYYuuLMGGyp9hEHg75rJFV6GzgDDUpic5wcqTxx1uE7LeQmoxt6ppqaNXVfEafMUhuRknA` |
+| Attestation 0: delivery 91.66% (`successRate`, score 92) | `NYSSHXWE7b5CW1pW8G8ZMNCBk27PFg6ZfDCgLcwtsYJ37X22aibFYVy6mwyNuZBH6AFXyW12itUCRAqJ6mz9Drn` |
+| Attestation 1: settlement 2.25 USDC (`revenues`, no score) | `3NskunaoHuA8QocEg5zVE744fVwTHLshXHJH2uU6bZ6iA841tXemeAq3Soh94t57judRNDmE41PzabTLmdD5rztK` |
+| Attestation 2: miss, 1.20 USDC refunded (`cusp.miss`, score 0) | `SuHsYSf8LJSKA5Tu2TWogGEy6QZT9gSYmXR7biyxZYYC2mubTPByMQYHhd1dRWPJMEexZMD56nCLvwJiQKK8A18` |
+| Attestation 3, revoked by SEAL hash | `hXc2efk7exud3dVKZuZgEBZGg1zkPiA8fG3EUL3hkZr9v8DSqd2jfnQnaJUmko7UVNJSgz75Lbr8fwKNyrTkHL9` |
+| Open review (`starred`, 80) | `65i6zJyhoM7Mr8SU3m8piAb5kwGELWPEArVctqDp7qVcBrUdRzKBkLS9PawqB9wZiWQ9WZqikPA5hQSYCx4PCc9J` |
+
+- **Delivery outcome.** A receipt signed by an unregistered key was rejected and not counted, so the outcome is 11,000 of 12,000 tokens.
+- **Synthetic signatures.** The settlement and miss outcomes carry labelled synthetic transaction signatures (`synthetic-…`), because devnet runs neither CUSP nor the payment channels for this provider.
+- **SEAL.** For all 4 attestations, the SEAL hash computed locally from the outcome equals the one the program emitted. The on-chain `feedback_file_hash` equals the outcome's sha256.
+- **Self-review.** The owner reviewing its own agent was refused (`SelfFeedbackNotAllowed`, error 12300).
+- **The reading,** from devnet with no indexer:
+  - `ownerMatchesProvider: true`, `walletIsReceiptSigner: true`, and the card identical to what was written;
+  - 3 attested, 1 revoked, delivered 0.9166, settled 2.25 USDC, 1 miss (slots 532391055 to 532391076);
+  - 1 other review from 1 reviewer;
+  - ATOM after 4 live reviews: tier Unrated, quality 4, confidence 0, about 2 distinct reviewers.
+
+The first devnet attempt stopped on the public RPC's rate limit for batched `getTransactions`. The reader now fetches one transaction per call and backs off on HTTP 429 (`withRetry`, tested).
+
+**On a local validator** (`scripts/agent-registry.sh`). The same scenario runs on the devnet binaries of agent-registry-8004 (sha256 `d1f95a54…`), ATOM (`aad68092…`) and Metaplex Core (`7e033fd2…`), with the registry's root config, registry config, base collection and ATOM config read from devnet. The results are the same, and no devnet SOL is needed. The decoder tests (`sdk/test/agent-registry.test.ts`, 11 tests) run on the logs of such a run (`sdk/test/fixtures/agent-registry-8004-logs.json`), including impostor `Program data:` lines logged by another program, which are ignored. The gateway tests (`gateway/test/agent-registry.test.ts`, 6 tests) cover:
+
+- the mainnet refusal by genesis hash and URL;
+- settlement outcomes;
+- the readings store;
+- the 429 backoff.
+
+The site tests (`lib/cusp/agent-registry.test.mts`, 8 tests) cover the three-way split and unlinked or unchecked owners.
+
+**Cost per write, measured on devnet** (lamports, base fee only, no priority fee). Devnet and mainnet now charge the same rent: 0.0008446 SOL for a 200-byte account on both, read 2026-12-13. The local test validator (Agave 4.1.2) still uses the older rent, about 2.7 times higher, so its figures (register 14,302,480, metadata 3,206,600) overstate the cost:
 
 | Write | Lamports | SOL | Notes |
 |---|---|---|---|
-| Register with ATOM | 14,302,480 | 0.0143 | Mostly rent: Core asset, `AgentAccount`, ATOM stats |
-| Each metadata entry | 3,206,600 | 0.0032 | Rent; reclaimed if the entry is deleted. The card's 5 entries cost 0.016 |
+| Register with ATOM | 6,242,850 | 0.0062 | Mostly rent: Core asset, `AgentAccount`, ATOM stats |
+| Each metadata entry | 1,189,500 | 0.0012 | Rent, reclaimed if the entry is deleted. The card's 5 entries cost 0.0059 |
 | Agent wallet | 10,000 | 0.00001 | Two signatures |
-| Feedback | 5,000 | 0.000005 | No account is created. 75k compute units with ATOM, 32k without |
+| Feedback | 5,000 | 0.000005 | No account is created. 77k compute units with ATOM, 33k without |
 | Revoke | 5,000 | 0.000005 | |
 
-Onboarding a provider costs about 0.031 SOL once. After that, each attestation costs only the transaction fee. At one delivery record per provider per hour, that is 120,000 lamports (0.00012 SOL) per provider per day, plus any priority fee.
-
-**Devnet.** The scenario has not been run on devnet itself yet. The public devnet RPC faucet answers `410 The RPC faucet is closed on this cluster`, and faucet.solana.com needs a GitHub sign-in, so the throwaway keys hold no devnet SOL. The run is one command once a key is funded: `scripts/agent-registry.sh --devnet DIR` (DIR holds `owner.json`, `attestor.json`, `reviewer.json`; about 0.035 SOL in total, almost all of it for the owner). These read-only devnet checks were done: the program ids, the deployed binaries (pinned above) and the config accounts the harness clones.
+Onboarding one provider cost 12,200,350 lamports (0.0122 SOL) in total. After that, each attestation costs only the transaction fee. At one delivery record per provider per hour, that is 120,000 lamports (0.00012 SOL) per provider per day, plus any priority fee.
 
 ### Against CUSP's own reputation design
 
@@ -323,13 +351,13 @@ CUSP's plan keeps reputation on its own program. The Score's inputs (delivered a
 
 - **Program maturity.** The registry IDL is 0.5.2. The first release was 2026-01-01, with breaking changes through 0.6.0 (2026-01-30). The repository's security report (2026-02-05) is a review by AI agents (Claude and Gemini), not a third-party audit. It lists 6 critical findings: 4 fixed, 2 remaining (test coverage).
 - **Upgrade authority.** On 2026-12-13 both devnet programs were upgradeable by `2KmHw8VbShuz9xfj3ecEjBM5nPKR5BcYHRDSFfK1286t`. Both mainnet programs (`8oo4dC4JvBLwy5tGgiH3WwK4B9PWxL9Z4XjA2jzkQMbQ`, `AToMw53aiPQ8j7iHVb4fGt6nzUNxUhcPc3tbPBZuzVVb`) were upgradeable by `DVYnMNDxEHQGpyYqvkBVkXXoJ3jPWtJNAbgKNJQu1hiZ`. All of these are plain system accounts, not a multisig and not frozen (read-only RPC reads; mainnet slot 480740106). One key can change what feedback means or how ATOM scores it. The harness pins devnet binary hashes and fails if they change. A mainnet integration should pin the same way and watch for upgrades.
-- **Cost per feedback.** 5,000 lamports plus any priority fee, paid by the attestor key. Cheap enough to write per window, but the attestor needs a SOL budget and monitoring. Onboarding (about 0.031 SOL with the card) could be paid by the provider, since its key must sign the registration anyway.
+- **Cost per feedback.** 5,000 lamports plus any priority fee, paid by the attestor key. Cheap enough to write per window, but the attestor needs a SOL budget and monitoring. Onboarding (about 0.012 SOL with the card, at current rent) could be paid by the provider, since its key must sign the registration anyway.
 - **Reads.** Feedback is events only. CUSP reads it from transaction history (`getSignaturesForAddress` on the asset), which RPC nodes prune. Long histories need CUSP's indexer (M8) or QuantuLabs' public indexer, a third-party service. The SDK's revoke preflight uses that indexer by default; CUSP bypasses it by passing the SEAL hash from its own decoder.
 - **The attestor key becomes a public identity.** A leaked key can write false attestations under CUSP's name. Only the same key can revoke them, and the trust page trusts whichever keys are configured. This ties into K13's attestor set.
 
 ### Not done, and why
 
-- **No devnet run yet.** It needs devnet SOL (see Evidence). No mainnet write of any kind was made or prepared.
+- **No mainnet write** of any kind was made or prepared. Mirroring to the mainnet registry is a decision for later (it ties into K13).
 - **Outcome files are not served.** `feedback_uri` names the outcome by hash (`cusp:outcome:sha256:…`). Serving `GET /cusp/outcomes/<hash>.json` from the gateway is the next step, so anyone can fetch the file and check it.
 - **The registration file is not served.** Provider nodes should serve `/.well-known/agent-registration.json` at the agent URI.
 - **No automatic writer.** The gateway does not yet write outcomes or refresh readings on a timer. `cli.ts` does both by hand. A writer would hook the spot settler's events, the attestor's rounds and `settle_block`'s misses.
