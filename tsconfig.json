@@ -41,6 +41,7 @@
     "sdk",
     "gateway",
     "indexer",
+    "agents",
     "spikes"
   ]
 }
