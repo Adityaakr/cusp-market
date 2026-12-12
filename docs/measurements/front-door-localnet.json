@@ -1,0 +1,1185 @@
+{
+  "rpc": "http://127.0.0.1:38999",
+  "passed": 31,
+  "failed": 0,
+  "checks": [
+    {
+      "scenario": "1 challenge",
+      "name": "no key and no channel: 402 with an MPP session challenge and an x402 upto challenge",
+      "ok": true,
+      "detail": {
+        "status": 402,
+        "www": {
+          "id": "QdEb92-5DTblAGU6bR02QuhOpIuwy3RpVGkX9ZP5PjM",
+          "realm": "cusp-spot-standard",
+          "method": "solana",
+          "intent": "session",
+          "expires": "2026-12-12T19:54:11Z"
+        },
+        "accepts": [
+          {
+            "scheme": "upto",
+            "network": "solana:EtWTRABZaYq6iMfeYKouRu166VU2xqa1",
+            "amount": "1550",
+            "asset": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+            "payTo": "H7SMMhA4Fn3ca1H6yMwuDTwJAHhNjbCvBNVJXh2k9W1r",
+            "maxTimeoutSeconds": 300,
+            "extra": {
+              "feePayer": "H9JRzBZnywitCFexhz2qd2EqqxPaVcEQPpbGbQw6myW",
+              "receiverAuthorizer": "566zUewfvDK74wm1YKSzToLfzKxy7jpETARgfDJtMrCD",
+              "withdrawDelay": 900,
+              "tokenProgram": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+              "recentBlockhash": "FpetsbC5uL9AasVsvnojYZK6uMZh2fPHm1dEdoxDBzp6",
+              "lastValidBlockHeight": "240",
+              "recentSlot": 90,
+              "transactionVersions": [
+                0
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "scenario": "1 challenge",
+      "name": "the MPP request names the Foundation program, operator voucher signing, CUSP as payee and a 900 s grace",
+      "ok": true,
+      "detail": {
+        "amount": "50",
+        "currency": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+        "description": "CUSP inference, metered per token",
+        "methodDetails": {
+          "channelProgram": "CHNLxYvVA28MJP9PrFuDXccuoGXAx7jBacfLEkahyGsX",
+          "decimals": 6,
+          "feePayer": true,
+          "feePayerKey": "H9JRzBZnywitCFexhz2qd2EqqxPaVcEQPpbGbQw6myW",
+          "gracePeriodSeconds": 900,
+          "network": "localnet",
+          "operator": "566zUewfvDK74wm1YKSzToLfzKxy7jpETARgfDJtMrCD",
+          "recentBlockhash": "FpetsbC5uL9AasVsvnojYZK6uMZh2fPHm1dEdoxDBzp6",
+          "recentSlot": "90",
+          "tokenProgram": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+          "voucherSigner": "operator"
+        },
+        "minimumDeposit": "100000",
+        "recipient": "H9JRzBZnywitCFexhz2qd2EqqxPaVcEQPpbGbQw6myW",
+        "suggestedDeposit": "1000000",
+        "unitType": "token"
+      }
+    },
+    {
+      "scenario": "1 challenge",
+      "name": "strict mode offers only MPP, with a 24 h grace and no splits (an x402 upto channel always has splits)",
+      "ok": true,
+      "detail": {
+        "channelProgram": "CHNLxYvVA28MJP9PrFuDXccuoGXAx7jBacfLEkahyGsX",
+        "decimals": 6,
+        "feePayer": true,
+        "feePayerKey": "H9JRzBZnywitCFexhz2qd2EqqxPaVcEQPpbGbQw6myW",
+        "gracePeriodSeconds": 86400,
+        "network": "localnet",
+        "operator": "566zUewfvDK74wm1YKSzToLfzKxy7jpETARgfDJtMrCD",
+        "recentBlockhash": "FpetsbC5uL9AasVsvnojYZK6uMZh2fPHm1dEdoxDBzp6",
+        "recentSlot": "90",
+        "tokenProgram": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+        "voucherSigner": "operator"
+      }
+    },
+    {
+      "scenario": "2 pay curl x402",
+      "name": "pay curl --x402 gets the completion (200) with a PAYMENT-RESPONSE naming the distribute transaction",
+      "ok": true,
+      "detail": {
+        "status": 200,
+        "settle": {
+          "success": true,
+          "payer": "H6uae6ZSBA4iK3w9uKtUqAYc9QWpBkABvetWmwLrBASg",
+          "transaction": "5k4rpG8i9tWdPyCtBG66gUxrsok4bmFbodcRSUyuZk3296qrEhRsTMjJ1w6vU82EWsx7k8skJL9fFxV26rnv8HC6",
+          "network": "solana:EtWTRABZaYq6iMfeYKouRu166VU2xqa1",
+          "amount": "1750"
+        },
+        "stderr": ""
+      }
+    },
+    {
+      "scenario": "2 pay curl x402",
+      "name": "payTo received exactly what was metered; the client paid exactly that; the payee seat got nothing",
+      "ok": true,
+      "detail": {
+        "charged": "1750",
+        "ceiling": "1750",
+        "payoutGot": "1750",
+        "clientPaid": "1750"
+      }
+    },
+    {
+      "scenario": "2 pay curl x402",
+      "name": "the request's channel is closed before the response (DISTRIBUTED)",
+      "ok": true
+    },
+    {
+      "scenario": "3 pay curl mpp (standard)",
+      "name": "pay curl --mpp opens a session and gets the completion (200) with a Payment-Receipt",
+      "ok": true,
+      "detail": {
+        "status": 200,
+        "rc": {
+          "method": "solana",
+          "intent": "session",
+          "reference": "BYqB4yTNFr2YEyoVj5N5vkNqk54LC2z4gLg52NT8PkEA",
+          "status": "success",
+          "timestamp": "2026-12-12T19:49:13Z",
+          "challengeId": "8m2Exaf3Hqy4C0tUzav3EgG5fKMSC4Ja1VL6bu15EmY",
+          "acceptedCumulative": "1800",
+          "spent": "1800",
+          "idleTimeoutSeconds": 3600
+        },
+        "stderr": ""
+      }
+    },
+    {
+      "scenario": "3 pay curl mpp (standard)",
+      "name": "the channel is open on chain: payee = CUSP, grace 900 s, operator signer",
+      "ok": true,
+      "detail": {
+        "deposit": "1000000",
+        "grace": 900
+      }
+    },
+    {
+      "scenario": "3 pay curl mpp (standard)",
+      "name": "a cooperative close pays the payee exactly what was metered and refunds the rest of the deposit",
+      "ok": true,
+      "detail": {
+        "charged": "1800",
+        "payeeGot": "1800",
+        "clientPaid": "1800",
+        "deposit": "1000000"
+      }
+    },
+    {
+      "scenario": "3 pay curl mpp (strict)",
+      "name": "pay curl --mpp opens a session and gets the completion (200) with a Payment-Receipt",
+      "ok": true,
+      "detail": {
+        "status": 200,
+        "rc": {
+          "method": "solana",
+          "intent": "session",
+          "reference": "5Dyot8E9rfEtZofUAK3Juh79r5jTppMdP9obYuqirQ44",
+          "status": "success",
+          "timestamp": "2026-12-12T19:49:14Z",
+          "challengeId": "U8FcC3vpoEKWgm8EqQGpyNHjR49bgoutVrln3Ug1GfI",
+          "acceptedCumulative": "1800",
+          "spent": "1800",
+          "idleTimeoutSeconds": 3600
+        },
+        "stderr": ""
+      }
+    },
+    {
+      "scenario": "3 pay curl mpp (strict)",
+      "name": "the channel is open on chain: payee = CUSP, grace 86400 s, operator signer",
+      "ok": true,
+      "detail": {
+        "deposit": "1000000",
+        "grace": 86400
+      }
+    },
+    {
+      "scenario": "3 pay curl mpp (strict)",
+      "name": "a cooperative close pays the payee exactly what was metered and refunds the rest of the deposit",
+      "ok": true,
+      "detail": {
+        "charged": "1800",
+        "payeeGot": "1800",
+        "clientPaid": "1800",
+        "deposit": "1000000"
+      }
+    },
+    {
+      "scenario": "4 @x402/fetch + UptoSvmScheme",
+      "name": "the TS reference client pays the upto challenge and gets the completion (200)",
+      "ok": true,
+      "detail": {
+        "status": 200,
+        "paymentResponse": {
+          "success": true,
+          "payer": "8tRaYUmhrguZs8tGxSyhRgBQzUo3wEtKJa2rTUm3yhet",
+          "transaction": "6S3mmcDx1Dmv4MfcgB7c65zGpssVVo9YjeGF3qg8udQ2MXBSDu2bSxGTkiouMwEeJzP6r9PBo1VeYBfLFGcwAk3",
+          "network": "solana:EtWTRABZaYq6iMfeYKouRu166VU2xqa1",
+          "amount": "1650"
+        }
+      }
+    },
+    {
+      "scenario": "4 @x402/fetch + UptoSvmScheme",
+      "name": "payTo received exactly what was metered; the client paid exactly that; the payee seat got nothing",
+      "ok": true,
+      "detail": {
+        "charged": "1650",
+        "ceiling": "1650",
+        "payoutGot": "1650",
+        "clientPaid": "1650"
+      }
+    },
+    {
+      "scenario": "5a x402 own client + replay",
+      "name": "a correctly built upto authorization is served (200)",
+      "ok": true,
+      "detail": {
+        "status": 200,
+        "why": {
+          "id": "chatcmpl-1797104956662",
+          "object": "chat.completion",
+          "model": "stub",
+          "choices": [
+            {
+              "index": 0,
+              "message": {
+                "role": "assistant",
+                "content": "[stub] second identity request spot slot auction penalty second throughput buyer quantity slot reserve curve reveal"
+              },
+              "finish_reason": "length"
+            }
+          ],
+          "usage": {
+            "prompt_tokens": 10,
+            "completion_tokens": 16,
+            "total_tokens": 26
+          }
+        }
+      }
+    },
+    {
+      "scenario": "5a x402 own client + replay",
+      "name": "payTo received exactly what was metered; the client paid exactly that; the payee seat got nothing",
+      "ok": true,
+      "detail": {
+        "charged": "1300",
+        "ceiling": "1300",
+        "payoutGot": "1300",
+        "clientPaid": "1300"
+      }
+    },
+    {
+      "scenario": "5a x402 own client + replay",
+      "name": "the same PAYMENT-SIGNATURE replayed is refused (channel already open) and moves no money",
+      "ok": true,
+      "detail": {
+        "status": 402,
+        "channel": "CNEmm6if2quRMxyPay9H1SLfoF9KuKspKMKrWtp1ip3a"
+      }
+    },
+    {
+      "scenario": "5b x402 overpay",
+      "name": "an authorization for 3x this request's ceiling is refused before anything is signed",
+      "ok": true,
+      "detail": {
+        "status": 402,
+        "moved": [],
+        "channelCreated": false,
+        "why": "{\"x402Version\":2,\"error\":\"invalid_upto_svm_amount_mismatch: authorization is for 3600 (deposit 3600); this request's ceiling is 1200\",\"resource\":{\"url\":\"http://127.0.0.1:38480/v1/chat/completions\",\"description\":\"CUSP inference, metered per token\",\"mimeType\":\"application/json\"},\"accepts\":[{\"scheme\":\""
+      }
+    },
+    {
+      "scenario": "5c x402 forged",
+      "name": "a transaction altered after the payer signed (payer signature no longer valid) is refused",
+      "ok": true,
+      "detail": {
+        "status": 402,
+        "moved": [],
+        "channelCreated": false,
+        "why": "{\"x402Version\":2,\"error\":\"invalid_open_transaction:bad_payer_signature: the payer's signature is missing or invalid\",\"resource\":{\"url\":\"http://127.0.0.1:38480/v1/chat/completions\",\"description\":\"CUSP inference, metered per token\",\"mimeType\":\"application/json\"},\"accepts\":[{\"scheme\":\"upto\",\"network\":\""
+      }
+    },
+    {
+      "scenario": "5c x402 forged",
+      "name": "a payer-signed open whose splits pay the client back is refused",
+      "ok": true,
+      "detail": {
+        "status": 402,
+        "moved": [],
+        "channelCreated": false,
+        "why": "{\"x402Version\":2,\"error\":\"invalid_open_transaction: distribution is not 100% to payTo\",\"resource\":{\"url\":\"http://127.0.0.1:38480/v1/chat/completions\",\"description\":\"CUSP inference, metered per token\",\"mimeType\":\"application/json\"},\"accepts\":[{\"scheme\":\"upto\",\"network\":\"solana:EtWTRABZaYq6iMfeYKouRu1"
+      }
+    },
+    {
+      "scenario": "5c x402 forged",
+      "name": "a 1 s withdraw delay (the 1 s grace loss case) is refused",
+      "ok": true,
+      "detail": {
+        "status": 402,
+        "moved": [],
+        "channelCreated": false,
+        "why": "{\"x402Version\":2,\"error\":\"invalid_payment_requirements: accepted extra.withdrawDelay does not match CUSP's requirements\",\"resource\":{\"url\":\"http://127.0.0.1:38480/v1/chat/completions\",\"description\":\"CUSP inference, metered per token\",\"mimeType\":\"application/json\"},\"accepts\":[{\"scheme\":\"upto\",\"networ"
+      }
+    },
+    {
+      "scenario": "5d mpp own client",
+      "name": "open: the channel is opened, admitted and the first call served (200)",
+      "ok": true,
+      "detail": {
+        "status": 200
+      }
+    },
+    {
+      "scenario": "5d mpp own client",
+      "name": "use x2: the reusable bearer proof is served and the receipt's cumulative grows",
+      "ok": true,
+      "detail": {
+        "spent": "3150",
+        "metered": "3150"
+      }
+    },
+    {
+      "scenario": "5e mpp forged",
+      "name": "a use with a proof signed by someone other than the channel's payer is refused",
+      "ok": true,
+      "detail": {
+        "x402Version": 2,
+        "error": "PAYMENT-SIGNATURE header is required",
+        "resource": {
+          "url": "http://127.0.0.1:38480/v1/chat/completions",
+          "description": "CUSP inference, metered per token",
+          "mimeType": "application/json"
+        },
+        "accepts": [
+          {
+            "scheme": "upto",
+            "network": "solana:EtWTRABZaYq6iMfeYKouRu166VU2xqa1",
+            "amount": "1200",
+            "asset": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+            "payTo": "H7SMMhA4Fn3ca1H6yMwuDTwJAHhNjbCvBNVJXh2k9W1r",
+            "maxTimeoutSeconds": 300,
+            "extra": {
+              "feePayer": "H9JRzBZnywitCFexhz2qd2EqqxPaVcEQPpbGbQw6myW",
+              "receiverAuthorizer": "566zUewfvDK74wm1YKSzToLfzKxy7jpETARgfDJtMrCD",
+              "withdrawDelay": 900,
+              "tokenProgram": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+              "recentBlockhash": "2pz7Ck6Z1bbdoLciWhTvHbQEmrEV62ginLtmQYoSwNcn",
+              "lastValidBlockHeight": "251",
+              "recentSlot": 101,
+              "transactionVersions": [
+                0
+              ]
+            }
+          }
+        ],
+        "problem": {
+          "type": "https://paymentauth.org/problems/verification-failed",
+          "title": "verification-failed",
+          "status": 402,
+          "detail": "bearer proof is not the one bound to this channel at open"
+        }
+      }
+    },
+    {
+      "scenario": "5e mpp forged",
+      "name": "a use with a forged proof signature is refused",
+      "ok": true,
+      "detail": {
+        "x402Version": 2,
+        "error": "PAYMENT-SIGNATURE header is required",
+        "resource": {
+          "url": "http://127.0.0.1:38480/v1/chat/completions",
+          "description": "CUSP inference, metered per token",
+          "mimeType": "application/json"
+        },
+        "accepts": [
+          {
+            "scheme": "upto",
+            "network": "solana:EtWTRABZaYq6iMfeYKouRu166VU2xqa1",
+            "amount": "1200",
+            "asset": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+            "payTo": "H7SMMhA4Fn3ca1H6yMwuDTwJAHhNjbCvBNVJXh2k9W1r",
+            "maxTimeoutSeconds": 300,
+            "extra": {
+              "feePayer": "H9JRzBZnywitCFexhz2qd2EqqxPaVcEQPpbGbQw6myW",
+              "receiverAuthorizer": "566zUewfvDK74wm1YKSzToLfzKxy7jpETARgfDJtMrCD",
+              "withdrawDelay": 900,
+              "tokenProgram": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+              "recentBlockhash": "2pz7Ck6Z1bbdoLciWhTvHbQEmrEV62ginLtmQYoSwNcn",
+              "lastValidBlockHeight": "251",
+              "recentSlot": 101,
+              "transactionVersions": [
+                0
+              ]
+            }
+          }
+        ],
+        "problem": {
+          "type": "https://paymentauth.org/problems/verification-failed",
+          "title": "verification-failed",
+          "status": 402,
+          "detail": "session bearer proof signature is invalid"
+        }
+      }
+    },
+    {
+      "scenario": "5e mpp forged",
+      "name": "a credential echoing a challenge CUSP never issued (HMAC mismatch) is refused",
+      "ok": true,
+      "detail": {
+        "x402Version": 2,
+        "error": "PAYMENT-SIGNATURE header is required",
+        "resource": {
+          "url": "http://127.0.0.1:38480/v1/chat/completions",
+          "description": "CUSP inference, metered per token",
+          "mimeType": "application/json"
+        },
+        "accepts": [
+          {
+            "scheme": "upto",
+            "network": "solana:EtWTRABZaYq6iMfeYKouRu166VU2xqa1",
+            "amount": "1200",
+            "asset": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+            "payTo": "H7SMMhA4Fn3ca1H6yMwuDTwJAHhNjbCvBNVJXh2k9W1r",
+            "maxTimeoutSeconds": 300,
+            "extra": {
+              "feePayer": "H9JRzBZnywitCFexhz2qd2EqqxPaVcEQPpbGbQw6myW",
+              "receiverAuthorizer": "566zUewfvDK74wm1YKSzToLfzKxy7jpETARgfDJtMrCD",
+              "withdrawDelay": 900,
+              "tokenProgram": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+              "recentBlockhash": "2pz7Ck6Z1bbdoLciWhTvHbQEmrEV62ginLtmQYoSwNcn",
+              "lastValidBlockHeight": "251",
+              "recentSlot": 101,
+              "transactionVersions": [
+                0
+              ]
+            }
+          }
+        ],
+        "problem": {
+          "type": "https://paymentauth.org/problems/invalid-challenge",
+          "title": "invalid-challenge",
+          "status": 402,
+          "detail": "the echoed challenge was not issued by this server or was altered"
+        }
+      }
+    },
+    {
+      "scenario": "5e mpp forged",
+      "name": "none of the forgeries moved money",
+      "ok": true
+    },
+    {
+      "scenario": "5f mpp replay",
+      "name": "the same open credential replayed is refused (channel already open) and moves no money",
+      "ok": true,
+      "detail": {
+        "x402Version": 2,
+        "error": "PAYMENT-SIGNATURE header is required",
+        "resource": {
+          "url": "http://127.0.0.1:38480/v1/chat/completions",
+          "description": "CUSP inference, metered per token",
+          "mimeType": "application/json"
+        },
+        "accepts": [
+          {
+            "scheme": "upto",
+            "network": "solana:EtWTRABZaYq6iMfeYKouRu166VU2xqa1",
+            "amount": "1200",
+            "asset": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+            "payTo": "H7SMMhA4Fn3ca1H6yMwuDTwJAHhNjbCvBNVJXh2k9W1r",
+            "maxTimeoutSeconds": 300,
+            "extra": {
+              "feePayer": "H9JRzBZnywitCFexhz2qd2EqqxPaVcEQPpbGbQw6myW",
+              "receiverAuthorizer": "566zUewfvDK74wm1YKSzToLfzKxy7jpETARgfDJtMrCD",
+              "withdrawDelay": 900,
+              "tokenProgram": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+              "recentBlockhash": "2pz7Ck6Z1bbdoLciWhTvHbQEmrEV62ginLtmQYoSwNcn",
+              "lastValidBlockHeight": "251",
+              "recentSlot": 101,
+              "transactionVersions": [
+                0
+              ]
+            }
+          }
+        ],
+        "problem": {
+          "type": "https://paymentauth.org/problems/verification-failed",
+          "title": "verification-failed",
+          "status": 402,
+          "detail": "this channel is already open (replayed open)"
+        }
+      }
+    },
+    {
+      "scenario": "5f mpp replay",
+      "name": "balances unchanged by the replay",
+      "ok": true
+    },
+    {
+      "scenario": "5d mpp own client",
+      "name": "close: settleAndSeal + distribute; the payee gets every metered micro-dollar, the client the rest",
+      "ok": true,
+      "detail": {
+        "closed": {
+          "closed": true,
+          "channel": "3aaLrAXxQjQk2ZoBkDbheq9Dr4qE7iEBAnn4KhVFeSCx",
+          "settled": "3150",
+          "refunded": "496850",
+          "signature": "4GioynLubkZSJSHLJcEjDvwfAPZvjQG61VPQZhKM8PS9FiEokd29PMenDoyBYD1vVHSoXqGTYZGZj1b33yic42CQ"
+        },
+        "payeeGot": "3150",
+        "clientPaid": "3150"
+      }
+    },
+    {
+      "scenario": "5d mpp own client",
+      "name": "after close the bearer proof no longer buys service",
+      "ok": true,
+      "detail": {
+        "x402Version": 2,
+        "error": "PAYMENT-SIGNATURE header is required",
+        "resource": {
+          "url": "http://127.0.0.1:38480/v1/chat/completions",
+          "description": "CUSP inference, metered per token",
+          "mimeType": "application/json"
+        },
+        "accepts": [
+          {
+            "scheme": "upto",
+            "network": "solana:EtWTRABZaYq6iMfeYKouRu166VU2xqa1",
+            "amount": "1200",
+            "asset": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+            "payTo": "H7SMMhA4Fn3ca1H6yMwuDTwJAHhNjbCvBNVJXh2k9W1r",
+            "maxTimeoutSeconds": 300,
+            "extra": {
+              "feePayer": "H9JRzBZnywitCFexhz2qd2EqqxPaVcEQPpbGbQw6myW",
+              "receiverAuthorizer": "566zUewfvDK74wm1YKSzToLfzKxy7jpETARgfDJtMrCD",
+              "withdrawDelay": 900,
+              "tokenProgram": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+              "recentBlockhash": "6nRKR5ZcB5i2jYkKXJEo7SxwhrWRgoodaMPyVJVvgCQE",
+              "lastValidBlockHeight": "252",
+              "recentSlot": 102,
+              "transactionVersions": [
+                0
+              ]
+            }
+          }
+        ],
+        "problem": {
+          "type": "https://paymentauth.org/problems/verification-failed",
+          "title": "verification-failed",
+          "status": 402,
+          "detail": "session is closed"
+        }
+      }
+    }
+  ],
+  "events": {
+    "standard": [
+      {
+        "at": 1797104951834,
+        "kind": "challenge",
+        "detail": {
+          "x402": true,
+          "mode": "standard",
+          "ceiling": "1550"
+        }
+      },
+      {
+        "at": 1797104951943,
+        "kind": "challenge",
+        "detail": {
+          "x402": true,
+          "mode": "standard",
+          "ceiling": "1750"
+        }
+      },
+      {
+        "at": 1797104952436,
+        "kind": "opened",
+        "protocol": "x402",
+        "channel": "8Z3JaEhw8cJeWQZuoxVUEzYfVD28XQpMHsS5FacGthPs",
+        "detail": {
+          "signature": "CzhqLmGkUws95xBpA3aehBhTqvCk2ohk6NnVxwACLifNtt7X45nNyrskZpinQr6eNuhmNrU4jWxdPL7BbyDKSBi",
+          "deposit": "1750",
+          "payer": "H6uae6ZSBA4iK3w9uKtUqAYc9QWpBkABvetWmwLrBASg"
+        }
+      },
+      {
+        "at": 1797104952437,
+        "kind": "admitted",
+        "protocol": "x402",
+        "channel": "8Z3JaEhw8cJeWQZuoxVUEzYfVD28XQpMHsS5FacGthPs",
+        "detail": {
+          "mode": "standard"
+        }
+      },
+      {
+        "at": 1797104952938,
+        "kind": "settled",
+        "protocol": "x402",
+        "channel": "8Z3JaEhw8cJeWQZuoxVUEzYfVD28XQpMHsS5FacGthPs",
+        "detail": {
+          "amount": "1750",
+          "refunded": "0",
+          "signature": "5k4rpG8i9tWdPyCtBG66gUxrsok4bmFbodcRSUyuZk3296qrEhRsTMjJ1w6vU82EWsx7k8skJL9fFxV26rnv8HC6"
+        }
+      },
+      {
+        "at": 1797104952996,
+        "kind": "challenge",
+        "detail": {
+          "x402": true,
+          "mode": "standard",
+          "ceiling": "1800"
+        }
+      },
+      {
+        "at": 1797104953466,
+        "kind": "opened",
+        "protocol": "mpp",
+        "channel": "BYqB4yTNFr2YEyoVj5N5vkNqk54LC2z4gLg52NT8PkEA",
+        "detail": {
+          "signature": "4SDbwyqHQZoxML6iijEVkj2ujazC3ZnLuPv6gzbqJ5hELmm2xmCVSf8AedRhsfPTUkWemPnDpLnZRguFbbcGA26A",
+          "deposit": "1000000",
+          "payer": "E52gk6t8982BFPgoGEQJ9TGFfi9xy742Go7VTdP8ADuj"
+        }
+      },
+      {
+        "at": 1797104953466,
+        "kind": "admitted",
+        "protocol": "mpp",
+        "channel": "BYqB4yTNFr2YEyoVj5N5vkNqk54LC2z4gLg52NT8PkEA",
+        "detail": {
+          "mode": "standard"
+        }
+      },
+      {
+        "at": 1797104953472,
+        "kind": "served",
+        "protocol": "mpp",
+        "channel": "BYqB4yTNFr2YEyoVj5N5vkNqk54LC2z4gLg52NT8PkEA",
+        "detail": {
+          "charged": "1800",
+          "spent": "1800",
+          "url": "http://127.0.0.1:38480/v1/chat/completions"
+        }
+      },
+      {
+        "at": 1797104955505,
+        "kind": "challenge",
+        "detail": {
+          "x402": true,
+          "mode": "standard",
+          "ceiling": "1650"
+        }
+      },
+      {
+        "at": 1797104955735,
+        "kind": "opened",
+        "protocol": "x402",
+        "channel": "DrEdExZJDnfpoGFQdDKG1hXaJWFyciQaFS7iiwRKyQET",
+        "detail": {
+          "signature": "2iihormuUABaGPnuoHyqp7fbArAnbf9c9ALQ5wTirkYy3hPMBNcED8NV2pNNfPstGtJBFptsjHbWbxbfUpv3CQjP",
+          "deposit": "1650",
+          "payer": "8tRaYUmhrguZs8tGxSyhRgBQzUo3wEtKJa2rTUm3yhet"
+        }
+      },
+      {
+        "at": 1797104955735,
+        "kind": "admitted",
+        "protocol": "x402",
+        "channel": "DrEdExZJDnfpoGFQdDKG1hXaJWFyciQaFS7iiwRKyQET",
+        "detail": {
+          "mode": "standard"
+        }
+      },
+      {
+        "at": 1797104956182,
+        "kind": "settled",
+        "protocol": "x402",
+        "channel": "DrEdExZJDnfpoGFQdDKG1hXaJWFyciQaFS7iiwRKyQET",
+        "detail": {
+          "amount": "1650",
+          "refunded": "0",
+          "signature": "6S3mmcDx1Dmv4MfcgB7c65zGpssVVo9YjeGF3qg8udQ2MXBSDu2bSxGTkiouMwEeJzP6r9PBo1VeYBfLFGcwAk3"
+        }
+      },
+      {
+        "at": 1797104956234,
+        "kind": "challenge",
+        "detail": {
+          "x402": true,
+          "mode": "standard",
+          "ceiling": "1300"
+        }
+      },
+      {
+        "at": 1797104956662,
+        "kind": "opened",
+        "protocol": "x402",
+        "channel": "CNEmm6if2quRMxyPay9H1SLfoF9KuKspKMKrWtp1ip3a",
+        "detail": {
+          "signature": "WYXYBz7tz9VasvE5JAGASMVAUBnLqEG6QJij2abWu8RxZeXQwA5vAuaUFny3JTaTW9sTeZwWaFjtEumwCLDUSuc",
+          "deposit": "1300",
+          "payer": "7T3gHB4tvC1HMXcwhQdAfuVjjbFGTpdwqRB3AMpTpZvW"
+        }
+      },
+      {
+        "at": 1797104956662,
+        "kind": "admitted",
+        "protocol": "x402",
+        "channel": "CNEmm6if2quRMxyPay9H1SLfoF9KuKspKMKrWtp1ip3a",
+        "detail": {
+          "mode": "standard"
+        }
+      },
+      {
+        "at": 1797104957177,
+        "kind": "settled",
+        "protocol": "x402",
+        "channel": "CNEmm6if2quRMxyPay9H1SLfoF9KuKspKMKrWtp1ip3a",
+        "detail": {
+          "amount": "1300",
+          "refunded": "0",
+          "signature": "25geGt6Df9sTbuX2gsb8AK2UreUW1W185G23jEvmNVDyG8V22wmoyn25PEf1gehptAdA62nuS25kPXT4Yms232yF"
+        }
+      },
+      {
+        "at": 1797104957212,
+        "kind": "refused",
+        "protocol": "x402",
+        "channel": "CNEmm6if2quRMxyPay9H1SLfoF9KuKspKMKrWtp1ip3a",
+        "detail": {
+          "code": "invalid_upto_svm_channel_already_open",
+          "detail": "this authorization's channel already exists (replay or out-of-band open)"
+        }
+      },
+      {
+        "at": 1797104957214,
+        "kind": "challenge",
+        "detail": {
+          "x402": true,
+          "mode": "standard",
+          "ceiling": "1300"
+        }
+      },
+      {
+        "at": 1797104957232,
+        "kind": "challenge",
+        "detail": {
+          "x402": true,
+          "mode": "standard",
+          "ceiling": "1200"
+        }
+      },
+      {
+        "at": 1797104957249,
+        "kind": "refused",
+        "protocol": "x402",
+        "detail": {
+          "code": "invalid_upto_svm_amount_mismatch",
+          "detail": "authorization is for 3600 (deposit 3600); this request's ceiling is 1200"
+        }
+      },
+      {
+        "at": 1797104957251,
+        "kind": "challenge",
+        "detail": {
+          "x402": true,
+          "mode": "standard",
+          "ceiling": "1200"
+        }
+      },
+      {
+        "at": 1797104957271,
+        "kind": "challenge",
+        "detail": {
+          "x402": true,
+          "mode": "standard",
+          "ceiling": "1150"
+        }
+      },
+      {
+        "at": 1797104957289,
+        "kind": "refused",
+        "protocol": "x402",
+        "detail": {
+          "code": "invalid_open_transaction:bad_payer_signature",
+          "detail": "the payer's signature is missing or invalid"
+        }
+      },
+      {
+        "at": 1797104957291,
+        "kind": "challenge",
+        "detail": {
+          "x402": true,
+          "mode": "standard",
+          "ceiling": "1150"
+        }
+      },
+      {
+        "at": 1797104957328,
+        "kind": "refused",
+        "protocol": "x402",
+        "detail": {
+          "code": "invalid_open_transaction",
+          "detail": "distribution is not 100% to payTo"
+        }
+      },
+      {
+        "at": 1797104957329,
+        "kind": "challenge",
+        "detail": {
+          "x402": true,
+          "mode": "standard",
+          "ceiling": "1150"
+        }
+      },
+      {
+        "at": 1797104957359,
+        "kind": "refused",
+        "protocol": "x402",
+        "detail": {
+          "code": "invalid_payment_requirements",
+          "detail": "accepted extra.withdrawDelay does not match CUSP's requirements"
+        }
+      },
+      {
+        "at": 1797104957361,
+        "kind": "challenge",
+        "detail": {
+          "x402": true,
+          "mode": "standard",
+          "ceiling": "1150"
+        }
+      },
+      {
+        "at": 1797104957378,
+        "kind": "challenge",
+        "detail": {
+          "x402": true,
+          "mode": "standard",
+          "ceiling": "1200"
+        }
+      },
+      {
+        "at": 1797104957617,
+        "kind": "opened",
+        "protocol": "mpp",
+        "channel": "3aaLrAXxQjQk2ZoBkDbheq9Dr4qE7iEBAnn4KhVFeSCx",
+        "detail": {
+          "signature": "cTPjA2wMuPLSBfnke4BC1uCToCSHxNhRSZp79z6qxV8w8y9KEcJzNz8UTN7gqBq6hGKXoFp3bzqgjS6YkjM2Ta2",
+          "deposit": "500000",
+          "payer": "7T3gHB4tvC1HMXcwhQdAfuVjjbFGTpdwqRB3AMpTpZvW"
+        }
+      },
+      {
+        "at": 1797104957617,
+        "kind": "admitted",
+        "protocol": "mpp",
+        "channel": "3aaLrAXxQjQk2ZoBkDbheq9Dr4qE7iEBAnn4KhVFeSCx",
+        "detail": {
+          "mode": "standard"
+        }
+      },
+      {
+        "at": 1797104957620,
+        "kind": "served",
+        "protocol": "mpp",
+        "channel": "3aaLrAXxQjQk2ZoBkDbheq9Dr4qE7iEBAnn4KhVFeSCx",
+        "detail": {
+          "charged": "1200",
+          "spent": "1200",
+          "url": "http://127.0.0.1:38480/v1/chat/completions"
+        }
+      },
+      {
+        "at": 1797104957624,
+        "kind": "served",
+        "protocol": "mpp",
+        "channel": "3aaLrAXxQjQk2ZoBkDbheq9Dr4qE7iEBAnn4KhVFeSCx",
+        "detail": {
+          "charged": "1200",
+          "spent": "2400",
+          "url": "http://127.0.0.1:38480/v1/chat/completions"
+        }
+      },
+      {
+        "at": 1797104957628,
+        "kind": "served",
+        "protocol": "mpp",
+        "channel": "3aaLrAXxQjQk2ZoBkDbheq9Dr4qE7iEBAnn4KhVFeSCx",
+        "detail": {
+          "charged": "750",
+          "spent": "3150",
+          "url": "http://127.0.0.1:38480/v1/chat/completions"
+        }
+      },
+      {
+        "at": 1797104957643,
+        "kind": "refused",
+        "protocol": "mpp",
+        "channel": "3aaLrAXxQjQk2ZoBkDbheq9Dr4qE7iEBAnn4KhVFeSCx",
+        "detail": {
+          "code": "verification-failed",
+          "detail": "bearer proof is not the one bound to this channel at open"
+        }
+      },
+      {
+        "at": 1797104957645,
+        "kind": "challenge",
+        "detail": {
+          "x402": true,
+          "mode": "standard",
+          "ceiling": "1200"
+        }
+      },
+      {
+        "at": 1797104957647,
+        "kind": "refused",
+        "protocol": "mpp",
+        "channel": "3aaLrAXxQjQk2ZoBkDbheq9Dr4qE7iEBAnn4KhVFeSCx",
+        "detail": {
+          "code": "verification-failed",
+          "detail": "session bearer proof signature is invalid"
+        }
+      },
+      {
+        "at": 1797104957649,
+        "kind": "challenge",
+        "detail": {
+          "x402": true,
+          "mode": "standard",
+          "ceiling": "1200"
+        }
+      },
+      {
+        "at": 1797104957651,
+        "kind": "refused",
+        "protocol": "mpp",
+        "detail": {
+          "code": "invalid-challenge",
+          "detail": "the echoed challenge was not issued by this server or was altered"
+        }
+      },
+      {
+        "at": 1797104957652,
+        "kind": "challenge",
+        "detail": {
+          "x402": true,
+          "mode": "standard",
+          "ceiling": "1200"
+        }
+      },
+      {
+        "at": 1797104957682,
+        "kind": "refused",
+        "protocol": "mpp",
+        "channel": "3aaLrAXxQjQk2ZoBkDbheq9Dr4qE7iEBAnn4KhVFeSCx",
+        "detail": {
+          "code": "verification-failed",
+          "detail": "this channel is already open (replayed open)"
+        }
+      },
+      {
+        "at": 1797104957684,
+        "kind": "challenge",
+        "detail": {
+          "x402": true,
+          "mode": "standard",
+          "ceiling": "1200"
+        }
+      },
+      {
+        "at": 1797104958102,
+        "kind": "closed",
+        "protocol": "mpp",
+        "channel": "3aaLrAXxQjQk2ZoBkDbheq9Dr4qE7iEBAnn4KhVFeSCx",
+        "detail": {
+          "settled": "3150",
+          "signature": "4GioynLubkZSJSHLJcEjDvwfAPZvjQG61VPQZhKM8PS9FiEokd29PMenDoyBYD1vVHSoXqGTYZGZj1b33yic42CQ"
+        }
+      },
+      {
+        "at": 1797104958117,
+        "kind": "refused",
+        "protocol": "mpp",
+        "channel": "3aaLrAXxQjQk2ZoBkDbheq9Dr4qE7iEBAnn4KhVFeSCx",
+        "detail": {
+          "code": "verification-failed",
+          "detail": "session is closed"
+        }
+      },
+      {
+        "at": 1797104958119,
+        "kind": "challenge",
+        "detail": {
+          "x402": true,
+          "mode": "standard",
+          "ceiling": "1200"
+        }
+      }
+    ],
+    "strict": [
+      {
+        "at": 1797104951841,
+        "kind": "challenge",
+        "detail": {
+          "x402": false,
+          "mode": "strict",
+          "ceiling": "1550"
+        }
+      },
+      {
+        "at": 1797104954041,
+        "kind": "challenge",
+        "detail": {
+          "x402": false,
+          "mode": "strict",
+          "ceiling": "1800"
+        }
+      },
+      {
+        "at": 1797104954495,
+        "kind": "opened",
+        "protocol": "mpp",
+        "channel": "5Dyot8E9rfEtZofUAK3Juh79r5jTppMdP9obYuqirQ44",
+        "detail": {
+          "signature": "42tySY6sxttxRPhzKdYtmswvhwDt6mS37XvM1r6zXYy8qTzf6U6xRhQ5s4LCHB3UDmrsfDcyFc4Gj7a3jWY6jtiQ",
+          "deposit": "1000000",
+          "payer": "4VqphyVpVLYNNwhYyEakEK4bG2NiSh9L8acxFCox8rVa"
+        }
+      },
+      {
+        "at": 1797104954495,
+        "kind": "admitted",
+        "protocol": "mpp",
+        "channel": "5Dyot8E9rfEtZofUAK3Juh79r5jTppMdP9obYuqirQ44",
+        "detail": {
+          "mode": "strict"
+        }
+      },
+      {
+        "at": 1797104954499,
+        "kind": "served",
+        "protocol": "mpp",
+        "channel": "5Dyot8E9rfEtZofUAK3Juh79r5jTppMdP9obYuqirQ44",
+        "detail": {
+          "charged": "1800",
+          "spent": "1800",
+          "url": "http://127.0.0.1:38481/v1/chat/completions"
+        }
+      }
+    ]
+  },
+  "settler": {
+    "standard": [
+      {
+        "at": 1797104952938,
+        "kind": "sealed_with_voucher",
+        "channel": "8Z3JaEhw8cJeWQZuoxVUEzYfVD28XQpMHsS5FacGthPs",
+        "detail": {
+          "cumulative": "1750",
+          "signature": "5k4rpG8i9tWdPyCtBG66gUxrsok4bmFbodcRSUyuZk3296qrEhRsTMjJ1w6vU82EWsx7k8skJL9fFxV26rnv8HC6",
+          "cooperative": true
+        }
+      },
+      {
+        "at": 1797104952938,
+        "kind": "distributed",
+        "channel": "8Z3JaEhw8cJeWQZuoxVUEzYfVD28XQpMHsS5FacGthPs",
+        "detail": {
+          "signature": "5k4rpG8i9tWdPyCtBG66gUxrsok4bmFbodcRSUyuZk3296qrEhRsTMjJ1w6vU82EWsx7k8skJL9fFxV26rnv8HC6"
+        }
+      },
+      {
+        "at": 1797104953979,
+        "kind": "sealed_with_voucher",
+        "channel": "BYqB4yTNFr2YEyoVj5N5vkNqk54LC2z4gLg52NT8PkEA",
+        "detail": {
+          "cumulative": "1800",
+          "signature": "3m5d6wYGvVHtTMbPZjaxzoNjBq1NERBuadytcthLLRwnG5HuWzy9XbjHpA9wbMuVWiiRfcqFezEh7gEvVMKNmqpv",
+          "cooperative": true
+        }
+      },
+      {
+        "at": 1797104953979,
+        "kind": "distributed",
+        "channel": "BYqB4yTNFr2YEyoVj5N5vkNqk54LC2z4gLg52NT8PkEA",
+        "detail": {
+          "signature": "3m5d6wYGvVHtTMbPZjaxzoNjBq1NERBuadytcthLLRwnG5HuWzy9XbjHpA9wbMuVWiiRfcqFezEh7gEvVMKNmqpv"
+        }
+      },
+      {
+        "at": 1797104956182,
+        "kind": "sealed_with_voucher",
+        "channel": "DrEdExZJDnfpoGFQdDKG1hXaJWFyciQaFS7iiwRKyQET",
+        "detail": {
+          "cumulative": "1650",
+          "signature": "6S3mmcDx1Dmv4MfcgB7c65zGpssVVo9YjeGF3qg8udQ2MXBSDu2bSxGTkiouMwEeJzP6r9PBo1VeYBfLFGcwAk3",
+          "cooperative": true
+        }
+      },
+      {
+        "at": 1797104956182,
+        "kind": "distributed",
+        "channel": "DrEdExZJDnfpoGFQdDKG1hXaJWFyciQaFS7iiwRKyQET",
+        "detail": {
+          "signature": "6S3mmcDx1Dmv4MfcgB7c65zGpssVVo9YjeGF3qg8udQ2MXBSDu2bSxGTkiouMwEeJzP6r9PBo1VeYBfLFGcwAk3"
+        }
+      },
+      {
+        "at": 1797104957177,
+        "kind": "sealed_with_voucher",
+        "channel": "CNEmm6if2quRMxyPay9H1SLfoF9KuKspKMKrWtp1ip3a",
+        "detail": {
+          "cumulative": "1300",
+          "signature": "25geGt6Df9sTbuX2gsb8AK2UreUW1W185G23jEvmNVDyG8V22wmoyn25PEf1gehptAdA62nuS25kPXT4Yms232yF",
+          "cooperative": true
+        }
+      },
+      {
+        "at": 1797104957177,
+        "kind": "distributed",
+        "channel": "CNEmm6if2quRMxyPay9H1SLfoF9KuKspKMKrWtp1ip3a",
+        "detail": {
+          "signature": "25geGt6Df9sTbuX2gsb8AK2UreUW1W185G23jEvmNVDyG8V22wmoyn25PEf1gehptAdA62nuS25kPXT4Yms232yF"
+        }
+      },
+      {
+        "at": 1797104958102,
+        "kind": "sealed_with_voucher",
+        "channel": "3aaLrAXxQjQk2ZoBkDbheq9Dr4qE7iEBAnn4KhVFeSCx",
+        "detail": {
+          "cumulative": "3150",
+          "signature": "4GioynLubkZSJSHLJcEjDvwfAPZvjQG61VPQZhKM8PS9FiEokd29PMenDoyBYD1vVHSoXqGTYZGZj1b33yic42CQ",
+          "cooperative": true
+        }
+      },
+      {
+        "at": 1797104958102,
+        "kind": "distributed",
+        "channel": "3aaLrAXxQjQk2ZoBkDbheq9Dr4qE7iEBAnn4KhVFeSCx",
+        "detail": {
+          "signature": "4GioynLubkZSJSHLJcEjDvwfAPZvjQG61VPQZhKM8PS9FiEokd29PMenDoyBYD1vVHSoXqGTYZGZj1b33yic42CQ"
+        }
+      }
+    ],
+    "strict": [
+      {
+        "at": 1797104955060,
+        "kind": "sealed_with_voucher",
+        "channel": "5Dyot8E9rfEtZofUAK3Juh79r5jTppMdP9obYuqirQ44",
+        "detail": {
+          "cumulative": "1800",
+          "signature": "4udQ6JXpNUpgDGUs52fdtoxNDa3W1ej5ZFUjvgZrJ7VuQSYVJ4s7anypEGAo1zW16Dawvj19FUhsBa9ehoNqKBKP",
+          "cooperative": true
+        }
+      },
+      {
+        "at": 1797104955060,
+        "kind": "distributed",
+        "channel": "5Dyot8E9rfEtZofUAK3Juh79r5jTppMdP9obYuqirQ44",
+        "detail": {
+          "signature": "4udQ6JXpNUpgDGUs52fdtoxNDa3W1ej5ZFUjvgZrJ7VuQSYVJ4s7anypEGAo1zW16Dawvj19FUhsBa9ehoNqKBKP"
+        }
+      }
+    ]
+  }
+}

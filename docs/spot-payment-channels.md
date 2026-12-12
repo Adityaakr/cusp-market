@@ -8,6 +8,7 @@ CUSP's spot lane takes buyer payments through the Solana Foundation payment-chan
 | `gateway/src/spot/admission.ts` | The admission check the gateway runs before metering on a channel |
 | `gateway/src/spot/settler.ts` | Keeps the best voucher per channel; settles on a threshold or a time ceiling; answers `requestClose` with `settleAndSeal` and `distribute` |
 | `gateway/src/spot/harness.ts`, `scripts/sf-channels.sh` | The localnet harness |
+| `gateway/src/spot/front-door.ts`, `x402-upto.ts`, `mpp-session.ts`, `scripts/sf-front-door.sh` | The 402 front door (x402 `upto`, MPP `session`) and its localnet e2e; see `docs/solana-ai.md` |
 
 ## Why admission exists
 
@@ -39,3 +40,5 @@ A read-only `getProgramAccounts` on 2026-12-12 (context slot 480,335,813) return
 | USDC | 176 |
 
 Most existing channels use splits and a 15-minute grace. If CUSP requires empty splits and a long grace, wallets and agents that already open x402/MPP channels will open channels CUSP refuses. That cost belongs in the K1 discussion: admission could accept splits whose recipients are all on an allow-list, and a short grace if the settler's ceiling is shorter than the grace.
+
+That relaxation now exists as the `standard` admission mode (`CUSP_SPOT_ADMISSION`, the K1 switch). Measured on this snapshot, `strict` admits 0 channel shapes and `standard` 147 of 219. The localnet proof shows every loss case above still refused under `standard`. Both are in `docs/solana-ai.md`, together with the 402 front door that lets x402 and MPP clients pay without a CUSP account.

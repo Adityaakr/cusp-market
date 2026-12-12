@@ -1,0 +1,278 @@
+{
+  "program": "CHNLxYvVA28MJP9PrFuDXccuoGXAx7jBacfLEkahyGsX",
+  "soSha256": "e85f751cc886752d63d054c365bdd747d996f22dd48c30f3f1060532b2b25e17",
+  "rpc": "http://127.0.0.1:38999",
+  "mode": {
+    "mode": "standard",
+    "settleCeilingSecs": 600,
+    "graceMarginSecs": 120,
+    "minPayoutShareBps": 9500,
+    "allowedSplitRecipients": [
+      "BjPyw7EJ3gvaSTBecBh1rfoa4pam2cYXTGNzYfkissVd"
+    ]
+  },
+  "passed": 24,
+  "failed": 0,
+  "checks": [
+    {
+      "scenario": "program",
+      "name": "binary sha256 matches the mainnet dump pinned in the SDK",
+      "ok": true,
+      "detail": {
+        "soHash": "e85f751cc886752d63d054c365bdd747d996f22dd48c30f3f1060532b2b25e17"
+      }
+    },
+    {
+      "scenario": "program",
+      "name": "the validator has the program executable at CHNL…",
+      "ok": true
+    },
+    {
+      "scenario": "config",
+      "name": "the settler fits the policy: unsettled age + tick ≤ settle ceiling < grace floor",
+      "ok": true,
+      "detail": {
+        "ceiling": 600,
+        "floor": 720
+      }
+    },
+    {
+      "scenario": "config",
+      "name": "a settler slower than the ceiling is refused at startup",
+      "ok": true
+    },
+    {
+      "scenario": "A x402 upto shape",
+      "name": "admitted: zero-share payee seat, 100% to CUSP's payout, 900 s grace",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "scenario": "A x402 upto shape",
+      "name": "during the 900 s grace the buyer cannot seal and walk away",
+      "ok": true,
+      "detail": {
+        "error": 2201
+      }
+    },
+    {
+      "scenario": "A x402 upto shape",
+      "name": "the settler answers the close with settleAndSeal + distribute on its next tick",
+      "ok": true,
+      "detail": {
+        "kinds": [
+          "close_requested",
+          "sealed_with_voucher",
+          "distributed"
+        ],
+        "ms": 1027
+      }
+    },
+    {
+      "scenario": "A x402 upto shape",
+      "name": "distribute pays the vouchered 2.30 USDC to payTo and refunds the buyer 7.70",
+      "ok": true,
+      "detail": {
+        "payoutGot": "2300000",
+        "buyerGot": "7700000"
+      }
+    },
+    {
+      "scenario": "A x402 upto shape",
+      "name": "the zero-share payee seat receives nothing",
+      "ok": true
+    },
+    {
+      "scenario": "B MPP shape + 1% fee",
+      "name": "admitted: payee = CUSP, 1% to the allow-listed fee account, 900 s grace",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "scenario": "B MPP shape + 1% fee",
+      "name": "closeNow seals and distributes in one transaction",
+      "ok": true,
+      "detail": {
+        "settled": "4000000",
+        "status": "Distributed"
+      }
+    },
+    {
+      "scenario": "B MPP shape + 1% fee",
+      "name": "of 4.00 USDC: payee 3.96, fee 0.04, buyer refunded 6.00",
+      "ok": true,
+      "detail": {
+        "payee": "3960000",
+        "fee": "40000",
+        "buyer": "6000000"
+      }
+    },
+    {
+      "scenario": "C self-splits",
+      "name": "refused: the buyer is not an allow-listed recipient, and the payout share is 1%",
+      "ok": true,
+      "detail": [
+        "split_recipient_not_allowed",
+        "payee_share_too_low"
+      ]
+    },
+    {
+      "scenario": "C self-splits",
+      "name": "the loss it prevents: of 5.00 USDC settled, the payee gets 0.05 and the buyer 4.95",
+      "ok": true,
+      "detail": {
+        "payee": "50000",
+        "buyer": "4950000"
+      }
+    },
+    {
+      "scenario": "D one-second grace",
+      "name": "refused: grace below settle ceiling + margin (720 s)",
+      "ok": true,
+      "detail": [
+        "grace_too_short"
+      ]
+    },
+    {
+      "scenario": "D one-second grace",
+      "name": "the loss it prevents: the buyer recovers the full 10.00 USDC over a 4.00 USDC voucher",
+      "ok": true,
+      "detail": {
+        "buyerGot": "10000000"
+      }
+    },
+    {
+      "scenario": "D one-second grace",
+      "name": "the settler reports the 4.00 USDC it can no longer collect",
+      "ok": true,
+      "detail": {
+        "settled": "0",
+        "heldUpTo": "4000000",
+        "lost": "4000000"
+      }
+    },
+    {
+      "scenario": "E 719 s grace",
+      "name": "refused: 719 s < 600 s ceiling + 120 s margin",
+      "ok": true,
+      "detail": [
+        "grace_too_short"
+      ]
+    },
+    {
+      "scenario": "F wrong payee",
+      "name": "refused: payee is not CUSP's K1 payee (and its remainder is not CUSP's payout)",
+      "ok": true,
+      "detail": [
+        "wrong_payee",
+        "split_recipient_not_allowed",
+        "payee_share_too_low"
+      ]
+    },
+    {
+      "scenario": "G look-alike mint",
+      "name": "refused: a 6-decimal mint that is not USDC",
+      "ok": true,
+      "detail": [
+        "wrong_mint"
+      ]
+    },
+    {
+      "scenario": "H unregistered signer",
+      "name": "refused: the voucher signer is not CUSP's operator",
+      "ok": true,
+      "detail": [
+        "unexpected_signer"
+      ]
+    },
+    {
+      "scenario": "I fee above the floor",
+      "name": "refused: 6% to the fee account leaves CUSP 94% < 95%",
+      "ok": true,
+      "detail": [
+        "payee_share_too_low"
+      ]
+    },
+    {
+      "scenario": "J unverified preimage",
+      "name": "refused: a claimed preimage that does not hash to the channel's distribution hash",
+      "ok": true,
+      "detail": [
+        "splits_unverified"
+      ]
+    },
+    {
+      "scenario": "J unverified preimage",
+      "name": "refused: splits with no preimage at all",
+      "ok": true,
+      "detail": [
+        "splits_unverified"
+      ]
+    }
+  ],
+  "settlerEvents": [
+    {
+      "at": 1797104928568,
+      "kind": "close_requested",
+      "channel": "8YhAuYzbEb3hzyKKGTosVXreyaDrjoqoMeEtaYt4751S",
+      "detail": {
+        "closureStartedAt": 1797104927,
+        "sealableAfter": 1797105827,
+        "unsettled": "2300000"
+      }
+    },
+    {
+      "at": 1797104929080,
+      "kind": "sealed_with_voucher",
+      "channel": "8YhAuYzbEb3hzyKKGTosVXreyaDrjoqoMeEtaYt4751S",
+      "detail": {
+        "cumulative": "2300000",
+        "signature": "4cgoTNHcoaJtSk7BHUaDkLv2FdnR5fTbbxdrrALmNPmtFZ3ci91H2GemvQGrqRd74XEo1Abfx3JgyYHDUGQLTDGE"
+      }
+    },
+    {
+      "at": 1797104929593,
+      "kind": "distributed",
+      "channel": "8YhAuYzbEb3hzyKKGTosVXreyaDrjoqoMeEtaYt4751S",
+      "detail": {
+        "signature": "4pH6DTkPYafeVTrW3bc1f1TyvPMLXXCSKDFjLd41RDnwKqSnRyKFXQZt9KpdSx7xmbP9BLqVoiok661v11m25rE3"
+      }
+    },
+    {
+      "at": 1797104930519,
+      "kind": "sealed_with_voucher",
+      "channel": "HFThzwTK388Td4pJn5Trj8ZWW8vhDUfjHphuDMzwo4F",
+      "detail": {
+        "cumulative": "4000000",
+        "signature": "kKVxqVD39MYbbScEo3uGL55fKh8PHW8REfoZb543CzV6HfnxT4gbwWeGp3JHd6H2TigYTq5YE1foGg2xevBdpQK",
+        "cooperative": true
+      }
+    },
+    {
+      "at": 1797104930519,
+      "kind": "distributed",
+      "channel": "HFThzwTK388Td4pJn5Trj8ZWW8vhDUfjHphuDMzwo4F",
+      "detail": {
+        "signature": "kKVxqVD39MYbbScEo3uGL55fKh8PHW8REfoZb543CzV6HfnxT4gbwWeGp3JHd6H2TigYTq5YE1foGg2xevBdpQK"
+      }
+    },
+    {
+      "at": 1797104936404,
+      "kind": "lost_vouchers",
+      "channel": "9qFV7cLXASfB2snbGRQfymQZFpih4te7jG7qVn9CcBnv",
+      "detail": {
+        "settled": "0",
+        "heldUpTo": "4000000",
+        "lost": "4000000"
+      }
+    },
+    {
+      "at": 1797104936911,
+      "kind": "distributed",
+      "channel": "9qFV7cLXASfB2snbGRQfymQZFpih4te7jG7qVn9CcBnv",
+      "detail": {
+        "signature": "rMZhVZS6UD4ToY3iAkQqbDqgPFD2JgSv6stfcS2UetYSPvGDHYTP22QP3dX9836SGRhKuXpuLLCMa63kf7Mmi2m"
+      }
+    }
+  ]
+}
