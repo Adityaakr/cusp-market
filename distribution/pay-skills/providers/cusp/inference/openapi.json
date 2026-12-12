@@ -1,0 +1,349 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "CUSP inference",
+    "version": "v1",
+    "description": "OpenAI-compatible chat completions served by bonded providers on CUSP, the forward market for LLM inference on Solana. Every response carries a provider-signed receipt (x-cusp-receipt) that a client can verify against the chain: registered receipt key, reference weights, request and response hashes, token counts."
+  },
+  "servers": [
+    {
+      "url": "https://gateway.cusp.invalid"
+    }
+  ],
+  "tags": [
+    {
+      "name": "openai"
+    },
+    {
+      "name": "cusp"
+    }
+  ],
+  "paths": {
+    "/v1/chat/completions": {
+      "post": {
+        "operationId": "cusp.chatCompletions",
+        "summary": "Create a chat completion on a CUSP model",
+        "tags": [
+          "openai"
+        ],
+        "description": "OpenAI-compatible chat completion. Paid per token from the response usage block: x402 upto or an MPP session, both settled on the Solana Foundation payment-channels program in USDC. Streaming is not supported yet.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "example": {
+                "model": "Qwen/Qwen3-8B",
+                "messages": [
+                  {
+                    "role": "user",
+                    "content": "Explain a forward market for inference in two sentences."
+                  }
+                ],
+                "max_tokens": 128
+              },
+              "schema": {
+                "$ref": "#/components/schemas/ChatCompletionRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The completion, with usage and the CUSP receipt.",
+            "headers": {
+              "x-cusp-receipt": {
+                "description": "Base64 JSON of the provider-signed receipt",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "x-cusp-paid-channel": {
+                "description": "The CUSP channel that paid the provider",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChatCompletionResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "402": {
+            "description": "Payment required: an x402 upto or MPP session challenge."
+          },
+          "404": {
+            "description": "The model is not registered on CUSP.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "x-pay-metering": {
+          "schemes": [
+            "x402-upto",
+            "mpp-session"
+          ],
+          "upto": {
+            "max_usd": 0.05,
+            "missing_usage": "refund",
+            "response_body": {
+              "mode": "buffer",
+              "max_bytes": 4194304
+            }
+          },
+          "dimensions": [
+            {
+              "direction": "input",
+              "unit": "tokens",
+              "scale": 1000000,
+              "tiers": [
+                {
+                  "price_usd": 0.5,
+                  "notes": "CUSP meters prompt and completion tokens at one spot price; set by the gateway operator at launch."
+                }
+              ]
+            },
+            {
+              "direction": "output",
+              "unit": "tokens",
+              "scale": 1000000,
+              "tiers": [
+                {
+                  "price_usd": 0.5
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    "/v1/models": {
+      "get": {
+        "operationId": "cusp.models",
+        "summary": "List the models served on CUSP",
+        "tags": [
+          "openai"
+        ],
+        "description": "Free. Registered models with their reference weights hash.",
+        "responses": {
+          "200": {
+            "description": "OpenAI-style model list.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "object": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "object": {
+                            "type": "string"
+                          },
+                          "owned_by": {
+                            "type": "string"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/cusp/market": {
+      "get": {
+        "operationId": "cusp.market",
+        "summary": "Read the CUSP market snapshot and forward curve",
+        "tags": [
+          "cusp"
+        ],
+        "description": "Free. Models, providers with their CUSP Score inputs, live blocks, resale listings and the CUSP Curve (forward prices by delivery month).",
+        "responses": {
+          "200": {
+            "description": "Market snapshot.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "ChatMessage": {
+        "type": "object",
+        "required": [
+          "role",
+          "content"
+        ],
+        "properties": {
+          "role": {
+            "type": "string",
+            "enum": [
+              "system",
+              "user",
+              "assistant"
+            ],
+            "description": "Who wrote the message"
+          },
+          "content": {
+            "type": "string",
+            "description": "The message text"
+          }
+        }
+      },
+      "ChatCompletionRequest": {
+        "type": "object",
+        "required": [
+          "model",
+          "messages"
+        ],
+        "properties": {
+          "model": {
+            "type": "string",
+            "description": "A model id registered on CUSP"
+          },
+          "messages": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "$ref": "#/components/schemas/ChatMessage"
+            },
+            "description": "The conversation so far, oldest first"
+          },
+          "max_tokens": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "temperature": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 2
+          },
+          "seed": {
+            "type": "integer"
+          },
+          "stream": {
+            "type": "boolean",
+            "enum": [
+              false
+            ]
+          }
+        }
+      },
+      "ChatCompletionResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "object": {
+            "type": "string"
+          },
+          "created": {
+            "type": "integer"
+          },
+          "model": {
+            "type": "string"
+          },
+          "choices": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "index": {
+                  "type": "integer"
+                },
+                "message": {
+                  "$ref": "#/components/schemas/ChatMessage"
+                },
+                "finish_reason": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "usage": {
+            "type": "object",
+            "properties": {
+              "prompt_tokens": {
+                "type": "integer"
+              },
+              "completion_tokens": {
+                "type": "integer"
+              },
+              "total_tokens": {
+                "type": "integer"
+              }
+            }
+          },
+          "cusp": {
+            "type": "object",
+            "description": "The provider-signed receipt and the channel that paid",
+            "properties": {
+              "receipt": {
+                "type": "object"
+              },
+              "channel": {
+                "type": "string"
+              },
+              "provider": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      },
+      "ErrorResponse": {
+        "type": "object",
+        "properties": {
+          "error": {
+            "type": "object",
+            "properties": {
+              "message": {
+                "type": "string"
+              },
+              "type": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}
