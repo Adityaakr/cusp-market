@@ -1,0 +1,65 @@
+# pay gate paywall for CUSP (pay CLI v0.30.0, github.com/solana-foundation/pay @ dba98b8).
+#
+# Puts an x402 `upto` 402 front door in front of CUSP's OpenAI-compatible endpoint, so any pay.sh client
+# (`pay curl`, `pay claude`, `pay codex`, pay's MCP server) buys CUSP inference per call with no account:
+#
+#   pay client --402 / x402 upto (USDC)--> pay gate (this file) --> house buyer --> CUSP gateway --> provider
+#
+# The upstream is CUSP's house buyer (agents/src/pay/house-buyer.ts), which pays the CUSP gateway from claims it
+# bought on the forward market and verifies every provider receipt on chain. scripts/pay-sh-demo.sh runs the whole
+# path on a local validator plus a local Surfpool; it never touches mainnet.
+#
+#   CUSP_HOUSE_URL=http://127.0.0.1:18300 pay --sandbox gate api distribution/pay/cusp-gate.yml --no-register
+#
+# Pricing: CUSP meters every token (prompt and completion) at one price, so both dimensions carry the same rate.
+# The rate is the house's spot price, above what the house paid for claims on CUSP; the demo uses $0.50 per 1M.
+name: cusp-inference
+subdomain: cusp
+title: "CUSP inference"
+description: "OpenAI-compatible LLM inference served from CUSP, the forward market for inference on Solana, with a provider-signed receipt per response."
+category: ai_ml
+version: v1
+
+routing:
+  type: proxy
+  url: "${CUSP_HOUSE_URL}"
+
+operator:
+  currencies:
+    usd: ["USDC"]
+  network: localnet
+  fee_payer: true
+
+endpoints:
+  - method: GET
+    path: "v1/models"
+    resource: "models"
+    description: "List the CUSP models this endpoint serves."
+
+  - method: POST
+    path: "v1/chat/completions"
+    resource: "chat"
+    description: "Chat completion on a CUSP model, billed per token from the response usage (x402 upto)."
+    metering:
+      schemes: [x402-upto]
+      upto:
+        # The ceiling the client authorizes per request; settlement debits the metered tokens and refunds the rest.
+        max_usd: 0.05
+        missing_usage: refund
+      dimensions:
+        - direction: input
+          unit: tokens
+          scale: 1000000
+          tiers:
+            - price_usd: 0.50
+          meter:
+            source: response_json
+            path: /usage/prompt_tokens
+        - direction: output
+          unit: tokens
+          scale: 1000000
+          tiers:
+            - price_usd: 0.50
+          meter:
+            source: response_json
+            path: /usage/completion_tokens
