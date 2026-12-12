@@ -376,5 +376,5 @@ export function pcErrorCode(err: unknown): number | null {
 }
 
 // The web3.js pieces a settler needs to build and send these instructions, so callers share one copy of the library.
-export { ComputeBudgetProgram, sendAndConfirmTransaction, Transaction } from "@solana/web3.js";
+export { ComputeBudgetProgram, sendAndConfirmTransaction, Transaction, TransactionMessage, VersionedTransaction } from "@solana/web3.js";
 export { getAssociatedTokenAddressSync, TOKEN_PROGRAM_ID } from "@solana/spl-token";
