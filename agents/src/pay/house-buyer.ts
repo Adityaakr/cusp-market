@@ -1,6 +1,6 @@
 /**
  * House buyer: an OpenAI-compatible upstream for `pay gate api`, so pay.sh clients (`pay curl`, `pay claude`, pay's
- * MCP) can buy CUSP inference per call with no CUSP account, today, before the gateway has its own 402 front door.
+ * MCP) can buy CUSP inference per call with no CUSP account, from claims an operator already holds.
  *
  *   pay client --402 (x402 upto / MPP session, USDC)--> pay gate --> house buyer --CUSP channel + vouchers--> gateway
  *
@@ -9,8 +9,9 @@
  * a voucher. The response keeps the gateway's OpenAI `usage` block, which pay's `openai-compatible` usage preset meters,
  * and the CUSP receipt headers, so the paying client can check the receipt itself.
  *
- * This is the interim path. Once the gateway answers 402 natively (x402 / MPP on Foundation payment channels), pay
- * clients call the gateway directly and the house buyer is not needed.
+ * It predates the gateway's native 402 front door (gateway/src/spot/front-door.ts, CUSP_SPOT_FRONT_DOOR=1), which lets
+ * pay clients pay the gateway directly. The house buyer remains a way for an operator to resell forward claims it holds
+ * at its own per-token price.
  *
  *   tsx src/pay/house-buyer.ts --rpc http://127.0.0.1:18899 --gateway http://127.0.0.1:18080 \
  *     --wallet house.json --model cusp-stub/llama-3.1-8b-instruct --tokens 100000 [--port 18300]
