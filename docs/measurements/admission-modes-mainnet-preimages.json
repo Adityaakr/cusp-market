@@ -1,0 +1,134 @@
+{
+  "3e94764eb9bc64b06dbabdc3ce030a45ad35f95c98b7784ceb3ad833ac9899e6": [
+    {
+      "recipient": "4s2JSwCFJZ7iTmPoLXLhFnfrEvybMTxuWCA2LfMRhyv1",
+      "bps": 10000
+    }
+  ],
+  "fecedaebffa912b2538baf0b50db8f3931e40ca7fc9b33fcbc78b6b63934ab84": [
+    {
+      "recipient": "Cs2zdfUNonRdRGsiZUQQLdTxzxVvJZmgiX2mpLYKuEqP",
+      "bps": 10000
+    }
+  ],
+  "42aee7d97be6b959a18e92b727593d34151fd7842e8a719c03affa190c55f731": [
+    {
+      "recipient": "5JRtNFhPdzdCXkDTK2Jn1PZx2U4CNMRfmrvHkvi6XE5S",
+      "bps": 8700
+    }
+  ],
+  "12b654ea940be5151fe7d482f6ef9fa27b729378f3f8a6dac5e932412f32967c": [
+    {
+      "recipient": "AQqnMFBwGZEoti85aTVRy8XYpKrho7GaMDx9ZB3CEeKA",
+      "bps": 10000
+    }
+  ],
+  "d3707f627cdd583e6b37a021c99f4c0a6c75c3624e09d109ea939dda9a0140ba": [
+    {
+      "recipient": "DEdmUE5GWE5JQk3NrfZwrDXpLd7t85H5jpLB7eybHzNr",
+      "bps": 10000
+    }
+  ],
+  "224e32f0cbb669ffa962f46312b0adf730bdddae125df673a613cdf8ebe42002": [
+    {
+      "recipient": "9BpudpCnChrpp4KfnxAE3r2TXKJTLmvVpF8WSViuaJZ9",
+      "bps": 10000
+    }
+  ],
+  "849af0d97ef9a54ca53fea8debce4ebe70ef685ec8b66112b38ed32ecdbe47ef": [
+    {
+      "recipient": "HfTDwSh3Xw27acZTdoNxgFcKgZEqMTnCuqQe1NAiquuY",
+      "bps": 1
+    }
+  ],
+  "3f5a065022a2df45b4fe91245c069f334c759544e5388a175c7011bb06bfb1d4": [
+    {
+      "recipient": "8xgjFjz986wvooQuD4txA1GWLDDxVfeiMD2jAuaJPi6M",
+      "bps": 1
+    }
+  ],
+  "433c9e3b3ad144ddebde67644179d34f6b5deb25eec129567fb010bc53919d24": [
+    {
+      "recipient": "9iNQJhgMWb2uiD73hdg5S4jkMEHUqnUfyvTJ9kMPJqQA",
+      "bps": 1
+    }
+  ],
+  "15cb3b360ac28a0d865753afd791d2c9a3de65a69654d994cba893da60519a2b": [
+    {
+      "recipient": "4qKwjT9SmdZALcP7DoLMkMTwenoYZWeCf7YmaPAQ6ZUX",
+      "bps": 10000
+    }
+  ],
+  "5e86658fb2bdbd13b06bcd3595d4b48d2a4b92907a328d80e70e1f94d2028d40": [
+    {
+      "recipient": "2uSZu6jhF7ZT7bREmQZeiJCEgynN2Qwpqa3BtaxhxxBM",
+      "bps": 10000
+    }
+  ],
+  "19cdb60a2a578b5b3b0a9d6481804ec4aaa5d4cf7d4b567b7344a927ec3cc1ac": [
+    {
+      "recipient": "DukrLsr7F3v9XYavAFWHPiF8QGPy1BdVq9oi7C1dgXBU",
+      "bps": 10000
+    }
+  ],
+  "f542e619675e1fe030743999297d9d4ecf9afc47585b47fcaf8cc50cb7edf56e": [
+    {
+      "recipient": "2Xxz7LKQFt2rSeoJjW2Rs7gozFg46g78it7ozvGV6YiZ",
+      "bps": 8700
+    },
+    {
+      "recipient": "8g9YRuDMyr7sPhEZTPNavv76C19sZMZYAWZyrnngmCtT",
+      "bps": 1300
+    }
+  ],
+  "82abb63f8c56ce9317179ca1f6b63f3c65c9620a705b5f0a92163599cfd6ed2a": [
+    {
+      "recipient": "yeSoSd1eE25fcpfA3gK9qxbbtcetddNoFfB1MKCCLyv",
+      "bps": 8700
+    },
+    {
+      "recipient": "8g9YRuDMyr7sPhEZTPNavv76C19sZMZYAWZyrnngmCtT",
+      "bps": 1300
+    }
+  ],
+  "6c53572e2d9521d273aa3d57abf504ba3d1a29277f011e52b6990b8741b4ea04": [
+    {
+      "recipient": "FDyzvH4kPUUtodV5QwSqnDU3RKnBg5psYrJuEjS12NEz",
+      "bps": 10000
+    }
+  ],
+  "6e4cf07ea9c2c072672ed0758cff7b92044b09341f129d6382988edcc8da05f0": [
+    {
+      "recipient": "B1CM5gXAHtmf16tBumxYkDYX7NJZKouSpnSbZawDxmrN",
+      "bps": 10000
+    }
+  ],
+  "6c734182c19316a81e2307d8b044f9486e26cda886e36cd25175c9c67e867870": [
+    {
+      "recipient": "J6UrAZpsnCJREvdp4V4JojfNP5TgCsv5Qkq6oURGo1mM",
+      "bps": 10000
+    }
+  ],
+  "920ddf3ef26951b5ee1746a6727baf4c524f8bd2a59dc03d6edcb2a063e6f9d5": [
+    {
+      "recipient": "9r3SrNstYbFACApT9U1Cb94w4i5WPN62Pc8ZpwnAgDYr",
+      "bps": 8700
+    },
+    {
+      "recipient": "8g9YRuDMyr7sPhEZTPNavv76C19sZMZYAWZyrnngmCtT",
+      "bps": 1300
+    }
+  ],
+  "cf073bc3c4baa00a0dab396e0f4c25a0fbc97af423a4cf7b6aefb85e5f8312d9": [
+    {
+      "recipient": "741FGLNp3n6kVi4p9DUJRkW49cERAXB7Y1i7fo6xM1Xz",
+      "bps": 10000
+    }
+  ],
+  "24ffc58ef43072df5a1692769688983b9bd493e3b77915078b5a7dda9921e5e7": [
+    {
+      "recipient": "E9JTS9eiTS4gjJ1U6YzxBY7kVSX54xdekqyqU5Aq4Djv",
+      "bps": 10000
+    }
+  ]
+}

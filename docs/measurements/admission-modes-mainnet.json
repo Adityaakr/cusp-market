@@ -1,0 +1,5466 @@
+{
+  "snapshot": {
+    "slot": 480335813,
+    "program": "CHNLxYvVA28MJP9PrFuDXccuoGXAx7jBacfLEkahyGsX"
+  },
+  "preimages": {
+    "distinctNonEmptyHashes": 20,
+    "recovered": 20,
+    "transactionsRead": 1
+  },
+  "standardConfig": {
+    "settleCeilingSecs": 600,
+    "graceMarginSecs": 120,
+    "minGraceSecs": 720,
+    "minPayoutShareBps": 9500
+  },
+  "literal": "every mode admits 0: none of these channels names CUSP as payee (wrong_payee)",
+  "all": {
+    "channels": 219,
+    "strict": 0,
+    "standard": 147,
+    "refusalsStandard": {
+      "split_recipient_not_allowed": 24,
+      "payee_share_too_low": 27,
+      "wrong_mint": 43,
+      "not_open": 2
+    },
+    "shapes": {
+      "single_payout_split": 148,
+      "other": 27,
+      "payee_remainder_plus_fees": 36,
+      "no_splits": 8
+    }
+  },
+  "open": {
+    "channels": 217,
+    "strict": 0,
+    "standard": 147,
+    "refusalsStandard": {
+      "split_recipient_not_allowed": 24,
+      "payee_share_too_low": 27,
+      "wrong_mint": 43
+    },
+    "shapes": {
+      "single_payout_split": 146,
+      "other": 27,
+      "payee_remainder_plus_fees": 36,
+      "no_splits": 8
+    }
+  },
+  "rows": [
+    {
+      "pubkey": "121CYE4waJ1777GJE8QTnn82Sr29m1saPf175N75wRFv",
+      "status": "Open",
+      "grace": 86400,
+      "usdc": true,
+      "splits": [
+        {
+          "recipient": "4s2JSwCFJZ7iTmPoLXLhFnfrEvybMTxuWCA2LfMRhyv1",
+          "bps": 10000
+        }
+      ],
+      "shape": "single_payout_split",
+      "strict": {
+        "ok": false,
+        "reasons": [
+          "splits_not_empty"
+        ]
+      },
+      "standard": {
+        "ok": true,
+        "reasons": []
+      }
+    },
+    {
+      "pubkey": "EVpj67H84TaKzmQ8kKeoPMVFfAhCYZTWi3hUAnkMKn9",
+      "status": "Open",
+      "grace": 900,
+      "usdc": true,
+      "splits": [
+        {
+          "recipient": "Cs2zdfUNonRdRGsiZUQQLdTxzxVvJZmgiX2mpLYKuEqP",
+          "bps": 10000
+        }
+      ],
+      "shape": "single_payout_split",
+      "strict": {
+        "ok": false,
+        "reasons": [
+          "splits_not_empty",
+          "grace_too_short"
+        ]
+      },
+      "standard": {
+        "ok": true,
+        "reasons": []
+      }
+    },
+    {
+      "pubkey": "GWiNBXnYemeJbWMcQ19tWE8X5jehD1XzcQfF3TTsLva",
+      "status": "Open",
+      "grace": 86400,
+      "usdc": true,
+      "splits": [
+        {
+          "recipient": "4s2JSwCFJZ7iTmPoLXLhFnfrEvybMTxuWCA2LfMRhyv1",
+          "bps": 10000
+        }
+      ],
+      "shape": "single_payout_split",
+      "strict": {
+        "ok": false,
+        "reasons": [
+          "splits_not_empty"
+        ]
+      },
+      "standard": {
+        "ok": true,
+        "reasons": []
+      }
+    },
+    {
+      "pubkey": "He7e26eBPtiJGcK3iR7T2thL5pVBPz7AiDvEhJQkLXd",
+      "status": "Open",
+      "grace": 900,
+      "usdc": true,
+      "splits": [
+        {
+          "recipient": "5JRtNFhPdzdCXkDTK2Jn1PZx2U4CNMRfmrvHkvi6XE5S",
+          "bps": 8700
+        }
+      ],
+      "shape": "other",
+      "strict": {
+        "ok": false,
+        "reasons": [
+          "splits_not_empty",
+          "grace_too_short"
+        ]
+      },
+      "standard": {
+        "ok": false,
+        "reasons": [
+          "split_recipient_not_allowed",
+          "payee_share_too_low"
+        ]
+      }
+    },
+    {
+      "pubkey": "NCd6GVyLDLmg7LE9dRvBuyyTHHKNUG2rmgyTepoZdN2",
+      "status": "Open",
+      "grace": 900,
+      "usdc": true,
+      "splits": [
+        {
+          "recipient": "Cs2zdfUNonRdRGsiZUQQLdTxzxVvJZmgiX2mpLYKuEqP",
+          "bps": 10000
+        }
+      ],
+      "shape": "single_payout_split",
+      "strict": {
+        "ok": false,
+        "reasons": [
+          "splits_not_empty",
+          "grace_too_short"
+        ]
+      },
+      "standard": {
+        "ok": true,
+        "reasons": []
+      }
+    },
+    {
+      "pubkey": "QJKJf7w5hRHGQRFU2iEk6rHpUyDS23iuD1w8e9oozqd",
+      "status": "Open",
+      "grace": 900,
+      "usdc": true,
+      "splits": [
+        {
+          "recipient": "5JRtNFhPdzdCXkDTK2Jn1PZx2U4CNMRfmrvHkvi6XE5S",
+          "bps": 8700
+        }
+      ],
+      "shape": "other",
+      "strict": {
+        "ok": false,
+        "reasons": [
+          "splits_not_empty",
+          "grace_too_short"
+        ]
+      },
+      "standard": {
+        "ok": false,
+        "reasons": [
+          "split_recipient_not_allowed",
+          "payee_share_too_low"
+        ]
+      }
+    },
+    {
+      "pubkey": "UAUqhJrcAbrW8aXWwJZVyxfSXoERFMN8QH5iZyWZSBM",
+      "status": "Open",
+      "grace": 86400,
+      "usdc": true,
+      "splits": [
+        {
+          "recipient": "AQqnMFBwGZEoti85aTVRy8XYpKrho7GaMDx9ZB3CEeKA",
+          "bps": 10000
+        }
+      ],
+      "shape": "single_payout_split",
+      "strict": {
+        "ok": false,
+        "reasons": [
+          "splits_not_empty"
+        ]
+      },
+      "standard": {
+        "ok": true,
+        "reasons": []
+      }
+    },
+    {
+      "pubkey": "UE9Dg1eYeV87TrtuSvEuY3xMwDqo1So6D9pPXixikh6",
+      "status": "Open",
+      "grace": 900,
+      "usdc": true,
+      "splits": [
+        {
+          "recipient": "Cs2zdfUNonRdRGsiZUQQLdTxzxVvJZmgiX2mpLYKuEqP",
+          "bps": 10000
+        }
+      ],
+      "shape": "single_payout_split",
+      "strict": {
+        "ok": false,
+        "reasons": [
+          "splits_not_empty",
+          "grace_too_short"
+        ]
+      },
+      "standard": {
+        "ok": true,
+        "reasons": []
+      }
+    },
+    {
+      "pubkey": "Vrm7mThuuo8RXMpUMsS4S2hQ2QtrzfNahY4qnjsogFc",
+      "status": "Open",
+      "grace": 900,
+      "usdc": true,
+      "splits": [
+        {
+          "recipient": "Cs2zdfUNonRdRGsiZUQQLdTxzxVvJZmgiX2mpLYKuEqP",
+          "bps": 10000
+        }
+      ],
+      "shape": "single_payout_split",
+      "strict": {
+        "ok": false,
+        "reasons": [
+          "splits_not_empty",
+          "grace_too_short"
+        ]
+      },
+      "standard": {
+        "ok": true,
+        "reasons": []
+      }
+    },
+    {
+      "pubkey": "WzWFU5Dn8cPR3DBkaqGEbypKUGA91bFAFfMfpvMPn7M",
+      "status": "Open",
+      "grace": 900,
+      "usdc": true,
+      "splits": [
+        {
+          "recipient": "5JRtNFhPdzdCXkDTK2Jn1PZx2U4CNMRfmrvHkvi6XE5S",
+          "bps": 8700
+        }
+      ],
+      "shape": "other",
+      "strict": {
+        "ok": false,
+        "reasons": [
+          "splits_not_empty",
+          "grace_too_short"
+        ]
+      },
+      "standard": {
+        "ok": false,
+        "reasons": [
+          "split_recipient_not_allowed",
+          "payee_share_too_low"
+        ]
+      }
+    },
+    {
+      "pubkey": "XNF8fZCg7juff9EoJ3hojzKFyCL5fw18oP71qukuhEi",
+      "status": "Open",
+      "grace": 900,
+      "usdc": true,
+      "splits": [
+        {
+          "recipient": "Cs2zdfUNonRdRGsiZUQQLdTxzxVvJZmgiX2mpLYKuEqP",
+          "bps": 10000
+        }
+      ],
+      "shape": "single_payout_split",
+      "strict": {
+        "ok": false,
+        "reasons": [
+          "splits_not_empty",
+          "grace_too_short"
+        ]
+      },
+      "standard": {
+        "ok": true,
+        "reasons": []
+      }
+    },
+    {
+      "pubkey": "YvgveoyS3rKNpXRksLSSeYtGkjPPJypeAdgiZcbvn8x",
+      "status": "Open",
+      "grace": 86400,
+      "usdc": true,
+      "splits": [
+        {
+          "recipient": "DEdmUE5GWE5JQk3NrfZwrDXpLd7t85H5jpLB7eybHzNr",
+          "bps": 10000
+        }
+      ],
+      "shape": "single_payout_split",
+      "strict": {
+        "ok": false,
+        "reasons": [
+          "splits_not_empty"
+        ]
+      },
+      "standard": {
+        "ok": true,
+        "reasons": []
+      }
+    },
+    {
+      "pubkey": "aE5vPBiucFZN19yVTcVzC3aqWzgZNV9BbwqEG69eu3Z",
+      "status": "Open",
+      "grace": 900,
+      "usdc": true,
+      "splits": [
+        {
+          "recipient": "5JRtNFhPdzdCXkDTK2Jn1PZx2U4CNMRfmrvHkvi6XE5S",
+          "bps": 8700
+        }
+      ],
+      "shape": "other",
+      "strict": {
+        "ok": false,
+        "reasons": [
+          "splits_not_empty",
+          "grace_too_short"
+        ]
+      },
+      "standard": {
+        "ok": false,
+        "reasons": [
+          "split_recipient_not_allowed",
+          "payee_share_too_low"
+        ]
+      }
+    },
+    {
+      "pubkey": "tgThWcqvtKrJKNkvfiVqGhcyYnVDpa4XJuf5uyYFk6b",
+      "status": "Open",
+      "grace": 900,
+      "usdc": true,
+      "splits": [
+        {
+          "recipient": "9BpudpCnChrpp4KfnxAE3r2TXKJTLmvVpF8WSViuaJZ9",
+          "bps": 10000
+        }
+      ],
+      "shape": "single_payout_split",
+      "strict": {
+        "ok": false,
+        "reasons": [
+          "splits_not_empty",
+          "grace_too_short"
+        ]
+      },
+      "standard": {
+        "ok": true,
+        "reasons": []
+      }
+    },
+    {
+      "pubkey": "ydL6W8mvmpVohXAETk2uGaKWqBbdr9aUFgQHk2Vy6q3",
+      "status": "Open",
+      "grace": 900,
+      "usdc": true,
+      "splits": [
+        {
+          "recipient": "Cs2zdfUNonRdRGsiZUQQLdTxzxVvJZmgiX2mpLYKuEqP",
+          "bps": 10000
+        }
+      ],
+      "shape": "single_payout_split",
+      "strict": {
+        "ok": false,
+        "reasons": [
+          "splits_not_empty",
+          "grace_too_short"
+        ]
+      },
+      "standard": {
+        "ok": true,
+        "reasons": []
+      }
+    },
+    {
+      "pubkey": "yoYPZyHh3AaQBk2weZy11ncbmw5b8S8S9bBnh8uHFst",
+      "status": "Open",
+      "grace": 900,
+      "usdc": true,
+      "splits": [
+        {
+          "recipient": "Cs2zdfUNonRdRGsiZUQQLdTxzxVvJZmgiX2mpLYKuEqP",
+          "bps": 10000
+        }
+      ],
+      "shape": "single_payout_split",
+      "strict": {
+        "ok": false,
+        "reasons": [
+          "splits_not_empty",
+          "grace_too_short"
+        ]
+      },
+      "standard": {
+        "ok": true,
+        "reasons": []
+      }
+    },
+    {
+      "pubkey": "21tbFzM9ZNjAXNQisefg2oRWMapfWs2SuAAcGei7bcjj",
+      "status": "Open",
+      "grace": 3600,
+      "usdc": false,
+      "splits": [
+        {
+          "recipient": "HfTDwSh3Xw27acZTdoNxgFcKgZEqMTnCuqQe1NAiquuY",
+          "bps": 1
+        }
+      ],
+      "shape": "payee_remainder_plus_fees",
+      "strict": {
+        "ok": false,
+        "reasons": [
+          "splits_not_empty",
+          "grace_too_short",
+          "wrong_mint"
+        ]
+      },
+      "standard": {
+        "ok": false,
+        "reasons": [
+          "wrong_mint"
+        ]
+      }
+    },
+    {
+      "pubkey": "25jpXuexkipqcsLDbWmXYd1gpYfSXU6bgqb89VMeihJW",
+      "status": "Open",
+      "grace": 900,
+      "usdc": true,
+      "splits": [
+        {
+          "recipient": "5JRtNFhPdzdCXkDTK2Jn1PZx2U4CNMRfmrvHkvi6XE5S",
+          "bps": 8700
+        }
+      ],
+      "shape": "other",
+      "strict": {
+        "ok": false,
+        "reasons": [
+          "splits_not_empty",
+          "grace_too_short"
+        ]
+      },
+      "standard": {
+        "ok": false,
+        "reasons": [
+          "split_recipient_not_allowed",
+          "payee_share_too_low"
+        ]
+      }
+    },
+    {
+      "pubkey": "29MKRy4PTAugWtU5qBByESzrKGD5geJmzPtgPb69w5SZ",
+      "status": "Open",
+      "grace": 900,
+      "usdc": true,
+      "splits": [
+        {
+          "recipient": "9BpudpCnChrpp4KfnxAE3r2TXKJTLmvVpF8WSViuaJZ9",
+          "bps": 10000
+        }
+      ],
+      "shape": "single_payout_split",
+      "strict": {
+        "ok": false,
+        "reasons": [
+          "splits_not_empty",
+          "grace_too_short"
+        ]
+      },
+      "standard": {
+        "ok": true,
+        "reasons": []
+      }
+    },
+    {
+      "pubkey": "2MYLzh4kfd1BjrYseSCsZ6Rd7CH6kxnDRDmbZyQxqvSt",
+      "status": "Open",
+      "grace": 900,
+      "usdc": true,
+      "splits": [
+        {
+          "recipient": "5JRtNFhPdzdCXkDTK2Jn1PZx2U4CNMRfmrvHkvi6XE5S",
+          "bps": 8700
+        }
+      ],
+      "shape": "other",
+      "strict": {
+        "ok": false,
+        "reasons": [
+          "splits_not_empty",
+          "grace_too_short"
+        ]
+      },
+      "standard": {
+        "ok": false,
+        "reasons": [
+          "split_recipient_not_allowed",
+          "payee_share_too_low"
+        ]
+      }
+    },
+    {
+      "pubkey": "2S2s2chPJwGmcC3RnpTqoSquZaqaXTZmNmZUdvA1jJf7",
+      "status": "Open",
+      "grace": 900,
+      "usdc": true,
+      "splits": [
+        {
+          "recipient": "Cs2zdfUNonRdRGsiZUQQLdTxzxVvJZmgiX2mpLYKuEqP",
+          "bps": 10000
+        }
+      ],
+      "shape": "single_payout_split",
+      "strict": {
+        "ok": false,
+        "reasons": [
+          "splits_not_empty",
+          "grace_too_short"
+        ]
+      },
+      "standard": {
+        "ok": true,
+        "reasons": []
+      }
+    },
+    {
+      "pubkey": "2XTtpqKZT4sYKuWVPkHmGw5EwBXckksJhHcLp844dmaE",
+      "status": "Open",
+      "grace": 900,
+      "usdc": true,
+      "splits": [
+        {
+          "recipient": "Cs2zdfUNonRdRGsiZUQQLdTxzxVvJZmgiX2mpLYKuEqP",
+          "bps": 10000
+        }
+      ],
+      "shape": "single_payout_split",
+      "strict": {
+        "ok": false,
+        "reasons": [
+          "splits_not_empty",
+          "grace_too_short"
+        ]
+      },
+      "standard": {
+        "ok": true,
+        "reasons": []
+      }
+    },
+    {
+      "pubkey": "2b1UmGUAcVfnde6icZhTSBgEb9F9P258XACWvaYsQDba",
+      "status": "Open",
+      "grace": 900,
+      "usdc": true,
+      "splits": [
+        {
+          "recipient": "Cs2zdfUNonRdRGsiZUQQLdTxzxVvJZmgiX2mpLYKuEqP",
+          "bps": 10000
+        }
+      ],
+      "shape": "single_payout_split",
+      "strict": {
+        "ok": false,
+        "reasons": [
+          "splits_not_empty",
+          "grace_too_short"
+        ]
+      },
+      "standard": {
+        "ok": true,
+        "reasons": []
+      }
+    },
+    {
+      "pubkey": "2dC2V3ZLqHU3WPDmHRtg7rpZRqNTtUug3yYEZBUrKto5",
+      "status": "Open",
+      "grace": 900,
+      "usdc": true,
+      "splits": [
+        {
+          "recipient": "Cs2zdfUNonRdRGsiZUQQLdTxzxVvJZmgiX2mpLYKuEqP",
+          "bps": 10000
+        }
+      ],
+      "shape": "single_payout_split",
+      "strict": {
+        "ok": false,
+        "reasons": [
+          "splits_not_empty",
+          "grace_too_short"
+        ]
+      },
+      "standard": {
+        "ok": true,
+        "reasons": []
+      }
+    },
+    {
+      "pubkey": "2nyK8pshFQQ6QRdgFCHtHHskHMq5Sh7MgxMKvKsv4xRF",
+      "status": "Open",
+      "grace": 900,
+      "usdc": true,
+      "splits": [
+        {
+          "recipient": "Cs2zdfUNonRdRGsiZUQQLdTxzxVvJZmgiX2mpLYKuEqP",
+          "bps": 10000
+        }
+      ],
+      "shape": "single_payout_split",
+      "strict": {
+        "ok": false,
+        "reasons": [
+          "splits_not_empty",
+          "grace_too_short"
+        ]
+      },
+      "standard": {
+        "ok": true,
+        "reasons": []
+      }
+    },
+    {
+      "pubkey": "2vqHuHK5oQCvsDqLMonZQdacb8onKYQLfx7qnj8KNV7j",
+      "status": "Open",
+      "grace": 900,
+      "usdc": true,
+      "splits": [
+        {
+          "recipient": "Cs2zdfUNonRdRGsiZUQQLdTxzxVvJZmgiX2mpLYKuEqP",
+          "bps": 10000
+        }
+      ],
+      "shape": "single_payout_split",
+      "strict": {
+        "ok": false,
+        "reasons": [
+          "splits_not_empty",
+          "grace_too_short"
+        ]
+      },
+      "standard": {
+        "ok": true,
+        "reasons": []
+      }
+    },
+    {
+      "pubkey": "2yDYFEB24hcpchjbhkrLsk2YWPAZip1F3ZrMj1JgXYww",
+      "status": "Open",
+      "grace": 3600,
+      "usdc": false,
+      "splits": [
+        {
+          "recipient": "8xgjFjz986wvooQuD4txA1GWLDDxVfeiMD2jAuaJPi6M",
+          "bps": 1
+        }
+      ],
+      "shape": "payee_remainder_plus_fees",
+      "strict": {
+        "ok": false,
+        "reasons": [
+          "splits_not_empty",
+          "grace_too_short",
+          "wrong_mint"
+        ]
+      },
+      "standard": {
+        "ok": false,
+        "reasons": [
+          "wrong_mint"
+        ]
+      }
+    },
+    {
+      "pubkey": "32fr6oj5rvqUhRhE5NxQ29yhKwkp59GmNNWi5wqWayYN",
+      "status": "Open",
+      "grace": 900,
+      "usdc": true,
+      "splits": [
+        {
+          "recipient": "5JRtNFhPdzdCXkDTK2Jn1PZx2U4CNMRfmrvHkvi6XE5S",
+          "bps": 8700
+        }
+      ],
+      "shape": "other",
+      "strict": {
+        "ok": false,
+        "reasons": [
+          "splits_not_empty",
+          "grace_too_short"
+        ]
+      },
+      "standard": {
+        "ok": false,
+        "reasons": [
+          "split_recipient_not_allowed",
+          "payee_share_too_low"
+        ]
+      }
+    },
+    {
+      "pubkey": "35GuTRwpiMErQtPTfiTA1s9dDL6kCgzCjyuPcdCwLk7t",
+      "status": "Open",
+      "grace": 900,
+      "usdc": true,
+      "splits": [],
+      "shape": "no_splits",
+      "strict": {
+        "ok": false,
+        "reasons": [
+          "grace_too_short"
+        ]
+      },
+      "standard": {
+        "ok": true,
+        "reasons": []
+      }
+    },
+    {
+      "pubkey": "3C5UMs6D8r9nGkRra7MZoRXBv2jJCGA9mziMY2DoAgz1",
+      "status": "Open",
+      "grace": 3600,
+      "usdc": false,
+      "splits": [
+        {
+          "recipient": "HfTDwSh3Xw27acZTdoNxgFcKgZEqMTnCuqQe1NAiquuY",
+          "bps": 1
+        }
+      ],
+      "shape": "payee_remainder_plus_fees",
+      "strict": {
+        "ok": false,
+        "reasons": [
+          "splits_not_empty",
+          "grace_too_short",
+          "wrong_mint"
+        ]
+      },
+      "standard": {
+        "ok": false,
+        "reasons": [
+          "wrong_mint"
+        ]
+      }
+    },
+    {
+      "pubkey": "3FrGp55foKbSot9M9SyGLBBJMouVZPfUqRZGDTaAujaB",
+      "status": "Open",
+      "grace": 3600,
+      "usdc": false,
+      "splits": [
+        {
+          "recipient": "9iNQJhgMWb2uiD73hdg5S4jkMEHUqnUfyvTJ9kMPJqQA",
+          "bps": 1
+        }
+      ],
+      "shape": "payee_remainder_plus_fees",
+      "strict": {
+        "ok": false,
+        "reasons": [
+          "splits_not_empty",
+          "grace_too_short",
+          "wrong_mint"
+        ]
+      },
+      "standard": {
+        "ok": false,
+        "reasons": [
+          "wrong_mint"
+        ]
+      }
+    },
+    {
+      "pubkey": "3gm9ANAPkd7Pi9mJcUALbzGVphhR8fkjamjhkCHZYAkB",
+      "status": "Open",
+      "grace": 900,
+      "usdc": true,
+      "splits": [
+        {
+          "recipient": "Cs2zdfUNonRdRGsiZUQQLdTxzxVvJZmgiX2mpLYKuEqP",
+          "bps": 10000
+        }
+      ],
+      "shape": "single_payout_split",
+      "strict": {
+        "ok": false,
+        "reasons": [
+          "splits_not_empty",
+          "grace_too_short"
+        ]
+      },
+      "standard": {
+        "ok": true,
+        "reasons": []
+      }
+    },
+    {
+      "pubkey": "3kgXz9Up3NqQ6h21FdtCt1H1pPkwLeWVcGswSaTG8HMC",
+      "status": "Open",
+      "grace": 900,
+      "usdc": true,
+      "splits": [
+        {
+          "recipient": "Cs2zdfUNonRdRGsiZUQQLdTxzxVvJZmgiX2mpLYKuEqP",
+          "bps": 10000
+        }
+      ],
+      "shape": "single_payout_split",
+      "strict": {
+        "ok": false,
+        "reasons": [
+          "splits_not_empty",
+          "grace_too_short"
+        ]
+      },
+      "standard": {
+        "ok": true,
+        "reasons": []
+      }
+    },
+    {
+      "pubkey": "3p5iCDGKwt5xKBMhi16SdeyhdCSERjUkiAofrjnkAzZy",
+      "status": "Open",
+      "grace": 900,
+      "usdc": true,
+      "splits": [
+        {
+          "recipient": "Cs2zdfUNonRdRGsiZUQQLdTxzxVvJZmgiX2mpLYKuEqP",
+          "bps": 10000
+        }
+      ],
+      "shape": "single_payout_split",
+      "strict": {
+        "ok": false,
+        "reasons": [
+          "splits_not_empty",
+          "grace_too_short"
+        ]
+      },
+      "standard": {
+        "ok": true,
+        "reasons": []
+      }
+    },
+    {
+      "pubkey": "3p6hsDangTJxEKRo4w7BcbsgSA2k64jobS6TcsbNnBjg",
+      "status": "Open",
+      "grace": 900,
+      "usdc": true,
+      "splits": [
+        {
+          "recipient": "Cs2zdfUNonRdRGsiZUQQLdTxzxVvJZmgiX2mpLYKuEqP",
+          "bps": 10000
+        }
+      ],
+      "shape": "single_payout_split",
+      "strict": {
+        "ok": false,
+        "reasons": [
+          "splits_not_empty",
+          "grace_too_short"
+        ]
+      },
+      "standard": {
+        "ok": true,
+        "reasons": []
+      }
+    },
+    {
+      "pubkey": "3qVXkqtzLGJDXv5jg67pzWk1z2tjFfZDduthx65nG9oC",
+      "status": "Open",
+      "grace": 900,
+      "usdc": true,
+      "splits": [
+        {
+          "recipient": "Cs2zdfUNonRdRGsiZUQQLdTxzxVvJZmgiX2mpLYKuEqP",
+          "bps": 10000
+        }
+      ],
+      "shape": "single_payout_split",
+      "strict": {
+        "ok": false,
+        "reasons": [
+          "splits_not_empty",
+          "grace_too_short"
+        ]
+      },
+      "standard": {
+        "ok": true,
+        "reasons": []
+      }
+    },
+    {
+      "pubkey": "3sH3rVJfF5mhQUSNtCR56meruCQWb2L4re56LUEQfZdr",
+      "status": "Open",
+      "grace": 900,
+      "usdc": true,
+      "splits": [
+        {
+          "recipient": "Cs2zdfUNonRdRGsiZUQQLdTxzxVvJZmgiX2mpLYKuEqP",
+          "bps": 10000
+        }
+      ],
+      "shape": "single_payout_split",
+      "strict": {
+        "ok": false,
+        "reasons": [
+          "splits_not_empty",
+          "grace_too_short"
+        ]
+      },
+      "standard": {
+        "ok": true,
+        "reasons": []
+      }
+    },
+    {
+      "pubkey": "3u8z79a14hptngekyCD4V7QaGz4ZMeE9Dxr37wjBgjyo",
+      "status": "Open",
+      "grace": 900,
+      "usdc": true,
+      "splits": [
+        {
+          "recipient": "Cs2zdfUNonRdRGsiZUQQLdTxzxVvJZmgiX2mpLYKuEqP",
+          "bps": 10000
+        }
+      ],
+      "shape": "single_payout_split",
+      "strict": {
+        "ok": false,
+        "reasons": [
+          "splits_not_empty",
+          "grace_too_short"
+        ]
+      },
+      "standard": {
+        "ok": true,
+        "reasons": []
+      }
+    },
+    {
+      "pubkey": "3v7aPaHoht6RQrNeekwdrXNkYTDA1ygZ5DXSMai37fY8",
+      "status": "Open",
+      "grace": 900,
+      "usdc": true,
+      "splits": [
+        {
+          "recipient": "Cs2zdfUNonRdRGsiZUQQLdTxzxVvJZmgiX2mpLYKuEqP",
+          "bps": 10000
+        }
+      ],
+      "shape": "single_payout_split",
+      "strict": {
+        "ok": false,
+        "reasons": [
+          "splits_not_empty",
+          "grace_too_short"
+        ]
+      },
+      "standard": {
+        "ok": true,
+        "reasons": []
+      }
+    },
+    {
+      "pubkey": "46KBZ5sQDTEio7GtPx9ARpiDrx1akppUtG4sxKh9QJpT",
+      "status": "Open",
+      "grace": 900,
+      "usdc": true,
+      "splits": [
+        {
+          "recipient": "Cs2zdfUNonRdRGsiZUQQLdTxzxVvJZmgiX2mpLYKuEqP",
+          "bps": 10000
+        }
+      ],
+      "shape": "single_payout_split",
+      "strict": {
+        "ok": false,
+        "reasons": [
+          "splits_not_empty",
+          "grace_too_short"
+        ]
+      },
+      "standard": {
+        "ok": true,
+        "reasons": []
+      }
+    },
+    {
+      "pubkey": "4EAjWVQMND2cJXfZSLHb9Ni9PnNmxE55Ek64oDR8ECcu",
+      "status": "Open",
+      "grace": 900,
+      "usdc": true,
+      "splits": [
+        {
+          "recipient": "Cs2zdfUNonRdRGsiZUQQLdTxzxVvJZmgiX2mpLYKuEqP",
+          "bps": 10000
+        }
+      ],
+      "shape": "single_payout_split",
+      "strict": {
+        "ok": false,
+        "reasons": [
+          "splits_not_empty",
+          "grace_too_short"
+        ]
+      },
+      "standard": {
+        "ok": true,
+        "reasons": []
+      }
+    },
+    {
+      "pubkey": "4LsgFJopngeuMXf8Ts27N5YzG8Z1BuK3rFBtm67o6r2u",
+      "status": "Open",
+      "grace": 3600,
+      "usdc": false,
+      "splits": [
+        {
+          "recipient": "HfTDwSh3Xw27acZTdoNxgFcKgZEqMTnCuqQe1NAiquuY",
+          "bps": 1
+        }
+      ],
+      "shape": "payee_remainder_plus_fees",
+      "strict": {
+        "ok": false,
+        "reasons": [
+          "splits_not_empty",
+          "grace_too_short",
+          "wrong_mint"
+        ]
+      },
+      "standard": {
+        "ok": false,
+        "reasons": [
+          "wrong_mint"
+        ]
+      }
+    },
+    {
+      "pubkey": "4P49JR8HMkxtfBnFjQ3u8nYHcFzhBCAwSuVtAY8trCcX",
+      "status": "Distributed",
+      "grace": 900,
+      "usdc": true,
+      "splits": [
+        {
+          "recipient": "4qKwjT9SmdZALcP7DoLMkMTwenoYZWeCf7YmaPAQ6ZUX",
+          "bps": 10000
+        }
+      ],
+      "shape": "single_payout_split",
+      "strict": {
+        "ok": false,
+        "reasons": [
+          "not_open",
+          "splits_not_empty",
+          "grace_too_short"
+        ]
+      },
+      "standard": {
+        "ok": false,
+        "reasons": [
+          "not_open"
+        ]
+      }
+    },
+    {
+      "pubkey": "4PnWoTd9K1WgsCSykAJ18NG7gXTazyMVibdtW761LhfG",
+      "status": "Open",
+      "grace": 3600,
+      "usdc": false,
+      "splits": [
+        {
+          "recipient": "8xgjFjz986wvooQuD4txA1GWLDDxVfeiMD2jAuaJPi6M",
+          "bps": 1
+        }
+      ],
+      "shape": "payee_remainder_plus_fees",
+      "strict": {
+        "ok": false,
+        "reasons": [
+          "splits_not_empty",
+          "grace_too_short",
+          "wrong_mint"
+        ]
+      },
+      "standard": {
+        "ok": false,
+        "reasons": [
+          "wrong_mint"
+        ]
+      }
+    },
+    {
+      "pubkey": "4Pz2wwDmihSLakJ5Px3CxrZEjRbYFh2MoUVz7qpvzaki",
+      "status": "Open",
+      "grace": 900,
+      "usdc": true,
+      "splits": [
+        {
+          "recipient": "5JRtNFhPdzdCXkDTK2Jn1PZx2U4CNMRfmrvHkvi6XE5S",
+          "bps": 8700
+        }
+      ],
+      "shape": "other",
+      "strict": {
+        "ok": false,
+        "reasons": [
+          "splits_not_empty",
+          "grace_too_short"
+        ]
+      },
+      "standard": {
+        "ok": false,
+        "reasons": [
+          "split_recipient_not_allowed",
+          "payee_share_too_low"
+        ]
+      }
+    },
+    {
+      "pubkey": "4SYRYqjfkmCAgNiyfAEWn3qxadVCsveA9qA83TUGiFRp",
+      "status": "Open",
+      "grace": 86400,
+      "usdc": true,
+      "splits": [
+        {
+          "recipient": "E9JTS9eiTS4gjJ1U6YzxBY7kVSX54xdekqyqU5Aq4Djv",
+          "bps": 10000
+        }
+      ],
+      "shape": "single_payout_split",
+      "strict": {
+        "ok": false,
+        "reasons": [
+          "splits_not_empty"
+        ]
+      },
+      "standard": {
+        "ok": true,
+        "reasons": []
+      }
+    },
+    {
+      "pubkey": "4XJ5f5SdVDzRZEjpDybgZKJomd2eTcJoQgwWYFdM3jGD",
+      "status": "Open",
+      "grace": 900,
+      "usdc": true,
+      "splits": [
+        {
+          "recipient": "9BpudpCnChrpp4KfnxAE3r2TXKJTLmvVpF8WSViuaJZ9",
+          "bps": 10000
+        }
+      ],
+      "shape": "single_payout_split",
+      "strict": {
+        "ok": false,
+        "reasons": [
+          "splits_not_empty",
+          "grace_too_short"
+        ]
+      },
+      "standard": {
+        "ok": true,
+        "reasons": []
+      }
+    },
+    {
+      "pubkey": "4ZViBYtMfuSqmvXvSUWevrmAufJmHimrEK6SuSFX73Aj",
+      "status": "Open",
+      "grace": 3600,
+      "usdc": false,
+      "splits": [
+        {
+          "recipient": "8xgjFjz986wvooQuD4txA1GWLDDxVfeiMD2jAuaJPi6M",
+          "bps": 1
+        }
+      ],
+      "shape": "payee_remainder_plus_fees",
+      "strict": {
+        "ok": false,
+        "reasons": [
+          "splits_not_empty",
+          "grace_too_short",
+          "wrong_mint"
+        ]
+      },
+      "standard": {
+        "ok": false,
+        "reasons": [
+          "wrong_mint"
+        ]
+      }
+    },
+    {
+      "pubkey": "4eGwoF6nTb1bs4iBxxpqUEJddswuKhbRYL6d9vHvrQ9q",
+      "status": "Open",
+      "grace": 900,
+      "usdc": true,
+      "splits": [
+        {
+          "recipient": "5JRtNFhPdzdCXkDTK2Jn1PZx2U4CNMRfmrvHkvi6XE5S",
+          "bps": 8700
+        }
+      ],
+      "shape": "other",
+      "strict": {
+        "ok": false,
+        "reasons": [
+          "splits_not_empty",
+          "grace_too_short"
+        ]
+      },
+      "standard": {
+        "ok": false,
+        "reasons": [
+          "split_recipient_not_allowed",
+          "payee_share_too_low"
+        ]
+      }
+    },
+    {
+      "pubkey": "4gNauMttzqbmQ1PJouwCk7pyNYvJmarLoAKTzJLEZnmb",
+      "status": "Open",
+      "grace": 900,
+      "usdc": true,
+      "splits": [
+        {
+          "recipient": "Cs2zdfUNonRdRGsiZUQQLdTxzxVvJZmgiX2mpLYKuEqP",
+          "bps": 10000
+        }
+      ],
+      "shape": "single_payout_split",
+      "strict": {
+        "ok": false,
+        "reasons": [
+          "splits_not_empty",
+          "grace_too_short"
+        ]
+      },
+      "standard": {
+        "ok": true,
+        "reasons": []
+      }
+    },
+    {
+      "pubkey": "4hT3aToe3AAy1MG7efFqRZAHndkQ9PgDsJmzqNixTaRy",
+      "status": "Open",
+      "grace": 3600,
+      "usdc": false,
+      "splits": [
+        {
+          "recipient": "9iNQJhgMWb2uiD73hdg5S4jkMEHUqnUfyvTJ9kMPJqQA",
+          "bps": 1
+        }
+      ],
+      "shape": "payee_remainder_plus_fees",
+      "strict": {
+        "ok": false,
+        "reasons": [
+          "splits_not_empty",
+          "grace_too_short",
+          "wrong_mint"
+        ]
+      },
+      "standard": {
+        "ok": false,
+        "reasons": [
+          "wrong_mint"
+        ]
+      }
+    },
+    {
+      "pubkey": "4iKRgxJ887mwVy2sokCWNDbejnRenwnDC3yB4MLkR7TT",
+      "status": "Open",
+      "grace": 3600,
+      "usdc": false,
+      "splits": [
+        {
+          "recipient": "9iNQJhgMWb2uiD73hdg5S4jkMEHUqnUfyvTJ9kMPJqQA",
+          "bps": 1
+        }
+      ],
+      "shape": "payee_remainder_plus_fees",
+      "strict": {
+        "ok": false,
+        "reasons": [
+          "splits_not_empty",
+          "grace_too_short",
+          "wrong_mint"
+        ]
+      },
+      "standard": {
+        "ok": false,
+        "reasons": [
+          "wrong_mint"
+        ]
+      }
+    },
+    {
+      "pubkey": "4wX2TzVQmuWh2xFWLi8zuvY4bTmNpnoM999LvqKC3EgC",
+      "status": "Open",
+      "grace": 900,
+      "usdc": true,
+      "splits": [
+        {
+          "recipient": "Cs2zdfUNonRdRGsiZUQQLdTxzxVvJZmgiX2mpLYKuEqP",
+          "bps": 10000
+        }
+      ],
+      "shape": "single_payout_split",
+      "strict": {
+        "ok": false,
+        "reasons": [
+          "splits_not_empty",
+          "grace_too_short"
+        ]
+      },
+      "standard": {
+        "ok": true,
+        "reasons": []
+      }
+    },
+    {
+      "pubkey": "4xAb4qCFLRRCfhsB3ysYUTdJjXSX94i5PbZiaoUbQrx8",
+      "status": "Open",
+      "grace": 900,
+      "usdc": false,
+      "splits": [
+        {
+          "recipient": "Cs2zdfUNonRdRGsiZUQQLdTxzxVvJZmgiX2mpLYKuEqP",
+          "bps": 10000
+        }
+      ],
+      "shape": "single_payout_split",
+      "strict": {
+        "ok": false,
+        "reasons": [
+          "splits_not_empty",
+          "grace_too_short",
+          "wrong_mint"
+        ]
+      },
+      "standard": {
+        "ok": false,
+        "reasons": [
+          "wrong_mint"
+        ]
+      }
+    },
+    {
+      "pubkey": "4xrBtRcSGhWYWiMST6sVJEVgVuX2Zee1nTXBU3DkudkW",
+      "status": "Open",
+      "grace": 900,
+      "usdc": true,
+      "splits": [
+        {
+          "recipient": "Cs2zdfUNonRdRGsiZUQQLdTxzxVvJZmgiX2mpLYKuEqP",
+          "bps": 10000
+        }
+      ],
+      "shape": "single_payout_split",
+      "strict": {
+        "ok": false,
+        "reasons": [
+          "splits_not_empty",
+          "grace_too_short"
+        ]
+      },
+      "standard": {
+        "ok": true,
+        "reasons": []
+      }
+    },
+    {
+      "pubkey": "52J8GRUsmEVGiwSVzBWajc3KpBczXGrrYTGkExt8kvUf",
+      "status": "Open",
+      "grace": 900,
+      "usdc": true,
+      "splits": [
+        {
+          "recipient": "9BpudpCnChrpp4KfnxAE3r2TXKJTLmvVpF8WSViuaJZ9",
+          "bps": 10000
+        }
+      ],
+      "shape": "single_payout_split",
+      "strict": {
+        "ok": false,
+        "reasons": [
+          "splits_not_empty",
+          "grace_too_short"
+        ]
+      },
+      "standard": {
+        "ok": true,
+        "reasons": []
+      }
+    },
+    {
+      "pubkey": "52RYk9W9Y2Rs3LmmdSMk1V9U6voWRpXMiw9KkhRqv7ik",
+      "status": "Open",
+      "grace": 900,
+      "usdc": true,
+      "splits": [
+        {
+          "recipient": "Cs2zdfUNonRdRGsiZUQQLdTxzxVvJZmgiX2mpLYKuEqP",
+          "bps": 10000
+        }
+      ],
+      "shape": "single_payout_split",
+      "strict": {
+        "ok": false,
+        "reasons": [
+          "splits_not_empty",
+          "grace_too_short"
+        ]
+      },
+      "standard": {
+        "ok": true,
+        "reasons": []
+      }
+    },
+    {
+      "pubkey": "53QwcgVFygESqqDobBmRUt97BNN51ssg7i76imcgx58e",
+      "status": "Open",
+      "grace": 900,
+      "usdc": true,
+      "splits": [
+        {
+          "recipient": "Cs2zdfUNonRdRGsiZUQQLdTxzxVvJZmgiX2mpLYKuEqP",
+          "bps": 10000
+        }
+      ],
+      "shape": "single_payout_split",
+      "strict": {
+        "ok": false,
+        "reasons": [
+          "splits_not_empty",
+          "grace_too_short"
+        ]
+      },
+      "standard": {
+        "ok": true,
+        "reasons": []
+      }
+    },
+    {
+      "pubkey": "54jzMVQY8DVumttBMri43EeWMNaJGsSXfzXEepUpWmCj",
+      "status": "Open",
+      "grace": 900,
+      "usdc": true,
+      "splits": [
+        {
+          "recipient": "2uSZu6jhF7ZT7bREmQZeiJCEgynN2Qwpqa3BtaxhxxBM",
+          "bps": 10000
+        }
+      ],
+      "shape": "single_payout_split",
+      "strict": {
+        "ok": false,
+        "reasons": [
+          "splits_not_empty",
+          "grace_too_short"
+        ]
+      },
+      "standard": {
+        "ok": true,
+        "reasons": []
+      }
+    },
+    {
+      "pubkey": "5KG8LXfAQocbM6hn4MiGEpFHYiEMomSrR9bjySwqn45d",
+      "status": "Open",
+      "grace": 3600,
+      "usdc": false,
+      "splits": [
+        {
+          "recipient": "8xgjFjz986wvooQuD4txA1GWLDDxVfeiMD2jAuaJPi6M",
+          "bps": 1
+        }
+      ],
+      "shape": "payee_remainder_plus_fees",
+      "strict": {
+        "ok": false,
+        "reasons": [
+          "splits_not_empty",
+          "grace_too_short",
+          "wrong_mint"
+        ]
+      },
+      "standard": {
+        "ok": false,
+        "reasons": [
+          "wrong_mint"
+        ]
+      }
+    },
+    {
+      "pubkey": "5LQE2aPTxZbqC8YBkDUs5bBmYWX2FDEDmW3Rcq9gpxEu",
+      "status": "Open",
+      "grace": 86400,
+      "usdc": true,
+      "splits": [
+        {
+          "recipient": "4s2JSwCFJZ7iTmPoLXLhFnfrEvybMTxuWCA2LfMRhyv1",
+          "bps": 10000
+        }
+      ],
+      "shape": "single_payout_split",
+      "strict": {
+        "ok": false,
+        "reasons": [
+          "splits_not_empty"
+        ]
+      },
+      "standard": {
+        "ok": true,
+        "reasons": []
+      }
+    },
+    {
+      "pubkey": "5TE6fJsSn15CnTSRD4XL9FKYMFPUCgKKSehh3zo3jsv7",
+      "status": "Open",
+      "grace": 900,
+      "usdc": true,
+      "splits": [
+        {
+          "recipient": "Cs2zdfUNonRdRGsiZUQQLdTxzxVvJZmgiX2mpLYKuEqP",
+          "bps": 10000
+        }
+      ],
+      "shape": "single_payout_split",
+      "strict": {
+        "ok": false,
+        "reasons": [
+          "splits_not_empty",
+          "grace_too_short"
+        ]
+      },
+      "standard": {
+        "ok": true,
+        "reasons": []
+      }
+    },
+    {
+      "pubkey": "5TsshnM5QxwzkWq3TPiCohGbFhZKasF74pib7xW5dUQK",
+      "status": "Open",
+      "grace": 900,
+      "usdc": true,
+      "splits": [
+        {
+          "recipient": "Cs2zdfUNonRdRGsiZUQQLdTxzxVvJZmgiX2mpLYKuEqP",
+          "bps": 10000
+        }
+      ],
+      "shape": "single_payout_split",
+      "strict": {
+        "ok": false,
+        "reasons": [
+          "splits_not_empty",
+          "grace_too_short"
+        ]
+      },
+      "standard": {
+        "ok": true,
+        "reasons": []
+      }
+    },
+    {
+      "pubkey": "5WfS45aRXuVtjEh96pnC8YQwGTxJxyJvwCJxdpdje89v",
+      "status": "Open",
+      "grace": 900,
+      "usdc": true,
+      "splits": [
+        {
+          "recipient": "Cs2zdfUNonRdRGsiZUQQLdTxzxVvJZmgiX2mpLYKuEqP",
+          "bps": 10000
+        }
+      ],
+      "shape": "single_payout_split",
+      "strict": {
+        "ok": false,
+        "reasons": [
+          "splits_not_empty",
+          "grace_too_short"
+        ]
+      },
+      "standard": {
+        "ok": true,
+        "reasons": []
+      }
+    },
+    {
+      "pubkey": "5Z2Z9KBf6EU8pz2qMmknvmRT2EAQoTLCabMegqHj6q8f",
+      "status": "Open",
+      "grace": 900,
+      "usdc": true,
+      "splits": [
+        {
+          "recipient": "Cs2zdfUNonRdRGsiZUQQLdTxzxVvJZmgiX2mpLYKuEqP",
+          "bps": 10000
+        }
+      ],
+      "shape": "single_payout_split",
+      "strict": {
+        "ok": false,
+        "reasons": [
+          "splits_not_empty",
+          "grace_too_short"
+        ]
+      },
+      "standard": {
+        "ok": true,
+        "reasons": []
+      }
+    },
+    {
+      "pubkey": "5aBH7V85tfjvuSVokHRUL9AgeKemmsp18yK8GRnqSGHT",
+      "status": "Open",
+      "grace": 900,
+      "usdc": true,
+      "splits": [
+        {
+          "recipient": "5JRtNFhPdzdCXkDTK2Jn1PZx2U4CNMRfmrvHkvi6XE5S",
+          "bps": 8700
+        }
+      ],
+      "shape": "other",
+      "strict": {
+        "ok": false,
+        "reasons": [
+          "splits_not_empty",
+          "grace_too_short"
+        ]
+      },
+      "standard": {
+        "ok": false,
+        "reasons": [
+          "split_recipient_not_allowed",
+          "payee_share_too_low"
+        ]
+      }
+    },
+    {
+      "pubkey": "5iPyXJxVn2rGmTp3DRxH7mZcSmdsPJcF5b8xySsokEnt",
+      "status": "Open",
+      "grace": 3600,
+      "usdc": false,
+      "splits": [
+        {
+          "recipient": "8xgjFjz986wvooQuD4txA1GWLDDxVfeiMD2jAuaJPi6M",
+          "bps": 1
+        }
+      ],
+      "shape": "payee_remainder_plus_fees",
+      "strict": {
+        "ok": false,
+        "reasons": [
+          "splits_not_empty",
+          "grace_too_short",
+          "wrong_mint"
+        ]
+      },
+      "standard": {
+        "ok": false,
+        "reasons": [
+          "wrong_mint"
+        ]
+      }
+    },
+    {
+      "pubkey": "5v7PnTvcWPakpb5bLRXg6ok7NVSivxWc7qFbzrSPwHVY",
+      "status": "Open",
+      "grace": 900,
+      "usdc": true,
+      "splits": [
+        {
+          "recipient": "Cs2zdfUNonRdRGsiZUQQLdTxzxVvJZmgiX2mpLYKuEqP",
+          "bps": 10000
+        }
+      ],
+      "shape": "single_payout_split",
+      "strict": {
+        "ok": false,
+        "reasons": [
+          "splits_not_empty",
+          "grace_too_short"
+        ]
+      },
+      "standard": {
+        "ok": true,
+        "reasons": []
+      }
+    },
+    {
+      "pubkey": "5xnqnQJmShcy1XnBVjUmkfa3zRvQM6Dd7ZAoKUmjobQ2",
+      "status": "Open",
+      "grace": 900,
+      "usdc": true,
+      "splits": [
+        {
+          "recipient": "5JRtNFhPdzdCXkDTK2Jn1PZx2U4CNMRfmrvHkvi6XE5S",
+          "bps": 8700
+        }
+      ],
+      "shape": "other",
+      "strict": {
+        "ok": false,
+        "reasons": [
+          "splits_not_empty",
+          "grace_too_short"
+        ]
+      },
+      "standard": {
+        "ok": false,
+        "reasons": [
+          "split_recipient_not_allowed",
+          "payee_share_too_low"
+        ]
+      }
+    },
+    {
+      "pubkey": "6DBehEg9dgxcsEEC7DuFwbbsrZAAFuWSW5pk4AwhB2e8",
+      "status": "Open",
+      "grace": 3600,
+      "usdc": false,
+      "splits": [
+        {
+          "recipient": "HfTDwSh3Xw27acZTdoNxgFcKgZEqMTnCuqQe1NAiquuY",
+          "bps": 1
+        }
+      ],
+      "shape": "payee_remainder_plus_fees",
+      "strict": {
+        "ok": false,
+        "reasons": [
+          "splits_not_empty",
+          "grace_too_short",
+          "wrong_mint"
+        ]
+      },
+      "standard": {
+        "ok": false,
+        "reasons": [
+          "wrong_mint"
+        ]
+      }
+    },
+    {
+      "pubkey": "6F8vcgkpYzzRYmxMEq1Bgb72aZwisyNABajChoKgwMuw",
+      "status": "Open",
+      "grace": 900,
+      "usdc": true,
+      "splits": [
+        {
+          "recipient": "5JRtNFhPdzdCXkDTK2Jn1PZx2U4CNMRfmrvHkvi6XE5S",
+          "bps": 8700
+        }
+      ],
+      "shape": "other",
+      "strict": {
+        "ok": false,
+        "reasons": [
+          "splits_not_empty",
+          "grace_too_short"
+        ]
+      },
+      "standard": {
+        "ok": false,
+        "reasons": [
+          "split_recipient_not_allowed",
+          "payee_share_too_low"
+        ]
+      }
+    },
+    {
+      "pubkey": "6HJxBcBHSEMrmVQF8Vy91FPbcngxejCUqoBJEn398eGg",
+      "status": "Open",
+      "grace": 900,
+      "usdc": true,
+      "splits": [
+        {
+          "recipient": "Cs2zdfUNonRdRGsiZUQQLdTxzxVvJZmgiX2mpLYKuEqP",
+          "bps": 10000
+        }
+      ],
+      "shape": "single_payout_split",
+      "strict": {
+        "ok": false,
+        "reasons": [
+          "splits_not_empty",
+          "grace_too_short"
+        ]
+      },
+      "standard": {
+        "ok": true,
+        "reasons": []
+      }
+    },
+    {
+      "pubkey": "6Tnu5krVDkNfmNZ8jeUcfEa2R7PkrSNKMGk6kG9LUFY6",
+      "status": "Open",
+      "grace": 900,
+      "usdc": true,
+      "splits": [],
+      "shape": "no_splits",
+      "strict": {
+        "ok": false,
+        "reasons": [
+          "grace_too_short"
+        ]
+      },
+      "standard": {
+        "ok": true,
+        "reasons": []
+      }
+    },
+    {
+      "pubkey": "6YiY6qMWYKzJ76MPK8arpY8hQyVWy4TQ4wg9VYZzmJ6e",
+      "status": "Open",
+      "grace": 3600,
+      "usdc": false,
+      "splits": [
+        {
+          "recipient": "9iNQJhgMWb2uiD73hdg5S4jkMEHUqnUfyvTJ9kMPJqQA",
+          "bps": 1
+        }
+      ],
+      "shape": "payee_remainder_plus_fees",
+      "strict": {
+        "ok": false,
+        "reasons": [
+          "splits_not_empty",
+          "grace_too_short",
+          "wrong_mint"
+        ]
+      },
+      "standard": {
+        "ok": false,
+        "reasons": [
+          "wrong_mint"
+        ]
+      }
+    },
+    {
+      "pubkey": "6YuFTXeqSsAxBKkqSFxtv4d6x1DSY3i1CADMwBghy2W4",
+      "status": "Open",
+      "grace": 900,
+      "usdc": true,
+      "splits": [
+        {
+          "recipient": "Cs2zdfUNonRdRGsiZUQQLdTxzxVvJZmgiX2mpLYKuEqP",
+          "bps": 10000
+        }
+      ],
+      "shape": "single_payout_split",
+      "strict": {
+        "ok": false,
+        "reasons": [
+          "splits_not_empty",
+          "grace_too_short"
+        ]
+      },
+      "standard": {
+        "ok": true,
+        "reasons": []
+      }
+    },
+    {
+      "pubkey": "6arcnhpxXk2aFtXxtjc3yTtrreAd869TRJWqvoNErNPs",
+      "status": "Open",
+      "grace": 900,
+      "usdc": true,
+      "splits": [
+        {
+          "recipient": "9BpudpCnChrpp4KfnxAE3r2TXKJTLmvVpF8WSViuaJZ9",
+          "bps": 10000
+        }
+      ],
+      "shape": "single_payout_split",
+      "strict": {
+        "ok": false,
+        "reasons": [
+          "splits_not_empty",
+          "grace_too_short"
+        ]
+      },
+      "standard": {
+        "ok": true,
+        "reasons": []
+      }
+    },
+    {
+      "pubkey": "6hxZf8fuCZLiE1CBRqk5YZzeRaChj64q3iyiq9FP6Qha",
+      "status": "Open",
+      "grace": 900,
+      "usdc": true,
+      "splits": [
+        {
+          "recipient": "Cs2zdfUNonRdRGsiZUQQLdTxzxVvJZmgiX2mpLYKuEqP",
+          "bps": 10000
+        }
+      ],
+      "shape": "single_payout_split",
+      "strict": {
+        "ok": false,
+        "reasons": [
+          "splits_not_empty",
+          "grace_too_short"
+        ]
+      },
+      "standard": {
+        "ok": true,
+        "reasons": []
+      }
+    },
+    {
+      "pubkey": "6kP4YfSDEFMtmEmhWEq2L5uEMLRZHoCYVVQxrU4sw4hy",
+      "status": "Open",
+      "grace": 3600,
+      "usdc": false,
+      "splits": [
+        {
+          "recipient": "9iNQJhgMWb2uiD73hdg5S4jkMEHUqnUfyvTJ9kMPJqQA",
+          "bps": 1
+        }
+      ],
+      "shape": "payee_remainder_plus_fees",
+      "strict": {
+        "ok": false,
+        "reasons": [
+          "splits_not_empty",
+          "grace_too_short",
+          "wrong_mint"
+        ]
+      },
+      "standard": {
+        "ok": false,
+        "reasons": [
+          "wrong_mint"
+        ]
+      }
+    },
+    {
+      "pubkey": "6nZfAc4hkWCWe3W2Pi5it6mVXnqpsK1o4zCtBUnNM6yN",
+      "status": "Open",
+      "grace": 172800,
+      "usdc": true,
+      "splits": [
+        {
+          "recipient": "DukrLsr7F3v9XYavAFWHPiF8QGPy1BdVq9oi7C1dgXBU",
+          "bps": 10000
+        }
+      ],
+      "shape": "single_payout_split",
+      "strict": {
+        "ok": false,
+        "reasons": [
+          "splits_not_empty"
+        ]
+      },
+      "standard": {
+        "ok": true,
+        "reasons": []
+      }
+    },
+    {
+      "pubkey": "74juKgDtZ9Z3kzNPTXbmxqV8qbxL3cLtXok9SfKivRQa",
+      "status": "Open",
+      "grace": 900,
+      "usdc": true,
+      "splits": [
+        {
+          "recipient": "Cs2zdfUNonRdRGsiZUQQLdTxzxVvJZmgiX2mpLYKuEqP",
+          "bps": 10000
+        }
+      ],
+      "shape": "single_payout_split",
+      "strict": {
+        "ok": false,
+        "reasons": [
+          "splits_not_empty",
+          "grace_too_short"
+        ]
+      },
+      "standard": {
+        "ok": true,
+        "reasons": []
+      }
+    },
+    {
+      "pubkey": "76aa9Xh98eQwVk2H39F9PdhXeDn6qjcdFCrSUDXx9j9k",
+      "status": "Open",
+      "grace": 3600,
+      "usdc": false,
+      "splits": [
+        {
+          "recipient": "HfTDwSh3Xw27acZTdoNxgFcKgZEqMTnCuqQe1NAiquuY",
+          "bps": 1
+        }
+      ],
+      "shape": "payee_remainder_plus_fees",
+      "strict": {
+        "ok": false,
+        "reasons": [
+          "splits_not_empty",
+          "grace_too_short",
+          "wrong_mint"
+        ]
+      },
+      "standard": {
+        "ok": false,
+        "reasons": [
+          "wrong_mint"
+        ]
+      }
+    },
+    {
+      "pubkey": "7GrAyST8uPW2diT111SxmSALHpsWHw9g3CdFDLb2SomB",
+      "status": "Open",
+      "grace": 3600,
+      "usdc": false,
+      "splits": [
+        {
+          "recipient": "9iNQJhgMWb2uiD73hdg5S4jkMEHUqnUfyvTJ9kMPJqQA",
+          "bps": 1
+        }
+      ],
+      "shape": "payee_remainder_plus_fees",
+      "strict": {
+        "ok": false,
+        "reasons": [
+          "splits_not_empty",
+          "grace_too_short",
+          "wrong_mint"
+        ]
+      },
+      "standard": {
+        "ok": false,
+        "reasons": [
+          "wrong_mint"
+        ]
+      }
+    },
+    {
+      "pubkey": "7NUDdiGZ43nf9q1xPfEECyZm3T638TEf6d1KP9iiWxMH",
+      "status": "Open",
+      "grace": 900,
+      "usdc": true,
+      "splits": [
+        {
+          "recipient": "Cs2zdfUNonRdRGsiZUQQLdTxzxVvJZmgiX2mpLYKuEqP",
+          "bps": 10000
+        }
+      ],
+      "shape": "single_payout_split",
+      "strict": {
+        "ok": false,
+        "reasons": [
+          "splits_not_empty",
+          "grace_too_short"
+        ]
+      },
+      "standard": {
+        "ok": true,
+        "reasons": []
+      }
+    },
+    {
+      "pubkey": "7P1kYLPxZw4whKhdwQwBwkJpuYUDJPgv3fJRmoTGYfch",
+      "status": "Open",
+      "grace": 900,
+      "usdc": true,
+      "splits": [
+        {
+          "recipient": "Cs2zdfUNonRdRGsiZUQQLdTxzxVvJZmgiX2mpLYKuEqP",
+          "bps": 10000
+        }
+      ],
+      "shape": "single_payout_split",
+      "strict": {
+        "ok": false,
+        "reasons": [
+          "splits_not_empty",
+          "grace_too_short"
+        ]
+      },
+      "standard": {
+        "ok": true,
+        "reasons": []
+      }
+    },
+    {
+      "pubkey": "7RCcu8fhLf3LMVFXGY52QbmYhq4FWwUA6yneBput2W73",
+      "status": "Open",
+      "grace": 900,
+      "usdc": true,
+      "splits": [
+        {
+          "recipient": "Cs2zdfUNonRdRGsiZUQQLdTxzxVvJZmgiX2mpLYKuEqP",
+          "bps": 10000
+        }
+      ],
+      "shape": "single_payout_split",
+      "strict": {
+        "ok": false,
+        "reasons": [
+          "splits_not_empty",
+          "grace_too_short"
+        ]
+      },
+      "standard": {
+        "ok": true,
+        "reasons": []
+      }
+    },
+    {
+      "pubkey": "7ThbrHWE6wU7esn5TgSuSnVEQPd1NSmoHLKSTkqgW4vf",
+      "status": "Open",
+      "grace": 900,
+      "usdc": true,
+      "splits": [
+        {
+          "recipient": "9BpudpCnChrpp4KfnxAE3r2TXKJTLmvVpF8WSViuaJZ9",
+          "bps": 10000
+        }
+      ],
+      "shape": "single_payout_split",
+      "strict": {
+        "ok": false,
+        "reasons": [
+          "splits_not_empty",
+          "grace_too_short"
+        ]
+      },
+      "standard": {
+        "ok": true,
+        "reasons": []
+      }
+    },
+    {
+      "pubkey": "7TrriEZHigCmxqPWYk3bhaqhnqcj52K6XnjTt7o7wTLK",
+      "status": "Open",
+      "grace": 900,
+      "usdc": true,
+      "splits": [
+        {
+          "recipient": "5JRtNFhPdzdCXkDTK2Jn1PZx2U4CNMRfmrvHkvi6XE5S",
+          "bps": 8700
+        }
+      ],
+      "shape": "other",
+      "strict": {
+        "ok": false,
+        "reasons": [
+          "splits_not_empty",
+          "grace_too_short"
+        ]
+      },
+      "standard": {
+        "ok": false,
+        "reasons": [
+          "split_recipient_not_allowed",
+          "payee_share_too_low"
+        ]
+      }
+    },
+    {
+      "pubkey": "7UuW8RGDFfkuhTbwngBFNPTvit8DLFFQj9GCRdWRjArW",
+      "status": "Open",
+      "grace": 900,
+      "usdc": true,
+      "splits": [
+        {
+          "recipient": "Cs2zdfUNonRdRGsiZUQQLdTxzxVvJZmgiX2mpLYKuEqP",
+          "bps": 10000
+        }
+      ],
+      "shape": "single_payout_split",
+      "strict": {
+        "ok": false,
+        "reasons": [
+          "splits_not_empty",
+          "grace_too_short"
+        ]
+      },
+      "standard": {
+        "ok": true,
+        "reasons": []
+      }
+    },
+    {
+      "pubkey": "7e1r9TczfW1wky7Z19YfWSP7D15rj4jz5U7wweeT526F",
+      "status": "Open",
+      "grace": 900,
+      "usdc": true,
+      "splits": [
+        {
+          "recipient": "9BpudpCnChrpp4KfnxAE3r2TXKJTLmvVpF8WSViuaJZ9",
+          "bps": 10000
+        }
+      ],
+      "shape": "single_payout_split",
+      "strict": {
+        "ok": false,
+        "reasons": [
+          "splits_not_empty",
+          "grace_too_short"
+        ]
+      },
+      "standard": {
+        "ok": true,
+        "reasons": []
+      }
+    },
+    {
+      "pubkey": "7eccuADxAVGcfBJnU3A6QRYB1U7bii2VsjdZkWG5ygXL",
+      "status": "Open",
+      "grace": 900,
+      "usdc": false,
+      "splits": [
+        {
+          "recipient": "Cs2zdfUNonRdRGsiZUQQLdTxzxVvJZmgiX2mpLYKuEqP",
+          "bps": 10000
+        }
+      ],
+      "shape": "single_payout_split",
+      "strict": {
+        "ok": false,
+        "reasons": [
+          "splits_not_empty",
+          "grace_too_short",
+          "wrong_mint"
+        ]
+      },
+      "standard": {
+        "ok": false,
+        "reasons": [
+          "wrong_mint"
+        ]
+      }
+    },
+    {
+      "pubkey": "7jMHVEmcJVn3f5AaiVLjwbgcbzuktjXgENNBfokQyo1E",
+      "status": "Open",
+      "grace": 900,
+      "usdc": true,
+      "splits": [
+        {
+          "recipient": "Cs2zdfUNonRdRGsiZUQQLdTxzxVvJZmgiX2mpLYKuEqP",
+          "bps": 10000
+        }
+      ],
+      "shape": "single_payout_split",
+      "strict": {
+        "ok": false,
+        "reasons": [
+          "splits_not_empty",
+          "grace_too_short"
+        ]
+      },
+      "standard": {
+        "ok": true,
+        "reasons": []
+      }
+    },
+    {
+      "pubkey": "7jtAK4kgHaNHXW8djSZbWzfGFythDaz5EqT2phaieZbE",
+      "status": "Open",
+      "grace": 900,
+      "usdc": true,
+      "splits": [
+        {
+          "recipient": "Cs2zdfUNonRdRGsiZUQQLdTxzxVvJZmgiX2mpLYKuEqP",
+          "bps": 10000
+        }
+      ],
+      "shape": "single_payout_split",
+      "strict": {
+        "ok": false,
+        "reasons": [
+          "splits_not_empty",
+          "grace_too_short"
+        ]
+      },
+      "standard": {
+        "ok": true,
+        "reasons": []
+      }
+    },
+    {
+      "pubkey": "7kaaK78wx8ZGvkVvW3D9QPMabb4PbP6TDRtbLGmM2zir",
+      "status": "Open",
+      "grace": 3600,
+      "usdc": false,
+      "splits": [
+        {
+          "recipient": "8xgjFjz986wvooQuD4txA1GWLDDxVfeiMD2jAuaJPi6M",
+          "bps": 1
+        }
+      ],
+      "shape": "payee_remainder_plus_fees",
+      "strict": {
+        "ok": false,
+        "reasons": [
+          "splits_not_empty",
+          "grace_too_short",
+          "wrong_mint"
+        ]
+      },
+      "standard": {
+        "ok": false,
+        "reasons": [
+          "wrong_mint"
+        ]
+      }
+    },
+    {
+      "pubkey": "7qxH5BdN9bu1kovsCsa19WHDJGbnr5PkoFsnJaZA9D9n",
+      "status": "Open",
+      "grace": 3600,
+      "usdc": false,
+      "splits": [
+        {
+          "recipient": "HfTDwSh3Xw27acZTdoNxgFcKgZEqMTnCuqQe1NAiquuY",
+          "bps": 1
+        }
+      ],
+      "shape": "payee_remainder_plus_fees",
+      "strict": {
+        "ok": false,
+        "reasons": [
+          "splits_not_empty",
+          "grace_too_short",
+          "wrong_mint"
+        ]
+      },
+      "standard": {
+        "ok": false,
+        "reasons": [
+          "wrong_mint"
+        ]
+      }
+    },
+    {
+      "pubkey": "7wpJbcEPyDUXpf2nsdXFoeRJ4WnnKUBsaoaLUpnEDsVa",
+      "status": "Open",
+      "grace": 86400,
+      "usdc": true,
+      "splits": [
+        {
+          "recipient": "4s2JSwCFJZ7iTmPoLXLhFnfrEvybMTxuWCA2LfMRhyv1",
+          "bps": 10000
+        }
+      ],
+      "shape": "single_payout_split",
+      "strict": {
+        "ok": false,
+        "reasons": [
+          "splits_not_empty"
+        ]
+      },
+      "standard": {
+        "ok": true,
+        "reasons": []
+      }
+    },
+    {
+      "pubkey": "82jnixepPtvsgBWpMxWv74D5DX8mHv8LZbVJSdofXY8M",
+      "status": "Open",
+      "grace": 900,
+      "usdc": true,
+      "splits": [
+        {
+          "recipient": "5JRtNFhPdzdCXkDTK2Jn1PZx2U4CNMRfmrvHkvi6XE5S",
+          "bps": 8700
+        }
+      ],
+      "shape": "other",
+      "strict": {
+        "ok": false,
+        "reasons": [
+          "splits_not_empty",
+          "grace_too_short"
+        ]
+      },
+      "standard": {
+        "ok": false,
+        "reasons": [
+          "split_recipient_not_allowed",
+          "payee_share_too_low"
+        ]
+      }
+    },
+    {
+      "pubkey": "86jKumx2X2u6SNLCpaUuYPQtu6TqwSLwdZmNQT6LV2Bi",
+      "status": "Open",
+      "grace": 900,
+      "usdc": true,
+      "splits": [
+        {
+          "recipient": "Cs2zdfUNonRdRGsiZUQQLdTxzxVvJZmgiX2mpLYKuEqP",
+          "bps": 10000
+        }
+      ],
+      "shape": "single_payout_split",
+      "strict": {
+        "ok": false,
+        "reasons": [
+          "splits_not_empty",
+          "grace_too_short"
+        ]
+      },
+      "standard": {
+        "ok": true,
+        "reasons": []
+      }
+    },
+    {
+      "pubkey": "8BsYeecVqc1zM7ZyQH7qNCksUKkCZ2oMRh6uVvwLfFuc",
+      "status": "Open",
+      "grace": 900,
+      "usdc": true,
+      "splits": [
+        {
+          "recipient": "9BpudpCnChrpp4KfnxAE3r2TXKJTLmvVpF8WSViuaJZ9",
+          "bps": 10000
+        }
+      ],
+      "shape": "single_payout_split",
+      "strict": {
+        "ok": false,
+        "reasons": [
+          "splits_not_empty",
+          "grace_too_short"
+        ]
+      },
+      "standard": {
+        "ok": true,
+        "reasons": []
+      }
+    },
+    {
+      "pubkey": "8QPVPMMGuLrFsjmfEY7iciBuSwEt92ehGBoE3w6wTr83",
+      "status": "Open",
+      "grace": 900,
+      "usdc": true,
+      "splits": [],
+      "shape": "no_splits",
+      "strict": {
+        "ok": false,
+        "reasons": [
+          "grace_too_short"
+        ]
+      },
+      "standard": {
+        "ok": true,
+        "reasons": []
+      }
+    },
+    {
+      "pubkey": "8SbSHtUEptduC19pjeLj7CbzAjq6Whm8YtgLcPMVNbfC",
+      "status": "Open",
+      "grace": 3600,
+      "usdc": false,
+      "splits": [
+        {
+          "recipient": "9iNQJhgMWb2uiD73hdg5S4jkMEHUqnUfyvTJ9kMPJqQA",
+          "bps": 1
+        }
+      ],
+      "shape": "payee_remainder_plus_fees",
+      "strict": {
+        "ok": false,
+        "reasons": [
+          "splits_not_empty",
+          "grace_too_short",
+          "wrong_mint"
+        ]
+      },
+      "standard": {
+        "ok": false,
+        "reasons": [
+          "wrong_mint"
+        ]
+      }
+    },
+    {
+      "pubkey": "8Zw4zZTEGqvsdARYcLB2gYkD66m2PTJNfAvw299mUis1",
+      "status": "Open",
+      "grace": 900,
+      "usdc": true,
+      "splits": [
+        {
+          "recipient": "Cs2zdfUNonRdRGsiZUQQLdTxzxVvJZmgiX2mpLYKuEqP",
+          "bps": 10000
+        }
+      ],
+      "shape": "single_payout_split",
+      "strict": {
+        "ok": false,
+        "reasons": [
+          "splits_not_empty",
+          "grace_too_short"
+        ]
+      },
+      "standard": {
+        "ok": true,
+        "reasons": []
+      }
+    },
+    {
+      "pubkey": "8gtRTuo8hUi3jsq5z8zLXHsW837aXJ7PVAuHrWzMf31k",
+      "status": "Open",
+      "grace": 900,
+      "usdc": true,
+      "splits": [
+        {
+          "recipient": "Cs2zdfUNonRdRGsiZUQQLdTxzxVvJZmgiX2mpLYKuEqP",
+          "bps": 10000
+        }
+      ],
+      "shape": "single_payout_split",
+      "strict": {
+        "ok": false,
+        "reasons": [
+          "splits_not_empty",
+          "grace_too_short"
+        ]
+      },
+      "standard": {
+        "ok": true,
+        "reasons": []
+      }
+    },
+    {
+      "pubkey": "8mgSu32BsqSop8K82DBVv9Gujy1VcM6qaLYUqUgt7SMq",
+      "status": "Open",
+      "grace": 900,
+      "usdc": true,
+      "splits": [
+        {
+          "recipient": "5JRtNFhPdzdCXkDTK2Jn1PZx2U4CNMRfmrvHkvi6XE5S",
+          "bps": 8700
+        }
+      ],
+      "shape": "other",
+      "strict": {
+        "ok": false,
+        "reasons": [
+          "splits_not_empty",
+          "grace_too_short"
+        ]
+      },
+      "standard": {
+        "ok": false,
+        "reasons": [
+          "split_recipient_not_allowed",
+          "payee_share_too_low"
+        ]
+      }
+    },
+    {
+      "pubkey": "8mnok2NFvnerhsdUheqk6WJBWsf3M77EYJGyjEYqV9eg",
+      "status": "Open",
+      "grace": 900,
+      "usdc": true,
+      "splits": [
+        {
+          "recipient": "9BpudpCnChrpp4KfnxAE3r2TXKJTLmvVpF8WSViuaJZ9",
+          "bps": 10000
+        }
+      ],
+      "shape": "single_payout_split",
+      "strict": {
+        "ok": false,
+        "reasons": [
+          "splits_not_empty",
+          "grace_too_short"
+        ]
+      },
+      "standard": {
+        "ok": true,
+        "reasons": []
+      }
+    },
+    {
+      "pubkey": "8oBnwH4uFQNuuGH5tRKB36jCQ86MFgyvJwNfYpAPoJg5",
+      "status": "Open",
+      "grace": 86400,
+      "usdc": true,
+      "splits": [
+        {
+          "recipient": "4s2JSwCFJZ7iTmPoLXLhFnfrEvybMTxuWCA2LfMRhyv1",
+          "bps": 10000
+        }
+      ],
+      "shape": "single_payout_split",
+      "strict": {
+        "ok": false,
+        "reasons": [
+          "splits_not_empty"
+        ]
+      },
+      "standard": {
+        "ok": true,
+        "reasons": []
+      }
+    },
+    {
+      "pubkey": "92sVn4251k756zsmBozFmi7dLM3JsSVDWAFy83LJofnJ",
+      "status": "Open",
+      "grace": 900,
+      "usdc": true,
+      "splits": [
+        {
+          "recipient": "Cs2zdfUNonRdRGsiZUQQLdTxzxVvJZmgiX2mpLYKuEqP",
+          "bps": 10000
+        }
+      ],
+      "shape": "single_payout_split",
+      "strict": {
+        "ok": false,
+        "reasons": [
+          "splits_not_empty",
+          "grace_too_short"
+        ]
+      },
+      "standard": {
+        "ok": true,
+        "reasons": []
+      }
+    },
+    {
+      "pubkey": "952seKb4hL5aJrFWdSN2Dhv1PT5TckCBa8UmixzCAS6o",
+      "status": "Open",
+      "grace": 900,
+      "usdc": true,
+      "splits": [
+        {
+          "recipient": "9BpudpCnChrpp4KfnxAE3r2TXKJTLmvVpF8WSViuaJZ9",
+          "bps": 10000
+        }
+      ],
+      "shape": "single_payout_split",
+      "strict": {
+        "ok": false,
+        "reasons": [
+          "splits_not_empty",
+          "grace_too_short"
+        ]
+      },
+      "standard": {
+        "ok": true,
+        "reasons": []
+      }
+    },
+    {
+      "pubkey": "97Gx7xv4WkQBe9wmpoJMVc9vqAWBr3qJ1sJppMPvVUhh",
+      "status": "Open",
+      "grace": 900,
+      "usdc": true,
+      "splits": [
+        {
+          "recipient": "Cs2zdfUNonRdRGsiZUQQLdTxzxVvJZmgiX2mpLYKuEqP",
+          "bps": 10000
+        }
+      ],
+      "shape": "single_payout_split",
+      "strict": {
+        "ok": false,
+        "reasons": [
+          "splits_not_empty",
+          "grace_too_short"
+        ]
+      },
+      "standard": {
+        "ok": true,
+        "reasons": []
+      }
+    },
+    {
+      "pubkey": "98i7CnvhoDnrUFjnJ8R5N16e3Q1hord3dr4oAGfbBV72",
+      "status": "Open",
+      "grace": 900,
+      "usdc": true,
+      "splits": [
+        {
+          "recipient": "Cs2zdfUNonRdRGsiZUQQLdTxzxVvJZmgiX2mpLYKuEqP",
+          "bps": 10000
+        }
+      ],
+      "shape": "single_payout_split",
+      "strict": {
+        "ok": false,
+        "reasons": [
+          "splits_not_empty",
+          "grace_too_short"
+        ]
+      },
+      "standard": {
+        "ok": true,
+        "reasons": []
+      }
+    },
+    {
+      "pubkey": "9EaZm9BB6Knor2W9b9A3pF96wCd14FnRb3RhA92RLE22",
+      "status": "Open",
+      "grace": 900,
+      "usdc": true,
+      "splits": [
+        {
+          "recipient": "9BpudpCnChrpp4KfnxAE3r2TXKJTLmvVpF8WSViuaJZ9",
+          "bps": 10000
+        }
+      ],
+      "shape": "single_payout_split",
+      "strict": {
+        "ok": false,
+        "reasons": [
+          "splits_not_empty",
+          "grace_too_short"
+        ]
+      },
+      "standard": {
+        "ok": true,
+        "reasons": []
+      }
+    },
+    {
+      "pubkey": "9EsgxqLXDTi7AA9UDtkdXowsgmhtoTJLGcbGL3UBkphk",
+      "status": "Open",
+      "grace": 900,
+      "usdc": true,
+      "splits": [
+        {
+          "recipient": "5JRtNFhPdzdCXkDTK2Jn1PZx2U4CNMRfmrvHkvi6XE5S",
+          "bps": 8700
+        }
+      ],
+      "shape": "other",
+      "strict": {
+        "ok": false,
+        "reasons": [
+          "splits_not_empty",
+          "grace_too_short"
+        ]
+      },
+      "standard": {
+        "ok": false,
+        "reasons": [
+          "split_recipient_not_allowed",
+          "payee_share_too_low"
+        ]
+      }
+    },
+    {
+      "pubkey": "9Nn9SYawDv9edd9tGU9CwHZvACcNsx45Ft4pvHYJXCfd",
+      "status": "Open",
+      "grace": 900,
+      "usdc": false,
+      "splits": [
+        {
+          "recipient": "Cs2zdfUNonRdRGsiZUQQLdTxzxVvJZmgiX2mpLYKuEqP",
+          "bps": 10000
+        }
+      ],
+      "shape": "single_payout_split",
+      "strict": {
+        "ok": false,
+        "reasons": [
+          "splits_not_empty",
+          "grace_too_short",
+          "wrong_mint"
+        ]
+      },
+      "standard": {
+        "ok": false,
+        "reasons": [
+          "wrong_mint"
+        ]
+      }
+    },
+    {
+      "pubkey": "9RJ3m6VK8z8sjNMhTe9ZHt4FMBmFyuU6AXqUsTNC2GeW",
+      "status": "Open",
+      "grace": 900,
+      "usdc": true,
+      "splits": [],
+      "shape": "no_splits",
+      "strict": {
+        "ok": false,
+        "reasons": [
+          "grace_too_short"
+        ]
+      },
+      "standard": {
+        "ok": true,
+        "reasons": []
+      }
+    },
+    {
+      "pubkey": "9TGSUXsFahHibf6LtNKtbXAaPhcPid67wRZq6CAQg3Zp",
+      "status": "Open",
+      "grace": 86400,
+      "usdc": true,
+      "splits": [
+        {
+          "recipient": "4s2JSwCFJZ7iTmPoLXLhFnfrEvybMTxuWCA2LfMRhyv1",
+          "bps": 10000
+        }
+      ],
+      "shape": "single_payout_split",
+      "strict": {
+        "ok": false,
+        "reasons": [
+          "splits_not_empty"
+        ]
+      },
+      "standard": {
+        "ok": true,
+        "reasons": []
+      }
+    },
+    {
+      "pubkey": "9TJ5NXUfs8o9gVVLgiYjT1PGxiLBnTcTkX1xQsauctYB",
+      "status": "Open",
+      "grace": 900,
+      "usdc": true,
+      "splits": [
+        {
+          "recipient": "Cs2zdfUNonRdRGsiZUQQLdTxzxVvJZmgiX2mpLYKuEqP",
+          "bps": 10000
+        }
+      ],
+      "shape": "single_payout_split",
+      "strict": {
+        "ok": false,
+        "reasons": [
+          "splits_not_empty",
+          "grace_too_short"
+        ]
+      },
+      "standard": {
+        "ok": true,
+        "reasons": []
+      }
+    },
+    {
+      "pubkey": "9UjTBqgtmg5Pvtyq4ro6VWq2EHdxhtoEqK1QGc9HH7T1",
+      "status": "Open",
+      "grace": 86400,
+      "usdc": true,
+      "splits": [
+        {
+          "recipient": "E9JTS9eiTS4gjJ1U6YzxBY7kVSX54xdekqyqU5Aq4Djv",
+          "bps": 10000
+        }
+      ],
+      "shape": "single_payout_split",
+      "strict": {
+        "ok": false,
+        "reasons": [
+          "splits_not_empty"
+        ]
+      },
+      "standard": {
+        "ok": true,
+        "reasons": []
+      }
+    },
+    {
+      "pubkey": "9arpCz4JtSdBSwQaaeEPmZcQYHjN2vWXP8bjiRwh8NjN",
+      "status": "Open",
+      "grace": 900,
+      "usdc": true,
+      "splits": [
+        {
+          "recipient": "Cs2zdfUNonRdRGsiZUQQLdTxzxVvJZmgiX2mpLYKuEqP",
+          "bps": 10000
+        }
+      ],
+      "shape": "single_payout_split",
+      "strict": {
+        "ok": false,
+        "reasons": [
+          "splits_not_empty",
+          "grace_too_short"
+        ]
+      },
+      "standard": {
+        "ok": true,
+        "reasons": []
+      }
+    },
+    {
+      "pubkey": "9b9Cbp2Pwqy1NKdT66r76uWAsbu1A7iY1aWUGMmwftNZ",
+      "status": "Open",
+      "grace": 900,
+      "usdc": true,
+      "splits": [
+        {
+          "recipient": "Cs2zdfUNonRdRGsiZUQQLdTxzxVvJZmgiX2mpLYKuEqP",
+          "bps": 10000
+        }
+      ],
+      "shape": "single_payout_split",
+      "strict": {
+        "ok": false,
+        "reasons": [
+          "splits_not_empty",
+          "grace_too_short"
+        ]
+      },
+      "standard": {
+        "ok": true,
+        "reasons": []
+      }
+    },
+    {
+      "pubkey": "9bi6saBJDGEdYi9r7WAuHtM2wnfzCY35GbWtEaxE5GCs",
+      "status": "Open",
+      "grace": 900,
+      "usdc": true,
+      "splits": [
+        {
+          "recipient": "Cs2zdfUNonRdRGsiZUQQLdTxzxVvJZmgiX2mpLYKuEqP",
+          "bps": 10000
+        }
+      ],
+      "shape": "single_payout_split",
+      "strict": {
+        "ok": false,
+        "reasons": [
+          "splits_not_empty",
+          "grace_too_short"
+        ]
+      },
+      "standard": {
+        "ok": true,
+        "reasons": []
+      }
+    },
+    {
+      "pubkey": "9evc9ZUydh42yBDU24k3owBrTxrdsqKbKHwA4Pz9iTxL",
+      "status": "Open",
+      "grace": 900,
+      "usdc": true,
+      "splits": [
+        {
+          "recipient": "Cs2zdfUNonRdRGsiZUQQLdTxzxVvJZmgiX2mpLYKuEqP",
+          "bps": 10000
+        }
+      ],
+      "shape": "single_payout_split",
+      "strict": {
+        "ok": false,
+        "reasons": [
+          "splits_not_empty",
+          "grace_too_short"
+        ]
+      },
+      "standard": {
+        "ok": true,
+        "reasons": []
+      }
+    },
+    {
+      "pubkey": "9i6qRNczLz6KxhFj8UapMHmDUbw2faC7CfZCbCrhgKHi",
+      "status": "Open",
+      "grace": 900,
+      "usdc": true,
+      "splits": [
+        {
+          "recipient": "Cs2zdfUNonRdRGsiZUQQLdTxzxVvJZmgiX2mpLYKuEqP",
+          "bps": 10000
+        }
+      ],
+      "shape": "single_payout_split",
+      "strict": {
+        "ok": false,
+        "reasons": [
+          "splits_not_empty",
+          "grace_too_short"
+        ]
+      },
+      "standard": {
+        "ok": true,
+        "reasons": []
+      }
+    },
+    {
+      "pubkey": "9m19iisQoioCjkmdEqcijkqNSEoqyoG9qj19b31xW7wT",
+      "status": "Open",
+      "grace": 3600,
+      "usdc": false,
+      "splits": [
+        {
+          "recipient": "HfTDwSh3Xw27acZTdoNxgFcKgZEqMTnCuqQe1NAiquuY",
+          "bps": 1
+        }
+      ],
+      "shape": "payee_remainder_plus_fees",
+      "strict": {
+        "ok": false,
+        "reasons": [
+          "splits_not_empty",
+          "grace_too_short",
+          "wrong_mint"
+        ]
+      },
+      "standard": {
+        "ok": false,
+        "reasons": [
+          "wrong_mint"
+        ]
+      }
+    },
+    {
+      "pubkey": "9miNtPzrw6XUcTXC7b5dJ9hsMk7FsuM9uAbUfR6Uw42s",
+      "status": "Open",
+      "grace": 900,
+      "usdc": true,
+      "splits": [
+        {
+          "recipient": "2Xxz7LKQFt2rSeoJjW2Rs7gozFg46g78it7ozvGV6YiZ",
+          "bps": 8700
+        },
+        {
+          "recipient": "8g9YRuDMyr7sPhEZTPNavv76C19sZMZYAWZyrnngmCtT",
+          "bps": 1300
+        }
+      ],
+      "shape": "other",
+      "strict": {
+        "ok": false,
+        "reasons": [
+          "splits_not_empty",
+          "grace_too_short"
+        ]
+      },
+      "standard": {
+        "ok": false,
+        "reasons": [
+          "payee_share_too_low"
+        ]
+      }
+    },
+    {
+      "pubkey": "9rfhwfJcv3NNeATRAURaf8tmmuGWMp4u79J6J8xRCrnG",
+      "status": "Open",
+      "grace": 900,
+      "usdc": true,
+      "splits": [
+        {
+          "recipient": "Cs2zdfUNonRdRGsiZUQQLdTxzxVvJZmgiX2mpLYKuEqP",
+          "bps": 10000
+        }
+      ],
+      "shape": "single_payout_split",
+      "strict": {
+        "ok": false,
+        "reasons": [
+          "splits_not_empty",
+          "grace_too_short"
+        ]
+      },
+      "standard": {
+        "ok": true,
+        "reasons": []
+      }
+    },
+    {
+      "pubkey": "9sKHSYT5wpt2xoR39A4JovgREokf2Y4nxL5eA8Jndeb3",
+      "status": "Open",
+      "grace": 900,
+      "usdc": true,
+      "splits": [
+        {
+          "recipient": "Cs2zdfUNonRdRGsiZUQQLdTxzxVvJZmgiX2mpLYKuEqP",
+          "bps": 10000
+        }
+      ],
+      "shape": "single_payout_split",
+      "strict": {
+        "ok": false,
+        "reasons": [
+          "splits_not_empty",
+          "grace_too_short"
+        ]
+      },
+      "standard": {
+        "ok": true,
+        "reasons": []
+      }
+    },
+    {
+      "pubkey": "9sRFsHaKVhteMXDmxYJeDFRySQx9JR4ZJEBRExGZeL6p",
+      "status": "Open",
+      "grace": 900,
+      "usdc": true,
+      "splits": [],
+      "shape": "no_splits",
+      "strict": {
+        "ok": false,
+        "reasons": [
+          "grace_too_short"
+        ]
+      },
+      "standard": {
+        "ok": true,
+        "reasons": []
+      }
+    },
+    {
+      "pubkey": "A7uBTHaP8jQWBA2LZETj4dEi6dyPTDoLcDeQjZqcns67",
+      "status": "Open",
+      "grace": 900,
+      "usdc": true,
+      "splits": [
+        {
+          "recipient": "Cs2zdfUNonRdRGsiZUQQLdTxzxVvJZmgiX2mpLYKuEqP",
+          "bps": 10000
+        }
+      ],
+      "shape": "single_payout_split",
+      "strict": {
+        "ok": false,
+        "reasons": [
+          "splits_not_empty",
+          "grace_too_short"
+        ]
+      },
+      "standard": {
+        "ok": true,
+        "reasons": []
+      }
+    },
+    {
+      "pubkey": "A7uiWuEhkVhkZ67vVrcyzZa5sjqpdK1y8jThbA5hAUzL",
+      "status": "Open",
+      "grace": 900,
+      "usdc": true,
+      "splits": [
+        {
+          "recipient": "Cs2zdfUNonRdRGsiZUQQLdTxzxVvJZmgiX2mpLYKuEqP",
+          "bps": 10000
+        }
+      ],
+      "shape": "single_payout_split",
+      "strict": {
+        "ok": false,
+        "reasons": [
+          "splits_not_empty",
+          "grace_too_short"
+        ]
+      },
+      "standard": {
+        "ok": true,
+        "reasons": []
+      }
+    },
+    {
+      "pubkey": "ADdvrtdfGDytEteM9CuqQQFRvhef3bwmnaQomS5H4kdZ",
+      "status": "Open",
+      "grace": 900,
+      "usdc": true,
+      "splits": [
+        {
+          "recipient": "Cs2zdfUNonRdRGsiZUQQLdTxzxVvJZmgiX2mpLYKuEqP",
+          "bps": 10000
+        }
+      ],
+      "shape": "single_payout_split",
+      "strict": {
+        "ok": false,
+        "reasons": [
+          "splits_not_empty",
+          "grace_too_short"
+        ]
+      },
+      "standard": {
+        "ok": true,
+        "reasons": []
+      }
+    },
+    {
+      "pubkey": "AEf8csB83zTBuMjUUJTvpCSfQ9hsda2o2Ea2k3yxEGqR",
+      "status": "Open",
+      "grace": 900,
+      "usdc": true,
+      "splits": [
+        {
+          "recipient": "Cs2zdfUNonRdRGsiZUQQLdTxzxVvJZmgiX2mpLYKuEqP",
+          "bps": 10000
+        }
+      ],
+      "shape": "single_payout_split",
+      "strict": {
+        "ok": false,
+        "reasons": [
+          "splits_not_empty",
+          "grace_too_short"
+        ]
+      },
+      "standard": {
+        "ok": true,
+        "reasons": []
+      }
+    },
+    {
+      "pubkey": "AFnXUP9TjyRAXHtzBXVXn4Q6MVUzTJ9fHzttjektEeNm",
+      "status": "Open",
+      "grace": 900,
+      "usdc": true,
+      "splits": [
+        {
+          "recipient": "5JRtNFhPdzdCXkDTK2Jn1PZx2U4CNMRfmrvHkvi6XE5S",
+          "bps": 8700
+        }
+      ],
+      "shape": "other",
+      "strict": {
+        "ok": false,
+        "reasons": [
+          "splits_not_empty",
+          "grace_too_short"
+        ]
+      },
+      "standard": {
+        "ok": false,
+        "reasons": [
+          "split_recipient_not_allowed",
+          "payee_share_too_low"
+        ]
+      }
+    },
+    {
+      "pubkey": "ASxzmPwm3xqANAcxPCrY4H1LEhdkR9dzwTY4Rqeu3YQv",
+      "status": "Open",
+      "grace": 900,
+      "usdc": true,
+      "splits": [
+        {
+          "recipient": "5JRtNFhPdzdCXkDTK2Jn1PZx2U4CNMRfmrvHkvi6XE5S",
+          "bps": 8700
+        }
+      ],
+      "shape": "other",
+      "strict": {
+        "ok": false,
+        "reasons": [
+          "splits_not_empty",
+          "grace_too_short"
+        ]
+      },
+      "standard": {
+        "ok": false,
+        "reasons": [
+          "split_recipient_not_allowed",
+          "payee_share_too_low"
+        ]
+      }
+    },
+    {
+      "pubkey": "AYgbXE6wD9PuxGWybPaEwQryvRZ1Zth2Fm4ycNnpgLoj",
+      "status": "Open",
+      "grace": 900,
+      "usdc": false,
+      "splits": [
+        {
+          "recipient": "Cs2zdfUNonRdRGsiZUQQLdTxzxVvJZmgiX2mpLYKuEqP",
+          "bps": 10000
+        }
+      ],
+      "shape": "single_payout_split",
+      "strict": {
+        "ok": false,
+        "reasons": [
+          "splits_not_empty",
+          "grace_too_short",
+          "wrong_mint"
+        ]
+      },
+      "standard": {
+        "ok": false,
+        "reasons": [
+          "wrong_mint"
+        ]
+      }
+    },
+    {
+      "pubkey": "AZAvsg2zyE6Lu18WQbmCZ2FZw1FPhbqfueR1oQ1tWeZz",
+      "status": "Open",
+      "grace": 900,
+      "usdc": true,
+      "splits": [
+        {
+          "recipient": "yeSoSd1eE25fcpfA3gK9qxbbtcetddNoFfB1MKCCLyv",
+          "bps": 8700
+        },
+        {
+          "recipient": "8g9YRuDMyr7sPhEZTPNavv76C19sZMZYAWZyrnngmCtT",
+          "bps": 1300
+        }
+      ],
+      "shape": "other",
+      "strict": {
+        "ok": false,
+        "reasons": [
+          "splits_not_empty",
+          "grace_too_short"
+        ]
+      },
+      "standard": {
+        "ok": false,
+        "reasons": [
+          "payee_share_too_low"
+        ]
+      }
+    },
+    {
+      "pubkey": "Ab8o84BWXSn2xhenXJcQa2xkcdS7vKsoREqGYAYGW7VX",
+      "status": "Open",
+      "grace": 900,
+      "usdc": true,
+      "splits": [
+        {
+          "recipient": "Cs2zdfUNonRdRGsiZUQQLdTxzxVvJZmgiX2mpLYKuEqP",
+          "bps": 10000
+        }
+      ],
+      "shape": "single_payout_split",
+      "strict": {
+        "ok": false,
+        "reasons": [
+          "splits_not_empty",
+          "grace_too_short"
+        ]
+      },
+      "standard": {
+        "ok": true,
+        "reasons": []
+      }
+    },
+    {
+      "pubkey": "Auqm5rE6YG8KbEv5R2S4dRtDfGQbaCpEknUHryWTVThJ",
+      "status": "Open",
+      "grace": 900,
+      "usdc": false,
+      "splits": [
+        {
+          "recipient": "Cs2zdfUNonRdRGsiZUQQLdTxzxVvJZmgiX2mpLYKuEqP",
+          "bps": 10000
+        }
+      ],
+      "shape": "single_payout_split",
+      "strict": {
+        "ok": false,
+        "reasons": [
+          "splits_not_empty",
+          "grace_too_short",
+          "wrong_mint"
+        ]
+      },
+      "standard": {
+        "ok": false,
+        "reasons": [
+          "wrong_mint"
+        ]
+      }
+    },
+    {
+      "pubkey": "B7CFbWBcVk5urpK1wica3Ai79GYphqFirGu5XBTwe9Wi",
+      "status": "Open",
+      "grace": 900,
+      "usdc": true,
+      "splits": [
+        {
+          "recipient": "Cs2zdfUNonRdRGsiZUQQLdTxzxVvJZmgiX2mpLYKuEqP",
+          "bps": 10000
+        }
+      ],
+      "shape": "single_payout_split",
+      "strict": {
+        "ok": false,
+        "reasons": [
+          "splits_not_empty",
+          "grace_too_short"
+        ]
+      },
+      "standard": {
+        "ok": true,
+        "reasons": []
+      }
+    },
+    {
+      "pubkey": "B8Y7rrtoRBye3Fk9UsAGtobNaMzFN11teAoFi5Esr9dD",
+      "status": "Open",
+      "grace": 900,
+      "usdc": true,
+      "splits": [
+        {
+          "recipient": "Cs2zdfUNonRdRGsiZUQQLdTxzxVvJZmgiX2mpLYKuEqP",
+          "bps": 10000
+        }
+      ],
+      "shape": "single_payout_split",
+      "strict": {
+        "ok": false,
+        "reasons": [
+          "splits_not_empty",
+          "grace_too_short"
+        ]
+      },
+      "standard": {
+        "ok": true,
+        "reasons": []
+      }
+    },
+    {
+      "pubkey": "BF3JKyuaZFX9iFaeyzLmZboAYVm6pot7caKnfWBTw4nF",
+      "status": "Open",
+      "grace": 900,
+      "usdc": true,
+      "splits": [
+        {
+          "recipient": "5JRtNFhPdzdCXkDTK2Jn1PZx2U4CNMRfmrvHkvi6XE5S",
+          "bps": 8700
+        }
+      ],
+      "shape": "other",
+      "strict": {
+        "ok": false,
+        "reasons": [
+          "splits_not_empty",
+          "grace_too_short"
+        ]
+      },
+      "standard": {
+        "ok": false,
+        "reasons": [
+          "split_recipient_not_allowed",
+          "payee_share_too_low"
+        ]
+      }
+    },
+    {
+      "pubkey": "BLs3NsSvX38QAoXFcaQ5p4NsY4WgkSjQcCPxFvKU6QMX",
+      "status": "Open",
+      "grace": 900,
+      "usdc": true,
+      "splits": [
+        {
+          "recipient": "Cs2zdfUNonRdRGsiZUQQLdTxzxVvJZmgiX2mpLYKuEqP",
+          "bps": 10000
+        }
+      ],
+      "shape": "single_payout_split",
+      "strict": {
+        "ok": false,
+        "reasons": [
+          "splits_not_empty",
+          "grace_too_short"
+        ]
+      },
+      "standard": {
+        "ok": true,
+        "reasons": []
+      }
+    },
+    {
+      "pubkey": "BSZBWCgqynFcC7hZbe6MeabUqjQkMaEvV17YAtmAfyF5",
+      "status": "Open",
+      "grace": 900,
+      "usdc": true,
+      "splits": [
+        {
+          "recipient": "Cs2zdfUNonRdRGsiZUQQLdTxzxVvJZmgiX2mpLYKuEqP",
+          "bps": 10000
+        }
+      ],
+      "shape": "single_payout_split",
+      "strict": {
+        "ok": false,
+        "reasons": [
+          "splits_not_empty",
+          "grace_too_short"
+        ]
+      },
+      "standard": {
+        "ok": true,
+        "reasons": []
+      }
+    },
+    {
+      "pubkey": "BWRsSmBTEEExqT1qLAq5zQUfcLPkuYgkk4UwonipqhHt",
+      "status": "Open",
+      "grace": 900,
+      "usdc": true,
+      "splits": [
+        {
+          "recipient": "Cs2zdfUNonRdRGsiZUQQLdTxzxVvJZmgiX2mpLYKuEqP",
+          "bps": 10000
+        }
+      ],
+      "shape": "single_payout_split",
+      "strict": {
+        "ok": false,
+        "reasons": [
+          "splits_not_empty",
+          "grace_too_short"
+        ]
+      },
+      "standard": {
+        "ok": true,
+        "reasons": []
+      }
+    },
+    {
+      "pubkey": "Bd56y1ASZWWb9asknNodBbhcu8XRrEcvx3rF25spawNZ",
+      "status": "Open",
+      "grace": 86400,
+      "usdc": true,
+      "splits": [
+        {
+          "recipient": "4s2JSwCFJZ7iTmPoLXLhFnfrEvybMTxuWCA2LfMRhyv1",
+          "bps": 10000
+        }
+      ],
+      "shape": "single_payout_split",
+      "strict": {
+        "ok": false,
+        "reasons": [
+          "splits_not_empty"
+        ]
+      },
+      "standard": {
+        "ok": true,
+        "reasons": []
+      }
+    },
+    {
+      "pubkey": "BviGLEiNJ7exUKaBvHG1uEJ5j2PxHPaTYztrsx2CvhUk",
+      "status": "Open",
+      "grace": 900,
+      "usdc": true,
+      "splits": [
+        {
+          "recipient": "Cs2zdfUNonRdRGsiZUQQLdTxzxVvJZmgiX2mpLYKuEqP",
+          "bps": 10000
+        }
+      ],
+      "shape": "single_payout_split",
+      "strict": {
+        "ok": false,
+        "reasons": [
+          "splits_not_empty",
+          "grace_too_short"
+        ]
+      },
+      "standard": {
+        "ok": true,
+        "reasons": []
+      }
+    },
+    {
+      "pubkey": "BwCDK3ZEFKbGPBMyCXRwcWbemUKg8bmJ4zWAgEXyCzsK",
+      "status": "Open",
+      "grace": 900,
+      "usdc": true,
+      "splits": [
+        {
+          "recipient": "Cs2zdfUNonRdRGsiZUQQLdTxzxVvJZmgiX2mpLYKuEqP",
+          "bps": 10000
+        }
+      ],
+      "shape": "single_payout_split",
+      "strict": {
+        "ok": false,
+        "reasons": [
+          "splits_not_empty",
+          "grace_too_short"
+        ]
+      },
+      "standard": {
+        "ok": true,
+        "reasons": []
+      }
+    },
+    {
+      "pubkey": "BwMFJU1k3dYoQpJBJZzcqiZ4tJV7myYe58gji74PgP5o",
+      "status": "Open",
+      "grace": 3600,
+      "usdc": false,
+      "splits": [
+        {
+          "recipient": "9iNQJhgMWb2uiD73hdg5S4jkMEHUqnUfyvTJ9kMPJqQA",
+          "bps": 1
+        }
+      ],
+      "shape": "payee_remainder_plus_fees",
+      "strict": {
+        "ok": false,
+        "reasons": [
+          "splits_not_empty",
+          "grace_too_short",
+          "wrong_mint"
+        ]
+      },
+      "standard": {
+        "ok": false,
+        "reasons": [
+          "wrong_mint"
+        ]
+      }
+    },
+    {
+      "pubkey": "By7yJRVLrM8JduJPZgVuhxThQuVVDQkaPf5cpQtH1PHc",
+      "status": "Open",
+      "grace": 86400,
+      "usdc": true,
+      "splits": [
+        {
+          "recipient": "4s2JSwCFJZ7iTmPoLXLhFnfrEvybMTxuWCA2LfMRhyv1",
+          "bps": 10000
+        }
+      ],
+      "shape": "single_payout_split",
+      "strict": {
+        "ok": false,
+        "reasons": [
+          "splits_not_empty"
+        ]
+      },
+      "standard": {
+        "ok": true,
+        "reasons": []
+      }
+    },
+    {
+      "pubkey": "ByM2A494jDuwez4DWxN9n3qVQCVzscxXQ7oxh3n6Su9t",
+      "status": "Sealed",
+      "grace": 900,
+      "usdc": true,
+      "splits": [
+        {
+          "recipient": "Cs2zdfUNonRdRGsiZUQQLdTxzxVvJZmgiX2mpLYKuEqP",
+          "bps": 10000
+        }
+      ],
+      "shape": "single_payout_split",
+      "strict": {
+        "ok": false,
+        "reasons": [
+          "not_open",
+          "splits_not_empty",
+          "grace_too_short"
+        ]
+      },
+      "standard": {
+        "ok": false,
+        "reasons": [
+          "not_open"
+        ]
+      }
+    },
+    {
+      "pubkey": "C2qMspfRX3h9jFNF5Zg1D37732zJ7GkjA4BcfgivgyAz",
+      "status": "Open",
+      "grace": 900,
+      "usdc": true,
+      "splits": [
+        {
+          "recipient": "Cs2zdfUNonRdRGsiZUQQLdTxzxVvJZmgiX2mpLYKuEqP",
+          "bps": 10000
+        }
+      ],
+      "shape": "single_payout_split",
+      "strict": {
+        "ok": false,
+        "reasons": [
+          "splits_not_empty",
+          "grace_too_short"
+        ]
+      },
+      "standard": {
+        "ok": true,
+        "reasons": []
+      }
+    },
+    {
+      "pubkey": "C6qHjk7nJuZniChdGTfg1tvwWxVqiSNNrBryRjuUQHwc",
+      "status": "Open",
+      "grace": 3600,
+      "usdc": false,
+      "splits": [
+        {
+          "recipient": "8xgjFjz986wvooQuD4txA1GWLDDxVfeiMD2jAuaJPi6M",
+          "bps": 1
+        }
+      ],
+      "shape": "payee_remainder_plus_fees",
+      "strict": {
+        "ok": false,
+        "reasons": [
+          "splits_not_empty",
+          "grace_too_short",
+          "wrong_mint"
+        ]
+      },
+      "standard": {
+        "ok": false,
+        "reasons": [
+          "wrong_mint"
+        ]
+      }
+    },
+    {
+      "pubkey": "C7WevGs1jYHQ9XBET1wYYpvwfZn7yV6PTURYgZxofs4A",
+      "status": "Open",
+      "grace": 86400,
+      "usdc": true,
+      "splits": [
+        {
+          "recipient": "FDyzvH4kPUUtodV5QwSqnDU3RKnBg5psYrJuEjS12NEz",
+          "bps": 10000
+        }
+      ],
+      "shape": "single_payout_split",
+      "strict": {
+        "ok": false,
+        "reasons": [
+          "splits_not_empty"
+        ]
+      },
+      "standard": {
+        "ok": true,
+        "reasons": []
+      }
+    },
+    {
+      "pubkey": "CFsrKT4UkMPoVipSCx9qASBKbtbui2ZqN9w7UbhcyEf3",
+      "status": "Open",
+      "grace": 900,
+      "usdc": true,
+      "splits": [
+        {
+          "recipient": "Cs2zdfUNonRdRGsiZUQQLdTxzxVvJZmgiX2mpLYKuEqP",
+          "bps": 10000
+        }
+      ],
+      "shape": "single_payout_split",
+      "strict": {
+        "ok": false,
+        "reasons": [
+          "splits_not_empty",
+          "grace_too_short"
+        ]
+      },
+      "standard": {
+        "ok": true,
+        "reasons": []
+      }
+    },
+    {
+      "pubkey": "CGiVKK7J12u3DiB5d5f9zxW6Eix3GmtcXcGXPdhLUKVo",
+      "status": "Open",
+      "grace": 900,
+      "usdc": true,
+      "splits": [
+        {
+          "recipient": "B1CM5gXAHtmf16tBumxYkDYX7NJZKouSpnSbZawDxmrN",
+          "bps": 10000
+        }
+      ],
+      "shape": "single_payout_split",
+      "strict": {
+        "ok": false,
+        "reasons": [
+          "splits_not_empty",
+          "grace_too_short"
+        ]
+      },
+      "standard": {
+        "ok": true,
+        "reasons": []
+      }
+    },
+    {
+      "pubkey": "CM4gUg2SC5GU9SQvScVogPxiFSTSdtaGtjHptLFJvajF",
+      "status": "Open",
+      "grace": 900,
+      "usdc": true,
+      "splits": [
+        {
+          "recipient": "Cs2zdfUNonRdRGsiZUQQLdTxzxVvJZmgiX2mpLYKuEqP",
+          "bps": 10000
+        }
+      ],
+      "shape": "single_payout_split",
+      "strict": {
+        "ok": false,
+        "reasons": [
+          "splits_not_empty",
+          "grace_too_short"
+        ]
+      },
+      "standard": {
+        "ok": true,
+        "reasons": []
+      }
+    },
+    {
+      "pubkey": "Cawa4LwjwqemQVfqQgRRgN5SiAsJb1FTWPW8qVG8xvn6",
+      "status": "Open",
+      "grace": 86400,
+      "usdc": true,
+      "splits": [
+        {
+          "recipient": "4s2JSwCFJZ7iTmPoLXLhFnfrEvybMTxuWCA2LfMRhyv1",
+          "bps": 10000
+        }
+      ],
+      "shape": "single_payout_split",
+      "strict": {
+        "ok": false,
+        "reasons": [
+          "splits_not_empty"
+        ]
+      },
+      "standard": {
+        "ok": true,
+        "reasons": []
+      }
+    },
+    {
+      "pubkey": "Cdg4pUEHc9hxHhU2GpW5WPT5YdDqCvrJuMPeWof9GhwJ",
+      "status": "Open",
+      "grace": 3600,
+      "usdc": false,
+      "splits": [
+        {
+          "recipient": "9iNQJhgMWb2uiD73hdg5S4jkMEHUqnUfyvTJ9kMPJqQA",
+          "bps": 1
+        }
+      ],
+      "shape": "payee_remainder_plus_fees",
+      "strict": {
+        "ok": false,
+        "reasons": [
+          "splits_not_empty",
+          "grace_too_short",
+          "wrong_mint"
+        ]
+      },
+      "standard": {
+        "ok": false,
+        "reasons": [
+          "wrong_mint"
+        ]
+      }
+    },
+    {
+      "pubkey": "Cq1QCyXZo6hb2kb9kJE8NVEF1UXcRHM368mCzeBX78Wg",
+      "status": "Open",
+      "grace": 900,
+      "usdc": true,
+      "splits": [
+        {
+          "recipient": "Cs2zdfUNonRdRGsiZUQQLdTxzxVvJZmgiX2mpLYKuEqP",
+          "bps": 10000
+        }
+      ],
+      "shape": "single_payout_split",
+      "strict": {
+        "ok": false,
+        "reasons": [
+          "splits_not_empty",
+          "grace_too_short"
+        ]
+      },
+      "standard": {
+        "ok": true,
+        "reasons": []
+      }
+    },
+    {
+      "pubkey": "CqwB4zxuHfCucW79ssTX23NvXXSAFJcMeTpSaRapDjdS",
+      "status": "Open",
+      "grace": 900,
+      "usdc": true,
+      "splits": [
+        {
+          "recipient": "Cs2zdfUNonRdRGsiZUQQLdTxzxVvJZmgiX2mpLYKuEqP",
+          "bps": 10000
+        }
+      ],
+      "shape": "single_payout_split",
+      "strict": {
+        "ok": false,
+        "reasons": [
+          "splits_not_empty",
+          "grace_too_short"
+        ]
+      },
+      "standard": {
+        "ok": true,
+        "reasons": []
+      }
+    },
+    {
+      "pubkey": "CutUH63H64gYmFjF2sZDvcHSn3DQdpkSCfBXbAEqQVVZ",
+      "status": "Open",
+      "grace": 900,
+      "usdc": true,
+      "splits": [
+        {
+          "recipient": "Cs2zdfUNonRdRGsiZUQQLdTxzxVvJZmgiX2mpLYKuEqP",
+          "bps": 10000
+        }
+      ],
+      "shape": "single_payout_split",
+      "strict": {
+        "ok": false,
+        "reasons": [
+          "splits_not_empty",
+          "grace_too_short"
+        ]
+      },
+      "standard": {
+        "ok": true,
+        "reasons": []
+      }
+    },
+    {
+      "pubkey": "CvsDUyLBhYVHsigBj9x8iD9bMk6oeXF7D3CjwPwgAooU",
+      "status": "Open",
+      "grace": 900,
+      "usdc": true,
+      "splits": [
+        {
+          "recipient": "Cs2zdfUNonRdRGsiZUQQLdTxzxVvJZmgiX2mpLYKuEqP",
+          "bps": 10000
+        }
+      ],
+      "shape": "single_payout_split",
+      "strict": {
+        "ok": false,
+        "reasons": [
+          "splits_not_empty",
+          "grace_too_short"
+        ]
+      },
+      "standard": {
+        "ok": true,
+        "reasons": []
+      }
+    },
+    {
+      "pubkey": "CxtLXMJ1d2adCEJspDKKwm5JAngApAPaxZif8rYuvSLZ",
+      "status": "Open",
+      "grace": 900,
+      "usdc": true,
+      "splits": [
+        {
+          "recipient": "Cs2zdfUNonRdRGsiZUQQLdTxzxVvJZmgiX2mpLYKuEqP",
+          "bps": 10000
+        }
+      ],
+      "shape": "single_payout_split",
+      "strict": {
+        "ok": false,
+        "reasons": [
+          "splits_not_empty",
+          "grace_too_short"
+        ]
+      },
+      "standard": {
+        "ok": true,
+        "reasons": []
+      }
+    },
+    {
+      "pubkey": "DEA8s8X2vwiXCNWW3833DqW7nNg2x2sBGmnTXZGYY4L2",
+      "status": "Open",
+      "grace": 86400,
+      "usdc": true,
+      "splits": [
+        {
+          "recipient": "E9JTS9eiTS4gjJ1U6YzxBY7kVSX54xdekqyqU5Aq4Djv",
+          "bps": 10000
+        }
+      ],
+      "shape": "single_payout_split",
+      "strict": {
+        "ok": false,
+        "reasons": [
+          "splits_not_empty"
+        ]
+      },
+      "standard": {
+        "ok": true,
+        "reasons": []
+      }
+    },
+    {
+      "pubkey": "DS6JzuEsECVvr1GBRqBSJGBdEREYzwYAz3RdCvAVTFkA",
+      "status": "Open",
+      "grace": 3600,
+      "usdc": false,
+      "splits": [
+        {
+          "recipient": "8xgjFjz986wvooQuD4txA1GWLDDxVfeiMD2jAuaJPi6M",
+          "bps": 1
+        }
+      ],
+      "shape": "payee_remainder_plus_fees",
+      "strict": {
+        "ok": false,
+        "reasons": [
+          "splits_not_empty",
+          "grace_too_short",
+          "wrong_mint"
+        ]
+      },
+      "standard": {
+        "ok": false,
+        "reasons": [
+          "wrong_mint"
+        ]
+      }
+    },
+    {
+      "pubkey": "DSsaNTbK6asSp15FHxTLNBf4G3E2Pf4yVrpnFuMGzUWp",
+      "status": "Open",
+      "grace": 900,
+      "usdc": true,
+      "splits": [
+        {
+          "recipient": "Cs2zdfUNonRdRGsiZUQQLdTxzxVvJZmgiX2mpLYKuEqP",
+          "bps": 10000
+        }
+      ],
+      "shape": "single_payout_split",
+      "strict": {
+        "ok": false,
+        "reasons": [
+          "splits_not_empty",
+          "grace_too_short"
+        ]
+      },
+      "standard": {
+        "ok": true,
+        "reasons": []
+      }
+    },
+    {
+      "pubkey": "DY2C7ud7kYDPpS5YQ1b6StHzQGvEi2KpwXSSzjm2ej8U",
+      "status": "Open",
+      "grace": 3600,
+      "usdc": false,
+      "splits": [
+        {
+          "recipient": "HfTDwSh3Xw27acZTdoNxgFcKgZEqMTnCuqQe1NAiquuY",
+          "bps": 1
+        }
+      ],
+      "shape": "payee_remainder_plus_fees",
+      "strict": {
+        "ok": false,
+        "reasons": [
+          "splits_not_empty",
+          "grace_too_short",
+          "wrong_mint"
+        ]
+      },
+      "standard": {
+        "ok": false,
+        "reasons": [
+          "wrong_mint"
+        ]
+      }
+    },
+    {
+      "pubkey": "DdieipEVfsE3Rsb7DG4uvdy3S5CtfJ6bb7NN8Cj3gsa6",
+      "status": "Open",
+      "grace": 900,
+      "usdc": true,
+      "splits": [
+        {
+          "recipient": "Cs2zdfUNonRdRGsiZUQQLdTxzxVvJZmgiX2mpLYKuEqP",
+          "bps": 10000
+        }
+      ],
+      "shape": "single_payout_split",
+      "strict": {
+        "ok": false,
+        "reasons": [
+          "splits_not_empty",
+          "grace_too_short"
+        ]
+      },
+      "standard": {
+        "ok": true,
+        "reasons": []
+      }
+    },
+    {
+      "pubkey": "DfECFxvA7zJdBBk2rK8e9LwHtMJ99A1vm9TzXmYm57sD",
+      "status": "Open",
+      "grace": 900,
+      "usdc": true,
+      "splits": [],
+      "shape": "no_splits",
+      "strict": {
+        "ok": false,
+        "reasons": [
+          "grace_too_short"
+        ]
+      },
+      "standard": {
+        "ok": true,
+        "reasons": []
+      }
+    },
+    {
+      "pubkey": "DgUFTyegn5wbdkptS7jH9oqkcrVaBiWSmxdFT18pEt2x",
+      "status": "Open",
+      "grace": 86400,
+      "usdc": true,
+      "splits": [
+        {
+          "recipient": "E9JTS9eiTS4gjJ1U6YzxBY7kVSX54xdekqyqU5Aq4Djv",
+          "bps": 10000
+        }
+      ],
+      "shape": "single_payout_split",
+      "strict": {
+        "ok": false,
+        "reasons": [
+          "splits_not_empty"
+        ]
+      },
+      "standard": {
+        "ok": true,
+        "reasons": []
+      }
+    },
+    {
+      "pubkey": "Dinet9PWzf5hFk84PFQYexurMkY2em8R12V7MgCAJA4y",
+      "status": "Open",
+      "grace": 900,
+      "usdc": true,
+      "splits": [
+        {
+          "recipient": "Cs2zdfUNonRdRGsiZUQQLdTxzxVvJZmgiX2mpLYKuEqP",
+          "bps": 10000
+        }
+      ],
+      "shape": "single_payout_split",
+      "strict": {
+        "ok": false,
+        "reasons": [
+          "splits_not_empty",
+          "grace_too_short"
+        ]
+      },
+      "standard": {
+        "ok": true,
+        "reasons": []
+      }
+    },
+    {
+      "pubkey": "DqBCgyqNTcFs1BGyzFrqiQW9jKpF2Gk4ASY1yYU7kYRz",
+      "status": "Open",
+      "grace": 3600,
+      "usdc": false,
+      "splits": [
+        {
+          "recipient": "9iNQJhgMWb2uiD73hdg5S4jkMEHUqnUfyvTJ9kMPJqQA",
+          "bps": 1
+        }
+      ],
+      "shape": "payee_remainder_plus_fees",
+      "strict": {
+        "ok": false,
+        "reasons": [
+          "splits_not_empty",
+          "grace_too_short",
+          "wrong_mint"
+        ]
+      },
+      "standard": {
+        "ok": false,
+        "reasons": [
+          "wrong_mint"
+        ]
+      }
+    },
+    {
+      "pubkey": "DsHJSiCPDnq77KhiN6UwXwd9tstmaTiHJCpmsR1iwKg9",
+      "status": "Open",
+      "grace": 3600,
+      "usdc": false,
+      "splits": [
+        {
+          "recipient": "8xgjFjz986wvooQuD4txA1GWLDDxVfeiMD2jAuaJPi6M",
+          "bps": 1
+        }
+      ],
+      "shape": "payee_remainder_plus_fees",
+      "strict": {
+        "ok": false,
+        "reasons": [
+          "splits_not_empty",
+          "grace_too_short",
+          "wrong_mint"
+        ]
+      },
+      "standard": {
+        "ok": false,
+        "reasons": [
+          "wrong_mint"
+        ]
+      }
+    },
+    {
+      "pubkey": "DwLN2R3zDBJY2NunGYY1w1ucUnapCMChbL377aWnY4Qw",
+      "status": "Open",
+      "grace": 3600,
+      "usdc": false,
+      "splits": [
+        {
+          "recipient": "8xgjFjz986wvooQuD4txA1GWLDDxVfeiMD2jAuaJPi6M",
+          "bps": 1
+        }
+      ],
+      "shape": "payee_remainder_plus_fees",
+      "strict": {
+        "ok": false,
+        "reasons": [
+          "splits_not_empty",
+          "grace_too_short",
+          "wrong_mint"
+        ]
+      },
+      "standard": {
+        "ok": false,
+        "reasons": [
+          "wrong_mint"
+        ]
+      }
+    },
+    {
+      "pubkey": "DxcpCMhYLokEbGxqVon9g2hzrh7RYSNF8vKkpSQuQJ6d",
+      "status": "Open",
+      "grace": 900,
+      "usdc": true,
+      "splits": [
+        {
+          "recipient": "Cs2zdfUNonRdRGsiZUQQLdTxzxVvJZmgiX2mpLYKuEqP",
+          "bps": 10000
+        }
+      ],
+      "shape": "single_payout_split",
+      "strict": {
+        "ok": false,
+        "reasons": [
+          "splits_not_empty",
+          "grace_too_short"
+        ]
+      },
+      "standard": {
+        "ok": true,
+        "reasons": []
+      }
+    },
+    {
+      "pubkey": "Dz9U9KsarPMtd2wKd6CQwLzGj1vzk6YfrDihcNGuF2Eu",
+      "status": "Open",
+      "grace": 900,
+      "usdc": true,
+      "splits": [
+        {
+          "recipient": "Cs2zdfUNonRdRGsiZUQQLdTxzxVvJZmgiX2mpLYKuEqP",
+          "bps": 10000
+        }
+      ],
+      "shape": "single_payout_split",
+      "strict": {
+        "ok": false,
+        "reasons": [
+          "splits_not_empty",
+          "grace_too_short"
+        ]
+      },
+      "standard": {
+        "ok": true,
+        "reasons": []
+      }
+    },
+    {
+      "pubkey": "E3mTXXWYJWAApoGSWK4Jp9ECbgzWP6X742LYnQ7DdbxQ",
+      "status": "Open",
+      "grace": 900,
+      "usdc": true,
+      "splits": [
+        {
+          "recipient": "Cs2zdfUNonRdRGsiZUQQLdTxzxVvJZmgiX2mpLYKuEqP",
+          "bps": 10000
+        }
+      ],
+      "shape": "single_payout_split",
+      "strict": {
+        "ok": false,
+        "reasons": [
+          "splits_not_empty",
+          "grace_too_short"
+        ]
+      },
+      "standard": {
+        "ok": true,
+        "reasons": []
+      }
+    },
+    {
+      "pubkey": "E63rPnLMYBzt7Jg2rnfMGopLg2vX9V6XXbECvFWXZkUn",
+      "status": "Open",
+      "grace": 86400,
+      "usdc": true,
+      "splits": [
+        {
+          "recipient": "J6UrAZpsnCJREvdp4V4JojfNP5TgCsv5Qkq6oURGo1mM",
+          "bps": 10000
+        }
+      ],
+      "shape": "single_payout_split",
+      "strict": {
+        "ok": false,
+        "reasons": [
+          "splits_not_empty"
+        ]
+      },
+      "standard": {
+        "ok": true,
+        "reasons": []
+      }
+    },
+    {
+      "pubkey": "EHbKXyhZbinxugFXN18ZZyPf7S5Di3ZMFQJWDGLCw9aJ",
+      "status": "Open",
+      "grace": 900,
+      "usdc": true,
+      "splits": [
+        {
+          "recipient": "5JRtNFhPdzdCXkDTK2Jn1PZx2U4CNMRfmrvHkvi6XE5S",
+          "bps": 8700
+        }
+      ],
+      "shape": "other",
+      "strict": {
+        "ok": false,
+        "reasons": [
+          "splits_not_empty",
+          "grace_too_short"
+        ]
+      },
+      "standard": {
+        "ok": false,
+        "reasons": [
+          "split_recipient_not_allowed",
+          "payee_share_too_low"
+        ]
+      }
+    },
+    {
+      "pubkey": "EXeggi5z5fbWYSbkAoSWzLLNtzupZ4i5n6En9KwuMuF6",
+      "status": "Open",
+      "grace": 900,
+      "usdc": true,
+      "splits": [
+        {
+          "recipient": "Cs2zdfUNonRdRGsiZUQQLdTxzxVvJZmgiX2mpLYKuEqP",
+          "bps": 10000
+        }
+      ],
+      "shape": "single_payout_split",
+      "strict": {
+        "ok": false,
+        "reasons": [
+          "splits_not_empty",
+          "grace_too_short"
+        ]
+      },
+      "standard": {
+        "ok": true,
+        "reasons": []
+      }
+    },
+    {
+      "pubkey": "Eagsoefj277HHZAjPDXYo4LNUPNJtzUA7F2iDBk4M7wa",
+      "status": "Open",
+      "grace": 900,
+      "usdc": true,
+      "splits": [
+        {
+          "recipient": "Cs2zdfUNonRdRGsiZUQQLdTxzxVvJZmgiX2mpLYKuEqP",
+          "bps": 10000
+        }
+      ],
+      "shape": "single_payout_split",
+      "strict": {
+        "ok": false,
+        "reasons": [
+          "splits_not_empty",
+          "grace_too_short"
+        ]
+      },
+      "standard": {
+        "ok": true,
+        "reasons": []
+      }
+    },
+    {
+      "pubkey": "EjwKa8AFpWcxUwEfuYT2jww4Pc5xUtnrgZ4Zmr4XYRte",
+      "status": "Open",
+      "grace": 3600,
+      "usdc": false,
+      "splits": [
+        {
+          "recipient": "9iNQJhgMWb2uiD73hdg5S4jkMEHUqnUfyvTJ9kMPJqQA",
+          "bps": 1
+        }
+      ],
+      "shape": "payee_remainder_plus_fees",
+      "strict": {
+        "ok": false,
+        "reasons": [
+          "splits_not_empty",
+          "grace_too_short",
+          "wrong_mint"
+        ]
+      },
+      "standard": {
+        "ok": false,
+        "reasons": [
+          "wrong_mint"
+        ]
+      }
+    },
+    {
+      "pubkey": "EqUdbmBL8WcPenzmDt9Nq8nw4Q6kKg8Tn8zzMRg4vLra",
+      "status": "Open",
+      "grace": 86400,
+      "usdc": true,
+      "splits": [
+        {
+          "recipient": "4s2JSwCFJZ7iTmPoLXLhFnfrEvybMTxuWCA2LfMRhyv1",
+          "bps": 10000
+        }
+      ],
+      "shape": "single_payout_split",
+      "strict": {
+        "ok": false,
+        "reasons": [
+          "splits_not_empty"
+        ]
+      },
+      "standard": {
+        "ok": true,
+        "reasons": []
+      }
+    },
+    {
+      "pubkey": "EtaGy82ytHuisLFUR5bHYVDmyjwUzFZPg7SoyygRKAax",
+      "status": "Open",
+      "grace": 3600,
+      "usdc": false,
+      "splits": [
+        {
+          "recipient": "HfTDwSh3Xw27acZTdoNxgFcKgZEqMTnCuqQe1NAiquuY",
+          "bps": 1
+        }
+      ],
+      "shape": "payee_remainder_plus_fees",
+      "strict": {
+        "ok": false,
+        "reasons": [
+          "splits_not_empty",
+          "grace_too_short",
+          "wrong_mint"
+        ]
+      },
+      "standard": {
+        "ok": false,
+        "reasons": [
+          "wrong_mint"
+        ]
+      }
+    },
+    {
+      "pubkey": "F9MFeaAArN99QdnUVNZmAFP8ntoKDQ8DMC7oMyvj8RiW",
+      "status": "Open",
+      "grace": 900,
+      "usdc": true,
+      "splits": [
+        {
+          "recipient": "5JRtNFhPdzdCXkDTK2Jn1PZx2U4CNMRfmrvHkvi6XE5S",
+          "bps": 8700
+        }
+      ],
+      "shape": "other",
+      "strict": {
+        "ok": false,
+        "reasons": [
+          "splits_not_empty",
+          "grace_too_short"
+        ]
+      },
+      "standard": {
+        "ok": false,
+        "reasons": [
+          "split_recipient_not_allowed",
+          "payee_share_too_low"
+        ]
+      }
+    },
+    {
+      "pubkey": "FJv174mgV3SBJg5HrkBdoLi7Ksc3wR2WM9v29B4FN7t8",
+      "status": "Open",
+      "grace": 900,
+      "usdc": true,
+      "splits": [
+        {
+          "recipient": "Cs2zdfUNonRdRGsiZUQQLdTxzxVvJZmgiX2mpLYKuEqP",
+          "bps": 10000
+        }
+      ],
+      "shape": "single_payout_split",
+      "strict": {
+        "ok": false,
+        "reasons": [
+          "splits_not_empty",
+          "grace_too_short"
+        ]
+      },
+      "standard": {
+        "ok": true,
+        "reasons": []
+      }
+    },
+    {
+      "pubkey": "FNdDaehpGUq4JjDaEa5zfSW4uSNcyEXxST81fmHCYGXb",
+      "status": "Open",
+      "grace": 900,
+      "usdc": true,
+      "splits": [
+        {
+          "recipient": "Cs2zdfUNonRdRGsiZUQQLdTxzxVvJZmgiX2mpLYKuEqP",
+          "bps": 10000
+        }
+      ],
+      "shape": "single_payout_split",
+      "strict": {
+        "ok": false,
+        "reasons": [
+          "splits_not_empty",
+          "grace_too_short"
+        ]
+      },
+      "standard": {
+        "ok": true,
+        "reasons": []
+      }
+    },
+    {
+      "pubkey": "FNsFNRZhdXAqHuZVmoViaSyVwxfqH39yfm2NTCkBzFmL",
+      "status": "Open",
+      "grace": 3600,
+      "usdc": false,
+      "splits": [
+        {
+          "recipient": "8xgjFjz986wvooQuD4txA1GWLDDxVfeiMD2jAuaJPi6M",
+          "bps": 1
+        }
+      ],
+      "shape": "payee_remainder_plus_fees",
+      "strict": {
+        "ok": false,
+        "reasons": [
+          "splits_not_empty",
+          "grace_too_short",
+          "wrong_mint"
+        ]
+      },
+      "standard": {
+        "ok": false,
+        "reasons": [
+          "wrong_mint"
+        ]
+      }
+    },
+    {
+      "pubkey": "FSbFjDHDWS2nJEUC6vYa5xzd5tCvBgU4sKUXNfNs6wME",
+      "status": "Open",
+      "grace": 900,
+      "usdc": true,
+      "splits": [
+        {
+          "recipient": "5JRtNFhPdzdCXkDTK2Jn1PZx2U4CNMRfmrvHkvi6XE5S",
+          "bps": 8700
+        }
+      ],
+      "shape": "other",
+      "strict": {
+        "ok": false,
+        "reasons": [
+          "splits_not_empty",
+          "grace_too_short"
+        ]
+      },
+      "standard": {
+        "ok": false,
+        "reasons": [
+          "split_recipient_not_allowed",
+          "payee_share_too_low"
+        ]
+      }
+    },
+    {
+      "pubkey": "FaBz5y2CkB5bJUQ4G7ieQNHerDDj1BpzieDkqWrURQY1",
+      "status": "Open",
+      "grace": 900,
+      "usdc": true,
+      "splits": [
+        {
+          "recipient": "Cs2zdfUNonRdRGsiZUQQLdTxzxVvJZmgiX2mpLYKuEqP",
+          "bps": 10000
+        }
+      ],
+      "shape": "single_payout_split",
+      "strict": {
+        "ok": false,
+        "reasons": [
+          "splits_not_empty",
+          "grace_too_short"
+        ]
+      },
+      "standard": {
+        "ok": true,
+        "reasons": []
+      }
+    },
+    {
+      "pubkey": "FgRgszUWGVatqFFdVW33FkyStB4rD7LjFB9LUfsPZCsD",
+      "status": "Open",
+      "grace": 900,
+      "usdc": true,
+      "splits": [
+        {
+          "recipient": "Cs2zdfUNonRdRGsiZUQQLdTxzxVvJZmgiX2mpLYKuEqP",
+          "bps": 10000
+        }
+      ],
+      "shape": "single_payout_split",
+      "strict": {
+        "ok": false,
+        "reasons": [
+          "splits_not_empty",
+          "grace_too_short"
+        ]
+      },
+      "standard": {
+        "ok": true,
+        "reasons": []
+      }
+    },
+    {
+      "pubkey": "FugWBb6j9unMBZ8bT65cPJRT2nDgouakGsEFwTq9PCxx",
+      "status": "Open",
+      "grace": 900,
+      "usdc": true,
+      "splits": [
+        {
+          "recipient": "Cs2zdfUNonRdRGsiZUQQLdTxzxVvJZmgiX2mpLYKuEqP",
+          "bps": 10000
+        }
+      ],
+      "shape": "single_payout_split",
+      "strict": {
+        "ok": false,
+        "reasons": [
+          "splits_not_empty",
+          "grace_too_short"
+        ]
+      },
+      "standard": {
+        "ok": true,
+        "reasons": []
+      }
+    },
+    {
+      "pubkey": "FvNc9pDf97FTHBBtA7hgLa2DjQaxiSLNiBy2guuwRLJV",
+      "status": "Open",
+      "grace": 900,
+      "usdc": true,
+      "splits": [
+        {
+          "recipient": "Cs2zdfUNonRdRGsiZUQQLdTxzxVvJZmgiX2mpLYKuEqP",
+          "bps": 10000
+        }
+      ],
+      "shape": "single_payout_split",
+      "strict": {
+        "ok": false,
+        "reasons": [
+          "splits_not_empty",
+          "grace_too_short"
+        ]
+      },
+      "standard": {
+        "ok": true,
+        "reasons": []
+      }
+    },
+    {
+      "pubkey": "FwPsir5ezeFWbqS9D8LMve4v7sNyzQSoGz1Xduevn8tM",
+      "status": "Open",
+      "grace": 3600,
+      "usdc": false,
+      "splits": [
+        {
+          "recipient": "HfTDwSh3Xw27acZTdoNxgFcKgZEqMTnCuqQe1NAiquuY",
+          "bps": 1
+        }
+      ],
+      "shape": "payee_remainder_plus_fees",
+      "strict": {
+        "ok": false,
+        "reasons": [
+          "splits_not_empty",
+          "grace_too_short",
+          "wrong_mint"
+        ]
+      },
+      "standard": {
+        "ok": false,
+        "reasons": [
+          "wrong_mint"
+        ]
+      }
+    },
+    {
+      "pubkey": "G7DkLLgi9hivqCTj3SvJBwa4i6BiKFGicQtqPDrzq8Sh",
+      "status": "Open",
+      "grace": 900,
+      "usdc": true,
+      "splits": [
+        {
+          "recipient": "Cs2zdfUNonRdRGsiZUQQLdTxzxVvJZmgiX2mpLYKuEqP",
+          "bps": 10000
+        }
+      ],
+      "shape": "single_payout_split",
+      "strict": {
+        "ok": false,
+        "reasons": [
+          "splits_not_empty",
+          "grace_too_short"
+        ]
+      },
+      "standard": {
+        "ok": true,
+        "reasons": []
+      }
+    },
+    {
+      "pubkey": "G7X4jAgYWobLVNBRNFtR7nqKQw5UA23YUgrqhih5agT9",
+      "status": "Open",
+      "grace": 900,
+      "usdc": true,
+      "splits": [
+        {
+          "recipient": "9BpudpCnChrpp4KfnxAE3r2TXKJTLmvVpF8WSViuaJZ9",
+          "bps": 10000
+        }
+      ],
+      "shape": "single_payout_split",
+      "strict": {
+        "ok": false,
+        "reasons": [
+          "splits_not_empty",
+          "grace_too_short"
+        ]
+      },
+      "standard": {
+        "ok": true,
+        "reasons": []
+      }
+    },
+    {
+      "pubkey": "G8TRTuEx15xb8oe5e1Kw8X2iMuUKLUuRws7ZTrCgyYSr",
+      "status": "Open",
+      "grace": 900,
+      "usdc": true,
+      "splits": [
+        {
+          "recipient": "9r3SrNstYbFACApT9U1Cb94w4i5WPN62Pc8ZpwnAgDYr",
+          "bps": 8700
+        },
+        {
+          "recipient": "8g9YRuDMyr7sPhEZTPNavv76C19sZMZYAWZyrnngmCtT",
+          "bps": 1300
+        }
+      ],
+      "shape": "other",
+      "strict": {
+        "ok": false,
+        "reasons": [
+          "splits_not_empty",
+          "grace_too_short"
+        ]
+      },
+      "standard": {
+        "ok": false,
+        "reasons": [
+          "payee_share_too_low"
+        ]
+      }
+    },
+    {
+      "pubkey": "GAV7spXMaMWRKCk9rKFxRvNJF15ukdLJqXDzdH6RRNd9",
+      "status": "Open",
+      "grace": 3600,
+      "usdc": false,
+      "splits": [
+        {
+          "recipient": "741FGLNp3n6kVi4p9DUJRkW49cERAXB7Y1i7fo6xM1Xz",
+          "bps": 10000
+        }
+      ],
+      "shape": "single_payout_split",
+      "strict": {
+        "ok": false,
+        "reasons": [
+          "splits_not_empty",
+          "grace_too_short",
+          "wrong_mint"
+        ]
+      },
+      "standard": {
+        "ok": false,
+        "reasons": [
+          "wrong_mint"
+        ]
+      }
+    },
+    {
+      "pubkey": "GBtDfxiHz2CTpZAKhZT8qhLxrFPK4EWBtRrgw9iXzVF6",
+      "status": "Open",
+      "grace": 900,
+      "usdc": true,
+      "splits": [
+        {
+          "recipient": "Cs2zdfUNonRdRGsiZUQQLdTxzxVvJZmgiX2mpLYKuEqP",
+          "bps": 10000
+        }
+      ],
+      "shape": "single_payout_split",
+      "strict": {
+        "ok": false,
+        "reasons": [
+          "splits_not_empty",
+          "grace_too_short"
+        ]
+      },
+      "standard": {
+        "ok": true,
+        "reasons": []
+      }
+    },
+    {
+      "pubkey": "GC6zWauLKFoKajy9GHDBhFHqzphZ3fdxu4kaGYGVfvrz",
+      "status": "Open",
+      "grace": 900,
+      "usdc": true,
+      "splits": [
+        {
+          "recipient": "Cs2zdfUNonRdRGsiZUQQLdTxzxVvJZmgiX2mpLYKuEqP",
+          "bps": 10000
+        }
+      ],
+      "shape": "single_payout_split",
+      "strict": {
+        "ok": false,
+        "reasons": [
+          "splits_not_empty",
+          "grace_too_short"
+        ]
+      },
+      "standard": {
+        "ok": true,
+        "reasons": []
+      }
+    },
+    {
+      "pubkey": "GK6jVVgyzgeXutJ5xN5U3RyjhyuEsW1dpZaRD3m8ckd9",
+      "status": "Open",
+      "grace": 900,
+      "usdc": true,
+      "splits": [
+        {
+          "recipient": "5JRtNFhPdzdCXkDTK2Jn1PZx2U4CNMRfmrvHkvi6XE5S",
+          "bps": 8700
+        }
+      ],
+      "shape": "other",
+      "strict": {
+        "ok": false,
+        "reasons": [
+          "splits_not_empty",
+          "grace_too_short"
+        ]
+      },
+      "standard": {
+        "ok": false,
+        "reasons": [
+          "split_recipient_not_allowed",
+          "payee_share_too_low"
+        ]
+      }
+    },
+    {
+      "pubkey": "GMTkLxk5j1hKue7fGGCzJEPpzgtvd6znXdHmYtZk56SJ",
+      "status": "Open",
+      "grace": 900,
+      "usdc": true,
+      "splits": [
+        {
+          "recipient": "9BpudpCnChrpp4KfnxAE3r2TXKJTLmvVpF8WSViuaJZ9",
+          "bps": 10000
+        }
+      ],
+      "shape": "single_payout_split",
+      "strict": {
+        "ok": false,
+        "reasons": [
+          "splits_not_empty",
+          "grace_too_short"
+        ]
+      },
+      "standard": {
+        "ok": true,
+        "reasons": []
+      }
+    },
+    {
+      "pubkey": "GQj5RGQSLubdNj72cCT5QGkTPfuSuvrErr5k2BQqN8wG",
+      "status": "Open",
+      "grace": 900,
+      "usdc": true,
+      "splits": [
+        {
+          "recipient": "Cs2zdfUNonRdRGsiZUQQLdTxzxVvJZmgiX2mpLYKuEqP",
+          "bps": 10000
+        }
+      ],
+      "shape": "single_payout_split",
+      "strict": {
+        "ok": false,
+        "reasons": [
+          "splits_not_empty",
+          "grace_too_short"
+        ]
+      },
+      "standard": {
+        "ok": true,
+        "reasons": []
+      }
+    },
+    {
+      "pubkey": "GpbMAdH3vPTegW6YqnrCYaafNfsHFQSAU8zzzaG9pxTL",
+      "status": "Open",
+      "grace": 900,
+      "usdc": true,
+      "splits": [
+        {
+          "recipient": "Cs2zdfUNonRdRGsiZUQQLdTxzxVvJZmgiX2mpLYKuEqP",
+          "bps": 10000
+        }
+      ],
+      "shape": "single_payout_split",
+      "strict": {
+        "ok": false,
+        "reasons": [
+          "splits_not_empty",
+          "grace_too_short"
+        ]
+      },
+      "standard": {
+        "ok": true,
+        "reasons": []
+      }
+    },
+    {
+      "pubkey": "GtMPX34UUE1jFRRH74fZUW27o2vxh92N6uG87sHnSCTz",
+      "status": "Open",
+      "grace": 900,
+      "usdc": true,
+      "splits": [
+        {
+          "recipient": "Cs2zdfUNonRdRGsiZUQQLdTxzxVvJZmgiX2mpLYKuEqP",
+          "bps": 10000
+        }
+      ],
+      "shape": "single_payout_split",
+      "strict": {
+        "ok": false,
+        "reasons": [
+          "splits_not_empty",
+          "grace_too_short"
+        ]
+      },
+      "standard": {
+        "ok": true,
+        "reasons": []
+      }
+    },
+    {
+      "pubkey": "GtPnDxFZFowsTiUFttDfJ4z67MLcwCedKK34gdP5CvZ4",
+      "status": "Open",
+      "grace": 900,
+      "usdc": true,
+      "splits": [
+        {
+          "recipient": "Cs2zdfUNonRdRGsiZUQQLdTxzxVvJZmgiX2mpLYKuEqP",
+          "bps": 10000
+        }
+      ],
+      "shape": "single_payout_split",
+      "strict": {
+        "ok": false,
+        "reasons": [
+          "splits_not_empty",
+          "grace_too_short"
+        ]
+      },
+      "standard": {
+        "ok": true,
+        "reasons": []
+      }
+    },
+    {
+      "pubkey": "Gte6VX7hWLmRNuiexjTUHyDnorLovRY8ReEWZatQz43H",
+      "status": "Open",
+      "grace": 86400,
+      "usdc": false,
+      "splits": [
+        {
+          "recipient": "741FGLNp3n6kVi4p9DUJRkW49cERAXB7Y1i7fo6xM1Xz",
+          "bps": 10000
+        }
+      ],
+      "shape": "single_payout_split",
+      "strict": {
+        "ok": false,
+        "reasons": [
+          "splits_not_empty",
+          "wrong_mint"
+        ]
+      },
+      "standard": {
+        "ok": false,
+        "reasons": [
+          "wrong_mint"
+        ]
+      }
+    },
+    {
+      "pubkey": "H4E1RhBaDcjqsW5uGk5PHrR9EN786rUCcfY6QB3jbiNG",
+      "status": "Open",
+      "grace": 900,
+      "usdc": true,
+      "splits": [
+        {
+          "recipient": "Cs2zdfUNonRdRGsiZUQQLdTxzxVvJZmgiX2mpLYKuEqP",
+          "bps": 10000
+        }
+      ],
+      "shape": "single_payout_split",
+      "strict": {
+        "ok": false,
+        "reasons": [
+          "splits_not_empty",
+          "grace_too_short"
+        ]
+      },
+      "standard": {
+        "ok": true,
+        "reasons": []
+      }
+    },
+    {
+      "pubkey": "HBNkykby96qpTMnKgQsEHKAre2PdvRedvcF735RFHisd",
+      "status": "Open",
+      "grace": 900,
+      "usdc": true,
+      "splits": [
+        {
+          "recipient": "Cs2zdfUNonRdRGsiZUQQLdTxzxVvJZmgiX2mpLYKuEqP",
+          "bps": 10000
+        }
+      ],
+      "shape": "single_payout_split",
+      "strict": {
+        "ok": false,
+        "reasons": [
+          "splits_not_empty",
+          "grace_too_short"
+        ]
+      },
+      "standard": {
+        "ok": true,
+        "reasons": []
+      }
+    },
+    {
+      "pubkey": "HHbLzaRsJdPHk6S5JgXSzT3eo9paJ2XVRxpAtJfznFR6",
+      "status": "Open",
+      "grace": 3600,
+      "usdc": false,
+      "splits": [
+        {
+          "recipient": "8xgjFjz986wvooQuD4txA1GWLDDxVfeiMD2jAuaJPi6M",
+          "bps": 1
+        }
+      ],
+      "shape": "payee_remainder_plus_fees",
+      "strict": {
+        "ok": false,
+        "reasons": [
+          "splits_not_empty",
+          "grace_too_short",
+          "wrong_mint"
+        ]
+      },
+      "standard": {
+        "ok": false,
+        "reasons": [
+          "wrong_mint"
+        ]
+      }
+    },
+    {
+      "pubkey": "HLBJo7giLxi2ZPc732o7Yy36pMTfch1ExnhHejeX3caJ",
+      "status": "Open",
+      "grace": 900,
+      "usdc": true,
+      "splits": [
+        {
+          "recipient": "Cs2zdfUNonRdRGsiZUQQLdTxzxVvJZmgiX2mpLYKuEqP",
+          "bps": 10000
+        }
+      ],
+      "shape": "single_payout_split",
+      "strict": {
+        "ok": false,
+        "reasons": [
+          "splits_not_empty",
+          "grace_too_short"
+        ]
+      },
+      "standard": {
+        "ok": true,
+        "reasons": []
+      }
+    },
+    {
+      "pubkey": "HM3QnDy7oqB8b95ByXu7YRNQcHuXFmmoDod8N3uP3h2D",
+      "status": "Open",
+      "grace": 3600,
+      "usdc": false,
+      "splits": [
+        {
+          "recipient": "HfTDwSh3Xw27acZTdoNxgFcKgZEqMTnCuqQe1NAiquuY",
+          "bps": 1
+        }
+      ],
+      "shape": "payee_remainder_plus_fees",
+      "strict": {
+        "ok": false,
+        "reasons": [
+          "splits_not_empty",
+          "grace_too_short",
+          "wrong_mint"
+        ]
+      },
+      "standard": {
+        "ok": false,
+        "reasons": [
+          "wrong_mint"
+        ]
+      }
+    },
+    {
+      "pubkey": "HQttSEdeH1s1s8zh3pY4fZVeKLVVF8yj1upVwcXNxGEw",
+      "status": "Open",
+      "grace": 900,
+      "usdc": true,
+      "splits": [
+        {
+          "recipient": "Cs2zdfUNonRdRGsiZUQQLdTxzxVvJZmgiX2mpLYKuEqP",
+          "bps": 10000
+        }
+      ],
+      "shape": "single_payout_split",
+      "strict": {
+        "ok": false,
+        "reasons": [
+          "splits_not_empty",
+          "grace_too_short"
+        ]
+      },
+      "standard": {
+        "ok": true,
+        "reasons": []
+      }
+    },
+    {
+      "pubkey": "HSy42HVr5qDZ5egVGo75B9GZQcejHMc9xe6DYY7h4AEk",
+      "status": "Open",
+      "grace": 3600,
+      "usdc": false,
+      "splits": [
+        {
+          "recipient": "HfTDwSh3Xw27acZTdoNxgFcKgZEqMTnCuqQe1NAiquuY",
+          "bps": 1
+        }
+      ],
+      "shape": "payee_remainder_plus_fees",
+      "strict": {
+        "ok": false,
+        "reasons": [
+          "splits_not_empty",
+          "grace_too_short",
+          "wrong_mint"
+        ]
+      },
+      "standard": {
+        "ok": false,
+        "reasons": [
+          "wrong_mint"
+        ]
+      }
+    },
+    {
+      "pubkey": "HWvmpT2YZZYpT5JUjhSHsxVrEqnnqE1qdpZqPDLJbZJz",
+      "status": "Open",
+      "grace": 900,
+      "usdc": true,
+      "splits": [
+        {
+          "recipient": "Cs2zdfUNonRdRGsiZUQQLdTxzxVvJZmgiX2mpLYKuEqP",
+          "bps": 10000
+        }
+      ],
+      "shape": "single_payout_split",
+      "strict": {
+        "ok": false,
+        "reasons": [
+          "splits_not_empty",
+          "grace_too_short"
+        ]
+      },
+      "standard": {
+        "ok": true,
+        "reasons": []
+      }
+    },
+    {
+      "pubkey": "HjeoFvoQBb1gWDKsSEB6YyHQjy6HmR51HhUX2JpXYVUe",
+      "status": "Open",
+      "grace": 900,
+      "usdc": true,
+      "splits": [
+        {
+          "recipient": "Cs2zdfUNonRdRGsiZUQQLdTxzxVvJZmgiX2mpLYKuEqP",
+          "bps": 10000
+        }
+      ],
+      "shape": "single_payout_split",
+      "strict": {
+        "ok": false,
+        "reasons": [
+          "splits_not_empty",
+          "grace_too_short"
+        ]
+      },
+      "standard": {
+        "ok": true,
+        "reasons": []
+      }
+    },
+    {
+      "pubkey": "HkrLUeRzPyDahbNyxCi6bQdsbon7d9coJJEAxFLBpX5e",
+      "status": "Open",
+      "grace": 900,
+      "usdc": true,
+      "splits": [
+        {
+          "recipient": "Cs2zdfUNonRdRGsiZUQQLdTxzxVvJZmgiX2mpLYKuEqP",
+          "bps": 10000
+        }
+      ],
+      "shape": "single_payout_split",
+      "strict": {
+        "ok": false,
+        "reasons": [
+          "splits_not_empty",
+          "grace_too_short"
+        ]
+      },
+      "standard": {
+        "ok": true,
+        "reasons": []
+      }
+    },
+    {
+      "pubkey": "Hsko3NHyX3A56baxFezhiKnExpu5tHVtH7Fw3PGyaeFb",
+      "status": "Open",
+      "grace": 900,
+      "usdc": true,
+      "splits": [
+        {
+          "recipient": "5JRtNFhPdzdCXkDTK2Jn1PZx2U4CNMRfmrvHkvi6XE5S",
+          "bps": 8700
+        }
+      ],
+      "shape": "other",
+      "strict": {
+        "ok": false,
+        "reasons": [
+          "splits_not_empty",
+          "grace_too_short"
+        ]
+      },
+      "standard": {
+        "ok": false,
+        "reasons": [
+          "split_recipient_not_allowed",
+          "payee_share_too_low"
+        ]
+      }
+    },
+    {
+      "pubkey": "HwDUpyvGSKnqqLZ3EDvpf1Ty9RrhPv3nEraYLPtkLvuv",
+      "status": "Open",
+      "grace": 3600,
+      "usdc": false,
+      "splits": [
+        {
+          "recipient": "9iNQJhgMWb2uiD73hdg5S4jkMEHUqnUfyvTJ9kMPJqQA",
+          "bps": 1
+        }
+      ],
+      "shape": "payee_remainder_plus_fees",
+      "strict": {
+        "ok": false,
+        "reasons": [
+          "splits_not_empty",
+          "grace_too_short",
+          "wrong_mint"
+        ]
+      },
+      "standard": {
+        "ok": false,
+        "reasons": [
+          "wrong_mint"
+        ]
+      }
+    },
+    {
+      "pubkey": "J5q8K2sZhnZ1R7HnaEPkT5Br4ZvaLYWRVwZ7foabxQtZ",
+      "status": "Open",
+      "grace": 900,
+      "usdc": true,
+      "splits": [],
+      "shape": "no_splits",
+      "strict": {
+        "ok": false,
+        "reasons": [
+          "grace_too_short"
+        ]
+      },
+      "standard": {
+        "ok": true,
+        "reasons": []
+      }
+    },
+    {
+      "pubkey": "JAxsw27vxSNVSTEpgvnGPsGvfVmDX6jMqezbYU7D673Z",
+      "status": "Open",
+      "grace": 900,
+      "usdc": true,
+      "splits": [],
+      "shape": "no_splits",
+      "strict": {
+        "ok": false,
+        "reasons": [
+          "grace_too_short"
+        ]
+      },
+      "standard": {
+        "ok": true,
+        "reasons": []
+      }
+    }
+  ]
+}
