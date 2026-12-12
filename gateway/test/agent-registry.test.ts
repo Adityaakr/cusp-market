@@ -11,7 +11,7 @@ import { test } from "node:test";
 import type { Connection } from "@solana/web3.js";
 import { MAINNET_GENESIS_HASH, type AgentRegistryReading } from "@cusp/sdk/agent-registry";
 
-import { AgentRegistryClient, assertNotMainnet, MainnetRefused } from "../src/agent-registry/client";
+import { AgentRegistryClient, assertNotMainnet, MainnetRefused, withRetry } from "../src/agent-registry/client";
 import { settlementOutcome } from "../src/agent-registry/outcomes";
 import { loadReadings, saveReading } from "../src/agent-registry/readings";
 import type { SettlerEvent } from "../src/spot/settler";
@@ -72,4 +72,16 @@ test("readings are stored per provider and a missing or malformed file serves no
   assert.equal(all.P1.readAt, 2);
   writeFileSync(path, "[1,2]");
   assert.deepEqual(loadReadings(path), {});
+});
+
+test("reads refused for rate are retried with backoff; other errors are not", async () => {
+  const waits: number[] = [];
+  const sleep = async (ms: number) => void waits.push(ms);
+  let n = 0;
+  assert.equal(await withRetry(async () => (++n < 3 ? Promise.reject(new Error("429 Too Many Requests")) : "ok"), 7, sleep), "ok");
+  assert.deepEqual(waits, [500, 1000]);
+  let m = 0;
+  await assert.rejects(withRetry(async () => (++m, Promise.reject(new Error("invalid param"))), 7, sleep), /invalid param/);
+  assert.equal(m, 1);
+  await assert.rejects(withRetry(() => Promise.reject(new Error("Too many requests for a specific RPC call")), 3, sleep), /Too many/);
 });

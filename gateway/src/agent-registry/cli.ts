@@ -28,7 +28,7 @@ import { CuspPdas, signingKeyFromSecret, signReceipt, sha256Hex, type ServeRecei
 import { deliveryOutcome, outcomeHash, type CuspOutcome, type NewFeedbackEvent, type ProviderCard } from "@cusp/sdk/agent-registry";
 
 import { flags, need } from "../shared/http";
-import { AgentRegistryClient, type RegistryCluster } from "./client";
+import { AgentRegistryClient, withRetry, type RegistryCluster } from "./client";
 import { settlementOutcome } from "./outcomes";
 import { saveReading } from "./readings";
 
@@ -43,7 +43,7 @@ function client(f: Record<string, string>): AgentRegistryClient {
 
 /** Lamports a signature cost its fee payer, and what the account paid beyond the fee (rent for new accounts). */
 async function cost(c: AgentRegistryClient, sig: string, payer: PublicKey) {
-  const tx = await c.connection.getTransaction(sig, { maxSupportedTransactionVersion: 0, commitment: "confirmed" });
+  const tx = await withRetry(() => c.connection.getTransaction(sig, { maxSupportedTransactionVersion: 0, commitment: "confirmed" }));
   if (!tx?.meta) return null;
   const i = tx.transaction.message.getAccountKeys().staticAccountKeys.findIndex((k) => k.equals(payer));
   const spent = i >= 0 ? tx.meta.preBalances[i] - tx.meta.postBalances[i] : null;
@@ -190,7 +190,7 @@ async function scenario(f: Record<string, string>) {
   if (f.logs) {
     const logs: Record<string, string[]> = {};
     for (const sig of [...written.map((w) => w.signature), toRevoke.signature, open.signature, revoked.signature]) {
-      const tx = await c.connection.getTransaction(sig, { maxSupportedTransactionVersion: 0, commitment: "confirmed" });
+      const tx = await withRetry(() => c.connection.getTransaction(sig, { maxSupportedTransactionVersion: 0, commitment: "confirmed" }));
       logs[sig] = tx?.meta?.logMessages ?? [];
     }
     writeFileSync(f.logs, json({ cluster: c.opts.cluster, registry: c.registryProgram, asset, attestor: attestor.publicKey.toBase58(), reviewer: reviewer.publicKey.toBase58(), outcomes: written.map((w) => w.outcome), logs }) + "\n");

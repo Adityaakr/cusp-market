@@ -49,6 +49,18 @@ export async function assertNotMainnet(connection: Connection, rpcUrl: string): 
   return genesis;
 }
 
+/** Retries a read that a public RPC refused for rate (HTTP 429), backing off 0.5 s, 1 s, 2 s, ... up to `tries`. */
+export async function withRetry<T>(read: () => Promise<T>, tries = 7, sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))): Promise<T> {
+  for (let i = 0; ; i++) {
+    try {
+      return await read();
+    } catch (e) {
+      if (i + 1 >= tries || !/429|too many requests/i.test((e as Error).message)) throw e;
+      await sleep(500 * 2 ** i);
+    }
+  }
+}
+
 export interface Registered {
   asset: string;
   signatures: { register: string; metadata: Record<string, string>; wallet?: string };
@@ -141,19 +153,18 @@ export class AgentRegistryClient {
     const sigs: ConfirmedSignatureInfo[] = [];
     let before: string | undefined;
     while (sigs.length < limit) {
-      const page = await this.connection.getSignaturesForAddress(new PublicKey(asset), { before, limit: Math.min(1000, limit - sigs.length) });
+      const page = await withRetry(() => this.connection.getSignaturesForAddress(new PublicKey(asset), { before, limit: Math.min(1000, limit - sigs.length) }));
       sigs.push(...page);
       if (page.length === 0 || page.length < 1000) break;
       before = page[page.length - 1].signature;
     }
     const ok = sigs.filter((s) => s.err === null).map((s) => s.signature);
     const out: RegistryEvent[] = [];
-    for (let i = 0; i < ok.length; i += 50) {
-      const txs = await this.connection.getTransactions(ok.slice(i, i + 50), { maxSupportedTransactionVersion: 0, commitment: "confirmed" });
-      for (const tx of txs) {
-        if (!tx || tx.meta?.err || !tx.meta?.logMessages) continue;
-        out.push(...registryEventsFromLogs(tx.meta.logMessages, this.registryProgram));
-      }
+    // One transaction per call: public RPCs (devnet's included) rate-limit batched getTransactions.
+    for (const sig of ok) {
+      const tx = await withRetry(() => this.connection.getTransaction(sig, { maxSupportedTransactionVersion: 0, commitment: "confirmed" }));
+      if (!tx || tx.meta?.err || !tx.meta?.logMessages) continue;
+      out.push(...registryEventsFromLogs(tx.meta.logMessages, this.registryProgram));
     }
     return out;
   }
