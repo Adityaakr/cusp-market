@@ -4,7 +4,7 @@ import { SOURCE_LABEL, type FactSource } from "@/lib/cusp/trust";
 import { cx } from "../ui";
 import styles from "./Providers.module.css";
 
-const SHORT: Record<FactSource, string> = { program: "on chain", attestor: "measured", provider: "self-reported" };
+const SHORT: Record<FactSource, string> = { program: "on chain", attestor: "measured", provider: "self-reported", registry: "8004 · CUSP", open: "8004 · open" };
 
 /** A small chip that says where a number comes from. */
 export function SourceTag({ source, compact, dot }: { source: FactSource; compact?: boolean; dot?: boolean }) {

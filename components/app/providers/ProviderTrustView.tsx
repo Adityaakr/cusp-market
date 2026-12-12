@@ -86,6 +86,16 @@ export function ProviderTrustView({ id }: { id: string }) {
         </Rise>
       </div>
 
+      {trust.open.length > 0 ? (
+        <div className={pages.section}>
+          <Rise>
+            <Panel title="Open reputation · Solana Agent Registry" subtitle="On chain, but written by anyone who reviews the agent. CUSP's own attestations are under Verified; this is the rest." flush>
+              <FactList facts={trust.open} />
+            </Panel>
+          </Rise>
+        </div>
+      ) : null}
+
       <div className={pages.section}>
         <Rise>
           <Panel title="Blocks sold" subtitle="Each block's delivery so far. Open one for its terms, auction and receipts." flush>
