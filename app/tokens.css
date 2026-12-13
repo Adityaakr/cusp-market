@@ -120,3 +120,87 @@
     --section-pad-x: 24px;
   }
 }
+
+/*
+ * App tokens (/app product UI). The app keeps the site's palette, Satoshi and the
+ * 1.5px grid lines, and adds what a dense product surface needs: alpha lines that
+ * sit on any fill, ring-and-shadow elevation, status colours in OKLCH derived from
+ * the template accents (darkened until text passes AA on white), a z-index scale,
+ * one easing family and a role-named type scale.
+ */
+:root {
+  --app-sidebar: 232px;
+  --app-topbar: 56px;
+  --app-content-max: 1240px;
+
+  /* Lines and surfaces */
+  --line: rgb(0 0 0 / 0.07);
+  --line-strong: rgb(0 0 0 / 0.13);
+  --surface: var(--color-white);
+  --surface-sunken: rgb(246 246 246);
+  --surface-hover: rgb(250 250 250);
+  --ink: var(--color-black);
+  --ink-2: rgb(98 98 98);
+  --ink-3: rgb(128 128 128);
+  --ink-disabled: rgb(170 170 170);
+
+  /* Elevation: a 1px ring stands in for the border, two soft layers give depth */
+  --elev-1:
+    0 0 0 1px rgb(0 0 0 / 0.06),
+    0 1px 2px rgb(0 0 0 / 0.03),
+    0 4px 12px -6px rgb(0 0 0 / 0.06);
+  --elev-1-hover:
+    0 0 0 1px rgb(0 0 0 / 0.1),
+    0 1px 3px rgb(0 0 0 / 0.05),
+    0 8px 20px -8px rgb(0 0 0 / 0.1);
+  --elev-pop:
+    0 0 0 1px rgb(0 0 0 / 0.07),
+    0 2px 4px rgb(0 0 0 / 0.04),
+    0 12px 32px -8px rgb(0 0 0 / 0.14);
+
+  /* Status, from the template accents: text tones pass 4.5:1 on white, tints sit behind them */
+  --pos: oklch(0.52 0.13 145);
+  --pos-tint: oklch(0.95 0.045 145);
+  --neg: oklch(0.54 0.17 30);
+  --neg-tint: oklch(0.95 0.03 30);
+  --warn: oklch(0.52 0.1 75);
+  --warn-tint: oklch(0.95 0.06 90);
+  --info: oklch(0.5 0.13 250);
+  --info-tint: oklch(0.95 0.03 250);
+  --sealed: oklch(0.5 0.16 282);
+  --sealed-tint: oklch(0.95 0.03 282);
+  --bar-pos: oklch(0.7 0.14 145);
+  --bar-info: oklch(0.64 0.13 250);
+
+  /* Type roles */
+  --fs-app-title: 32px;
+  --fs-app-section: 20px;
+  --fs-app-panel: 16px;
+  --fs-app-body: 15px;
+  --fs-app-small: 13px;
+  --fs-app-caption: 12px;
+  --fs-app-figure: 28px;
+  --fs-app-hero-figure: 44px;
+
+  /* Motion: one ease-out family */
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-in-out: cubic-bezier(0.645, 0.045, 0.355, 1);
+  --dur-press: 150ms;
+  --dur-hover: 150ms;
+  --dur-enter: 240ms;
+
+  /* Stacking */
+  --z-sticky: 10;
+  --z-nav: 20;
+  --z-popover: 100;
+  --z-modal: 200;
+  --z-toast: 400;
+}
+
+@media (max-width: 809.98px) {
+  :root {
+    --fs-app-title: 26px;
+    --fs-app-figure: 22px;
+    --fs-app-hero-figure: 34px;
+  }
+}

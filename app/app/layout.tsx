@@ -10,9 +10,10 @@ export const metadata: Metadata = {
 
 /**
  * The app sets in Satoshi, like the website; JetBrains Mono stays for mono labels.
- * Set on :root so the fixed nav, toasts and the wallet modal pick it up too.
+ * Set on :root so the fixed nav, toasts and the wallet modal pick it up too. The app's top bar is
+ * shorter than the site's nav, so sticky offsets and anchor scrolling use its height.
  */
-const fontVars = `:root{--font-sans:${satoshi.style.fontFamily};--font-display:${satoshi.style.fontFamily};--font-features:normal}`;
+const fontVars = `:root{--font-sans:${satoshi.style.fontFamily};--font-display:${satoshi.style.fontFamily};--font-features:normal;--nav-height:var(--app-topbar)}`;
 
 export default function AppLayout({ children }: { children: ReactNode }) {
   return (

@@ -2,7 +2,7 @@
   position: fixed;
   right: 24px;
   bottom: 24px;
-  z-index: 60;
+  z-index: var(--z-toast);
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -17,9 +17,8 @@
   gap: 10px;
   padding: 12px 12px 12px 14px;
   background: var(--color-white);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-lg);
-  box-shadow: var(--shadow-float);
+  border-radius: 12px;
+  box-shadow: var(--elev-pop);
 }
 
 .dot {
@@ -31,9 +30,9 @@
   background: var(--color-text-muted);
 }
 
-.success .dot { background: rgb(98, 186, 84); }
+.success .dot { background: var(--bar-pos); }
 .error .dot { background: var(--color-red); }
-.info .dot { background: rgb(58, 141, 222); }
+.info .dot { background: var(--bar-info); }
 
 .body {
   flex: 1;
