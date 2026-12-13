@@ -66,6 +66,10 @@
   scroll-margin-top: calc(var(--nav-height) + 16px);
 }
 
+.pageHeader + .sectionHead {
+  margin-top: 0;
+}
+
 .sectionHeadText {
   display: flex;
   align-items: baseline;

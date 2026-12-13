@@ -4,9 +4,40 @@
   text-wrap: pretty;
 }
 
-.price {
+.filter {
+  max-width: 360px;
+  margin-bottom: 12px;
+}
+
+.none {
+  padding: 32px 20px;
+  font-size: var(--fs-app-small);
+  color: var(--ink-2);
+}
+
+.next {
   display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  gap: 2px;
+  align-items: center;
+  gap: 10px;
+  white-space: nowrap;
+}
+
+@media (max-width: 809.98px) {
+  .wide {
+    display: none;
+  }
+
+  .filter {
+    max-width: none;
+  }
+
+  .note {
+    display: none;
+  }
+
+  .next {
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 4px;
+  }
 }
