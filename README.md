@@ -67,6 +67,9 @@ npm run start      # serve the production build
 npm run typecheck  # tsc --noEmit
 ```
 
+The site and app are hosted on Vercel (project `cusp-app`, https://cusp-app-eight.vercel.app), and every push to
+`main` deploys to production. See `docs/deploy.md`.
+
 ## The CUSP app (`/app`)
 
 The product app lives under `/app`: the model catalogue (`/app/models`), market and block auctions, resale, portfolio, gateway, the provider console, each provider's trust page (`/app/providers`, Verified next to Self-reported), the network ledger (`/app/network`) and model developers. It runs in one of two modes, chosen at build time by `NEXT_PUBLIC_CUSP_MODE`.
