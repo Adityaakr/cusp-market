@@ -56,22 +56,16 @@ export function Lifecycle() {
           Lifecycle <Badge variant="outline" mono>{done}/5</Badge>
         </>
       }
-      subtitle="The five-step demo script. Each step ticks off from your account's activity."
+      subtitle="Five steps through the whole market. Each ticks off from your own activity."
     >
       <ol className={styles.steps}>
         {steps.map((s, i) => {
           const ok = Boolean(p?.[s.key]);
           return (
-            <motion.li
-              key={s.key}
-              className={cx(styles.step, ok && styles.stepDone)}
-              initial={{ opacity: 0, x: -10 }}
-              animate={{ opacity: 1, x: 0 }}
-              transition={{ type: "tween", ease: [0.25, 1, 0.5, 1], duration: 0.5, delay: 0.1 + i * 0.05 }}
-            >
+            <li key={s.key} className={cx(styles.step, ok && styles.stepDone)}>
               <span className={styles.stepMark} aria-hidden="true">
                 {ok ? (
-                  <motion.svg width="12" height="12" viewBox="0 0 12 12" initial={{ scale: 0 }} animate={{ scale: 1 }} transition={{ type: "spring", bounce: 0.4 }}>
+                  <motion.svg width="12" height="12" viewBox="0 0 12 12" initial={{ scale: 0.6, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} transition={{ type: "spring", duration: 0.35, bounce: 0.2 }}>
                     <path d="M2.5 6.2 5 8.5l4.5-5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
                   </motion.svg>
                 ) : (
@@ -82,7 +76,7 @@ export function Lifecycle() {
                 <span className={styles.stepTitle}>{s.title}</span>
                 <span className={styles.stepBody}>{s.body}</span>
               </Link>
-            </motion.li>
+            </li>
           );
         })}
       </ol>

@@ -12,11 +12,15 @@ import { modelInfo } from "@/lib/cusp/models";
 import { SignInGate } from "../SignInGate";
 import { trySign, useAction, useCusp, useCuspQuery, useLocalClient, useNow, useSigner } from "../cusp";
 import { loadBidSecret, saveBidSecret } from "../secrets";
+import { useWalletModal } from "../wallet/WalletButton";
 import {
   ActionButton,
   BidStatusTag,
   BlockStatusTag,
+  Chips,
+  Consequences,
   Empty,
+  Explainer,
   Field,
   Input,
   KV,
@@ -75,13 +79,17 @@ export function BlockView({ id }: { id: string }) {
           </span>
         }
         description={
-          <>
-            Sold by{" "}
-            <Link className={ui.linkish} href={`/app/providers/${b.providerId}`}>
-              {p?.name ?? "…"}
-            </Link>{" "}
-            for delivery in {month(b.deliveryMonth)}, at a minimum of {num(b.minTpm)} tokens per minute. Bond: {pct(b.bondShare, 0)} of proceeds.
-          </>
+          <span className={styles.facts1}>
+            <span>
+              Sold by{" "}
+              <Link className={ui.linkish} href={`/app/providers/${b.providerId}`}>
+                {p?.name ?? "…"}
+              </Link>
+            </span>
+            <span>Delivery {month(b.deliveryMonth)}</span>
+            <span>Floor {num(b.minTpm)} tok/min</span>
+            <span>Bond {pct(b.bondShare, 0)} of proceeds</span>
+          </span>
         }
         actions={
           <Link className={styles.back} href="/app">
@@ -94,21 +102,18 @@ export function BlockView({ id }: { id: string }) {
 
       <div className={styles.facts}>
         <StatGrid cols={4}>
-          <Stat i={0} label="Block" value={tokens(b.quantity)} hint={`${b.mint} · SPL claim`} />
+          <Stat label="Block" value={tokens(b.quantity)} hint={`${b.mint} · SPL claim`} />
           <Stat
-            i={1}
             label={b.spotPrice != null ? "Reserve / spot" : "Reserve"}
             value={b.spotPrice != null ? `${price(b.reservePrice)} / ${price(b.spotPrice)}` : price(b.reservePrice)}
             hint="per 1M tokens"
           />
           <Stat
-            i={2}
             label="Clearing price"
             value={b.clearingPrice != null ? price(b.clearingPrice) : b.status === "unsold" ? "no clear" : "sealed"}
             hint={b.clearingPrice != null ? `${pct(b.clearingPrice / b.reservePrice - 1)} over reserve` : `${b.bidCount} sealed bids`}
           />
           <Stat
-            i={3}
             label="Delivered"
             value={b.sold ? pct(b.delivered / b.sold) : "—"}
             hint={b.sold ? `${tokens(b.delivered)} of ${tokens(b.sold)} sold` : "after clearing"}
@@ -366,9 +371,8 @@ function ActionPanel({ block: b, bids, asks, now, upcoming }: { block: Block; bi
   if (b.status === "commit") {
     return (
       <Panel title="Place a sealed bid" subtitle="Your price and quantity stay hidden until you reveal them.">
-        <SignInGate title="Sign in to bid" body="Bids are committed from your account with a USDC deposit.">
-          <CommitForm block={b} now={now} />
-        </SignInGate>
+        {/* The ticket shows before sign-in: price and outcome first, the account at the moment of bidding. */}
+        <CommitForm block={b} now={now} />
         <MyBids block={b} bids={bids} />
       </Panel>
     );
@@ -416,14 +420,15 @@ function ActionPanel({ block: b, bids, asks, now, upcoming }: { block: Block; bi
   }
   return (
     <Panel title="Did not clear">
-      <p className={cx("t-body-14", ui.muted)}>No bids reached the reserve price. Deposits were returned and the provider&apos;s bond unlocked.</p>
+      <p className={styles.fine}>No bids reached the reserve price. Deposits were returned and the provider&apos;s bond unlocked.</p>
     </Panel>
   );
 }
 
 function CommitForm({ block: b, now }: { block: Block; now: number }) {
   const { client } = useCusp();
-  const signer = useSigner()!;
+  const signer = useSigner();
+  const signIn = useWalletModal();
   const { run, pending } = useAction();
   const [priceIn, setPrice] = useState(() => (Math.round((b.spotPrice ? b.spotPrice * 0.78 : b.reservePrice * 1.1) * 1000) / 1000).toString());
   const [qtyIn, setQty] = useState(() => String(Math.max(10, Math.round(b.quantity / MILLION / 10))));
@@ -437,6 +442,10 @@ function CommitForm({ block: b, now }: { block: Block; now: number }) {
   const valid = priceN > 0 && qty > 0 && !tooMuch && now < b.commitEndsAt;
 
   const submit = async () => {
+    if (!signer) {
+      signIn.open();
+      return;
+    }
     if (!client) return;
     const salt = randomHex(32);
     const commitment = bidCommitment(b.id, signer.publicKey, priceN, qty, salt);
@@ -455,6 +464,15 @@ function CommitForm({ block: b, now }: { block: Block; now: number }) {
     if (bid) saveBidSecret(bid.commitment, { blockId: b.id, price: priceN, quantity: qty, salt: bid.salt ?? salt });
   };
 
+  const reserveChips = [0, 0.1, 0.25].map((up) => {
+    const v = Math.round(b.reservePrice * (1 + up) * 10000) / 10000;
+    return { value: String(v), label: price(v), sub: up === 0 ? "reserve" : `reserve +${Math.round(up * 100)}%` };
+  });
+  const qtyChips = [0.1, 0.25, 0.5, 1].map((share) => {
+    const m = Math.max(1, Math.round((b.quantity * share) / MILLION));
+    return { value: String(m), label: share === 1 ? "All" : `${Math.round(share * 100)}%`, sub: tokens(m * MILLION) };
+  });
+
   return (
     <form
       className={styles.form}
@@ -463,29 +481,33 @@ function CommitForm({ block: b, now }: { block: Block; now: number }) {
         if (valid) submit();
       }}
     >
-      <div className={styles.formRow}>
-        <Field label="Price" hint={b.spotPrice != null ? `Reserve ${price(b.reservePrice)} · spot ${price(b.spotPrice)}` : `Reserve ${price(b.reservePrice)}`}>
-          <Input inputMode="decimal" value={priceIn} onChange={(e) => setPrice(e.target.value)} suffix="$ / 1M" aria-label="Price per 1M tokens" />
-        </Field>
-        <Field label="Quantity" hint={`Up to ${tokens(b.quantity)}`}>
-          <Input inputMode="numeric" value={qtyIn} onChange={(e) => setQty(e.target.value)} suffix="M tok" aria-label="Quantity in millions of tokens" />
-        </Field>
-      </div>
-      <Field label={`Deposit pad: +${pad}%`} hint="A larger deposit hides your bid size. Whatever you do not pay is returned at clearing.">
+      <Explainer title="Bid your highest price. Winners all pay one clearing price.">
+        It can be lower than your bid, never higher. Nobody sees your bid until bidding closes.
+      </Explainer>
+      <Field label="Max price per 1M tokens" hint={b.spotPrice != null ? `Reserve ${price(b.reservePrice)} · provider spot ${price(b.spotPrice)}` : `Reserve ${price(b.reservePrice)}`}>
+        <Input inputMode="decimal" value={priceIn} onChange={(e) => setPrice(e.target.value)} suffix="$ / 1M" aria-label="Price per 1M tokens" aria-invalid={belowReserve || undefined} />
+      </Field>
+      <Chips label="Price presets" options={reserveChips} value={reserveChips.find((c) => Number(c.value) === priceN)?.value ?? null} onChange={setPrice} />
+      <Field label="Tokens" hint={`This block holds ${tokens(b.quantity)}`}>
+        <Input inputMode="numeric" value={qtyIn} onChange={(e) => setQty(e.target.value)} suffix="M tok" aria-label="Quantity in millions of tokens" aria-invalid={tooMuch || undefined} />
+      </Field>
+      <Chips label="Share of the block" options={qtyChips} value={qtyChips.find((c) => Number(c.value) === Number(qtyIn))?.value ?? null} onChange={setQty} />
+      <Field label={`Deposit pad +${pad}%`} hint="A larger deposit hides your bid size. What you don't pay comes back at clearing.">
         <input type="range" min={0} max={100} step={5} value={pad} onChange={(e) => setPad(Number(e.target.value))} className={styles.range} aria-label="Deposit pad" />
       </Field>
-      <KV
+      {belowReserve ? <Note tone="warn">Below the reserve of {price(b.reservePrice)}: this bid cannot win.</Note> : null}
+      {tooMuch ? <Note tone="warn">More than the {tokens(b.quantity)} this block holds.</Note> : null}
+      <ActionButton type="submit" full busy={pending === "commit"} disabled={!valid}>
+        {!valid ? "Enter a price and size" : signer ? `Bid ${usd(value)} for ${tokens(qty)}` : `Sign in to bid ${usd(value)} for ${tokens(qty)}`}
+      </ActionButton>
+      <Consequences
         rows={[
-          ["Bid value", usd(value)],
-          ["Deposit locked", usd(deposit)],
+          ["Deposit locked now", usd(deposit)],
+          ["Most you can pay", usd(value)],
           ["Over reserve", priceN > 0 ? pct(priceN / b.reservePrice - 1) : "—"],
+          ["Bidding closes", `in ${countdown(b.commitEndsAt, now)}`],
         ]}
       />
-      {belowReserve ? <Note tone="warn">Below the reserve: this bid cannot win.</Note> : null}
-      {tooMuch ? <Note tone="warn">More than the block holds.</Note> : null}
-      <ActionButton type="submit" full busy={pending === "commit"} disabled={!valid}>
-        Commit sealed bid
-      </ActionButton>
       <p className={styles.fine}>
         Commits a sha256 hash of the block, your account key, price, quantity and a secret salt: the same hash the program checks at reveal. The salt stays in this browser; you need it to reveal.
       </p>
@@ -499,10 +521,10 @@ function MyBids({ block: b, bids, revealing }: { block: Block; bids: Bid[]; reve
   const { run, pending } = useAction();
   if (!signer) return null;
   const mine = bids.filter((x) => x.bidder === signer.publicKey);
-  if (mine.length === 0) return revealing ? <p className={cx("t-body-14", ui.muted)}>You have no bids on this block.</p> : null;
+  if (mine.length === 0) return revealing ? <p className={styles.fine}>You have no bids on this block.</p> : null;
   return (
     <div className={styles.myBids}>
-      <p className="t-subtitle">Your bids</p>
+      <p className={styles.subhead}>Your bids</p>
       {mine.map((bid) => {
         const secret = loadBidSecret(bid.commitment);
         return (
@@ -522,7 +544,7 @@ function MyBids({ block: b, bids, revealing }: { block: Block; bids: Bid[]; reve
                   run(bid.id, () => client.revealBid(signer, { bidId: bid.id, price: secret.price, quantity: secret.quantity, salt: secret.salt }), "Bid revealed")
                 }
               >
-                Reveal
+                Reveal {tokens(secret.quantity)} at {price(secret.price)}
               </MiniButton>
             ) : (
               <BidStatusTag status={bid.status} />
@@ -566,7 +588,7 @@ function TradeBox({ block: b, asks, upcoming }: { block: Block; asks: Ask[]; upc
       ) : null}
 
       <div className={styles.tradeSection}>
-        <p className="t-subtitle">Buy from the best offer</p>
+        <p className={styles.subhead}>Buy from the best offer</p>
         {best ? (
           <>
             <div className={styles.formRow}>
@@ -588,13 +610,13 @@ function TradeBox({ block: b, asks, upcoming }: { block: Block; asks: Ask[]; upc
             </ActionButton>
           </>
         ) : (
-          <p className={cx("t-body-14", ui.muted)}>No offers from other holders right now.</p>
+          <p className={styles.fine}>No offers from other holders right now. Offers appear here as holders list claims.</p>
         )}
       </div>
 
       {h && h.amount > 0 ? (
         <div className={styles.tradeSection}>
-          <p className="t-subtitle">Offer your claims</p>
+          <p className={styles.subhead}>Offer your claims</p>
           <div className={styles.formRow}>
             <Field label="Quantity" hint={`${tokens(h.amount)} free`}>
               <Input inputMode="numeric" placeholder={(h.amount / MILLION).toFixed(0)} value={sellQty} onChange={(e) => setSellQty(e.target.value)} suffix="M tok" aria-label="Quantity to offer" />
@@ -603,9 +625,6 @@ function TradeBox({ block: b, asks, upcoming }: { block: Block; asks: Ask[]; upc
               <Input inputMode="decimal" value={sellPrice} onChange={(e) => setSellPrice(e.target.value)} suffix="$ / 1M" aria-label="Ask price" />
             </Field>
           </div>
-          <p className={styles.fine}>
-            If filled: {usd(sale.gross)} gross, {usd(sale.fee)} fee, you receive {usd(sale.net)}.
-          </p>
           <ActionButton
             full
             busy={pending === "ask"}
@@ -616,8 +635,15 @@ function TradeBox({ block: b, asks, upcoming }: { block: Block; asks: Ask[]; upc
               if (ok) setSellQty("");
             }}
           >
-            Post offer
+            {sellTokens > 0 && Number(sellPrice) > 0 ? `Offer ${tokens(sellTokens)} at ${price(Number(sellPrice))}` : "Post offer"}
           </ActionButton>
+          <Consequences
+            rows={[
+              ["If filled, buyer pays", usd(sale.gross)],
+              ["Resale fee (1%)", usd(sale.fee)],
+              ["You receive", usd(sale.net)],
+            ]}
+          />
         </div>
       ) : null}
     </div>

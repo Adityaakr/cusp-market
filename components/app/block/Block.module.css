@@ -2,35 +2,51 @@
   display: flex;
   flex-direction: column;
   gap: 16px;
-  padding-top: 56px;
+  padding-top: 40px;
+}
+
+.facts1 {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 0;
+}
+
+.facts1 > span:not(:last-child)::after {
+  content: "·";
+  margin: 0 10px;
+  color: var(--ink-3);
 }
 
 .title {
   display: inline-flex;
   align-items: center;
-  gap: 14px;
+  gap: 12px;
 }
 
 .titleDot {
   flex: none;
-  width: 14px;
-  height: 14px;
-  border-radius: 4px;
+  width: 12px;
+  height: 12px;
+  border-radius: 3px;
 }
 
 .back {
   display: inline-flex;
   align-items: center;
-  height: 48px;
-  padding: 14px 20px;
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-xs);
-  background: var(--color-white);
-  font-size: 15px;
+  height: 40px;
+  padding: 0 14px;
+  border-radius: 8px;
+  background: var(--surface);
+  box-shadow: 0 0 0 1px var(--line-strong);
+  font-size: var(--fs-app-small);
+  font-weight: 500;
+  transition: box-shadow var(--dur-hover) ease;
 }
 
-.back:hover {
-  border-color: var(--color-border-strong);
+@media (hover: hover) and (pointer: fine) {
+  .back:hover {
+    box-shadow: 0 0 0 1px rgb(0 0 0 / 0.26);
+  }
 }
 
 /* timeline */
@@ -38,7 +54,7 @@
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: 8px;
-  margin-bottom: 16px;
+  margin-bottom: 24px;
 }
 
 .tStep {
@@ -52,7 +68,7 @@
   position: relative;
   height: 4px;
   border-radius: 2px;
-  background: var(--color-border);
+  background: rgb(0 0 0 / 0.07);
   overflow: hidden;
 }
 
@@ -60,27 +76,29 @@
   position: absolute;
   inset: 0;
   transform-origin: 0 50%;
-  background: var(--color-black);
+  background: var(--ink);
 }
 
 .t-current .tFill {
-  background: rgb(58, 141, 222);
+  background: var(--sealed);
 }
 
 .tLabel {
   font-size: 14px;
   font-weight: 500;
-  letter-spacing: var(--tracking-tight);
+  letter-spacing: -0.01em;
 }
 
 .t-todo .tLabel {
-  color: var(--color-text-muted);
+  color: var(--ink-3);
 }
 
 .tMeta {
   font-family: var(--font-mono);
   font-size: 11px;
-  color: var(--color-text-secondary);
+  letter-spacing: 0;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-2);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -93,7 +111,7 @@
 /* layout */
 .layout {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 400px;
+  grid-template-columns: minmax(0, 1fr) 380px;
   gap: 16px;
   align-items: start;
 }
@@ -121,23 +139,24 @@
 /* money flows */
 .flowBar {
   display: flex;
-  height: 14px;
-  border-radius: var(--radius-xs);
+  gap: 2px;
+  height: 12px;
+  border-radius: 4px;
   overflow: hidden;
-  background: var(--color-bg-alt);
+  background: var(--surface-sunken);
 }
 
 .flowAdvance {
-  background: var(--color-black);
+  background: var(--ink);
 }
 
 .flowReleased {
-  background: rgb(58, 141, 222);
+  background: var(--bar-info);
 }
 
 .flowHeld {
   flex: 1;
-  background: repeating-linear-gradient(-45deg, rgba(194, 225, 255, 0.9) 0 6px, rgba(194, 225, 255, 0.5) 6px 12px);
+  background: repeating-linear-gradient(-45deg, var(--info-tint) 0 5px, oklch(0.88 0.05 250) 5px 7px);
 }
 
 .flowLegend {
@@ -145,8 +164,8 @@
   flex-wrap: wrap;
   gap: 16px;
   margin: 12px 0 20px;
-  font-size: 12px;
-  color: var(--color-text-secondary);
+  font-size: var(--fs-app-caption);
+  color: var(--ink-2);
 }
 
 .flowLegend span {
@@ -172,7 +191,12 @@
 .form {
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: 14px;
+}
+
+.subhead {
+  font-size: var(--fs-app-small);
+  font-weight: 500;
 }
 
 .formRow {
@@ -183,13 +207,14 @@
 
 .range {
   width: 100%;
-  accent-color: var(--color-black);
+  accent-color: var(--ink);
+  height: 24px;
 }
 
 .fine {
-  font-size: 12px;
-  line-height: 1.45;
-  color: var(--color-text-secondary);
+  font-size: var(--fs-app-caption);
+  line-height: 1.5;
+  color: var(--ink-2);
   text-wrap: pretty;
 }
 
@@ -199,7 +224,7 @@
   gap: 8px;
   margin-top: 20px;
   padding-top: 16px;
-  border-top: 1px solid var(--color-border);
+  border-top: 1px solid var(--line);
 }
 
 .myBid {
@@ -208,8 +233,8 @@
   justify-content: space-between;
   gap: 12px;
   padding: 10px 12px;
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-sm);
+  border-radius: 10px;
+  background: var(--surface-sunken);
 }
 
 .trade {
@@ -223,32 +248,40 @@
   flex-direction: column;
   gap: 12px;
   padding-top: 16px;
-  border-top: 1px solid var(--color-border);
+  border-top: 1px solid var(--line);
 }
 
 .redeemLink {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  padding: 12px 14px;
-  border-radius: var(--radius-sm);
-  background: rgba(194, 225, 255, 0.5);
+  min-height: 44px;
+  padding: 10px 14px;
+  border-radius: 10px;
+  background: var(--info-tint);
+  color: var(--info);
   font-size: 14px;
   font-weight: 500;
 }
 
 .redeemLink span {
-  transition: transform 0.3s var(--ease-out-quart);
+  transition: transform 0.25s var(--ease-out);
 }
 
-.redeemLink:hover span {
-  transform: translateX(4px);
+@media (hover: hover) and (pointer: fine) {
+  .redeemLink:hover span {
+    transform: translateX(3px);
+  }
 }
 
 .dev {
-  border-style: dashed;
-  border-color: var(--color-border-strong);
-  background: var(--color-white-50);
+  background: transparent;
+  box-shadow: inset 0 0 0 1px var(--line-strong);
+  outline: 1px dashed transparent;
+}
+
+.dev > :first-child {
+  border-bottom-style: dashed;
 }
 
 .devBody {

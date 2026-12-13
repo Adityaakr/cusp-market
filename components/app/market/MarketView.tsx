@@ -3,19 +3,41 @@
 import { AnimatePresence, motion } from "motion/react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { useState } from "react";
 import { Badge } from "@/components/ui/Badge";
 import type { Activity, Block, Provider } from "@/lib/cusp";
 import { countdown, month, pct, price, relTime, tokens, usdCompact } from "@/lib/cusp/format";
 import { modelInfo } from "@/lib/cusp/models";
 import { ymOf } from "@/lib/cusp/seed";
 import { useCuspQuery, useNow } from "../cusp";
-import { BlockStatusTag, Empty, Meter, PageHeader, Panel, Rise, Skeleton, Stat, StatGrid, cx, ui } from "../ui";
+import { BlockStatusTag, Empty, Meter, PageHeader, Panel, SectionHead, Segmented, Skeleton, Stat, StatGrid, cx, ui } from "../ui";
 import { CurveChart } from "./CurveChart";
 import { Lifecycle } from "./Lifecycle";
 import styles from "./Market.module.css";
 
+type Sort = "closing" | "reserve" | "size" | "delivery";
+
+const SORTS: { value: Sort; label: string }[] = [
+  { value: "closing", label: "Closing soonest" },
+  { value: "reserve", label: "Lowest reserve" },
+  { value: "size", label: "Largest" },
+  { value: "delivery", label: "Earliest delivery" },
+];
+
+function sortBlocks(blocks: Block[], by: Sort, now: number): Block[] {
+  const closes = (b: Block) => (b.status === "commit" ? b.commitEndsAt : b.revealEndsAt) - now;
+  const key: Record<Sort, (a: Block, b: Block) => number> = {
+    closing: (a, b) => closes(a) - closes(b),
+    reserve: (a, b) => a.reservePrice - b.reservePrice || closes(a) - closes(b),
+    size: (a, b) => b.quantity - a.quantity || closes(a) - closes(b),
+    delivery: (a, b) => a.deliveryMonth.localeCompare(b.deliveryMonth) || closes(a) - closes(b),
+  };
+  return [...blocks].sort(key[by]);
+}
+
 export function MarketView() {
   const now = useNow(1000);
+  const [sort, setSort] = useState<Sort>("closing");
   const stats = useCuspQuery((c) => c.getMarketStats(), []);
   const curve = useCuspQuery((c) => c.getCurve(), []);
   const open = useCuspQuery((c) => c.listBlocks({ status: ["commit", "reveal"] }), []);
@@ -26,7 +48,7 @@ export function MarketView() {
   const s = stats.data;
   const providerById = new Map((providers.data ?? []).map((p) => [p.id, p]));
 
-  const openSorted = (open.data ?? []).sort((a, b) => a.revealEndsAt - b.revealEndsAt);
+  const openSorted = sortBlocks(open.data ?? [], sort, now);
   const liveSorted = (live.data ?? []).sort((a, b) => a.windowStartsAt - b.windowStartsAt || b.ledger.proceeds - a.ledger.proceeds);
 
   return (
@@ -34,176 +56,192 @@ export function MarketView() {
       <PageHeader
         eyebrow="market"
         title="Reserve inference capacity, backed by a bond."
-        description="Bonded providers sell blocks of inference for a delivery month: a model, a token quantity and a minimum throughput. A sealed auction sets one price for every winner. Redeem through the gateway; if the provider misses delivery, you are refunded from escrow plus a penalty from its bond."
+        description="Providers sell a month of a model's tokens with a throughput floor. One sealed auction sets one price for every winner. Redeem through the gateway; a missed delivery is refunded from escrow plus a penalty from the provider's bond."
         actions={
           <>
             <Link className={styles.headerLink} href="/app/provider">
               List a block
             </Link>
             <Link className={cx(styles.headerLink, styles.headerLinkSolid)} href="#auctions">
-              Open auctions
+              See open auctions
             </Link>
           </>
         }
       />
 
       <StatGrid cols={6}>
-        <Stat i={0} label="Open auctions" value={s?.openAuctions} format={(n) => Math.round(n).toString()} hint={s ? `${s.liveBlocks} blocks delivering` : undefined} />
-        <Stat i={1} label="Primary volume" value={s?.primaryVolume} format={usdCompact} hint="cleared in auctions" />
-        <Stat i={2} label="Resale volume" value={s?.resaleVolume} format={usdCompact} hint="claims traded" />
-        <Stat i={3} label="Delivered" value={s?.tokensDelivered} format={(n) => tokens(Math.round(n))} hint={s ? `of ${tokens(s.tokensSold)} sold` : undefined} />
-        <Stat i={4} label="In escrow" value={s?.escrowHeld} format={usdCompact} hint="released per receipt" />
-        <Stat i={5} label="Bonds posted" value={providers.data ? providers.data.reduce((a, p) => a + p.bond, 0) : undefined} format={usdCompact} hint="pay buyers on a miss" />
+        <Stat label="Open auctions" value={s?.openAuctions} format={(n) => Math.round(n).toString()} hint={s ? `${s.liveBlocks} blocks delivering` : undefined} />
+        <Stat label="Primary volume" value={s?.primaryVolume} format={usdCompact} hint="cleared in auctions" />
+        <Stat label="Resale volume" value={s?.resaleVolume} format={usdCompact} hint="claims traded" />
+        <Stat label="Delivered" value={s?.tokensDelivered} format={(n) => tokens(Math.round(n))} hint={s ? `of ${tokens(s.tokensSold)} sold` : undefined} />
+        <Stat label="In escrow" value={s?.escrowHeld} format={usdCompact} hint="released per receipt" />
+        <Stat label="Bonds posted" value={providers.data ? providers.data.reduce((a, p) => a + p.bond, 0) : undefined} format={usdCompact} hint="pay buyers on a miss" />
       </StatGrid>
 
+      <SectionHead
+        id="auctions"
+        title="Open auctions"
+        aside="Bids stay sealed until bidding closes. Every winner pays the same clearing price."
+        actions={<Segmented label="Sort auctions" options={SORTS} value={sort} onChange={setSort} />}
+      />
+      {open.loading && !open.data ? (
+        <div className={styles.list}>
+          {[0, 1, 2].map((i) => (
+            <div key={i} className={styles.rowSkeleton}>
+              <Skeleton h={18} w="40%" />
+            </div>
+          ))}
+        </div>
+      ) : openSorted.length === 0 ? (
+        <Panel>
+          <Empty title="No open auctions right now" action={<Link href="/app/provider">List a block as a provider</Link>}>
+            Providers list blocks from the provider console. Delivering blocks below still trade on the resale board.
+          </Empty>
+        </Panel>
+      ) : (
+        <div className={styles.list} role="list">
+          <div className={styles.listHead} aria-hidden="true">
+            <span>Block</span>
+            <span>Delivery</span>
+            <span className={styles.r}>Size</span>
+            <span className={styles.r}>Reserve / 1M</span>
+            <span>Auction</span>
+            <span className={styles.r}>Closes</span>
+            <span />
+          </div>
+          {openSorted.map((b) => (
+            <AuctionRow key={b.id} block={b} provider={providerById.get(b.providerId)} now={now} />
+          ))}
+          <p className={styles.listFoot}>
+            Looking for another model or month? <Link href="/app/models" className={ui.linkish}>Compare every model</Link> or check{" "}
+            <Link href="/app/resale" className={ui.linkish}>claims on resale</Link>.
+          </p>
+        </div>
+      )}
+
       <div className={styles.curveRow}>
-        <Rise className={styles.curveCell}>
-          <Panel
-            title={
-              <>
-                CUSP Curve <Badge variant="outline" mono>forward price</Badge>
-              </>
-            }
-            subtitle={`Volume-weighted clearing price per 1M tokens by delivery month, built from prepaid trades.${curve.data?.some((p) => p.spot != null) ? " Dashed: providers' own spot price." : ""}`}
-          >
-            {curve.data ? <CurveChart points={curve.data} currentMonth={ymOf(now)} /> : <Skeleton h={320} />}
-          </Panel>
-        </Rise>
-        <Rise i={1} className={styles.lifeCell}>
+        <Panel
+          className={styles.curveCell}
+          title={
+            <>
+              CUSP Curve <Badge variant="outline" mono>forward price</Badge>
+            </>
+          }
+          subtitle={`Volume-weighted clearing price per 1M tokens by delivery month, from prepaid trades.${curve.data?.some((p) => p.spot != null) ? " Dashed: providers' own spot price." : ""}`}
+        >
+          {curve.data ? <CurveChart points={curve.data} currentMonth={ymOf(now)} /> : <Skeleton h={420} />}
+        </Panel>
+        <div className={styles.lifeCell}>
           <Lifecycle />
-        </Rise>
+        </div>
       </div>
 
-      <section id="auctions" className={styles.block}>
-        <div className={styles.blockHead}>
-          <h2 className="t-title-28">Open auctions</h2>
-          <p className={cx("t-body-14", ui.muted)}>Commit a sealed bid, reveal it when bidding closes, and every winner pays the lowest accepted price.</p>
-        </div>
-        {open.loading && !open.data ? (
-          <div className={styles.cards}>
-            {[0, 1, 2].map((i) => (
-              <Skeleton key={i} h={260} />
-            ))}
-          </div>
-        ) : openSorted.length === 0 ? (
-          <Panel>
-            <Empty title="No open auctions" action={<Link href="/app/provider">List a block as a provider</Link>}>
-              Providers list blocks from the provider console.
-            </Empty>
-          </Panel>
-        ) : (
-          <div className={styles.cards}>
-            {openSorted.map((b, i) => (
-              <AuctionCard key={b.id} block={b} provider={providerById.get(b.providerId)} now={now} i={i} />
-            ))}
-          </div>
-        )}
-      </section>
-
       <div className={styles.split}>
-        <Rise className={styles.splitMain}>
-          <Panel title="Delivering" subtitle="Cleared blocks. Escrow releases to the provider as delivery receipts arrive." flush>
-            <div className={ui.tableWrap}>
-              <table className={ui.table}>
-                <thead>
+        <Panel className={styles.splitMain} title="Delivering" subtitle="Cleared blocks. Escrow releases to the provider as delivery receipts arrive." flush>
+          <div className={ui.tableWrap}>
+            <table className={ui.table}>
+              <thead>
+                <tr>
+                  <th>Claim</th>
+                  <th>Provider</th>
+                  <th className={ui.num}>Clearing</th>
+                  <th className={ui.num}>Best offer</th>
+                  <th style={{ minWidth: 150 }}>Delivered</th>
+                  <th>Window</th>
+                </tr>
+              </thead>
+              <tbody>
+                {liveSorted.map((b) => (
+                  <LiveRow
+                    key={b.id}
+                    block={b}
+                    provider={providerById.get(b.providerId)}
+                    bestAsk={(asks.data ?? []).filter((a) => a.blockId === b.id).sort((x, y) => x.price - y.price)[0]?.price}
+                    now={now}
+                  />
+                ))}
+                {live.data && liveSorted.length === 0 ? (
                   <tr>
-                    <th>Claim</th>
-                    <th>Provider</th>
-                    <th className={ui.num}>Clearing</th>
-                    <th className={ui.num}>Best offer</th>
-                    <th style={{ minWidth: 150 }}>Delivered</th>
-                    <th>Window</th>
+                    <td colSpan={6} className={ui.muted}>
+                      Nothing delivering yet. Blocks start delivering in the month after their auction clears.
+                    </td>
                   </tr>
-                </thead>
-                <tbody>
-                  {liveSorted.map((b) => (
-                    <LiveRow
-                      key={b.id}
-                      block={b}
-                      provider={providerById.get(b.providerId)}
-                      bestAsk={(asks.data ?? []).filter((a) => a.blockId === b.id).sort((x, y) => x.price - y.price)[0]?.price}
-                      now={now}
-                    />
-                  ))}
-                  {live.data && liveSorted.length === 0 ? (
-                    <tr>
-                      <td colSpan={6} className={ui.muted}>
-                        Nothing delivering yet.
-                      </td>
-                    </tr>
-                  ) : null}
-                </tbody>
-              </table>
-            </div>
-          </Panel>
-        </Rise>
-        <Rise i={1} className={styles.splitSide}>
-          <Panel title="Activity" subtitle="Live from the market." bodyClassName={styles.feedBody}>
-            <ActivityFeed items={activity.data} now={now} />
-          </Panel>
-        </Rise>
+                ) : null}
+              </tbody>
+            </table>
+          </div>
+        </Panel>
+        <Panel className={styles.splitSide} title="Activity" subtitle="Live from the market." bodyClassName={styles.feedBody}>
+          <ActivityFeed items={activity.data} now={now} />
+        </Panel>
       </div>
     </>
   );
 }
 
-function AuctionCard({ block: b, provider, now, i }: { block: Block; provider?: Provider; now: number; i: number }) {
+/** The two auction phases on one track: sealed bidding, then reveal, with a "now" tick. */
+function PhaseBar({ block: b, now }: { block: Block; now: number }) {
+  const from = b.createdAt;
+  const to = b.revealEndsAt;
+  const span = Math.max(1, to - from);
+  const split = ((b.commitEndsAt - from) / span) * 100;
+  const at = Math.min(100, Math.max(0, ((now - from) / span) * 100));
+  const label = `Bidding ${b.status === "commit" ? "open" : "closed"}; reveal ${b.status === "reveal" ? "open" : "next"}`;
+  return (
+    <span className={styles.phaseBar} role="img" aria-label={label}>
+      <span className={cx(styles.phaseSeg, styles.phaseCommit, b.status !== "commit" && styles.phaseDone)} style={{ width: `${split}%` }} />
+      <span className={cx(styles.phaseSeg, styles.phaseReveal)} style={{ left: `${split}%`, width: `${100 - split}%` }} />
+      <span className={styles.phaseNow} style={{ left: `${at}%` }} />
+    </span>
+  );
+}
+
+function AuctionRow({ block: b, provider, now }: { block: Block; provider?: Provider; now: number }) {
   const inCommit = b.status === "commit";
   const end = inCommit ? b.commitEndsAt : b.revealEndsAt;
-  const start = inCommit ? b.createdAt : b.commitEndsAt;
-  const progress = Math.min(1, Math.max(0, (now - start) / (end - start)));
+  const soon = end - now < 10 * 60_000;
   const info = modelInfo(b.model);
   return (
-    <motion.div
-      initial={{ opacity: 0, y: 30 }}
-      whileInView={{ opacity: 1, y: 0 }}
-      viewport={{ once: true, amount: 0.2 }}
-      transition={{ type: "spring", duration: 0.8, bounce: 0.1, delay: Math.min(i, 6) * 0.06 }}
-    >
-      <Link href={`/app/blocks/${b.id}`} className={styles.card}>
-        <div className={styles.cardTop}>
-          <span className={styles.mint}>{b.mint}</span>
-          <BlockStatusTag status={b.status} />
-        </div>
-        <div className={styles.cardTitle}>
-          <span className={styles.modelDot} style={{ background: info.color }} />
-          <span className="t-title-20">{b.model}</span>
-        </div>
-        <p className={cx("t-body-14", ui.muted)}>
-          {provider?.name ?? "—"} · delivery {month(b.deliveryMonth)}
-        </p>
-        <dl className={styles.cardGrid}>
-          <div>
-            <dt>Block</dt>
-            <dd>{tokens(b.quantity)}</dd>
-          </div>
-          <div>
-            <dt>Reserve</dt>
-            <dd>{price(b.reservePrice)}</dd>
-          </div>
-          {b.spotPrice != null ? (
-            <div>
-              <dt>Spot</dt>
-              <dd>{price(b.spotPrice)}</dd>
-            </div>
-          ) : null}
-          <div>
-            <dt>Sealed bids</dt>
-            <dd>{b.bidCount}</dd>
-          </div>
-        </dl>
-        <div className={styles.phase}>
-          <div className={styles.phaseText}>
-            <span>{inCommit ? "Bidding closes" : "Reveal closes"}</span>
-            <span className={styles.countdown}>{countdown(end, now)}</span>
-          </div>
-          <Meter value={progress} max={1} tone={inCommit ? "black" : "blue"} label="Phase progress" />
-        </div>
-        <span className={styles.cardCta}>
-          {inCommit ? "Place a sealed bid" : "Reveal your bid"} <span aria-hidden="true">→</span>
+    <Link href={`/app/blocks/${b.id}`} className={styles.row} role="listitem">
+      <span className={styles.cellBlock}>
+        <span className={styles.modelDot} style={{ background: info.color }} aria-hidden="true" />
+        <span className={styles.cellStack}>
+          <span className={styles.rowTitle}>{b.model}</span>
+          <span className={styles.rowSub}>
+            {provider?.name ?? "—"} · <span className={styles.mint}>{b.mint}</span>
+          </span>
         </span>
-      </Link>
-    </motion.div>
+      </span>
+      <span className={styles.cellDelivery}>
+        <span className={styles.mLabel}>Delivery</span>
+        {month(b.deliveryMonth)}
+      </span>
+      <span className={cx(styles.cellNum, styles.r)}>
+        <span className={styles.mLabel}>Size</span>
+        {tokens(b.quantity)}
+      </span>
+      <span className={cx(styles.cellNum, styles.r)}>
+        <span className={styles.mLabel}>Reserve / 1M</span>
+        <span className={styles.cellStackR}>
+          <span>{price(b.reservePrice)}</span>
+          {b.spotPrice != null ? <span className={styles.rowSub}>spot {price(b.spotPrice)}</span> : null}
+        </span>
+      </span>
+      <span className={styles.cellPhase}>
+        <span className={styles.phaseTop}>
+          <BlockStatusTag status={b.status} />
+          <span className={styles.rowSub}>{b.bidCount} {b.bidCount === 1 ? "bid" : "bids"}</span>
+        </span>
+        <PhaseBar block={b} now={now} />
+      </span>
+      <span className={cx(styles.cellNum, styles.r, styles.cellCloses, soon && styles.soon)}>
+        <span className={styles.mLabel}>{inCommit ? "Bidding closes" : "Reveal closes"}</span>
+        {countdown(end, now)}
+      </span>
+      <span className={styles.cellCta}>
+        {inCommit ? "Bid" : "Reveal"} <span aria-hidden="true">→</span>
+      </span>
+    </Link>
   );
 }
 

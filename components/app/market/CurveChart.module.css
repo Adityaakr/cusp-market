@@ -10,22 +10,76 @@
   gap: 6px;
 }
 
+.modes {
+  display: inline-flex;
+  align-self: flex-start;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 8px;
+  background: rgb(0 0 0 / 0.045);
+}
+
+.mode {
+  min-height: 28px;
+  padding: 4px 10px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  font-size: var(--fs-app-caption);
+  font-weight: 500;
+  color: var(--ink-2);
+  cursor: pointer;
+  transition: color var(--dur-hover) ease, background-color var(--dur-hover) ease, box-shadow var(--dur-hover) ease;
+}
+
+.modeOn {
+  color: var(--ink);
+  background: var(--surface);
+  box-shadow: 0 0 0 1px rgb(0 0 0 / 0.06), 0 1px 2px rgb(0 0 0 / 0.08);
+}
+
 .chip {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  padding: 6px 10px 7px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--surface);
+  box-shadow: 0 0 0 1px var(--line-strong);
+  font-size: var(--fs-app-caption);
+  font-weight: 500;
+  text-align: left;
+  cursor: pointer;
+  transition: opacity var(--dur-hover) ease, box-shadow var(--dur-hover) ease, transform var(--dur-press) var(--ease-out);
+}
+
+.chip:active:not(.static) {
+  transform: scale(0.97);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .chip:hover:not(.static) {
+    box-shadow: 0 0 0 1px rgb(0 0 0 / 0.26);
+  }
+}
+
+.chipName {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 4px 9px;
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-xs);
-  background: var(--color-white);
-  font-size: 12px;
-  font-weight: 500;
-  cursor: pointer;
-  transition: opacity 0.2s ease, border-color 0.2s ease;
+  white-space: nowrap;
 }
 
-.chip:hover {
-  border-color: var(--color-border-strong);
+.chipPrice {
+  padding-left: 14px;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 400;
+  letter-spacing: 0;
+  color: var(--ink-2);
+  font-variant-numeric: tabular-nums;
 }
 
 .chipOff {
@@ -33,12 +87,19 @@
 }
 
 .chipKey {
-  color: var(--color-text-secondary);
+  flex-direction: row;
+  align-items: center;
+  gap: 6px;
+  align-self: stretch;
+  justify-content: center;
+  color: var(--ink-2);
   font-weight: 400;
 }
 
 .static {
   cursor: default;
+  box-shadow: none;
+  background: transparent;
 }
 
 .swatch {
@@ -77,14 +138,14 @@
 }
 
 .grid {
-  stroke: var(--color-border);
+  stroke: var(--line);
   stroke-width: 1;
 }
 
 .axis {
   font-family: var(--font-mono);
   font-size: 11px;
-  fill: var(--color-text-muted);
+  fill: var(--ink-3);
 }
 
 .axisNow {
@@ -92,13 +153,13 @@
 }
 
 .nowBar {
-  fill: rgba(194, 225, 255, 0.8);
+  fill: var(--info-tint);
 }
 
 .nowLabel {
   font-family: var(--font-mono);
   font-size: 10px;
-  fill: rgb(58, 141, 222);
+  fill: var(--info);
 }
 
 .line {
@@ -129,11 +190,9 @@
   z-index: 2;
   width: 240px;
   padding: 10px 12px;
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-lg);
-  background: var(--color-white-90);
-  backdrop-filter: blur(6px);
-  box-shadow: var(--shadow-float);
+  border-radius: 10px;
+  background: var(--surface);
+  box-shadow: var(--elev-pop);
   pointer-events: none;
 }
 
@@ -158,6 +217,8 @@
 .tipTable td:nth-child(3) {
   text-align: right;
   font-family: var(--font-mono);
+  letter-spacing: 0;
+  font-variant-numeric: tabular-nums;
   padding-left: 8px;
 }
 
