@@ -143,10 +143,9 @@ export function MarketView() {
               <thead>
                 <tr>
                   <th>Claim</th>
-                  <th className={ui.hidePhone}>Provider</th>
                   <th className={ui.num}>Clearing</th>
                   <th className={cx(ui.num, ui.hidePhone)}>Best offer</th>
-                  <th style={{ minWidth: 96 }}>Delivered</th>
+                  <th>Delivered</th>
                   <th className={ui.hidePhone}>Window</th>
                 </tr>
               </thead>
@@ -250,17 +249,17 @@ function LiveRow({ block: b, provider, bestAsk, now }: { block: Block; provider?
   const upcoming = now < b.windowStartsAt;
   return (
     <tr className={ui.rowLink} onClick={() => router.push(`/app/blocks/${b.id}`)}>
-      <td>
+      <td className={styles.claimCell}>
         <div className={ui.cellStack}>
           <Link href={`/app/blocks/${b.id}`} className={cx(ui.mono, ui.strong)} onClick={(e) => e.stopPropagation()}>
             {b.mint}
           </Link>
           <span className={ui.cellSub}>
-            {b.model} · {tokens(b.sold)}
+            {b.model}
+            {provider ? ` · ${provider.name}` : ""}
           </span>
         </div>
       </td>
-      <td className={ui.hidePhone}>{provider?.name ?? "—"}</td>
       <td className={ui.num}>
         <div className={ui.cellStack}>
           <span>{price(b.clearingPrice)}</span>
@@ -269,12 +268,21 @@ function LiveRow({ block: b, provider, bestAsk, now }: { block: Block; provider?
       </td>
       <td className={cx(ui.num, ui.hidePhone)}>{bestAsk ? price(bestAsk) : <span className={ui.muted}>—</span>}</td>
       <td>
-        <div className={styles.deliveredCell}>
-          <Meter value={b.delivered} max={b.sold} tone="blue" label="Delivered" />
-          <span className={cx(ui.mono, ui.muted)}>{pct(b.sold ? b.delivered / b.sold : 0, 0)}</span>
+        <div className={ui.cellStack}>
+          <div className={styles.deliveredCell}>
+            <Meter value={b.delivered} max={b.sold} tone="blue" label="Delivered" />
+            <span className={cx(ui.mono, ui.muted)}>{pct(b.sold ? b.delivered / b.sold : 0, 0)}</span>
+          </div>
+          <span className={ui.cellSub}>of {tokens(b.sold)} sold</span>
         </div>
       </td>
-      <td className={ui.hidePhone}>{upcoming ? <BlockStatusTag status="delivering" upcoming /> : <span className={ui.muted}>{month(b.deliveryMonth)} · ends {relTime(b.windowEndsAt, now)}</span>}</td>
+      <td className={ui.hidePhone}>
+        {/* Two short lines, so the column never outgrows the panel. */}
+        <div className={ui.cellStack}>
+          <span>{month(b.deliveryMonth)}</span>
+          <span className={ui.cellSub}>{upcoming ? `opens ${relTime(b.windowStartsAt, now)}` : `ends ${relTime(b.windowEndsAt, now)}`}</span>
+        </div>
+      </td>
     </tr>
   );
 }

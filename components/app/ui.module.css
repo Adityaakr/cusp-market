@@ -921,7 +921,8 @@
   }
 
   /* The first column carries names; let it wrap so the figures stay on screen. */
-  .table td:has(> .cellStack) {
+  .table td:first-child:has(> .cellStack),
+  .table td:nth-child(2):has(> .cellStack):not(.num) {
     white-space: normal;
     min-width: 140px;
   }

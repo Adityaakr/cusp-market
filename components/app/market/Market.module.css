@@ -415,7 +415,7 @@
 /* ---------- delivering + activity ---------- */
 .split {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 340px;
+  grid-template-columns: minmax(0, 1fr) 320px;
   gap: 16px;
   margin-top: 16px;
   align-items: start;
@@ -426,8 +426,16 @@
   min-width: 0;
 }
 
+/* Model and provider can be long: wrap them instead of widening the table. */
+.claimCell {
+  white-space: normal !important;
+  min-width: 160px;
+  max-width: 220px;
+}
+
 .deliveredCell {
-  display: flex;
+  display: grid;
+  grid-template-columns: minmax(56px, 96px) auto;
   align-items: center;
   gap: 10px;
 }
@@ -495,9 +503,21 @@
 }
 
 @media (max-width: 1199.98px) {
-  .curveRow,
+  .curveRow {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* The Delivering table needs about 750px. Beside the 320px Activity column that fits from 1440px; below that, Activity drops under it. */
+@media (max-width: 1439.98px) {
   .split {
     grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 809.98px) {
+  .deliveredCell {
+    grid-template-columns: minmax(36px, 56px) auto;
   }
 }
 
