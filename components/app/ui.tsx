@@ -11,7 +11,6 @@ import { useEffect, type InputHTMLAttributes, type ReactNode, type SelectHTMLAtt
 import { Badge, type BadgeTone } from "@/components/ui/Badge";
 import { Eyebrow } from "@/components/ui/Eyebrow";
 import type { BidStatus, BlockStatus } from "@/lib/cusp";
-import { springAppear } from "@/lib/tokens";
 import styles from "./ui.module.css";
 
 export { styles as ui };
@@ -33,58 +32,45 @@ export function PageHeader({
   actions?: ReactNode;
   tag?: ReactNode;
 }) {
+  // One entrance for the whole header: it is the only thing on the page that arrives.
   return (
-    <header className={styles.pageHeader}>
+    <motion.header
+      className={styles.pageHeader}
+      initial={{ opacity: 0, y: 8 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.32, ease: [0.23, 1, 0.32, 1] }}
+    >
       <div className={styles.pageHeaderText}>
-        <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={springAppear} className={styles.eyebrowRow}>
+        <div className={styles.eyebrowRow}>
           <Eyebrow>{eyebrow}</Eyebrow>
           {tag}
-        </motion.div>
-        <motion.h1
-          className={cx("t-h2", styles.pageTitle)}
-          initial={{ opacity: 0, y: 40 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ ...springAppear, delay: 0.1 }}
-        >
-          {title}
-        </motion.h1>
-        {description ? (
-          <motion.p
-            className={cx("t-body-16", styles.pageDescription)}
-            initial={{ opacity: 0, y: 40 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ ...springAppear, delay: 0.15 }}
-          >
-            {description}
-          </motion.p>
-        ) : null}
+        </div>
+        <h1 className={styles.pageTitle}>{title}</h1>
+        {description ? <p className={styles.pageDescription}>{description}</p> : null}
       </div>
-      {actions ? (
-        <motion.div
-          className={styles.pageActions}
-          initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ ...springAppear, delay: 0.2 }}
-        >
-          {actions}
-        </motion.div>
-      ) : null}
-    </header>
+      {actions ? <div className={styles.pageActions}>{actions}</div> : null}
+    </motion.header>
   );
 }
 
-/** Scroll-in wrapper with the template spring; `i` staggers by 0.06s. */
-export function Rise({ children, i = 0, className, y = 20 }: { children: ReactNode; i?: number; className?: string; y?: number }) {
+/**
+ * Layout wrapper kept for the screens' structure. Product screens don't reveal on
+ * scroll: content is there when the page is, so `i` and `y` are accepted and ignored.
+ */
+export function Rise({ children, className }: { children: ReactNode; i?: number; className?: string; y?: number }) {
+  return <div className={className}>{children}</div>;
+}
+
+/** A page section: title on the left, one line of context on the right, then the content. */
+export function SectionHead({ title, aside, actions, id }: { title: ReactNode; aside?: ReactNode; actions?: ReactNode; id?: string }) {
   return (
-    <motion.div
-      className={className}
-      initial={{ opacity: 0, y }}
-      whileInView={{ opacity: 1, y: 0 }}
-      viewport={{ once: true, amount: 0.05 }}
-      transition={{ ...springAppear, delay: Math.min(i, 8) * 0.06 }}
-    >
-      {children}
-    </motion.div>
+    <div className={styles.sectionHead} id={id}>
+      <div className={styles.sectionHeadText}>
+        <h2 className={styles.sectionTitle}>{title}</h2>
+        {aside ? <p className={styles.sectionAside}>{aside}</p> : null}
+      </div>
+      {actions ? <div className={styles.sectionActions}>{actions}</div> : null}
+    </div>
   );
 }
 
@@ -113,8 +99,8 @@ export function Panel({
       {title || actions ? (
         <div className={styles.panelHead}>
           <div className={styles.panelHeadText}>
-            {title ? <h2 className={cx("t-title-20", styles.panelTitle)}>{title}</h2> : null}
-            {subtitle ? <p className={cx("t-body-14", styles.panelSubtitle)}>{subtitle}</p> : null}
+            {title ? <h2 className={styles.panelTitle}>{title}</h2> : null}
+            {subtitle ? <p className={styles.panelSubtitle}>{subtitle}</p> : null}
           </div>
           {actions ? <div className={styles.panelActions}>{actions}</div> : null}
         </div>
@@ -149,7 +135,6 @@ export function Stat({
   value,
   format,
   hint,
-  i = 0,
 }: {
   label: string;
   value: number | string | null | undefined;
@@ -158,13 +143,8 @@ export function Stat({
   i?: number;
 }) {
   return (
-    <motion.div
-      className={styles.stat}
-      initial={{ opacity: 0, y: 20 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ ...springAppear, delay: 0.1 + i * 0.05 }}
-    >
-      <span className={cx("t-metric-label", styles.statLabel)}>{label}</span>
+    <div className={styles.stat}>
+      <span className={styles.statLabel}>{label}</span>
       <span className={styles.statValue}>
         {value == null ? (
           <Skeleton w={90} h={26} />
@@ -174,8 +154,8 @@ export function Stat({
           value
         )}
       </span>
-      {hint ? <span className={cx("t-body-14", styles.statHint)}>{hint}</span> : null}
-    </motion.div>
+      {hint ? <span className={styles.statHint}>{hint}</span> : null}
+    </div>
   );
 }
 
@@ -235,7 +215,7 @@ export function Meter({ value, max, tone = "black", label }: { value: number; ma
 export function Field({ label, hint, children, htmlFor }: { label: string; hint?: ReactNode; children: ReactNode; htmlFor?: string }) {
   return (
     <label className={styles.field} htmlFor={htmlFor}>
-      <span className={cx("t-body-14", styles.fieldLabel)}>{label}</span>
+      <span className={styles.fieldLabel}>{label}</span>
       {children}
       {hint ? <span className={styles.fieldHint}>{hint}</span> : null}
     </label>
@@ -295,8 +275,8 @@ export function Segmented<T extends string>({
 export function Empty({ title, children, action }: { title: string; children?: ReactNode; action?: ReactNode }) {
   return (
     <div className={styles.empty}>
-      <p className="t-title-20">{title}</p>
-      {children ? <p className={cx("t-body-14", styles.emptyBody)}>{children}</p> : null}
+      <p className={styles.emptyTitle}>{title}</p>
+      {children ? <p className={styles.emptyBody}>{children}</p> : null}
       {action ? <div className={styles.emptyAction}>{action}</div> : null}
     </div>
   );
@@ -400,5 +380,108 @@ export function ActionButton({
 }
 
 export function Note({ children, tone = "neutral" }: { children: ReactNode; tone?: "neutral" | "warn" | "info" }) {
-  return <p className={cx("t-body-14", styles.note, styles[`note-${tone}`])}>{children}</p>;
+  return <p className={cx(styles.note, styles[`note-${tone}`])}>{children}</p>;
+}
+
+/* ---------------------------------------------------------------
+ * Ticket parts: the order explained in one sentence, quick-pick
+ * chips, and the consequences of the button printed under it.
+ * ------------------------------------------------------------- */
+
+/** One sentence that says what this order does, above the fields. */
+export function Explainer({ title, children }: { title: ReactNode; children?: ReactNode }) {
+  return (
+    <div className={styles.explainer}>
+      <p className={styles.explainerTitle}>{title}</p>
+      {children ? <p className={styles.explainerBody}>{children}</p> : null}
+    </div>
+  );
+}
+
+/** Quick-pick values for a field: each chip shows the value and, optionally, what it means. */
+export function Chips<T extends string | number>({
+  options,
+  value,
+  onChange,
+  label,
+}: {
+  options: { value: T; label: ReactNode; sub?: ReactNode }[];
+  value: T | null;
+  onChange: (v: T) => void;
+  label: string;
+}) {
+  return (
+    <div className={styles.chips} role="group" aria-label={label}>
+      {options.map((o) => {
+        const on = o.value === value;
+        return (
+          <button key={String(o.value)} type="button" className={cx(styles.chip, on && styles.chipOn)} aria-pressed={on} onClick={() => onChange(o.value)}>
+            <span className={styles.chipLabel}>{o.label}</span>
+            {o.sub ? <span className={styles.chipSub}>{o.sub}</span> : null}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+/** What happens when you press the button: printed right under it, small and aligned. */
+export function Consequences({ rows }: { rows: [ReactNode, ReactNode][] }) {
+  return (
+    <dl className={styles.consequences}>
+      {rows.map(([k, v], i) => (
+        <div key={i} className={styles.consequence}>
+          <dt>{k}</dt>
+          <dd>{v}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
+/** A signed change shown as a small tinted figure: "▲ 12%". Direction comes from the sign. */
+export function Delta({ value, digits = 0, invert = false }: { value: number | null | undefined; digits?: number; invert?: boolean }) {
+  if (value == null || !Number.isFinite(value)) return null;
+  const up = value > 0;
+  const flat = Math.abs(value) < 0.0005;
+  const good = flat ? null : invert ? !up : up;
+  return (
+    <span className={cx(styles.delta, good === true && styles.deltaPos, good === false && styles.deltaNeg)}>
+      <span aria-hidden="true">{flat ? "·" : up ? "▲" : "▼"}</span>
+      {`${Math.abs(value * 100).toFixed(digits)}%`}
+    </span>
+  );
+}
+
+/**
+ * Where a span of time sits inside a range, as a bar on a track with an optional
+ * "now" marker: the auction phases, a delivery window, a claim's life.
+ */
+export function MiniTimeline({
+  from,
+  to,
+  start,
+  end,
+  now,
+  tone = "ink",
+  label,
+}: {
+  from: number;
+  to: number;
+  start: number;
+  end: number;
+  now?: number;
+  tone?: "ink" | "info" | "pos" | "sealed";
+  label?: string;
+}) {
+  const span = Math.max(1, to - from);
+  const clamp = (x: number) => Math.min(1, Math.max(0, (x - from) / span));
+  const left = clamp(start);
+  const width = Math.max(0.02, clamp(end) - left);
+  return (
+    <span className={styles.timeline} role="img" aria-label={label}>
+      <span className={cx(styles.timelineBar, styles[`timeline-${tone}`])} style={{ left: `${left * 100}%`, width: `${width * 100}%` }} />
+      {now != null && now >= from && now <= to ? <span className={styles.timelineNow} style={{ left: `${clamp(now) * 100}%` }} /> : null}
+    </span>
+  );
 }
