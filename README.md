@@ -67,8 +67,9 @@ npm run start      # serve the production build
 npm run typecheck  # tsc --noEmit
 ```
 
-The site and app are hosted on Vercel (project `cusp-app`, https://cusp-app-eight.vercel.app), and every push to
-`main` deploys to production. See `docs/deploy.md`.
+The site and app are hosted on Cloudflare Workers (free plan) at https://cusp-app.08quant.workers.dev, deployed with
+`npm run deploy:cf`. The older Vercel deployment (https://cusp-app-eight.vercel.app) stays up but gets no new
+releases. See `docs/deploy.md`.
 
 ## The CUSP app (`/app`)
 

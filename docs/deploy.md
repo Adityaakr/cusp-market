@@ -34,7 +34,7 @@ polls Solana RPC from the browser in chain mode.
 | | |
 | --- | --- |
 | Worker | `cusp-app`, config in `wrangler.jsonc` |
-| URL | `https://cusp-app.<account subdomain>.workers.dev` |
+| URL | https://cusp-app.08quant.workers.dev (app at https://cusp-app.08quant.workers.dev/app) |
 | Adapter | `@opennextjs/cloudflare`, config in `open-next.config.ts` |
 | Bindings | `ASSETS` only. No R2, KV, D1, Durable Objects or Images, so nothing needs a paid plan or a card |
 | Worker size | about 1.9 MiB gzipped (free limit 3 MiB): `npx wrangler deploy --dry-run --outdir /tmp/cf` prints it |
@@ -43,6 +43,20 @@ Prerendered pages are read from Workers static assets (`staticAssetsIncrementalC
 a page request answers from the asset store without rendering (`x-opennext-cache: HIT`). Requests for `/_next/static`
 files and `public/` files are served by the asset store without running the Worker at all, and they do not count
 against the 100,000 requests a day of the free plan.
+
+CPU per request, measured on the live Worker with `npx wrangler tail cusp-app --format json` (the `cpuTime` field),
+December 2026:
+
+| Request | CPU, warm isolate |
+| --- | --- |
+| App pages, block and provider pages, RSC navigation payloads | 2 to 15 ms, mostly under 6 |
+| Home page (`/`, 484 KB of HTML) | 10 to 19 ms |
+| `GET /api/gateway`, `POST /api/gateway/v1/chat/completions` | 6 to 14 ms |
+
+The first request a fresh isolate sends to a gateway route takes 75 to 120 ms of CPU, because it loads the route's
+code. Every request in the measurement completed (`outcome: ok`). The home page costs the most because the Worker
+reads the page from a JSON cache entry; it was 637 KB before the frame and card icons moved to a shared SVG sprite
+(`IconSprite` in `components/ui/Icons.tsx`).
 
 Commands:
 
