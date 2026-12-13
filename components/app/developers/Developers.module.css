@@ -13,7 +13,7 @@
 
 .shareCell {
   display: grid;
-  grid-template-columns: minmax(70px, 1fr) auto;
+  grid-template-columns: minmax(60px, 120px) auto;
   align-items: center;
   gap: 10px;
 }
@@ -26,7 +26,7 @@
 
 .slider input {
   width: 100%;
-  accent-color: var(--color-black);
+  accent-color: var(--ink);
 }
 
 .sliderHead {
@@ -45,12 +45,18 @@
   gap: 10px;
   font-size: 14px;
   line-height: 1.45;
-  color: var(--color-text-secondary);
+  color: var(--ink-2);
   list-style: decimal;
   padding-left: 18px;
 }
 
 .steps b {
-  color: var(--color-black);
+  color: var(--ink);
   font-weight: 500;
+}
+
+@media (max-width: 809.98px) {
+  .wide {
+    display: none;
+  }
 }

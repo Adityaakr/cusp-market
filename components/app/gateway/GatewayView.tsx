@@ -215,7 +215,7 @@ function ChannelPanel({
               <Input inputMode="decimal" value={qty} onChange={(e) => setQty(e.target.value)} suffix="M tok" aria-label="Tokens to lock" />
             </Field>
             <ActionButton full busy={pending === "open"} disabled={!h || !(qTokens > 0) || qTokens > (h?.amount ?? 0)} onClick={openChannel}>
-              Open channel
+              {h && qTokens > 0 && qTokens <= h.amount ? `Lock ${tokens(qTokens)} in a channel` : "Open channel"}
             </ActionButton>
             <p className={styles.fine}>Creates a session key in this browser. Your account signs once to authorise it.</p>
           </div>

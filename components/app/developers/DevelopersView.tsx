@@ -36,10 +36,10 @@ function ChainDevelopers() {
 
       <div className={pages.section}>
         <StatGrid cols={4}>
-          <Stat i={0} label="Models registered" value={rows.length} format={(n) => Math.round(n).toString()} hint="open-weight" />
-          <Stat i={1} label="Tokens redeemed" value={totalRedeemed} format={(n) => tokens(Math.round(n))} hint="from delivery receipts" />
-          <Stat i={2} label="Requests" value={rows.reduce((s, r) => s + r.requests, 0)} format={(n) => num(Math.round(n))} hint="metered by receipts" />
-          <Stat i={3} label="Paid to developers" value={totalEarned} format={usd} hint="their share of CUSP fees" />
+          <Stat label="Models registered" value={rows.length} format={(n) => Math.round(n).toString()} hint="open-weight" />
+          <Stat label="Tokens redeemed" value={totalRedeemed} format={(n) => tokens(Math.round(n))} hint="from delivery receipts" />
+          <Stat label="Requests" value={rows.reduce((s, r) => s + r.requests, 0)} format={(n) => num(Math.round(n))} hint="metered by receipts" />
+          <Stat label="Paid to developers" value={totalEarned} format={usd} hint="their share of CUSP fees" />
         </StatGrid>
       </div>
 
@@ -129,10 +129,10 @@ function LocalDevelopers() {
 
       <div className={pages.section}>
         <StatGrid cols={4}>
-          <Stat i={0} label="Models served" value={rows.filter((r) => r.tokensRedeemed > 0).length} format={(n) => Math.round(n).toString()} hint="open-weight" />
-          <Stat i={1} label="Tokens redeemed" value={totalRedeemed} format={(n) => tokens(Math.round(n))} hint="across all providers" />
-          <Stat i={2} label="Requests" value={rows.reduce((s, r) => s + r.requests, 0)} format={(n) => num(Math.round(n))} hint="metered by receipts" />
-          <Stat i={3} label="CUSP fees" value={totalFees} format={usd} hint="primary 5% + resale 1%" />
+          <Stat label="Models served" value={rows.filter((r) => r.tokensRedeemed > 0).length} format={(n) => Math.round(n).toString()} hint="open-weight" />
+          <Stat label="Tokens redeemed" value={totalRedeemed} format={(n) => tokens(Math.round(n))} hint="across all providers" />
+          <Stat label="Requests" value={rows.reduce((s, r) => s + r.requests, 0)} format={(n) => num(Math.round(n))} hint="metered by receipts" />
+          <Stat label="CUSP fees" value={totalFees} format={usd} hint="primary 5% + resale 1%" />
         </StatGrid>
       </div>
 
@@ -144,11 +144,9 @@ function LocalDevelopers() {
                 <thead>
                   <tr>
                     <th>Model</th>
-                    <th>Developer</th>
                     <th className={ui.num}>Redeemed</th>
-                    <th style={{ minWidth: 140 }}>Share</th>
-                    <th className={ui.num}>Requests</th>
-                    <th className={ui.num}>Providers</th>
+                    <th className={styles.wide}>Share</th>
+                    <th className={cx(ui.num, styles.wide)}>Requests</th>
                     <th className={ui.num}>Funding at {share}%</th>
                   </tr>
                 </thead>
@@ -158,21 +156,24 @@ function LocalDevelopers() {
                     return (
                       <tr key={r.model}>
                         <td>
-                          <span className={styles.model}>
-                            <span className={styles.dot} style={{ background: modelInfo(r.model).color }} />
-                            {r.model}
-                          </span>
+                          <div className={ui.cellStack}>
+                            <span className={styles.model}>
+                              <span className={styles.dot} style={{ background: modelInfo(r.model).color }} />
+                              {r.model}
+                            </span>
+                            <span className={ui.cellSub}>
+                              {r.developer} · {r.providers} provider{r.providers === 1 ? "" : "s"}
+                            </span>
+                          </div>
                         </td>
-                        <td className={ui.muted}>{r.developer}</td>
                         <td className={ui.num}>{tokens(r.tokensRedeemed)}</td>
-                        <td>
+                        <td className={styles.wide}>
                           <div className={styles.shareCell}>
                             <Meter value={r.tokensRedeemed} max={totalRedeemed || 1} tone="blue" label="Share of usage" />
                             <span className={cx(ui.mono, ui.muted)}>{pct(totalRedeemed ? r.tokensRedeemed / totalRedeemed : 0, 0)}</span>
                           </div>
                         </td>
-                        <td className={ui.num}>{num(r.requests)}</td>
-                        <td className={ui.num}>{r.providers}</td>
+                        <td className={cx(ui.num, styles.wide)}>{num(r.requests)}</td>
                         <td className={ui.num}>{usd((fees * share) / 100)}</td>
                       </tr>
                     );
