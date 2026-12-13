@@ -141,10 +141,10 @@ export function ProviderTrustView({ id }: { id: string }) {
                   <thead>
                     <tr>
                       <th>Block</th>
-                      <th>Month</th>
-                      <th className={ui.num}>Sold</th>
+                      <th className={ui.hidePhone}>Month</th>
+                      <th className={cx(ui.num, ui.hidePhone)}>Sold</th>
                       <th className={ui.num}>Delivered</th>
-                      <th className={ui.num}>Floor</th>
+                      <th className={cx(ui.num, ui.hidePhone)}>Floor</th>
                       <th>Status</th>
                     </tr>
                   </thead>
@@ -160,10 +160,10 @@ export function ProviderTrustView({ id }: { id: string }) {
                             {b.model}
                           </span>
                         </td>
-                        <td>{month(b.deliveryMonth)}</td>
-                        <td className={ui.num}>{tokens(b.sold)}</td>
+                        <td className={ui.hidePhone}>{month(b.deliveryMonth)}</td>
+                        <td className={cx(ui.num, ui.hidePhone)}>{tokens(b.sold)}</td>
                         <td className={ui.num}>{b.sold ? pct(b.delivered / b.sold) : "—"}</td>
-                        <td className={ui.num}>{b.minTpm.toLocaleString("en-US")} tok/min</td>
+                        <td className={cx(ui.num, ui.hidePhone)}>{b.minTpm.toLocaleString("en-US")} tok/min</td>
                         <td>
                           <BlockStatusTag status={b.status} />
                         </td>

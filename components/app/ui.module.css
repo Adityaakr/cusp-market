@@ -986,3 +986,10 @@ th.num {
 .linkish:hover {
   text-decoration-color: currentColor;
 }
+
+/* Secondary table columns: dropped below 810px so the figures that matter stay on screen. */
+@media (max-width: 809.98px) {
+  .hidePhone {
+    display: none;
+  }
+}

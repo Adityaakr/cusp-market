@@ -102,7 +102,7 @@ function Portfolio() {
                       <th>Claim</th>
                       <th className={ui.num}>Held</th>
                       <th className={styles.wide}>Free · in channels · listed</th>
-                      <th className={ui.num}>Cost / 1M</th>
+                      <th className={cx(ui.num, ui.hidePhone)}>Cost / 1M</th>
                       <th className={styles.wide}>Window</th>
                       <th />
                     </tr>
@@ -129,7 +129,7 @@ function Portfolio() {
                           <td className={styles.wide}>
                             <Split free={h.amount} channels={h.inChannels} listed={h.listed} />
                           </td>
-                          <td className={ui.num}>{price(h.costBasis)}</td>
+                          <td className={cx(ui.num, ui.hidePhone)}>{price(h.costBasis)}</td>
                           <td className={cx(ui.muted, styles.wide)}>{b ? (open ? `ends ${relTime(b.windowEndsAt, now)}` : b.status === "settled" ? "settled" : `opens ${month(b.deliveryMonth)}`) : "—"}</td>
                           <td>
                             <div className={pages.actionsCell}>
@@ -165,7 +165,7 @@ function Portfolio() {
                       <tr>
                         <th>Block</th>
                         <th className={ui.num}>Bid</th>
-                        <th className={ui.num}>Deposit</th>
+                        <th className={cx(ui.num, ui.hidePhone)}>Deposit</th>
                         <th className={ui.num}>Won</th>
                         <th>Status</th>
                       </tr>
@@ -183,7 +183,7 @@ function Portfolio() {
                               </Link>
                             </td>
                             <td className={ui.num}>{v ? `${tokens(v.quantity)} @ ${price(v.price)}` : "sealed"}</td>
-                            <td className={ui.num}>{usd(bid.deposit)}</td>
+                            <td className={cx(ui.num, ui.hidePhone)}>{usd(bid.deposit)}</td>
                             <td className={ui.num}>{bid.filled ? `${tokens(bid.filled)} · ${usd(bid.paid)}` : "—"}</td>
                             <td>
                               {bid.status === "committed" && b?.status === "reveal" ? (
@@ -214,9 +214,9 @@ function Portfolio() {
                       <tr>
                         <th>Receipt</th>
                         <th className={ui.num}>Tokens</th>
-                        <th className={ui.num}>Latency</th>
+                        <th className={cx(ui.num, ui.hidePhone)}>Latency</th>
                         <th className={ui.num}>Released</th>
-                        <th>Checks</th>
+                        <th className={ui.hidePhone}>Checks</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -231,9 +231,9 @@ function Portfolio() {
                             </div>
                           </td>
                           <td className={ui.num}>{r.totalTokens.toLocaleString("en-US")}</td>
-                          <td className={ui.num}>{r.latencyMs} ms</td>
+                          <td className={cx(ui.num, ui.hidePhone)}>{r.latencyMs} ms</td>
                           <td className={ui.num}>{usd(r.released)}</td>
-                          <td>
+                          <td className={ui.hidePhone}>
                             <span className={pages.chips}>
                               <Badge variant="tag" tone="green" mono>
                                 signed

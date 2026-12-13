@@ -143,11 +143,11 @@ export function MarketView() {
               <thead>
                 <tr>
                   <th>Claim</th>
-                  <th>Provider</th>
+                  <th className={ui.hidePhone}>Provider</th>
                   <th className={ui.num}>Clearing</th>
-                  <th className={ui.num}>Best offer</th>
-                  <th style={{ minWidth: 150 }}>Delivered</th>
-                  <th>Window</th>
+                  <th className={cx(ui.num, ui.hidePhone)}>Best offer</th>
+                  <th style={{ minWidth: 96 }}>Delivered</th>
+                  <th className={ui.hidePhone}>Window</th>
                 </tr>
               </thead>
               <tbody>
@@ -260,21 +260,21 @@ function LiveRow({ block: b, provider, bestAsk, now }: { block: Block; provider?
           </span>
         </div>
       </td>
-      <td>{provider?.name ?? "—"}</td>
+      <td className={ui.hidePhone}>{provider?.name ?? "—"}</td>
       <td className={ui.num}>
         <div className={ui.cellStack}>
           <span>{price(b.clearingPrice)}</span>
           <span className={ui.cellSub}>reserve {price(b.reservePrice)}</span>
         </div>
       </td>
-      <td className={ui.num}>{bestAsk ? price(bestAsk) : <span className={ui.muted}>—</span>}</td>
+      <td className={cx(ui.num, ui.hidePhone)}>{bestAsk ? price(bestAsk) : <span className={ui.muted}>—</span>}</td>
       <td>
         <div className={styles.deliveredCell}>
           <Meter value={b.delivered} max={b.sold} tone="blue" label="Delivered" />
           <span className={cx(ui.mono, ui.muted)}>{pct(b.sold ? b.delivered / b.sold : 0, 0)}</span>
         </div>
       </td>
-      <td>{upcoming ? <BlockStatusTag status="delivering" upcoming /> : <span className={ui.muted}>{month(b.deliveryMonth)} · ends {relTime(b.windowEndsAt, now)}</span>}</td>
+      <td className={ui.hidePhone}>{upcoming ? <BlockStatusTag status="delivering" upcoming /> : <span className={ui.muted}>{month(b.deliveryMonth)} · ends {relTime(b.windowEndsAt, now)}</span>}</td>
     </tr>
   );
 }

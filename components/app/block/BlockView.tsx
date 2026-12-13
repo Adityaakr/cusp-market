@@ -137,11 +137,11 @@ export function BlockView({ id }: { id: string }) {
                     <thead>
                       <tr>
                         <th>Type</th>
-                        <th>Counterparty</th>
+                        <th className={ui.hidePhone}>Counterparty</th>
                         <th className={ui.num}>Quantity</th>
                         <th className={ui.num}>Price</th>
-                        <th className={ui.num}>Value</th>
-                        <th>When</th>
+                        <th className={cx(ui.num, ui.hidePhone)}>Value</th>
+                        <th className={ui.hidePhone}>When</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -152,11 +152,11 @@ export function BlockView({ id }: { id: string }) {
                               offer
                             </Badge>
                           </td>
-                          <td className={ui.mono}>{a.seller === signer?.publicKey ? "you" : addr(a.seller)}</td>
+                          <td className={cx(ui.mono, ui.hidePhone)}>{a.seller === signer?.publicKey ? "you" : addr(a.seller)}</td>
                           <td className={ui.num}>{tokens(a.quantity)}</td>
                           <td className={ui.num}>{price(a.price)}</td>
-                          <td className={ui.num}>{usd(valueOf(a.quantity, a.price))}</td>
-                          <td className={ui.muted}>{relTime(a.createdAt, now)}</td>
+                          <td className={cx(ui.num, ui.hidePhone)}>{usd(valueOf(a.quantity, a.price))}</td>
+                          <td className={cx(ui.muted, ui.hidePhone)}>{relTime(a.createdAt, now)}</td>
                         </tr>
                       ))}
                       {(fills.data ?? []).slice(0, 8).map((f) => (
@@ -166,13 +166,13 @@ export function BlockView({ id }: { id: string }) {
                               trade
                             </Badge>
                           </td>
-                          <td className={ui.mono}>
+                          <td className={cx(ui.mono, ui.hidePhone)}>
                             {f.seller === signer?.publicKey ? "you" : addr(f.seller)} → {f.buyer === signer?.publicKey ? "you" : addr(f.buyer)}
                           </td>
                           <td className={ui.num}>{tokens(f.quantity)}</td>
                           <td className={ui.num}>{price(f.price)}</td>
-                          <td className={ui.num}>{usd(valueOf(f.quantity, f.price))}</td>
-                          <td className={ui.muted}>{relTime(f.at, now)}</td>
+                          <td className={cx(ui.num, ui.hidePhone)}>{usd(valueOf(f.quantity, f.price))}</td>
+                          <td className={cx(ui.muted, ui.hidePhone)}>{relTime(f.at, now)}</td>
                         </tr>
                       ))}
                       {asks.data?.length === 0 && fills.data?.length === 0 ? (
@@ -331,11 +331,11 @@ function BidsPanel({ block: b, bids, me }: { block: Block; bids?: Bid[]; me?: st
           <thead>
             <tr>
               <th>Bidder</th>
-              <th>Commitment</th>
-              <th className={ui.num}>Deposit</th>
+              <th className={ui.hidePhone}>Commitment</th>
+              <th className={cx(ui.num, ui.hidePhone)}>Deposit</th>
               <th className={ui.num}>Price</th>
               <th className={ui.num}>Quantity</th>
-              <th className={ui.num}>Filled</th>
+              <th className={cx(ui.num, ui.hidePhone)}>Filled</th>
               <th>Status</th>
             </tr>
           </thead>
@@ -343,11 +343,11 @@ function BidsPanel({ block: b, bids, me }: { block: Block; bids?: Bid[]; me?: st
             {(bids ?? []).map((bid) => (
               <tr key={bid.id}>
                 <td className={ui.mono}>{bid.bidder === me ? <b>you</b> : addr(bid.bidder)}</td>
-                <td className={cx(ui.mono, ui.muted)}>{bid.commitment.slice(0, 10)}…</td>
-                <td className={ui.num}>{usd(bid.deposit)}</td>
+                <td className={cx(ui.mono, ui.muted, ui.hidePhone)}>{bid.commitment.slice(0, 10)}…</td>
+                <td className={cx(ui.num, ui.hidePhone)}>{usd(bid.deposit)}</td>
                 <td className={ui.num}>{bid.revealed ? price(bid.revealed.price) : <span className={ui.muted}>sealed</span>}</td>
                 <td className={ui.num}>{bid.revealed ? tokens(bid.revealed.quantity) : <span className={ui.muted}>sealed</span>}</td>
-                <td className={ui.num}>{bid.filled ? tokens(bid.filled) : "—"}</td>
+                <td className={cx(ui.num, ui.hidePhone)}>{bid.filled ? tokens(bid.filled) : "—"}</td>
                 <td>
                   <BidStatusTag status={bid.status} />
                 </td>
