@@ -8,8 +8,10 @@ import { MILLION, round6, valueOf } from "@/lib/cusp/math";
 import { SignInGate } from "../SignInGate";
 import { useAction, useCusp, useCuspQuery, useNow, useSigner } from "../cusp";
 import { loadBidSecret } from "../secrets";
-import { BidStatusTag, Empty, KV, Meter, MiniButton, MiniLink, PageHeader, Panel, Rise, Stat, StatGrid, cx, ui } from "../ui";
+import { BidStatusTag, Empty, Meter, MiniButton, MiniLink, PageHeader, Panel, Rise, Stat, StatGrid, cx, ui } from "../ui";
+import { modelInfo } from "@/lib/cusp/models";
 import pages from "../pages.module.css";
+import styles from "./Portfolio.module.css";
 
 export function PortfolioView() {
   return (
@@ -46,7 +48,6 @@ function Portfolio() {
     const b = blockById.get(h.blockId);
     return s + valueOf(h.amount + h.inChannels + h.listed, b?.clearingPrice ?? h.costBasis);
   }, 0);
-  const redeemed = (receipts.data ?? []).reduce((s, r) => s + r.totalTokens, 0);
   const allReceipts = useCuspQuery((c) => c.listReceipts({ owner: me, limit: 1000 }), [me]);
   const redeemedAll = (allReceipts.data ?? []).reduce((s, r) => s + r.totalTokens, 0);
 
@@ -65,11 +66,10 @@ function Portfolio() {
   return (
     <>
       <StatGrid cols={4}>
-        <Stat i={0} label="USDC" value={balance.data} format={usd} hint={client?.mode === "local" ? "demo balance in this browser" : "in this account"} />
-        <Stat i={1} label="Claims held" value={claimValue} format={usd} hint={`${hs.length} claim series, at clearing`} />
-        <Stat i={2} label="Redeemed" value={redeemedAll} format={(n) => tokens(Math.round(n))} hint={`${(allReceipts.data ?? []).length} receipts`} />
+        <Stat label="USDC" value={balance.data} format={usd} hint={client?.mode === "local" ? "demo balance in this browser" : "in this account"} />
+        <Stat label="Claims held" value={claimValue} format={usd} hint={`${hs.length} claim series, at clearing`} />
+        <Stat label="Redeemed" value={redeemedAll} format={(n) => tokens(Math.round(n))} hint={`${(allReceipts.data ?? []).length} receipts`} />
         <Stat
-          i={3}
           label="Effective price"
           value={effective != null ? price(effective) : "—"}
           hint={effective != null ? "all-in, per 1M tokens used" : "after your first redemption"}
@@ -100,11 +100,10 @@ function Portfolio() {
                   <thead>
                     <tr>
                       <th>Claim</th>
-                      <th className={ui.num}>Free</th>
-                      <th className={ui.num}>In channels</th>
-                      <th className={ui.num}>Listed</th>
-                      <th className={ui.num}>Cost basis</th>
-                      <th>Window</th>
+                      <th className={ui.num}>Held</th>
+                      <th className={styles.wide}>Free · in channels · listed</th>
+                      <th className={ui.num}>Cost / 1M</th>
+                      <th className={styles.wide}>Window</th>
                       <th />
                     </tr>
                   </thead>
@@ -112,28 +111,33 @@ function Portfolio() {
                     {hs.map((h) => {
                       const b = blockById.get(h.blockId);
                       const open = b && b.status === "delivering" && now >= b.windowStartsAt && now <= b.windowEndsAt;
+                      const held = h.amount + h.inChannels + h.listed;
                       return (
                         <tr key={h.blockId}>
                           <td>
                             <div className={ui.cellStack}>
-                              <Link href={`/app/blocks/${h.blockId}`} className={cx(ui.mono, ui.strong)}>
+                              <span className={ui.strong}>
+                                <span className={pages.dot} style={{ background: modelInfo(b?.model ?? "").color, marginRight: 8 }} />
+                                {b?.model ?? "—"}
+                              </span>
+                              <Link href={`/app/blocks/${h.blockId}`} className={cx(ui.cellSub, ui.mono, ui.linkish)}>
                                 {b?.mint ?? h.blockId}
                               </Link>
-                              <span className={ui.cellSub}>{b?.model}</span>
                             </div>
                           </td>
-                          <td className={ui.num}>{tokens(h.amount)}</td>
-                          <td className={ui.num}>{tokens(h.inChannels)}</td>
-                          <td className={ui.num}>{tokens(h.listed)}</td>
+                          <td className={ui.num}>{tokens(held)}</td>
+                          <td className={styles.wide}>
+                            <Split free={h.amount} channels={h.inChannels} listed={h.listed} />
+                          </td>
                           <td className={ui.num}>{price(h.costBasis)}</td>
-                          <td className={ui.muted}>{b ? (open ? `ends ${relTime(b.windowEndsAt, now)}` : b.status === "settled" ? "settled" : `opens ${month(b.deliveryMonth)}`) : "—"}</td>
+                          <td className={cx(ui.muted, styles.wide)}>{b ? (open ? `ends ${relTime(b.windowEndsAt, now)}` : b.status === "settled" ? "settled" : `opens ${month(b.deliveryMonth)}`) : "—"}</td>
                           <td>
                             <div className={pages.actionsCell}>
                               {open && h.amount > 0 ? (
-                                <MiniLink solid href={`/app/gateway?block=${h.blockId}`}>Redeem</MiniLink>
+                                <MiniLink solid href={`/app/gateway?block=${h.blockId}`}>Redeem {tokens(h.amount)}</MiniLink>
                               ) : null}
                               {b?.status === "delivering" && h.amount > 0 ? (
-                                <MiniLink href={`/app/resale?sell=${h.blockId}`}>Resell</MiniLink>
+                                <MiniLink href={`/app/resale?sell=${h.blockId}`}>Offer</MiniLink>
                               ) : null}
                             </div>
                           </td>
@@ -256,17 +260,38 @@ function Portfolio() {
           </Rise>
         </div>
         <div className={pages.col}>
+          <Panel
+            title="Net cost"
+            subtitle="What you paid, less resale proceeds and the claims you still hold, spread over the tokens you used."
+          >
+            <CostLadder
+              rows={[
+                { label: "Paid at auction", value: paidAuction, kind: "add" },
+                { label: "Bought on resale", value: boughtResale, kind: "add" },
+                { label: "Resale proceeds, after the 1% fee", value: soldResale, kind: "sub" },
+                { label: "Claims you still hold, at cost", value: unusedAtCost, kind: "sub" },
+                { label: "Cost of tokens used", value: usedCost, kind: "total" },
+              ]}
+            />
+            <div className={styles.perUnit}>
+              <span>
+                Per 1M tokens used
+                <small>{redeemedAll > 0 ? `${tokens(redeemedAll)} used` : "Redeem claims to see this"}</small>
+              </span>
+              <b>{effective != null ? price(effective) : "—"}</b>
+            </div>
+          </Panel>
           <Rise i={1}>
             <Panel title="Payment channels" subtitle="Claims locked for per-request spending. Closing returns what is unspent." flush>
               {(channels.data ?? []).length === 0 ? (
                 <Empty title="No channels">Open one in the gateway.</Empty>
               ) : (
-                <ul>
+                <ul className={styles.channels}>
                   {(channels.data ?? []).map((ch) => {
                     const b = blockById.get(ch.blockId);
                     return (
-                      <li key={ch.id} style={{ padding: "16px 24px", borderBottom: "1px solid var(--color-border)" }}>
-                        <div style={{ display: "flex", justifyContent: "space-between", gap: 12, alignItems: "center", marginBottom: 10 }}>
+                      <li key={ch.id} className={styles.channel}>
+                        <div className={styles.channelHead}>
                           <div className={ui.cellStack}>
                             <span className={cx(ui.mono, ui.strong)}>{ch.id.length > 16 ? addr(ch.id) : ch.id}</span>
                             <span className={ui.cellSub}>
@@ -299,7 +324,7 @@ function Portfolio() {
                           )}
                         </div>
                         <Meter value={ch.spent} max={ch.deposit} tone="blue" label="Spent" />
-                        <p className={pages.fine} style={{ marginTop: 8 }}>
+                        <p className={styles.channelNote}>
                           {ch.spent.toLocaleString("en-US")} of {tokens(ch.deposit)} spent{ch.nonce ? ` · voucher #${ch.nonce}` : ""}
                           {ch.status === "closing" ? " · unspent claims can be withdrawn when the dispute period ends" : ""}
                         </p>
@@ -310,26 +335,47 @@ function Portfolio() {
               )}
             </Panel>
           </Rise>
-          <Rise i={2}>
-            <Panel title="All-in cost" subtitle="Like the product doc's worked example: what you paid, less resale proceeds and the claims you still hold, per 1M tokens you used.">
-              <KV
-                rows={[
-                  ["Paid at auction", usd(paidAuction)],
-                  ["Bought on resale", usd(boughtResale)],
-                  ["Resale proceeds, after 1% fee", `− ${usd(soldResale)}`],
-                  ["Net cost", usd(netCost)],
-                  ["Claims still held, at cost", `− ${usd(unusedAtCost)}`],
-                  ["Cost of tokens used", usd(usedCost)],
-                  ["Tokens used", tokens(redeemedAll)],
-                  ["Per 1M used", effective != null ? price(effective) : "—"],
-                ]}
-              />
-              {redeemed === 0 ? <p className={pages.fine} style={{ marginTop: 12 }}>Redeem claims to see your effective price.</p> : null}
-            </Panel>
-          </Rise>
         </div>
       </div>
     </>
   );
 }
 
+/** How a claim series is split: free to use or offer, locked in a payment channel, or listed for resale. */
+function Split({ free, channels, listed }: { free: number; channels: number; listed: number }) {
+  const total = Math.max(1, free + channels + listed);
+  const seg = (v: number) => `${(v / total) * 100}%`;
+  return (
+    <div className={styles.split}>
+      <span className={styles.splitBar} role="img" aria-label={`${tokens(free)} free, ${tokens(channels)} in channels, ${tokens(listed)} listed`}>
+        <i className={styles.segFree} style={{ width: seg(free) }} />
+        <i className={styles.segChannels} style={{ width: seg(channels) }} />
+        <i className={styles.segListed} style={{ width: seg(listed) }} />
+      </span>
+      <span className={styles.splitText}>
+        {tokens(free)} · {tokens(channels)} · {tokens(listed)}
+      </span>
+    </div>
+  );
+}
+
+/** A short cost ladder: each line scaled against the gross paid, so the net reads at a glance. */
+function CostLadder({ rows }: { rows: { label: string; value: number; kind: "add" | "sub" | "total" }[] }) {
+  const gross = Math.max(1e-9, rows.filter((r) => r.kind === "add").reduce((sum, r) => sum + r.value, 0));
+  return (
+    <ul className={styles.ladder}>
+      {rows.map((r) => (
+        <li key={r.label} className={cx(styles.rung, r.kind === "total" && styles.rungTotal)}>
+          <span className={styles.rungLabel}>{r.label}</span>
+          <span className={styles.rungValue}>
+            {r.kind === "sub" && r.value > 0 ? "− " : ""}
+            {usd(r.value)}
+          </span>
+          <span className={styles.rungTrack} aria-hidden="true">
+            <i className={styles[`rung-${r.kind}`]} style={{ width: `${Math.min(100, (r.value / gross) * 100)}%` }} />
+          </span>
+        </li>
+      ))}
+    </ul>
+  );
+}
