@@ -10,22 +10,39 @@ import { MILLION, resaleProceeds, valueOf } from "@/lib/cusp/math";
 import { MODELS, modelInfo } from "@/lib/cusp/models";
 import { SignInGate } from "../SignInGate";
 import { useAction, useCusp, useCuspQuery, useNow, useSigner } from "../cusp";
-import { ActionButton, Empty, Field, Input, MiniButton, PageHeader, Panel, Rise, Segmented, Select, Stat, StatGrid, cx, ui } from "../ui";
+import { ActionButton, Chips, Consequences, Empty, Field, Input, MiniButton, MiniTimeline, PageHeader, Panel, Select, Stat, StatGrid, cx, ui } from "../ui";
 import { useWalletModal } from "../wallet/WalletButton";
 import pages from "../pages.module.css";
+import styles from "./Resale.module.css";
+
+/** Walk the cheapest offers until the wanted quantity is covered: the order a buyer would fill in. */
+function planFill(offers: Ask[], want: number) {
+  const legs: { ask: Ask; quantity: number }[] = [];
+  let left = want;
+  for (const a of offers) {
+    if (left <= 0) break;
+    const q = Math.min(left, a.quantity);
+    legs.push({ ask: a, quantity: q });
+    left -= q;
+  }
+  const filled = want - Math.max(0, left);
+  const total = legs.reduce((s, l) => s + valueOf(l.quantity, l.ask.price), 0);
+  return { legs, filled, total, avg: filled > 0 ? (total / filled) * MILLION : 0, short: Math.max(0, left) };
+}
 
 export function ResaleView() {
   const now = useNow(1000);
   const signer = useSigner();
   const params = useSearchParams();
   const [model, setModel] = useState<string>("all");
+  const [wantIn, setWant] = useState("50");
   const asks = useCuspQuery((c) => c.listAsks(), []);
   const fills = useCuspQuery((c) => c.listFills(), []);
   const blocks = useCuspQuery((c) => c.listBlocks({ status: ["delivering", "settled"] }), []);
   const providers = useCuspQuery((c) => c.listProviders(), []);
   const blockById = new Map((blocks.data ?? []).map((b) => [b.id, b]));
   const providerById = new Map((providers.data ?? []).map((p) => [p.id, p]));
-  const shown = (asks.data ?? []).filter((a) => model === "all" || blockById.get(a.blockId)?.model === model);
+  const shown = (asks.data ?? []).filter((a) => model === "all" || blockById.get(a.blockId)?.model === model).sort((a, b) => a.price - b.price);
   const volume24 = (fills.data ?? []).filter((f) => f.at > now - 86_400_000).reduce((s, f) => s + valueOf(f.quantity, f.price), 0);
   const listed = (asks.data ?? []).reduce((s, a) => s + a.quantity, 0);
   const premiums = (asks.data ?? [])
@@ -34,20 +51,26 @@ export function ResaleView() {
       return b?.clearingPrice ? a.price / b.clearingPrice - 1 : null;
     })
     .filter((x): x is number => x != null);
+  const want = Math.max(0, Math.round(Number(wantIn) * MILLION) || 0);
+  const plan = planFill(
+    shown.filter((a) => a.seller !== signer?.publicKey),
+    want,
+  );
+  const rank = new Map(plan.legs.map((l, i) => [l.ask.id, i + 1]));
+  const modelsListed = MODELS.filter((m) => (asks.data ?? []).some((a) => blockById.get(a.blockId)?.model === m.name));
 
   return (
     <>
       <PageHeader
         eyebrow="resale"
         title="Pass on capacity you will not use"
-        description="Claims you will not redeem can be offered here until their delivery window closes, so the capacity goes to someone who needs it mid-window. Sellers pay a 1% fee. Claims are for using inference, not for investment."
+        description="Claims you won't redeem can be offered here until their delivery window closes, so the capacity reaches someone who needs it mid-window. Sellers pay a 1% fee. Claims are for using inference, not for investment."
       />
       <StatGrid cols={4}>
-        <Stat i={0} label="Offers" value={(asks.data ?? []).length} format={(n) => Math.round(n).toString()} hint="open on the board" />
-        <Stat i={1} label="Listed" value={listed} format={(n) => tokens(Math.round(n))} hint="claims for sale" />
-        <Stat i={2} label="Traded, 24h" value={volume24} format={usd} hint="resale value" />
+        <Stat label="Offers" value={(asks.data ?? []).length} format={(n) => Math.round(n).toString()} hint="open on the board" />
+        <Stat label="Listed" value={listed} format={(n) => tokens(Math.round(n))} hint="claims for sale" />
+        <Stat label="Traded, 24h" value={volume24} format={usd} hint="resale value" />
         <Stat
-          i={3}
           label="Avg vs clearing"
           value={premiums.length ? premiums.reduce((a, b) => a + b, 0) / premiums.length : 0}
           format={(n) => `${n >= 0 ? "+" : ""}${pct(n)}`}
@@ -55,92 +78,111 @@ export function ResaleView() {
         />
       </StatGrid>
 
-      <div className={pages.twoCol}>
+      <div className={cx(pages.twoCol, styles.layout)}>
         <div className={pages.col}>
-          <div className={pages.toolbar} style={{ margin: 0 }}>
-            <Segmented
-              label="Model filter"
-              value={model}
-              onChange={setModel}
-              options={[{ value: "all", label: "All models" }, ...MODELS.map((m) => ({ value: m.name, label: m.name }))]}
-            />
-          </div>
-          <Rise>
-            <Panel title="Offer board" subtitle="Cheapest first. Buying fills at the offer price; the claims land in your account." flush>
-              {shown.length === 0 ? (
-                <Empty title="No offers">{model === "all" ? "Nobody is selling right now." : `No offers for ${model}.`}</Empty>
-              ) : (
-                <div className={ui.tableWrap}>
-                  <table className={ui.table}>
-                    <thead>
-                      <tr>
-                        <th>Claim</th>
-                        <th>Provider</th>
-                        <th className={ui.num}>Quantity</th>
-                        <th className={ui.num}>Price</th>
-                        <th className={ui.num}>vs clearing</th>
-                        <th>Window</th>
-                        <th />
-                      </tr>
-                    </thead>
-                    <tbody>
-                      <AnimatePresence initial={false}>
-                        {shown.map((a) => (
-                          <AskRow
-                            key={a.id}
-                            ask={a}
-                            block={blockById.get(a.blockId)}
-                            provider={providerById.get(blockById.get(a.blockId)?.providerId ?? "")}
-                            me={signer?.publicKey}
-                            now={now}
-                          />
-                        ))}
-                      </AnimatePresence>
-                    </tbody>
-                  </table>
-                </div>
-              )}
-            </Panel>
-          </Rise>
-          <Rise>
-            <Panel title="Recent trades" flush>
+          <section className={styles.intent} aria-label="What you need">
+            <div className={styles.intentLine}>
+              <span className={styles.intentWord}>I need</span>
+              <Input className={styles.intentQty} inputMode="decimal" value={wantIn} onChange={(e) => setWant(e.target.value)} suffix="M tokens" aria-label="Tokens you need, in millions" />
+              <span className={styles.intentWord}>of</span>
+              <Select className={styles.intentModel} value={model} onChange={(e) => setModel(e.target.value)} aria-label="Model">
+                <option value="all">any model</option>
+                {(modelsListed.length ? modelsListed : MODELS).map((m) => (
+                  <option key={m.name} value={m.name}>
+                    {m.name}
+                  </option>
+                ))}
+              </Select>
+            </div>
+            <IntentResult plan={plan} want={want} blockById={blockById} />
+          </section>
+
+          <Panel
+            title="Offer board"
+            subtitle={want > 0 && plan.legs.length ? "Cheapest first. Numbered rows fill your order, in that order." : "Cheapest first. Buying fills at the offer price; the claims land in your account."}
+            flush
+          >
+            {shown.length === 0 ? (
+              <Empty title="No offers yet" action={<Link href="/app#auctions">See open auctions</Link>}>
+                {model === "all" ? "Nobody is selling right now. Claims also come from the next auction." : `No offers for ${model} right now.`}
+              </Empty>
+            ) : (
               <div className={ui.tableWrap}>
                 <table className={ui.table}>
                   <thead>
                     <tr>
                       <th>Claim</th>
-                      <th>Seller → buyer</th>
                       <th className={ui.num}>Quantity</th>
-                      <th className={ui.num}>Price</th>
-                      <th className={ui.num}>Fee</th>
-                      <th>When</th>
+                      <th className={ui.num}>Price / 1M</th>
+                      <th className={cx(ui.num, styles.wide)}>vs clearing</th>
+                      <th className={styles.wide}>Delivery window</th>
+                      <th />
                     </tr>
                   </thead>
                   <tbody>
-                    {(fills.data ?? []).slice(0, 12).map((f) => {
-                      const b = blockById.get(f.blockId);
-                      return (
-                        <tr key={f.id}>
-                          <td>
-                            <Link className={cx(ui.mono, ui.linkish)} href={`/app/blocks/${f.blockId}`}>
-                              {b?.mint ?? f.blockId}
-                            </Link>
-                          </td>
-                          <td className={ui.mono}>
-                            {f.seller === signer?.publicKey ? "you" : addr(f.seller)} → {f.buyer === signer?.publicKey ? "you" : addr(f.buyer)}
-                          </td>
-                          <td className={ui.num}>{tokens(f.quantity)}</td>
-                          <td className={ui.num}>{price(f.price)}</td>
-                          <td className={ui.num}>{usd(f.fee)}</td>
-                          <td className={ui.muted}>{relTime(f.at, now)}</td>
-                        </tr>
-                      );
-                    })}
+                    <AnimatePresence initial={false}>
+                      {shown.map((a) => (
+                        <AskRow
+                          key={a.id}
+                          ask={a}
+                          block={blockById.get(a.blockId)}
+                          provider={providerById.get(blockById.get(a.blockId)?.providerId ?? "")}
+                          me={signer?.publicKey}
+                          now={now}
+                          rank={rank.get(a.id)}
+                        />
+                      ))}
+                    </AnimatePresence>
                   </tbody>
                 </table>
               </div>
-            </Panel>
-          </Rise>
+            )}
+          </Panel>
+
+          <Panel title="Recent trades" flush>
+            <div className={ui.tableWrap}>
+              <table className={ui.table}>
+                <thead>
+                  <tr>
+                    <th>Claim</th>
+                    <th className={styles.wide}>Seller → buyer</th>
+                    <th className={ui.num}>Quantity</th>
+                    <th className={ui.num}>Price</th>
+                    <th className={cx(ui.num, styles.wide)}>Fee</th>
+                    <th>When</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {(fills.data ?? []).slice(0, 12).map((f) => {
+                    const b = blockById.get(f.blockId);
+                    return (
+                      <tr key={f.id}>
+                        <td>
+                          <Link className={cx(ui.mono, ui.linkish)} href={`/app/blocks/${f.blockId}`}>
+                            {b?.mint ?? f.blockId}
+                          </Link>
+                        </td>
+                        <td className={cx(ui.mono, styles.wide)}>
+                          {f.seller === signer?.publicKey ? "you" : addr(f.seller)} → {f.buyer === signer?.publicKey ? "you" : addr(f.buyer)}
+                        </td>
+                        <td className={ui.num}>{tokens(f.quantity)}</td>
+                        <td className={ui.num}>{price(f.price)}</td>
+                        <td className={cx(ui.num, styles.wide)}>{usd(f.fee)}</td>
+                        <td className={ui.muted}>{relTime(f.at, now)}</td>
+                      </tr>
+                    );
+                  })}
+                  {fills.data && fills.data.length === 0 ? (
+                    <tr>
+                      <td colSpan={6} className={ui.muted}>
+                        No trades yet.
+                      </td>
+                    </tr>
+                  ) : null}
+                </tbody>
+              </table>
+            </div>
+          </Panel>
         </div>
         <aside className={pages.col}>
           <div className={pages.sticky}>
@@ -156,7 +198,57 @@ export function ResaleView() {
   );
 }
 
-function AskRow({ ask: a, block: b, provider, me, now }: { ask: Ask; block?: Block; provider?: Provider; me?: string; now: number }) {
+/** The answer to "I need N tokens": how much the board covers, at what total, and one button to buy it. */
+function IntentResult({ plan, want, blockById }: { plan: ReturnType<typeof planFill>; want: number; blockById: Map<string, Block> }) {
+  const { client } = useCusp();
+  const signer = useSigner();
+  const wallet = useWalletModal();
+  const { run, pending } = useAction();
+  if (want <= 0) return <p className={styles.intentNote}>Enter how many tokens you need.</p>;
+  if (plan.legs.length === 0) return <p className={styles.intentNote}>No offers cover this yet. Claims also come from the next auction.</p>;
+  const buyAll = async () => {
+    if (!signer) return wallet.open();
+    if (!client) return;
+    for (const [i, leg] of plan.legs.entries()) {
+      const ok = await run(
+        "intent",
+        () => client.fillAsk(signer, { askId: leg.ask.id, quantity: leg.quantity }),
+        (f) => `Bought ${tokens(f.quantity)} of ${blockById.get(leg.ask.blockId)?.mint ?? "claims"}${plan.legs.length > 1 ? ` (${i + 1} of ${plan.legs.length})` : ""}`,
+      );
+      if (!ok) break;
+    }
+  };
+  return (
+    <div className={styles.intentResult}>
+      <dl className={styles.intentFigures}>
+        <div>
+          <dt>Covered</dt>
+          <dd>
+            {tokens(plan.filled)}
+            {plan.short > 0 ? <span className={styles.intentShort}> of {tokens(want)}</span> : null}
+          </dd>
+        </div>
+        <div>
+          <dt>Average</dt>
+          <dd>{price(plan.avg)}</dd>
+        </div>
+        <div>
+          <dt>Offers</dt>
+          <dd>{plan.legs.length}</dd>
+        </div>
+        <div>
+          <dt>Total</dt>
+          <dd className={styles.intentTotal}>{usd(plan.total)}</dd>
+        </div>
+      </dl>
+      <MiniButton solid busy={pending === "intent"} onClick={buyAll}>
+        {signer ? `Buy ${tokens(plan.filled)} for ${usd(plan.total)}` : `Sign in to buy ${tokens(plan.filled)}`}
+      </MiniButton>
+    </div>
+  );
+}
+
+function AskRow({ ask: a, block: b, provider, me, now, rank }: { ask: Ask; block?: Block; provider?: Provider; me?: string; now: number; rank?: number }) {
   const { client } = useCusp();
   const signer = useSigner();
   const wallet = useWalletModal();
@@ -168,23 +260,47 @@ function AskRow({ ask: a, block: b, provider, me, now }: { ask: Ask; block?: Blo
   const prem = b?.clearingPrice ? a.price / b.clearingPrice - 1 : null;
   return (
     <>
-      <motion.tr layout initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
+      <motion.tr layout initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className={rank ? styles.ranked : undefined}>
         <td>
-          <div className={ui.cellStack}>
-            <Link className={cx(ui.mono, ui.strong)} href={`/app/blocks/${a.blockId}`}>
-              {b?.mint ?? a.blockId}
-            </Link>
-            <span className={ui.cellSub}>
-              <span className={pages.dot} style={{ background: modelInfo(b?.model ?? "").color, marginRight: 6 }} />
-              {b?.model}
+          <div className={styles.claimCell}>
+            <span className={cx(styles.rank, rank ? styles.rankOn : null)} aria-label={rank ? `Fills your order, ${rank}` : undefined}>
+              {rank ?? ""}
             </span>
+            <div className={ui.cellStack}>
+              <span className={ui.strong}>
+                <span className={pages.dot} style={{ background: modelInfo(b?.model ?? "").color, marginRight: 8 }} />
+                {b?.model}
+              </span>
+              <span className={ui.cellSub}>
+                <Link className={cx(ui.linkish, styles.mint)} href={`/app/blocks/${a.blockId}`}>
+                  {b?.mint ?? a.blockId}
+                </Link>
+                {provider ? <span className={styles.wide}> · {provider.name}</span> : null}
+              </span>
+            </div>
           </div>
         </td>
-        <td>{provider?.name ?? "—"}</td>
         <td className={ui.num}>{tokens(a.quantity)}</td>
         <td className={ui.num}>{price(a.price)}</td>
-        <td className={ui.num}>{prem == null ? "—" : `${prem >= 0 ? "+" : ""}${pct(prem)}`}</td>
-        <td className={ui.muted}>{b ? (now < b.windowStartsAt ? `opens ${month(b.deliveryMonth)}` : `ends ${relTime(b.windowEndsAt, now)}`) : "—"}</td>
+        <td className={cx(ui.num, ui.muted, styles.wide)}>{prem == null ? "—" : `${prem >= 0 ? "+" : ""}${pct(prem)}`}</td>
+        <td className={styles.wide}>
+          {b ? (
+            <div className={styles.windowCell}>
+              <MiniTimeline
+                from={b.windowStartsAt}
+                to={b.windowEndsAt}
+                start={Math.max(b.windowStartsAt, Math.min(now, b.windowEndsAt))}
+                end={b.windowEndsAt}
+                now={now}
+                tone="info"
+                label="Delivery window left"
+              />
+              <span className={ui.cellSub}>{now < b.windowStartsAt ? `opens ${month(b.deliveryMonth)}` : `ends ${relTime(b.windowEndsAt, now)}`}</span>
+            </div>
+          ) : (
+            "—"
+          )}
+        </td>
         <td>
           <div className={pages.actionsCell}>
             {mine ? (
@@ -202,11 +318,10 @@ function AskRow({ ask: a, block: b, provider, me, now }: { ask: Ask; block?: Blo
       <AnimatePresence>
         {open && signer ? (
           <motion.tr key="buy" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
-            <td colSpan={7} style={{ background: "rgb(252,252,252)" }}>
+            <td colSpan={6} className={styles.buyRow}>
               <div className={pages.inlineForm} style={{ justifyContent: "flex-end", flexWrap: "wrap" }}>
-                <span className={cx("t-body-14", ui.muted)}>Quantity</span>
+                <span className={ui.muted}>Quantity</span>
                 <Input className={pages.inlineInput} inputMode="decimal" value={qty} onChange={(e) => setQty(e.target.value)} suffix="M" aria-label="Quantity to buy" />
-                <span className={cx(ui.mono, ui.muted)}>= {usd(valueOf(qTokens || 0, a.price))}</span>
                 <MiniButton
                   solid
                   busy={pending === "buy"}
@@ -217,7 +332,7 @@ function AskRow({ ask: a, block: b, provider, me, now }: { ask: Ask; block?: Blo
                     if (f) setOpen(false);
                   }}
                 >
-                  Confirm purchase
+                  Buy {tokens(qTokens || 0)} for {usd(valueOf(qTokens || 0, a.price))}
                 </MiniButton>
               </div>
             </td>
@@ -282,17 +397,27 @@ function SellForm({ preselect, blockById }: { preselect?: string; blockById: Map
           <Input inputMode="decimal" value={priceIn} onChange={(e) => setPrice(e.target.value)} suffix="$ / 1M" aria-label="Price per 1M" />
         </Field>
       </div>
-      <div className={pages.preview}>
-        <p className={pages.previewTitle}>If it fills</p>
-        <div className={ui.cellStack}>
-          <span className={ui.mono}>
-            {usd(r.gross)} − {usd(r.fee)} fee = <b>{usd(r.net)}</b>
-          </span>
-        </div>
-      </div>
+      {b?.clearingPrice ? (
+        <Chips
+          label="Price presets"
+          options={[0, 0.05, 0.1].map((up) => {
+            const v = (b.clearingPrice! * (1 + up)).toFixed(3);
+            return { value: v, label: price(Number(v)), sub: up === 0 ? "clearing" : `clearing +${Math.round(up * 100)}%` };
+          })}
+          value={priceIn}
+          onChange={setPrice}
+        />
+      ) : null}
       <ActionButton type="submit" full busy={pending === "ask"} disabled={!h || !(qTokens > 0) || qTokens > (h?.amount ?? 0) || !(p > 0)}>
-        Post offer
+        {qTokens > 0 && p > 0 ? `Offer ${tokens(qTokens)} at ${price(p)}` : "Enter a quantity and price"}
       </ActionButton>
+      <Consequences
+        rows={[
+          ["If it fills, the buyer pays", usd(r.gross)],
+          ["Resale fee (1%)", usd(r.fee)],
+          ["You receive", usd(r.net)],
+        ]}
+      />
     </form>
   );
 }

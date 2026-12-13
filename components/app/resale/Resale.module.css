@@ -1,0 +1,167 @@
+.layout {
+  margin-top: 32px;
+}
+
+/* intent: "I need N tokens of model X" */
+.intent {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 20px;
+  border-radius: 12px;
+  background: var(--surface);
+  box-shadow: var(--elev-1);
+}
+
+.intentLine {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 12px;
+}
+
+.intentWord {
+  font-size: var(--fs-app-section);
+  font-weight: 500;
+  letter-spacing: -0.02em;
+}
+
+.intentQty {
+  width: 190px;
+}
+
+.intentModel {
+  width: auto;
+  min-width: 200px;
+}
+
+.intentNote {
+  font-size: var(--fs-app-small);
+  color: var(--ink-2);
+}
+
+.intentResult {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+}
+
+.intentFigures {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 32px;
+}
+
+.intentFigures div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.intentFigures dt {
+  font-size: var(--fs-app-caption);
+  color: var(--ink-2);
+}
+
+.intentFigures dd {
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: 15px;
+  letter-spacing: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.intentTotal {
+  font-weight: 500;
+}
+
+.intentShort {
+  color: var(--warn);
+}
+
+/* offer board */
+.claimCell {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.rank {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 6px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  letter-spacing: 0;
+  color: transparent;
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+
+.rankOn {
+  color: var(--surface);
+  background: var(--ink);
+  box-shadow: none;
+}
+
+.ranked td {
+  background: color-mix(in oklch, var(--surface-sunken) 60%, transparent);
+}
+
+.mint {
+  font-family: var(--font-mono);
+  letter-spacing: 0;
+}
+
+.windowCell {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 110px;
+}
+
+.buyRow {
+  background: var(--surface-sunken);
+}
+
+@media (max-width: 809.98px) {
+  .intent {
+    padding: 16px;
+  }
+
+  .intentWord {
+    font-size: 17px;
+  }
+
+  .intentQty,
+  .intentModel {
+    width: 100%;
+    min-width: 0;
+  }
+}
+
+/* Phone: drop the secondary columns so claim, size, price and the action fit without sideways scroll. */
+@media (max-width: 809.98px) {
+  .wide {
+    display: none;
+  }
+
+  .rank {
+    display: none;
+  }
+
+  .claimCell {
+    white-space: normal;
+    min-width: 0;
+  }
+
+  .rankOn {
+    display: inline-grid;
+  }
+}

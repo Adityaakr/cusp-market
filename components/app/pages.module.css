@@ -11,7 +11,7 @@
 
 .twoCol {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 400px;
+  grid-template-columns: minmax(0, 1fr) 360px;
   gap: 16px;
   align-items: start;
   margin-top: 16px;

@@ -132,3 +132,24 @@
     inset: -6px -2px;
   }
 }
+
+/* Phone: one line. The mode and its two controls stay; the explanation lives in the sidebar card on desktop. */
+@media (max-width: 809.98px) {
+  .strip {
+    flex-wrap: nowrap;
+    padding: 6px 6px 6px 12px;
+  }
+
+  .strip.placeholder {
+    min-height: 44px;
+  }
+
+  .strip .text {
+    display: none;
+  }
+
+  .strip .head {
+    flex-wrap: nowrap;
+    white-space: nowrap;
+  }
+}
