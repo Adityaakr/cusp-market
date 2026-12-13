@@ -162,11 +162,17 @@ export function CurveChart({ points, currentMonth, height = 320 }: { points: Cur
               </text>
             </g>
           ))}
-          {months.map((m, i) => (
-            <text key={m} x={x(i)} y={height - 10} className={cx(styles.axis, i === nowIndex && styles.axisNow)} textAnchor="middle">
-              {monthShort(m)}
-            </text>
-          ))}
+          {months.map((m, i) => {
+            // About 56px per label: on narrow charts keep every other month, always keeping "now".
+            const step = innerW / Math.max(1, months.length - 1) < 56 ? 2 : 1;
+            if (i % step !== 0 && i !== nowIndex) return null;
+            if (step === 2 && i !== nowIndex && Math.abs(i - nowIndex) === 1) return null;
+            return (
+              <text key={m} x={x(i)} y={height - 10} className={cx(styles.axis, i === nowIndex && styles.axisNow)} textAnchor="middle">
+                {monthShort(m)}
+              </text>
+            );
+          })}
           {nowIndex >= 0 ? (
             <g>
               <rect x={x(nowIndex) - 1} y={PAD.top} width={2} height={innerH} className={styles.nowBar} />

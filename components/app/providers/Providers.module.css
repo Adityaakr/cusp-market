@@ -338,3 +338,17 @@
     padding: 12px 16px;
   }
 }
+
+.scoreHead {
+  min-width: 200px;
+}
+
+@media (max-width: 809.98px) {
+  .wide {
+    display: none;
+  }
+
+  .scoreHead {
+    min-width: 150px;
+  }
+}

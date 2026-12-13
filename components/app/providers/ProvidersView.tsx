@@ -155,24 +155,24 @@ export function ProvidersView() {
                 <table className={ui.table}>
                   <thead>
                     <tr>
-                      <th>#</th>
+                      <th className={styles.wide}>#</th>
                       <th>Provider</th>
-                      <th style={{ minWidth: 200 }}>
+                      <th className={styles.scoreHead}>
                         Score <SourceTag source="program" dot />
                       </th>
-                      <th className={ui.num}>
+                      <th className={cx(ui.num, styles.wide)}>
                         Delivered <SourceTag source="program" dot />
                       </th>
-                      <th className={ui.num}>
+                      <th className={cx(ui.num, styles.wide)}>
                         Bond <SourceTag source="program" dot />
                       </th>
-                      <th className={ui.num}>
+                      <th className={cx(ui.num, styles.wide)}>
                         Uptime <SourceTag source="attestor" dot />
                       </th>
-                      <th className={ui.num}>
+                      <th className={cx(ui.num, styles.wide)}>
                         Spot checks <SourceTag source="attestor" dot />
                       </th>
-                      <th>
+                      <th className={styles.wide}>
                         Declared <SourceTag source="provider" dot />
                       </th>
                     </tr>
@@ -184,7 +184,7 @@ export function ProvidersView() {
                       const href = `/app/providers/${p.id}`;
                       return (
                         <tr key={p.id} className={ui.rowLink} onClick={() => router.push(href)}>
-                          <td className={cx(ui.mono, styles.rank)}>{i + 1}</td>
+                          <td className={cx(ui.mono, styles.rank, styles.wide)}>{i + 1}</td>
                           <td>
                             <div className={ui.cellStack}>
                               <Link href={href} className={ui.strong} onClick={(e) => e.stopPropagation()}>
@@ -208,10 +208,10 @@ export function ProvidersView() {
                               </div>
                             )}
                           </td>
-                          <td className={ui.num}>{fact("delivered").hasData ? pct(p.record.deliveredShare) : <span className={ui.muted}>none owed</span>}</td>
-                          <td className={ui.num}>{usd(p.bond)}</td>
-                          <td className={ui.num}>{fact("uptime").hasData ? pct(p.record.uptime) : <span className={ui.muted}>no probes</span>}</td>
-                          <td className={ui.num}>
+                          <td className={cx(ui.num, styles.wide)}>{fact("delivered").hasData ? pct(p.record.deliveredShare) : <span className={ui.muted}>none owed</span>}</td>
+                          <td className={cx(ui.num, styles.wide)}>{usd(p.bond)}</td>
+                          <td className={cx(ui.num, styles.wide)}>{fact("uptime").hasData ? pct(p.record.uptime) : <span className={ui.muted}>no probes</span>}</td>
+                          <td className={cx(ui.num, styles.wide)}>
                             {!spotChecksApply(p.models) ? (
                               <span className={ui.muted} title="Real models get no output check until statistical verification ships; this part of the Score counts as a neutral 50%.">
                                 not verified
@@ -222,7 +222,7 @@ export function ProvidersView() {
                               <span className={ui.muted}>none run</span>
                             )}
                           </td>
-                          <td>
+                          <td className={styles.wide}>
                             <span className={ui.cellSub}>{p.attestation ? "TEE" : "—"}</span>
                           </td>
                         </tr>

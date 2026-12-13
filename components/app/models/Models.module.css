@@ -35,9 +35,14 @@
     display: none;
   }
 
-  .next {
-    flex-direction: column;
-    align-items: flex-end;
-    gap: 4px;
+  .nextSub {
+    display: none;
+  }
+
+  .nextIdle {
+    display: inline-block;
+    white-space: normal;
+    max-width: 90px;
+    font-size: var(--fs-app-caption);
   }
 }

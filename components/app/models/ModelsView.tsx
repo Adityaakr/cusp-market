@@ -94,7 +94,7 @@ export function ModelsView() {
               <thead>
                 <tr>
                   <th>Model</th>
-                  <th className={ui.num}>Input</th>
+                  <th className={cx(ui.num, styles.wide)}>Input</th>
                   <th className={cx(ui.num, styles.wide)}>Cached</th>
                   <th className={ui.num}>Output</th>
                   <th className={cx(ui.num, styles.wide)}>Providers</th>
@@ -178,14 +178,16 @@ function CatalogRow({ m, s, now }: { m: ModelInfo; s: Supply; now: number }) {
       </td>
       {ref ? (
         <>
-          <td className={ui.num}>{perM(ref.input)}</td>
+          <td className={cx(ui.num, styles.wide)}>{perM(ref.input)}</td>
           <td className={cx(ui.num, ui.muted, styles.wide)}>{perM(ref.cachedInput)}</td>
           <td className={ui.num}>{perM(ref.output)}</td>
         </>
       ) : (
-        <td className={cx(ui.num, ui.muted)} colSpan={3}>
-          no list price
-        </td>
+        <>
+          <td className={cx(ui.num, ui.muted, styles.wide)}>—</td>
+          <td className={cx(ui.num, ui.muted, styles.wide)}>—</td>
+          <td className={cx(ui.num, ui.muted)}>none listed</td>
+        </>
       )}
       <td className={cx(ui.num, styles.wide)}>{s.providers ? s.providers : <span className={ui.muted}>none yet</span>}</td>
       <td className={cx(ui.num, styles.wide)}>{s.lastClear != null ? price(s.lastClear) : <span className={ui.muted}>—</span>}</td>
@@ -227,10 +229,10 @@ function NextAuction({ s, now }: { s: Supply; now: number }) {
         <MiniLink solid={b.status === "commit"} href={`/app/blocks/${b.id}`}>
           {b.status === "commit" ? "Bid" : "Reveal"} →
         </MiniLink>
-        <span className={ui.cellSub}>{b.status === "commit" ? `closes in ${countdown(b.commitEndsAt, now)}` : `${countdown(b.revealEndsAt, now)} left`}</span>
+        <span className={cx(ui.cellSub, styles.nextSub)}>{b.status === "commit" ? `closes in ${countdown(b.commitEndsAt, now)}` : `${countdown(b.revealEndsAt, now)} left`}</span>
       </div>
     );
   }
-  if (s.delivering) return <span className={ui.muted}>{s.delivering} block{s.delivering === 1 ? "" : "s"} delivering</span>;
-  return <span className={ui.muted}>no block listed</span>;
+  if (s.delivering) return <span className={cx(ui.muted, styles.nextIdle)}>{s.delivering} block{s.delivering === 1 ? "" : "s"} delivering</span>;
+  return <span className={cx(ui.muted, styles.nextIdle)}>no block listed</span>;
 }
