@@ -87,17 +87,6 @@
   box-shadow: var(--elev-1);
 }
 
-.linkActive::before {
-  content: "";
-  position: absolute;
-  left: -14px;
-  top: 9px;
-  bottom: 9px;
-  width: 2px;
-  border-radius: 0 2px 2px 0;
-  background: var(--ink);
-}
-
 @media (hover: hover) and (pointer: fine) {
   .link:not(.linkActive):hover {
     color: var(--ink);
@@ -248,6 +237,9 @@
 .drawer {
   display: none;
   overflow: hidden;
+  /* Solid, not the topbar's frosted glass: menu text must not sit over page text. */
+  background: rgb(249 249 249);
+  box-shadow: 0 12px 24px -12px rgb(0 0 0 / 0.12);
 }
 
 .drawerInner {
@@ -306,10 +298,6 @@
     font-size: var(--fs-app-caption);
     line-height: 1.35;
     color: var(--ink-3);
-  }
-
-  .drawer .linkActive::before {
-    display: none;
   }
 }
 
