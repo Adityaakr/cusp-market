@@ -1,7 +1,7 @@
 # Deploying the site and app
 
-The Next.js site and the app under `/app` build for two hosts from the same code: Vercel and Cloudflare Workers
-(free plan). Both serve the same pages.
+The Next.js site and the app under `/app` are hosted on Cloudflare Workers (free plan). The same code still builds on
+Vercel, where an older deployment keeps serving, but nothing new is released there.
 
 ## What runs on a server
 
@@ -74,22 +74,18 @@ Run time (Worker secrets via `npx wrangler secret put <NAME>`, or Vercel project
 | `CUSP_GATEWAY_UPSTREAM_KEY` | Bearer key for the upstream. |
 | `CUSP_GATEWAY_UPSTREAM_MODEL` | Model name to send upstream in place of the requested one. |
 
-## Vercel
+## Vercel (frozen)
 
 | | |
 | --- | --- |
 | Vercel project | `cusp-app` (team `adityaakrs-projects`) |
-| Production URL | https://cusp-app-eight.vercel.app (app at https://cusp-app-eight.vercel.app/app) |
-| Git | GitHub `Adityaakr/cusp-market`, production branch `main` |
-| Framework | Next.js preset, repository root, default build (`npm run build`), Node.js 22.x |
-| Environment | none set, so the app builds in local mode (`NEXT_PUBLIC_CUSP_MODE` unset) |
+| URL | https://cusp-app-eight.vercel.app, serving its last deployment |
+| Git deploys | off: `vercel.json` sets `git.deploymentEnabled` to `false`, so pushes to GitHub build nothing on Vercel |
 
-Every push to `main` deploys to production. Pushes to other branches get preview deployments, which sit behind
-Vercel login (Standard Protection). The production `.vercel.app` URL is public. The Hobby plan pauses the project when
-it goes over its usage limits; it serves again once the limits reset.
+Vercel is no longer a release target: do not deploy to it or change the project. Its last deployment stays up so
+links to it keep working. The Hobby plan pauses the project when it goes over its usage limits and serves again once
+they reset. `npm run build` still builds the app the way Vercel would (Next.js preset, repository root, Node.js 22.x,
+no environment variables).
 
 This project is separate from the older `cusp` and `cusp-96d5` Vercel projects, which serve the previous Vite site
-on cusp.fi. No custom domain is attached to `cusp-app`.
-
-To run chain mode on Vercel instead, set `NEXT_PUBLIC_CUSP_MODE=chain` and the `NEXT_PUBLIC_*` values described in
-the README's chain mode section on the project, then redeploy. Those are build-time values.
+on cusp.fi.
