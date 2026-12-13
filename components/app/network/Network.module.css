@@ -21,7 +21,7 @@
   justify-content: space-between;
   gap: 12px;
   padding: 10px 0;
-  border-top: 1px solid var(--color-border);
+  border-top: 1px solid var(--line);
   font-size: 14px;
 }
 
@@ -31,7 +31,7 @@
 }
 
 .totalRow dt {
-  color: var(--color-text-secondary);
+  color: var(--ink-2);
 }
 
 .totalRow dd {
@@ -53,7 +53,7 @@
   flex-wrap: wrap;
   gap: 14px;
   font-size: 12px;
-  color: var(--color-text-secondary);
+  color: var(--ink-2);
 }
 
 .legend span {
@@ -71,17 +71,17 @@
 
 .swAdv,
 .segAdv {
-  background: rgb(24, 24, 24);
+  background: var(--ink);
 }
 
 .swRel,
 .segRel {
-  background: rgb(98, 186, 84);
+  background: var(--bar-pos);
 }
 
 .swRef,
 .segRef {
-  background: rgb(236, 107, 94);
+  background: var(--neg);
 }
 
 .bars {
@@ -107,7 +107,7 @@
   font-family: var(--font-mono);
   font-size: 11px;
   text-align: center;
-  color: var(--color-text-secondary);
+  color: var(--ink-2);
 }
 
 .bar {
@@ -143,7 +143,7 @@
   align-items: baseline;
   gap: 12px;
   padding: 12px 24px;
-  border-top: 1px solid var(--color-border);
+  border-top: 1px solid var(--line);
   font-size: 14px;
 }
 
@@ -155,7 +155,7 @@
   justify-self: start;
   padding: 1px 6px;
   border-radius: 3px;
-  background: var(--color-bg-alt);
+  background: var(--surface-sunken);
   font-family: var(--font-mono);
   font-size: 11px;
   white-space: nowrap;
@@ -163,15 +163,18 @@
 
 .kind_slash,
 .kind_settle {
-  background: rgba(236, 107, 94, 0.18);
+  background: var(--neg-tint);
+  color: var(--neg);
 }
 
 .kind_redeem {
-  background: rgba(98, 186, 84, 0.18);
+  background: var(--pos-tint);
+  color: var(--pos);
 }
 
 .kind_clear {
-  background: rgba(58, 141, 222, 0.16);
+  background: var(--info-tint);
+  color: var(--info);
 }
 
 .text {
@@ -186,12 +189,12 @@
   gap: 2px;
   font-family: var(--font-mono);
   font-size: 11px;
-  color: var(--color-text-secondary);
+  color: var(--ink-2);
   white-space: nowrap;
 }
 
 .tx {
-  color: var(--color-black);
+  color: var(--ink);
   text-decoration: underline;
   text-underline-offset: 2px;
 }
@@ -209,4 +212,11 @@
   .kind {
     grid-column: 1 / -1;
   }
+}
+
+.more {
+  display: flex;
+  justify-content: center;
+  padding: 12px 20px 16px;
+  border-top: 1px solid var(--line);
 }

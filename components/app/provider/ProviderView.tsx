@@ -10,7 +10,7 @@ import { MODELS, modelInfo } from "@/lib/cusp/models";
 import { addMonths, ymOf } from "@/lib/cusp/seed";
 import { SignInGate } from "../SignInGate";
 import { useAction, useCusp, useCuspQuery, useNow, useSigner } from "../cusp";
-import { ActionButton, BlockStatusTag, Empty, Field, Input, KV, Meter, MiniButton, MiniLink, Note, PageHeader, Panel, Rise, Select, Stat, StatGrid, cx, ui } from "../ui";
+import { ActionButton, BlockStatusTag, Consequences, Empty, Field, Input, KV, Meter, MiniButton, MiniLink, Note, PageHeader, Panel, Rise, Select, Stat, StatGrid, cx, ui } from "../ui";
 import pages from "../pages.module.css";
 import styles from "./Provider.module.css";
 
@@ -96,7 +96,7 @@ function Register() {
               <Input inputMode="decimal" value={bond} onChange={(e) => setBond(e.target.value)} suffix="USDC" aria-label="Bond in USDC" />
             </Field>
             <ActionButton type="submit" full busy={pending === "register"} disabled={!name.trim() || (client?.mode === "local" && models.length === 0) || !(bondN > 0)}>
-              Post bond and register
+              {bondN > 0 ? `Post ${usd(bondN)} bond and register` : "Enter a bond"}
             </ActionButton>
           </form>
         </Panel>
@@ -108,10 +108,11 @@ function Register() {
               ["Bond posted", usd(bondN || 0)],
               ["Backs blocks selling up to", usd(capacity)],
               ["Locked per block", "20% of proceeds"],
-              ["Missed tokens", "refunded at the clearing price"],
-              ["Penalty", `${pct(PENALTY_RATE, 0)} of the refund, from the bond`],
             ]}
           />
+          <Note tone="warn">
+            Miss tokens and buyers are refunded at the clearing price, plus {pct(PENALTY_RATE, 0)} of that refund from your bond.
+          </Note>
           <p className={pages.fine} style={{ marginTop: 16 }}>
             The bond is what makes non-delivery cost more than delivery. Output tests alone are unreliable, so the bond carries the weight; attestation, where you
             offer it, is shown on every receipt.
@@ -157,11 +158,11 @@ function Dashboard({ provider: p }: { provider: Provider }) {
         </Link>
       </div>
       <StatGrid cols={5}>
-        <Stat i={0} label="Bond" value={p.bond} format={usd} hint={`${usd(p.bondLocked)} locked · ${usd(free)} free`} />
-        <Stat i={1} label="Advances received" value={advances} format={usd} hint="30% at each sale" />
-        <Stat i={2} label="Escrow released" value={released} format={usd} hint="net of the 5% fee" />
-        <Stat i={3} label="Pending in escrow" value={pendingEscrow} format={usd} hint="releases as you deliver" />
-        <Stat i={4} label="Slashing exposure" value={exposure} format={usd} hint="if every window closed now" />
+        <Stat label="Bond" value={p.bond} format={usd} hint={`${usd(p.bondLocked)} locked · ${usd(free)} free`} />
+        <Stat label="Advances received" value={advances} format={usd} hint="30% at each sale" />
+        <Stat label="Escrow released" value={released} format={usd} hint="net of the 5% fee" />
+        <Stat label="Pending in escrow" value={pendingEscrow} format={usd} hint="releases as you deliver" />
+        <Stat label="Slashing exposure" value={exposure} format={usd} hint="if every window closed now" />
       </StatGrid>
 
       <div className={pages.twoCol}>
@@ -426,7 +427,7 @@ function ListBlockForm({ provider: p, free }: { provider: Provider; free: number
         </div>
         <div className={pages.preview}>
           <p className={pages.previewTitle}>If the whole block sells</p>
-          <KV
+          <Consequences
             rows={[
               ...((onChain
                 ? [
@@ -445,7 +446,7 @@ function ListBlockForm({ provider: p, free }: { provider: Provider; free: number
         </div>
         {lock > free + 1e-9 ? <Note tone="warn">Not enough free bond: {usd(free)} free, {usd(lock)} needed. Add bond below.</Note> : null}
         <ActionButton type="submit" full busy={pending === "list"} disabled={!ok}>
-          Open the auction
+          {ok ? `Open the auction for ${tokens(qTokens)} of ${model}` : "Open the auction"}
         </ActionButton>
       </form>
     </Panel>
@@ -462,7 +463,7 @@ function AddBond({ provider: p, wallet }: { provider: Provider; wallet?: number 
       <div className={pages.inlineForm}>
         <Input inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} suffix="USDC" aria-label="Bond to add" />
         <MiniButton solid busy={pending === "bond"} disabled={!(Number(amount) > 0)} onClick={() => client && run("bond", () => client.addBond(signer, p.id, Number(amount)), "Bond added")}>
-          Add
+          {Number(amount) > 0 ? `Add ${usd(Number(amount))}` : "Add"}
         </MiniButton>
       </div>
     </Panel>

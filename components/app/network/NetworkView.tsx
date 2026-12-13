@@ -10,15 +10,18 @@ import { Badge } from "@/components/ui/Badge";
 import { SOLANA_RPC_URL } from "@/lib/cusp";
 import { month, relTime, usd, usdCompact } from "@/lib/cusp/format";
 import { explorerTxUrl, flowsByMonth, networkLedger, type MonthFlow } from "@/lib/cusp/network";
-import { springAppear } from "@/lib/tokens";
+import { useState } from "react";
 import { useCusp, useCuspQuery, useNow } from "../cusp";
-import { Note, PageHeader, Panel, Rise, Skeleton, Stat, StatGrid, cx, ui } from "../ui";
+import { MiniButton, Note, PageHeader, Panel, Rise, Skeleton, Stat, StatGrid, cx, ui } from "../ui";
+
+const LEDGER_ROWS = 15;
 import pages from "../pages.module.css";
 import styles from "./Network.module.css";
 
 export function NetworkView() {
   const { client } = useCusp();
   const now = useNow(10_000);
+  const [showAll, setShowAll] = useState(false);
   const stats = useCuspQuery((c) => c.getMarketStats(), []);
   const blocks = useCuspQuery((c) => c.listBlocks(), []);
   const providers = useCuspQuery((c) => c.listProviders(), []);
@@ -47,16 +50,15 @@ export function NetworkView() {
       />
 
       <StatGrid cols={6}>
-        <Stat i={0} label="In escrow now" value={l?.inEscrow} format={usd} hint="buyers' USDC, released per delivery" />
-        <Stat i={1} label="Advances paid" value={l?.advancesPaid} format={usd} hint="to providers at clearing" />
-        <Stat i={2} label="Released on delivery" value={l?.escrowReleased} format={usd} hint="to providers per settled receipt" />
-        <Stat i={3} label="Refunded to buyers" value={l?.refunds} format={usd} hint={l ? `${l.blocksWithMiss} of ${l.blocksSettled} settled blocks had a miss` : undefined} />
-        <Stat i={4} label="Bond penalties" value={l?.bondPenalties} format={usd} hint="paid to buyers from bonds" />
+        <Stat label="In escrow now" value={l?.inEscrow} format={usdCompact} hint="buyers' USDC, released per delivery" />
+        <Stat label="Advances paid" value={l?.advancesPaid} format={usdCompact} hint="to providers at clearing" />
+        <Stat label="Released on delivery" value={l?.escrowReleased} format={usdCompact} hint="to providers per settled receipt" />
+        <Stat label="Refunded to buyers" value={l?.refunds} format={usdCompact} hint={l ? `${l.blocksWithMiss} of ${l.blocksSettled} settled blocks had a miss` : undefined} />
+        <Stat label="Bond penalties" value={l?.bondPenalties} format={usdCompact} hint="paid to buyers from bonds" />
         <Stat
-          i={5}
           label="Developer royalties"
           value={l ? (l.royalties == null ? "Not tracked" : l.royalties) : undefined}
-          format={usd}
+          format={usdCompact}
           hint={l?.royalties == null ? "the demo has no royalty ledger" : "paid to model developers"}
         />
       </StatGrid>
@@ -111,7 +113,7 @@ export function NetworkView() {
               </div>
             ) : (
               <ul className={styles.ledger}>
-                {activity.data.map((a) => (
+                {activity.data.slice(0, showAll ? undefined : LEDGER_ROWS).map((a) => (
                   <li key={a.id}>
                     <span className={cx(styles.kind, styles[`kind_${a.kind}`])}>{a.kind.replace("-", " ")}</span>
                     <span className={styles.text}>
@@ -135,6 +137,11 @@ export function NetworkView() {
                 ))}
               </ul>
             )}
+            {activity.data && activity.data.length > LEDGER_ROWS ? (
+              <div className={styles.more}>
+                <MiniButton onClick={() => setShowAll((v) => !v)}>{showAll ? "Show the latest 15" : `Show all ${activity.data.length} events`}</MiniButton>
+              </div>
+            ) : null}
           </Panel>
         </Rise>
       </div>
@@ -181,9 +188,8 @@ function FlowChart({ flows }: { flows: MonthFlow[] }) {
               <motion.div
                 className={styles.bar}
                 initial={{ height: 0 }}
-                whileInView={{ height: `${(total / max) * 100}%` }}
-                viewport={{ once: true }}
-                transition={{ ...springAppear, delay: i * 0.05 }}
+                animate={{ height: `${(total / max) * 100}%` }}
+                transition={{ duration: 0.5, ease: [0.23, 1, 0.32, 1], delay: i * 0.03 }}
               >
                 <span className={styles.segRef} style={{ flexGrow: f.refunds }} />
                 <span className={styles.segRel} style={{ flexGrow: f.released }} />
