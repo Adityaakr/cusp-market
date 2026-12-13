@@ -7,6 +7,9 @@
     "dev:chain": "bash scripts/dev-chain.sh",
     "build": "next build",
     "start": "next start",
+    "build:cf": "opennextjs-cloudflare build",
+    "preview:cf": "opennextjs-cloudflare build && opennextjs-cloudflare preview",
+    "deploy:cf": "opennextjs-cloudflare build && opennextjs-cloudflare deploy",
     "typecheck": "tsc --noEmit",
     "test:cusp": "node --import ./scripts/test/ts-resolve.mjs --test lib/**/*.test.mts",
     "postinstall": "npm ci --prefix sdk --no-audit --no-fund --loglevel=error"
@@ -26,9 +29,11 @@
     "react-dom": "^19.3.1"
   },
   "devDependencies": {
+    "@opennextjs/cloudflare": "^1.21.0",
     "@types/node": "^22.20.8",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
-    "typescript": "~5.9.3"
+    "typescript": "~5.9.3",
+    "wrangler": "^4.173.1"
   }
 }

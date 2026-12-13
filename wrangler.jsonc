@@ -1,0 +1,14 @@
+// Cloudflare Workers config for the Next.js site and app (built by `npm run build:cf`).
+// Free plan only: no R2, KV, D1, Durable Objects or Images bindings. See docs/deploy.md.
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "cusp-app",
+  "main": ".open-next/worker.js",
+  "compatibility_date": "2026-12-01",
+  "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
+  "assets": {
+    "directory": ".open-next/assets",
+    "binding": "ASSETS"
+  },
+  "observability": { "enabled": true }
+}
