@@ -6,18 +6,35 @@ import type { SVGProps } from "react";
 
 type IconProps = SVGProps<SVGSVGElement> & { title?: string };
 
+/**
+ * Paths of the icons a page repeats by the hundred (frame stars, card brackets), defined once per document. The
+ * icons reference them with <use>, which keeps each copy to a few bytes of HTML and RSC payload; `currentColor`
+ * still comes from each icon. Rendered once, in the root layout.
+ */
+export function IconSprite() {
+  return (
+    <svg width="0" height="0" aria-hidden="true" focusable="false" style={{ position: "absolute", overflow: "hidden" }}>
+      <defs>
+        <symbol id="cusp-i-plus-star" viewBox="0 0 17 17">
+          <path d="M 9 3 C 9 5.711 10.789 8 13.5 8 L 17 8 L 17 9 L 13.5 9 C 10.789 9 9 11.289 9 14 L 9 17 L 8 17 L 8 14 C 8 11.289 6.211 9 3.5 9 L 0 9 L 0 8 L 3 8 C 5.711 8 8 6.211 8 3.5 L 8 0 L 9 0 Z" fill="currentColor" />
+        </symbol>
+        <symbol id="cusp-i-corner-bracket" viewBox="0 0 10 10.5" overflow="visible">
+          <path d="M 1 3.5 C 1 6.512 2.988 9.5 6 9.5 L 10 9.5 L 10 10.5 L 6.118 10.5 C 4.612 10.5 1.678 10.5 0.043 10.5 C -0.024 8.625 0.008 5.506 0.008 4 L 0.025 0 L 1 0 Z" fill="currentColor" />
+        </symbol>
+      </defs>
+    </svg>
+  );
+}
+
 function a11y(title?: string) {
   return title ? { role: "img", "aria-label": title } : { "aria-hidden": true as const };
 }
 
-/** 4-point "plus star" used at frame corners (17x17). */
+/** 4-point "plus star" used at frame corners (17x17). Drawn from the shared sprite: see IconSprite. */
 export function PlusStarIcon({ title, ...props }: IconProps) {
   return (
     <svg width="17" height="17" viewBox="0 0 17 17" fill="none" {...a11y(title)} {...props}>
-      <path
-        d="M 9 3 C 9 5.711 10.789 8 13.5 8 L 17 8 L 17 9 L 13.5 9 C 10.789 9 9 11.289 9 14 L 9 17 L 8 17 L 8 14 C 8 11.289 6.211 9 3.5 9 L 0 9 L 0 8 L 3 8 C 5.711 8 8 6.211 8 3.5 L 8 0 L 9 0 Z"
-        fill="currentColor"
-      />
+      <use href="#cusp-i-plus-star" />
     </svg>
   );
 }
@@ -35,14 +52,11 @@ export function CircleStarIcon({ title, ...props }: IconProps) {
   );
 }
 
-/** Rounded corner bracket used on footer panels (10x10.5). */
+/** Rounded corner bracket used on footer panels (10x10.5). Drawn from the shared sprite: see IconSprite. */
 export function CornerBracketIcon({ title, ...props }: IconProps) {
   return (
     <svg width="10" height="10.5" viewBox="0 0 10 10.5" fill="none" {...a11y(title)} {...props}>
-      <path
-        d="M 1 3.5 C 1 6.512 2.988 9.5 6 9.5 L 10 9.5 L 10 10.5 L 6.118 10.5 C 4.612 10.5 1.678 10.5 0.043 10.5 C -0.024 8.625 0.008 5.506 0.008 4 L 0.025 0 L 1 0 Z"
-        fill="currentColor"
-      />
+      <use href="#cusp-i-corner-bracket" />
     </svg>
   );
 }
