@@ -13,7 +13,7 @@ import { displayScore, trustProfile, type TrustFact } from "@/lib/cusp/trust";
 import { useCusp, useCuspQuery } from "../cusp";
 import { BlockStatusTag, Empty, MiniLink, Note, PageHeader, Panel, Rise, Skeleton, Stat, StatGrid, cx, ui } from "../ui";
 import pages from "../pages.module.css";
-import { localScore } from "./ProvidersView";
+import { ScoreFormula, localScore, scoreParts } from "./ProvidersView";
 import { SourceTag } from "./Source";
 import styles from "./Providers.module.css";
 
@@ -43,6 +43,7 @@ export function ProviderTrustView({ id }: { id: string }) {
   }
 
   const score = displayScore(p, localScore(p));
+  const parts = scoreParts(p);
   const trust = trustProfile(p, mode);
   const fact = (k: string) => trust.verified.find((f) => f.key === k)!;
   const sold = (blocks.data ?? []).filter((b) => b.sold > 0).sort((a, b) => b.deliveryMonth.localeCompare(a.deliveryMonth));
@@ -67,11 +68,38 @@ export function ProviderTrustView({ id }: { id: string }) {
       />
 
       <StatGrid cols={4}>
-        <Stat i={0} label="CUSP Score" value={score == null ? "Unrated" : score.toFixed(1)} hint={score == null ? "not enough record yet" : "computed by the program from the record"} />
-        <Stat i={1} label="Delivered" value={fact("delivered").hasData ? pct(p.record.deliveredShare) : "No data yet"} hint={fact("delivered").hasData ? "of tokens owed" : "no delivery owed yet"} />
-        <Stat i={2} label="Bond" value={usd(p.bond)} hint={`${usd(p.bondLocked)} locked against live blocks`} />
-        <Stat i={3} label="Missed deliveries" value={String(p.record.slashEvents.length)} hint={p.record.slashEvents.length ? "each refunded with a bond penalty" : "none settled"} />
+        <Stat label="CUSP Score" value={score == null ? "Unrated" : score.toFixed(1)} hint={score == null ? "not enough record yet" : "computed by the program from the record"} />
+        <Stat label="Delivered" value={fact("delivered").hasData ? pct(p.record.deliveredShare) : "No data yet"} hint={fact("delivered").hasData ? "of tokens owed" : "no delivery owed yet"} />
+        <Stat label="Bond" value={usd(p.bond)} hint={`${usd(p.bondLocked)} locked against live blocks`} />
+        <Stat label="Missed deliveries" value={String(p.record.slashEvents.length)} hint={p.record.slashEvents.length ? "each refunded with a bond penalty" : "none settled"} />
       </StatGrid>
+
+      <div className={pages.section}>
+        <Panel
+          title="How the Score adds up"
+          subtitle={score == null ? "Unrated until the program has enough record. The parts below are what the record shows so far." : "Each part is points out of its weight, from the record below."}
+        >
+          <ScoreFormula />
+          <ul className={styles.parts}>
+            {parts.map((x) => (
+              <li key={x.key} className={styles.partRow}>
+                <span className={styles.partLabel}>
+                  <i className={styles[`part_${x.key}`]} />
+                  {x.label}
+                </span>
+                <span className={styles.partBasis}>{x.basis}</span>
+                <span className={styles.partTrack} aria-hidden="true">
+                  <i className={styles[`part_${x.key}`]} style={{ width: `${(x.points / x.weight) * 100}%` }} />
+                </span>
+                <span className={styles.partPoints}>
+                  {x.points.toFixed(1)}
+                  <small> / {x.weight}</small>
+                </span>
+              </li>
+            ))}
+          </ul>
+        </Panel>
+      </div>
 
       <div className={cx(pages.section, styles.trustGrid)}>
         <Rise>
