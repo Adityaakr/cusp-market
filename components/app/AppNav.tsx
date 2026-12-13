@@ -12,6 +12,7 @@ import { usePathname } from "next/navigation";
 import { useEffect, useId, useState, type ReactNode } from "react";
 import { LogoMark, Wordmark } from "@/components/layout/Logo";
 import { CloseIcon, HamburgerIcon } from "@/components/ui/Icons";
+import { idFromPathname } from "@/lib/cusp/route-id";
 import { media, springDrawer } from "@/lib/tokens";
 import { useCusp } from "./cusp";
 import { DataSource } from "./DataSource";
@@ -64,7 +65,11 @@ function isActive(pathname: string, href: string) {
 function Crumbs({ pathname }: { pathname: string }) {
   const section = appNav.find((l) => isActive(pathname, l.href));
   const rest = pathname.replace(/^\/app\/?/, "").split("/").filter(Boolean);
-  const id = rest.length > 1 ? decodeURIComponent(rest[rest.length - 1]) : null;
+  const id = rest.length > 1 ? (idFromPathname(pathname) ?? "") : null;
+  // Block and provider pages are one prerendered shell (ShellRoute), so the server only knows the shell's id. The
+  // real id is shown once mounted, which keeps the first client render identical to the HTML.
+  const [mounted, setMounted] = useState(false);
+  useEffect(() => setMounted(true), []);
   return (
     <ol className={styles.crumbs} aria-label="You are here">
       <li>
@@ -78,7 +83,7 @@ function Crumbs({ pathname }: { pathname: string }) {
       {id ? (
         <li>
           <span className={styles.crumbId} aria-current="page">
-            {id}
+            {mounted ? id : null}
           </span>
         </li>
       ) : null}

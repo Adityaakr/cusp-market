@@ -37,6 +37,16 @@ import {
 } from "../ui";
 import styles from "./Block.module.css";
 
+export function BlockLoading() {
+  return (
+    <div className={styles.loading}>
+      <Skeleton h={40} w={420} />
+      <Skeleton h={120} />
+      <Skeleton h={320} />
+    </div>
+  );
+}
+
 export function BlockView({ id }: { id: string }) {
   const now = useNow(1000);
   const block = useCuspQuery((c) => c.getBlock(id), [id]);
@@ -47,15 +57,7 @@ export function BlockView({ id }: { id: string }) {
   const fills = useCuspQuery((c) => c.listFills(id), [id]);
   const signer = useSigner();
 
-  if (block.loading && !b) {
-    return (
-      <div className={styles.loading}>
-        <Skeleton h={40} w={420} />
-        <Skeleton h={120} />
-        <Skeleton h={320} />
-      </div>
-    );
-  }
+  if (block.loading && !b) return <BlockLoading />;
   if (!b) {
     return (
       <Empty title="Block not found" action={<Link href="/app">Back to the market</Link>}>

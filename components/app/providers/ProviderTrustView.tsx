@@ -19,6 +19,14 @@ import styles from "./Providers.module.css";
 
 const fmtDate = (at: number) => new Date(at).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" });
 
+export function ProviderLoading() {
+  return (
+    <div className={pages.section}>
+      <Skeleton h={320} />
+    </div>
+  );
+}
+
 export function ProviderTrustView({ id }: { id: string }) {
   const { client } = useCusp();
   const provider = useCuspQuery((c) => c.getProvider(id), [id]);
@@ -26,13 +34,7 @@ export function ProviderTrustView({ id }: { id: string }) {
   const receipts = useCuspQuery((c) => c.listReceipts({ providerId: id, limit: 12 }), [id]);
   const mode = client?.mode ?? "local";
 
-  if (provider.loading && !provider.data) {
-    return (
-      <div className={pages.section}>
-        <Skeleton h={320} />
-      </div>
-    );
-  }
+  if (provider.loading && !provider.data) return <ProviderLoading />;
   const p = provider.data;
   if (!p) {
     return (
