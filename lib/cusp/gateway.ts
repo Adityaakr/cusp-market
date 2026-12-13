@@ -12,19 +12,8 @@
  * CUSP_GATEWAY_UPSTREAM_MODEL to forward real requests. Without it the gateway
  * returns a simulated completion and says so.
  */
-import {
-  base58Encode,
-  estimateTokens,
-  generateKeypair,
-  keypairFromSecret,
-  modelDigest,
-  randomHex,
-  receiptMessage,
-  sign,
-  verify,
-  voucherMessage,
-  type KeyPair,
-} from "./crypto";
+import { base58Encode, estimateTokens, modelDigest, randomHex, receiptMessage, voucherMessage } from "./crypto";
+import { serverKey, verifyNative, type ServerKey } from "./ed25519-native";
 import type { Receipt } from "./types";
 
 export type ChatMessage = { role: "system" | "user" | "assistant"; content: string };
@@ -64,22 +53,24 @@ export type GatewayResponse = {
   cusp_upstream: boolean;
 };
 
-let gatewayKey: KeyPair | null = null;
+let gatewayKey: Promise<ServerKey> | null = null;
 
-function key(): KeyPair {
+/** True when CUSP_GATEWAY_SECRET pins the signing key, so every instance signs with the same key. */
+export function gatewayKeyPinned(): boolean {
+  return /^[0-9a-f]{64}$/i.test(process.env.CUSP_GATEWAY_SECRET ?? "");
+}
+
+function key(): Promise<ServerKey> {
   if (!gatewayKey) {
     const secret = process.env.CUSP_GATEWAY_SECRET;
-    gatewayKey =
-      secret && /^[0-9a-f]{64}$/i.test(secret)
-        ? keypairFromSecret(Uint8Array.from(secret.match(/../g)!.map((h) => parseInt(h, 16))))
-        : generateKeypair();
+    gatewayKey = serverKey(gatewayKeyPinned() ? Uint8Array.from(secret!.match(/../g)!.map((h) => parseInt(h, 16))) : null);
   }
   return gatewayKey;
 }
 
-export function gatewayInfo() {
+export async function gatewayInfo() {
   return {
-    gatewayKey: key().address,
+    gatewayKey: (await key()).address,
     upstream: Boolean(process.env.CUSP_GATEWAY_UPSTREAM_URL),
     receiptVersion: "cusp-receipt:v1",
     voucherVersion: "cusp-voucher:v1",
@@ -139,7 +130,7 @@ export async function handleGatewayRequest(body: GatewayRequest): Promise<Gatewa
   if (!v || !body.model || !Array.isArray(body.messages) || body.messages.length === 0) {
     throw new GatewayError("Send model, messages and a cusp voucher");
   }
-  if (!verify(v.voucherSignature, voucherMessage(v.channelId, v.nonce, v.cumulative), v.sessionKey)) {
+  if (!(await verifyNative(v.voucherSignature, voucherMessage(v.channelId, v.nonce, v.cumulative), v.sessionKey))) {
     throw new GatewayError("Voucher signature does not match the session key", 401);
   }
   const started = Date.now();
@@ -189,8 +180,8 @@ export async function handleGatewayRequest(body: GatewayRequest): Promise<Gatewa
     spotCheckPassed: spotChecked ? true : null,
     attested: v.attestation,
   };
-  const k = key();
-  const gatewaySignature = base58Encode(sign(receiptMessage(draft), k.secret));
+  const k = await key();
+  const gatewaySignature = base58Encode(await k.sign(receiptMessage(draft)));
   const latencyMs = Date.now() - started;
   const receipt: Receipt = {
     id: draft.id,
