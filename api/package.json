@@ -1,0 +1,31 @@
+{
+  "name": "cusp-api",
+  "version": "0.1.0",
+  "description": "CUSP gateway on Cloudflare Workers: OpenAI-compatible API, routing, provider node connections, receipts and payments.",
+  "license": "Apache-2.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "typecheck": "tsc --noEmit",
+    "test": "tsx --test test/*.test.ts",
+    "e2e:local": "tsx test/e2e/local.ts"
+  },
+  "dependencies": {
+    "@cusp/sdk": "file:../sdk",
+    "hono": "4.13.28"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "5.20261217.1",
+    "@noble/curves": "^1.9.8",
+    "@solana/web3.js": "^1.99.0",
+    "@types/node": "^22.20.8",
+    "@types/ws": "^8.18.1",
+    "openai": "^5.23.2",
+    "tsx": "^4.23.15",
+    "typescript": "~5.9.3",
+    "wrangler": "4.177.0",
+    "ws": "^8.18.3"
+  }
+}
