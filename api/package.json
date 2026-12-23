@@ -10,7 +10,8 @@
     "deploy": "wrangler deploy",
     "typecheck": "tsc --noEmit",
     "test": "tsx --test test/*.test.ts",
-    "e2e:local": "tsx test/e2e/local.ts"
+    "e2e:local": "tsx test/e2e/local.ts",
+    "dev:stack": "tsx scripts/dev-stack.ts"
   },
   "dependencies": {
     "@cusp/sdk": "file:../sdk",

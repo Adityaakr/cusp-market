@@ -32,10 +32,13 @@ const STARTER = "2000";
 const QWEN8B_Q4 = "1234edc75ddd5342b8b8ad34ab2e7fb9ccf9be34e9ccf9fddf52113681a7dbd6";
 const hex = (b: Uint8Array) => Buffer.from(b).toString("hex");
 
+/** CUSP_E2E_VERBOSE=1 prints each step's evidence (answer text, receipt, checks) under its line. */
+const VERBOSE = process.env.CUSP_E2E_VERBOSE === "1";
 const results: Record<string, unknown> = { startedAt: new Date().toISOString(), engine: ENGINE };
 const step = (name: string, v: unknown) => {
   results[name] = v;
   console.log(`✓ ${name}`);
+  if (VERBOSE) console.log(`  ${JSON.stringify(v, null, 2).replace(/\n/g, "\n  ")}`);
 };
 
 async function waitFor(url: string, ms: number): Promise<void> {
@@ -127,7 +130,15 @@ async function main(): Promise<void> {
     assert.equal(verifyCountersignature(meta.countersignature), true);
     assert.equal(meta.countersignature.receiptHash, receiptV1Hash(meta.receipt.receipt));
     assert.ok(BigInt(meta.costMicro) > 0n);
-    step("stream with verified receipt", { text, costMicro: meta.costMicro, checks: meta.checks.length, usage: { prompt: meta.receipt.receipt.promptTokens, completion: meta.receipt.receipt.completionTokens } });
+    step("stream with verified receipt", {
+      prompt,
+      answer: text,
+      costMicroUsdc: meta.costMicro,
+      gatewayChecks: meta.checks,
+      clientSideVerification: v.checks,
+      receipt: meta.receipt,
+      countersignature: meta.countersignature,
+    });
 
     // Non-streaming.
     const full = (await client.chat.completions.create({ model: "qwen3-8b", messages: [{ role: "user", content: prompt }], max_tokens: 32, provider: { only: ["cusp-house"] } } as never)) as unknown as { choices: { message: { content: string } }[]; usage: { completion_tokens: number }; cusp: { receipt: SignedReceiptV1; costMicro: string } };
