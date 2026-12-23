@@ -1,0 +1,362 @@
+# CUSP v2 specification: an open marketplace for AI inference
+
+Status: **devnet build in progress.** Nothing in this repository runs on mainnet. Mainnet waits for an external audit
+and the owner's decision.
+
+This file is the contract between the packages. Each package owns its own internals. Anything that crosses a
+package boundary is defined here, and a change to it goes into this file first, in the same commit as the code.
+
+## 1. What CUSP is
+
+CUSP is one OpenAI-compatible endpoint in front of inference providers that anyone can run. It gives a developer
+four things:
+
+- **choose** a provider for a model by price, speed or reputation;
+- **verify** which model served each request, using a signed receipt with published checks;
+- **pay** per request in USDC over Solana payment channels;
+- **see** each provider's measured reputation.
+
+A share of every request funds the developers of the open model that served it.
+
+**Wording rules.** These are enforced by `lib/cusp/copy.test.mts`.
+
+- Never write that Solana verifies model execution. Named verifiers check models off chain. Solana holds identity,
+  stake, prices, evidence roots and scores, and moves the money.
+- "Verified" never appears without a tier (section 6), and every tier label links to what it does not prove.
+- Nothing claims mainnet or real money until the owner says so.
+
+## 2. Packages and ownership
+
+| Path | Package | Owns | Runs on |
+|---|---|---|---|
+| `protocol/` | Anchor workspace, program `cusp` v2 | Identity, stake, offers, evidence anchors, scores, developer vaults (section 8) | Solana devnet |
+| `sdk/` | `@cusp/sdk` | Receipt v1, Foundation payment-channel client, request auth, program client, API types | Browser, Node, Workers |
+| `api/` | `cusp-api` (new) | The gateway. OpenAI API, routing, node connections, receipts, payments, accounts, directory | Cloudflare Workers + Durable Objects + D1 |
+| `node/` | `@cusp/node` (new) | The provider node and the `cusp-node` CLI. Engine adapters, receipt signing, outbound connection, earnings | Provider machines (macOS, Linux, Docker) |
+| `verifier/` | `cusp-verifier` (new) | Admission, canaries, token recounts, sampled re-execution, score, anchoring, developer-claim checks | A small always-on machine, plus a rented GPU |
+| `gateway/` | `@cusp/gateway` (library) | Reused building blocks: `spot/` (channel admission, settler, 402 front door, MPP session), `metering/`, `registry/` (HF manifests, `cusp.json` claims), `bench/`, `agent-registry/` (8004) | Imported by `api/`, `node/`, `verifier/` |
+| `app/`, `components/`, `lib/` | Next.js site and app | Marketing site, developer console, provider console, model developer console, network and status pages | Cloudflare Workers (OpenNext) |
+| `agents/`, `distribution/` | `@cusp/agents` | MCP server, Agent Kit plugin, pay.sh listing | Wherever the agent runs |
+
+## 3. Constants (devnet)
+
+| Name | Value |
+|---|---|
+| Cluster | `devnet`, genesis `EtWTRABZaYq6iMfeYKouRu166VU2xqa1wcaWoxPkrZBG` |
+| Public RPC | `https://api.devnet.solana.com` (100 requests per 10 s per IP; servers use their own RPC URL from env) |
+| USDC mint | `4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU` (6 decimals) |
+| Payment channels program (Solana Foundation) | `CHNLxYvVA28MJP9PrFuDXccuoGXAx7jBacfLEkahyGsX` |
+| Agent registry (8004) | `8oo4J9tBB3Hna1jRQ3rWvJjojqM5DYTDJo5cejUuJy3C` (optional mirror) |
+| Solana Attestation Service | `22zoJMtdu4tQc2PzL74ZUT7FrwgB1Udec8DdW4yw4BdG` (v1.1) |
+| CUSP program v2 | Assigned at the first devnet deploy and recorded here |
+
+**Units**
+- Money is in **micro-USDC** (`bigint`, 6 decimals).
+- Prices are micro-USDC **per 1M tokens** (`TOKENS_PER_PRICE_UNIT`).
+- Fees are in basis points:
+  - CUSP fee: `fee_bps` = 200.
+  - Model developer share: `dev_share_bps` = 100.
+  - Optional developer royalty: `royalty_bps` 0 to 1000, set by a claimed developer.
+
+**Model ids** are `author/slug`, lowercase, as on OpenRouter: `qwen/qwen3-8b`, `google/gemma-4-26b-a4b-it`,
+`openai/gpt-oss-20b`. Every model id maps to one **manifest root**, the Merkle root over every pinned file in the
+Hugging Face repo at a commit (`gateway/src/registry/manifest.ts`). A quantised build is a different manifest with a
+`base` pointer.
+
+## 4. Receipt v1
+
+Defined in `sdk/src/receipt-v1.ts`. The node signs one receipt per request with a receipt key registered on chain,
+and the gateway countersigns it.
+
+```ts
+interface ReceiptV1 {
+  v: 1;
+  requestId: string;         // gateway-assigned, ULID
+  provider: string;          // provider authority pubkey (base58)
+  signer: string;            // receipt key pubkey; must be registered for `provider`
+  model: string;             // CUSP model id
+  manifestRoot: string;      // hex; the manifest the node says it loaded
+  quantization: string;      // one of QUANTIZATIONS
+  kvCacheDtype: string | null;
+  engine: string;            // "vllm" | "sglang" | "llama.cpp" | "ollama" | "mlx" | "lmstudio" | "workers-ai" | "upstream"
+  engineVersion: string | null;
+  gpuClass: string | null;   // e.g. "apple-m5-24gb", "rtx-3090-24gb", "h100-80gb"
+  servedVia: "self" | "upstream";
+  upstream: string | null;   // upstream provider name when servedVia = "upstream"
+  sampling: { temperature: number | null; top_p: number | null; top_k: number | null; max_tokens: number | null; seed: number | null };
+  requestHash: string;       // hex, see below
+  responseHash: string;      // hex, see below
+  promptTokens: number;
+  completionTokens: number;
+  cachedTokens: number;
+  reasoningTokens: number;
+  finishReason: string | null;
+  ttftMs: number;
+  latencyMs: number;
+  servedAt: number;          // unix ms
+  offerVersion: number;      // the on-chain Offer.version priced
+  nonce: string;             // 16 random bytes, hex
+}
+interface SignedReceiptV1 { receipt: ReceiptV1; signature: string /* hex ed25519 over receiptV1Message */ }
+interface Countersignature { requestId: string; receiptHash: string; billedMicro: string; payer: string; channel: string | null; cumulativeMicro: string | null; signer: string; signature: string }
+```
+
+**Encoding rules**
+- `receiptV1Message(r)` is the UTF-8 encoding of `"cusp.receipt.v1\n" + canonicalJson(r)`. `canonicalJson` sorts
+  keys at every level, writes no whitespace, and drops undefined values (`sdk/src/receipt.ts`).
+- `receiptHash` is `sha256(receiptV1Message(r))` in hex.
+- The countersignature message is `"cusp.countersign.v1\n" + canonicalJson(countersignature without signature)`.
+
+**`requestHash`** is the hex sha256 of `canonicalJson` over the following fields, after the gateway has applied its
+defaults:
+- `model`, `messages`;
+- `tools ?? null`, `tool_choice ?? null`, `response_format ?? null`;
+- `max_tokens ?? null`, `temperature ?? null`, `top_p ?? null`, `top_k ?? null`, `seed ?? null`, `stop ?? null`.
+
+The gateway sets `seed` on every request where the buyer did not. It forwards exactly the hashed body to the node.
+
+**`responseHash`** is the hex sha256 of `canonicalJson({ content, reasoning, tool_calls, finish_reason })`, built
+from the fully assembled assistant message. Missing fields are `null`. `tool_calls` is the assembled array as in a
+non-streaming response.
+
+**Where the buyer sees it**
+- Non-streaming: the response body carries a top-level `cusp` object.
+- Streaming: the final usage chunk (the one with `usage`, before `data: [DONE]`) carries the same `cusp` object.
+
+The `cusp` object is
+`{ requestId, provider, model, manifestRoot, tier, costMicro, receipt: SignedReceiptV1, countersignature }`. OpenAI
+SDKs pass unknown fields through. `GET /v1/generation?id=<requestId>` returns the same object, plus `anchor` (the
+Merkle proof once the hourly root is posted) and `audit` (once checked).
+
+## 5. Node to gateway protocol (outbound WebSocket)
+
+A node **dials out** to the gateway, so no tunnel, domain or open port is needed. The gateway holds one connection
+per node in a `ProviderConnection` Durable Object.
+
+- Connect: `wss://<api>/v1/node/connect`, subprotocol `cusp-node.v1`.
+- Frames are JSON text messages, each with a `t` field.
+- The node sends `hello` within 5 s or the gateway closes the socket.
+
+| Direction | `t` | Fields |
+|---|---|---|
+| node → gw | `hello` | `v: 1`, `provider`, `signer`, `ts` (unix s), `nonce` (hex 16 B), `sig` (hex ed25519 over `"cusp.node.hello.v1\n" + provider + "\n" + signer + "\n" + ts + "\n" + nonce`), `node` (below) |
+| gw → node | `welcome` | `sessionId`, `status` (`registered` \| `probation` \| `active` \| `suspended` \| `unregistered`), `heartbeatMs`, `gateway` (gateway pubkey for countersignatures and leg-2 vouchers) |
+| gw → node | `req` | `id` (requestId), `body` (OpenAI chat request, `stream: true`, `stream_options.include_usage: true`, model = CUSP model id), `deadlineMs`, `offerVersion` |
+| node → gw | `chunks` | `id`, `data`: array of raw OpenAI chunk JSON strings, batched up to 50 ms or 16 chunks |
+| node → gw | `done` | `id`, `receipt` (SignedReceiptV1) |
+| node → gw | `error` | `id`, `status` (HTTP-like), `code`, `message`, `retryable` |
+| gw → node | `cancel` | `id` |
+| gw → node | `voucher` | leg-2 voucher: `channel`, `cumulative` (string micro-USDC), `expiresAt`, `signer`, `signature` (section 7) |
+| node → gw | `status` | `inflight`, `capacity`, `models` (when changed) |
+| both | `ping` / `pong` | `ts` |
+
+The `node` object in `hello` is
+`{ version, engine, engineVersion, gpuClass, capacity, models: NodeModel[], endpoint?: string }`. Each `NodeModel` is
+`{ id, manifestRoot, quantization, kvCacheDtype, contextLength, maxOutput, supports: { tools, json, reasoning, logprobs } }`.
+
+**Gateway checks on `hello`**
+- The signature is valid and `|now − ts| ≤ 60 s`.
+- The nonce has not been seen in the last 10 minutes.
+- `signer` is a registered receipt key of `provider` (`ReceiptKey` PDA, section 8).
+- Prices come from the provider's on-chain `Offer` accounts. Anything the node sends about price is ignored.
+- An unregistered provider may connect but gets `status: "unregistered"` and is routed only canaries, so its
+  operator can see admission results before staking.
+
+Rules:
+- One request in flight per `id`.
+- The node maps the CUSP model id to its local engine model name using its own config.
+- The node must return the engine's own usage numbers, not its own counts.
+- `cancel` aborts the engine request.
+- A missing heartbeat for 2 × `heartbeatMs` drops the connection, and in-flight requests fail over.
+
+A node may also publish an `endpoint` (HTTPS) for direct mode. The gateway then calls
+`POST <endpoint>/v1/chat/completions` with `x-cusp-auth` (`sdk/src/request-auth.ts`), and the node verifies that the
+signer is the gateway key. Direct mode is optional. The WebSocket is the default.
+
+## 6. Verification tiers
+
+Shown per endpoint and per request. The verifier decides the tier and writes it to the directory. Anchoring follows
+section 8.
+
+| Tier | Applies to | Proves | Does not prove |
+|---|---|---|---|
+| `signed` | every request | The provider claimed model M with manifest R for this exact request and response, and cannot deny it | That M ran |
+| `metered` | open-weight models with a pinned tokenizer | Billing matches the visible tokens, counted with M's tokenizer (asynchronous recount; differences are credited back) | That the tokens came from M; hidden reasoning |
+| `audited` | every listed endpoint | Canary prompts the provider cannot tell apart from real traffic match M's reference band over the last 7 days | Any single request; 8-bit quantization; a provider that spots canaries |
+| `re-executed` | self-hosted vLLM endpoints with a calibrated band | A secret ~2% sample of real requests, re-scored with Token-DiFR on a reference, matches M's weights under the request's seed | Unsampled requests; fp8 against bf16; 8-bit KV cache; speculative decoding |
+| `upstream-attested` | resellers of TEE upstreams (NEAR AI, Phala) | The upstream's attested enclave signed this request and response | Model weights unless the upstream's measurement pins them |
+
+**Failures**
+- Deterministic faults are not billed and suspend the endpoint. These are: a bad signature, a wrong signer, a hash
+  that does not match the relayed bytes, a receipt model or manifest that does not match the listing, and usage
+  greater than relayed.
+- Statistical failures raise the audit rate and lower the score.
+- Nothing is slashed automatically in v1.
+
+## 7. Payments
+
+The gateway (CUSP) is the hub. Both legs use the audited Solana Foundation payment channels program, unchanged.
+
+**Leg 1: buyer to CUSP.** One Foundation channel per buyer:
+- payer = buyer;
+- payee = CUSP lifecycle key, 0% share;
+- recipients `[{ cusp_settlement_vault, 10000 }]`;
+- `authorized_signer` = the buyer's session key (client-signed) or the CUSP operator key (API-key mode);
+- grace 3600 s;
+- `expires_at` 0.
+
+| Mode | Who signs vouchers | Cap |
+|---|---|---|
+| `credits` | nobody. Starter test credits granted by CUSP to each new account, spent first | Starter grant (default 2 USDC test value) |
+| `operator` | CUSP operator key, after each request, up to the deposit. The buyer uses an API key | Channel deposit, at most 5 test USDC per key on devnet |
+| `session` | the buyer's session key, cumulative, only after checking the receipt. Request auth is `x-cusp-auth`, `x-cusp-channel`, `x-cusp-voucher` | Whatever the buyer signed |
+| `x402` / `mpp` | the client's own key (x402 `batch-settlement` or `exact`, MPP `session`) | Per the scheme |
+
+**Holds.** Before routing, the payment engine reserves the worst case:
+`(promptTokensEstimate × priceIn + max_tokens × priceOut) × (1 + fees)`. After the receipt it captures the actual
+cost, where actual = receipt usage × offer price × (10000 + fee_bps + dev_share_bps + royalty_bps) / 10000, and
+releases the rest. A failed or empty completion captures 0.
+
+**Leg 2: CUSP to provider.** One CUSP-funded Foundation channel per provider:
+- payer = CUSP treasury;
+- payee = the provider authority, 100%;
+- `authorized_signer` = CUSP router key;
+- grace 86400 s.
+
+After each response that passes the deterministic checks, the gateway signs the provider's next cumulative voucher
+for its share (usage × offer price) and sends it as a `voucher` frame. Nodes settle whenever they like, because
+`settle` and `distribute` are permissionless. `GET /v1/node/vouchers` returns the latest voucher for a provider;
+the request must be signed by its receipt key.
+
+**Settlement.** A cron settles leg-1 vouchers when unsettled value passes a threshold, or every 15 minutes, 4
+channels per transaction, then calls `distribute`. It answers any `request_close` with `settle_and_seal` within the
+grace period.
+
+**Developer share.** A daily job moves `dev_share_bps` + royalties of settled usage from the CUSP vault into each
+model's `DevVault` using `fund_dev_vaults`, with a usage Merkle root (section 8).
+
+## 8. Program v2 (`protocol/programs/cusp`)
+
+The program is off the per-request path. Accounts:
+
+| Account | Seeds | Main fields |
+|---|---|---|
+| `Config` | `["config"]` | admin, pending_admin, operator, attestors[3], claim_verifier, pauser, usdc_mint, fee_bps, dev_share_bps, max_royalty_bps, min_stake, unbonding_secs, claim_window_secs, unclaimed_sweep_secs, paused |
+| `ModelEntry` | `["model", manifest_root]` | slug, hf_repo, hf_commit, weights_root, manifest_root, licence_class, quantization, base_manifest, claim { state, payout, royalty_bps, claimed_at, challenge_until, evidence_hash }, registered_by |
+| `DevVault` | `["devvault", manifest_root]`, plus a USDC token account owned by the PDA | accrued, withdrawn, monthly accrual ring |
+| `Provider` | `["provider", authority]` | authority, name, manifest_uri, manifest_hash, status { Registered, Probation, Active, Suspended, Exiting }, stake, unbonding_amount, unbonding_at, agent_asset, leg2_channel |
+| `ReceiptKey` | `["rkey", key]` | provider. One PDA per key, so a key can belong to only one provider |
+| `Offer` | `["offer", provider, manifest_root]` | price_in, price_out, price_cached (micro-USDC per 1M), context_length, max_output, quantization, flags, version, active |
+| `EpochAnchor` | `["anchor", kind u8, epoch u64]` | kind { Receipts = 0 (hourly), Usage = 1 (daily), Score = 2 (daily) }, root, uri, count, posted_at, challenge_until, poster |
+| `ProviderModelStats` | `["stats", provider, manifest_root]` | score_bps, r_bps, v_bps, l_bps, t_bps, n_effective, epoch, last_fault_epoch |
+| `OpenWeightsPool` | `["pool"]`, plus a USDC token account | unclaimed funds swept after 12 months |
+
+Instructions:
+- **Governance:** `init_config`, `update_config`, `set_role`, `propose_admin`, `accept_admin`, `set_paused`.
+- **Models:** `register_model` (anyone), `attest_model_claim` (claim verifier), `challenge_model_claim` (anyone),
+  `finalize_model_claim` (anyone, after the window), `withdraw_royalty` (claimed payout), `sweep_unclaimed` (anyone,
+  after `unclaimed_sweep_secs`).
+- **Providers:** `register_provider` (stake ≥ min_stake, transferred to a stake vault), `update_provider`,
+  `add_receipt_key`, `remove_receipt_key`, `add_stake`, `request_unstake`, `withdraw_stake` (after unbonding),
+  `set_provider_status` (attestor, with a reason hash).
+- **Offers:** `upsert_offer` (bumps version), `close_offer`.
+- **Evidence:** `anchor_epoch` (operator for Receipts and Usage, attestor for Score), `post_score` (anyone, with a
+  Merkle proof against the Score root).
+- **Developer money:** `fund_dev_vaults` (operator; total must equal the transfer).
+
+Leaf encodings (sha256, domain-separated):
+- score leaf `"cusp.score.v1" ‖ provider ‖ manifest_root ‖ epoch u64 LE ‖ score_bps u16 ‖ r u16 ‖ v u16 ‖ l u16 ‖ t u16 ‖ n u32`;
+- receipt leaf `"cusp.rcpt.v1" ‖ receiptHash`;
+- usage leaf `"cusp.usage.v1" ‖ manifest_root ‖ epoch u64 ‖ amount u64`.
+
+Merkle nodes are `sha256(0x01 ‖ min(a,b) ‖ max(a,b))` and leaves are `sha256(0x00 ‖ leaf bytes)`.
+
+Devnet parameters:
+- `min_stake` 10 USDC;
+- `unbonding_secs` 7 days;
+- `claim_window_secs` 7 days;
+- `unclaimed_sweep_secs` 30 days, so the sweep can be tested.
+
+Mainnet will use 100 USDC, 14 days, 14 days and 12 months.
+
+## 9. Score
+
+Computed by the verifier per (provider, model manifest) and UTC day, over a 14-day window with a 7-day half-life.
+Test vectors live in `verifier/test/score-vectors.json` and are shared with the program's tests.
+
+```
+LB(s, n) = one-sided 95% Wilson lower bound on (s + 8, n + 10)
+R = min(LB(organic_ok, organic_n), LB(canary_ok, canary_n))   organic counts capped at 10% per buyer
+V = min(LB(canary_pass, canary_n), LB(usage_ok, all_n))
+L = min(1, median_p90_ttft(model) / p90_ttft(provider))
+T = min(1, p50_tps(provider) / median_p50_tps(model))
+r = clamp((R - 0.80) / 0.19, 0, 1);  v = clamp((V - 0.90) / 0.09, 0, 1)
+G = 0 after an upheld fault in 30 days; 0.5 on probation; 1 otherwise
+score_bps = round(10000 * G * max(r,.01)^0.4 * max(v,.01)^0.4 * max(L,.01)^0.1 * max(T,.01)^0.1)
+```
+
+Probation ends after 7 days, 1,000 organic requests and 5 distinct buyers. On probation, routed spend is capped at
+20 × stake per day.
+
+## 10. Public HTTP API (`api/`)
+
+**OpenAI-compatible**
+- `POST /v1/chat/completions`. Streaming, tools, JSON mode, plus a `provider` object with OpenRouter's field names:
+  `order`, `only`, `ignore`, `allow_fallbacks`, `sort` (`price` | `throughput` | `latency`), `max_price`
+  { prompt, completion }, `quantizations`, `require_parameters`, `min_tier`.
+- `GET /v1/models`. OpenAI shape plus `cusp` { manifestRoot, author, licence, pricing range, endpoints count, tiers }.
+- `POST /v1/messages` (Anthropic) later.
+
+**Catalogue**
+- `GET /v1/models/{author}/{slug}/endpoints`: one row per provider endpoint, with price, quantization, context,
+  tier, score, uptime, ttft and tps.
+- `GET /v1/providers`, `GET /v1/providers/{authority}`.
+- `GET /v1/generation?id=`: receipt, countersignature, anchor proof, audit.
+- `GET /v1/network/stats`, `GET /v1/status` (components, incidents, last anchor, settler lag).
+
+**Accounts**
+- `POST /v1/auth/challenge` and `POST /v1/auth/verify`: sign-in with a Solana wallet, which returns a session token.
+- `GET|POST|DELETE /v1/keys`: API keys, shown once and stored hashed.
+- `GET /v1/account`: credits, channel, spend and limits.
+- `GET /v1/account/usage`: per request, with receipts.
+- `POST /v1/account/channel/open` and `POST /v1/account/channel/topup`: return unsigned transactions for the wallet.
+- `POST /v1/account/channel/close`.
+
+**Nodes**
+- `GET /v1/node/connect` (WebSocket).
+- `GET /v1/node/vouchers`.
+- `GET /v1/node/admission?provider=`: the latest admission and canary results.
+
+**Errors** use OpenAI's shape: `{ error: { message, type, code } }`. Status codes: 401 bad key, 402 insufficient
+balance (with x402 and MPP challenges when the client asked for them), 404 unknown model, 429 rate limit, 503 no
+provider available.
+
+**Limits.** Every key and IP gets a rate limit, and every account a daily spend cap. Requests are capped at 1 MB and
+`max_tokens` at the offer's `max_output`.
+
+## 11. Directory and data (D1)
+
+Owned by `api/`. Other packages read it through the HTTP API, never through D1 directly.
+
+| Table | Contents |
+|---|---|
+| `models` | id, manifest_root, author, licence, hf_repo, hf_commit, claim state, created |
+| `providers` | authority, name, status, stake, receipt keys, last seen, operator (`cusp` for house nodes), region |
+| `offers` | provider, model, prices, version, ctx, quantization, active |
+| `endpoints` | provider × model live state: connected, capacity, tier, score, p50/p90 ttft, tps, uptime |
+| `requests_YYYYMM` | requestId, account, provider, model, cost, usage, receipt hash, tier, status, ts (one D1 database per month) |
+| `accounts`, `keys`, `credits`, `channels` | account and payment state |
+| `anchors`, `stats_daily`, `incidents` | evidence and status |
+
+## 12. Supply on day one (cold start)
+
+Users are served from the first day by house nodes run by CUSP. They are labelled `operator: cusp` and held to the
+same receipts and checks:
+
+1. A Mac node running llama.cpp with Qwen3-8B, and later Gemma 4 26B A4B.
+2. A rented-GPU vLLM node with gpt-oss-20b and Gemma 4 26B A4B, which also serves as the re-execution reference.
+3. A Workers AI reference adapter inside `api/`, labelled CUSP-operated. Allowed only while payments are in test
+   tokens, because the Cloudflare terms forbid resale.
+
+Outside operators join with `cusp-node` (section 5). House nodes yield routing share to admitted outside providers
+at equal score and price.

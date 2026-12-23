@@ -1,28 +1,31 @@
 # CUSP
 
-CUSP is a forward market and spot marketplace for open-weight inference on Solana. Providers sell blocks of tokens
-for a future delivery month in sealed-bid auctions and post a USDC bond against delivery. Buyers hold the claims,
-redeem them through an OpenAI-compatible gateway with payment-channel vouchers, or resell them. The program settles
-what was delivered, refunds what was missed and pays the penalty from the bond.
+CUSP is an open marketplace for AI inference on Solana. Developers choose, verify and pay inference providers
+through one OpenAI-compatible endpoint. Providers join by running a node and posting stake on chain; no one approves
+a listing. Every response carries a signed receipt naming the model that served it, with published checks behind it.
+Measured performance becomes an on-chain reputation, payment runs over Solana payment channels in USDC, and a share
+of each request funds the developers of the open model that served it.
 
-Nothing in this repository is deployed on mainnet. Localnet is the development default, and the mainnet launch
-checklist is in `docs/mainnet-readiness.md`.
+**Status: devnet build in progress.** The repository is moving from CUSP's earlier forward market for inference to
+the marketplace above. The contract between the packages is [`docs/spec.md`](docs/spec.md). Forward-market code that
+is still here (auctions, blocks, resale) is being removed package by package. Nothing runs on mainnet. Mainnet waits
+for an external audit and the owner's decision.
 
 ## Repository layout
 
 | Path | What it is |
 | --- | --- |
-| `app/`, `components/`, `lib/`, `public/` | Next.js site: the marketing pages and the product app under `/app` |
-| `protocol/` | Anchor workspace: the CUSP program and its LiteSVM tests |
-| `sdk/` | `@cusp/sdk`: typed TypeScript client, voucher and receipt crypto, gateway sessions |
-| `gateway/` | OpenAI-compatible gateway, provider node, stub models, registry, metering and benchmarks |
-| `indexer/` | Yellowstone to Carbon to Postgres indexer with a read API (M8 prototype) |
-| `agents/` | `@cusp/agents`: Solana Agent Kit plugin, MCP server and pay.sh house buyer for agents buying inference |
-| `distribution/` | pay.sh gate config, pay-skills listing, agent skill and Solana MCP source entry |
-| `scripts/` | local validator, local stack, end-to-end run, deploy and helper scripts |
-| `spikes/` | time-boxed experiments (drand time-lock for sealed bids) |
-| `docs/` | protocol guide, mainnet readiness, Solana AI, indexer, registry, measurements, design system |
-| `content/` | site content notes |
+| `docs/spec.md` | The v2 specification: receipts, the node protocol, the public API, payments, the program, the score |
+| `api/` | Gateway on Cloudflare Workers: OpenAI-compatible API, routing, node connections, receipts, payments (in progress) |
+| `node/` | `@cusp/node`: the provider node and the `cusp-node` CLI anyone can run (in progress) |
+| `verifier/` | Admission, canaries, recounts, sampled re-execution, score and anchoring (in progress) |
+| `protocol/` | Anchor workspace: the CUSP program (being rewritten for v2) and its LiteSVM tests |
+| `sdk/` | `@cusp/sdk`: receipts, Solana Foundation payment-channel client, request auth, program client |
+| `gateway/` | Reused gateway building blocks: channel admission and settlement, x402/MPP front door, metering, model registry, benchmarks, 8004 |
+| `app/`, `components/`, `lib/`, `public/` | Next.js site and the product app under `/app` |
+| `agents/`, `distribution/` | MCP server, Solana Agent Kit plugin, pay.sh listing and agent skill |
+| `scripts/` | Local validator, harnesses, deploy and helper scripts |
+| `docs/` | Spec, Solana AI stack notes, payment channels, registry, measurements, deploy, design system |
 
 ## Quick start
 
