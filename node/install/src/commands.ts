@@ -1,0 +1,121 @@
+/**
+ * The `cusp-node` subcommands this package owns: `quickstart`, `service`, `doctor` and `backup`. The node core's
+ * CLI (node/src, lane N1) hands these names to `runInstallCommand`; everything else is the core's.
+ */
+import { chmodSync, copyFileSync, existsSync, mkdirSync, readdirSync, statSync } from "node:fs";
+import { join, resolve } from "node:path";
+
+import { findEngines } from "./engines";
+import { describeHardware, detectHardware } from "./hardware";
+import { recommend } from "./models";
+import { cuspHome, nodeCli, parseJsonOut } from "./nodecli";
+import { gatewayView, quickstartMain, type NodeStatus } from "./quickstart";
+import { installService, serviceStatus, uninstallService } from "./service";
+
+export const INSTALL_COMMANDS = ["quickstart", "service", "doctor", "backup"] as const;
+export type InstallCommand = (typeof INSTALL_COMMANDS)[number];
+
+export const INSTALL_HELP = `  quickstart           set up an engine, init, optionally register, start, and wait until connected
+  service <install|uninstall|status>   run the node at login (launchd on macOS, systemd --user on Linux)
+  doctor               check this machine, engines, the service and the gateway connection
+  backup [--out dir]   copy the node's keys to a folder you choose (keep it offline)
+`;
+
+export function isInstallCommand(c: string | undefined): c is InstallCommand {
+  return !!c && (INSTALL_COMMANDS as readonly string[]).includes(c);
+}
+
+async function service(args: string[]): Promise<number> {
+  const sub = args[0] ?? "status";
+  const cli = nodeCli();
+  const home = cuspHome();
+  if (sub === "install") {
+    const env: Record<string, string> = { CUSP_HOME: home, PATH: process.env.PATH ?? "/usr/bin:/bin" };
+    if (process.env.CUSP_GATEWAY_URL) env.CUSP_GATEWAY_URL = process.env.CUSP_GATEWAY_URL;
+    const r = await installService({ bin: cli.argv[0], prefixArgs: cli.argv.slice(1), home, logDir: join(home, "logs"), env });
+    console.log(r.detail);
+    return r.ok ? 0 : 1;
+  }
+  if (sub === "uninstall") {
+    const r = await uninstallService();
+    console.log(r.detail);
+    return 0;
+  }
+  if (sub === "status") {
+    const s = await serviceStatus();
+    console.log(JSON.stringify(s));
+    return 0;
+  }
+  console.error("usage: cusp-node service <install|uninstall|status>");
+  return 2;
+}
+
+/** Copy every file in the node home except logs into `out`, owner-only. Returns the files copied. */
+export function backupKeys(home: string, out: string): string[] {
+  if (!existsSync(home)) throw new Error(`${home} does not exist; run cusp-node init first`);
+  mkdirSync(out, { recursive: true, mode: 0o700 });
+  chmodSync(out, 0o700);
+  const copied: string[] = [];
+  for (const name of readdirSync(home)) {
+    const src = join(home, name);
+    if (name === "logs" || !statSync(src).isFile()) continue;
+    const dst = join(out, name);
+    copyFileSync(src, dst);
+    chmodSync(dst, 0o600);
+    copied.push(name);
+  }
+  return copied;
+}
+
+async function backup(args: string[]): Promise<number> {
+  const i = args.indexOf("--out");
+  const stamp = new Date().toISOString().slice(0, 10);
+  const out = resolve(i >= 0 && args[i + 1] ? args[i + 1] : `cusp-node-backup-${stamp}`);
+  try {
+    const files = backupKeys(cuspHome(), out);
+    console.log(`copied ${files.length} files to ${out} (mode 700):\n  ${files.join("\n  ")}`);
+    console.log("Anyone with these files controls your provider identity and stake. Keep them offline.");
+    return 0;
+  } catch (e) {
+    console.error((e as Error).message);
+    return 1;
+  }
+}
+
+async function doctor(): Promise<number> {
+  let bad = 0;
+  const line = (ok: boolean, s: string) => {
+    if (!ok) bad++;
+    console.log(`${ok ? "ok  " : "FAIL"}  ${s}`);
+  };
+  const hw = await detectHardware();
+  line(true, describeHardware(hw));
+  const rec = recommend(hw);
+  line(!!rec, rec ? `recommended: ${rec.model.id} on ${rec.engine}` : "no catalogue model fits this machine");
+  const engines = await findEngines();
+  line(engines.length > 0, engines.length ? `engines: ${engines.map((e) => `${e.engine}@${e.url} [${e.models.join(", ") || "no models"}]`).join("; ")}` : "no engine on the default ports (ollama 11434, llama-server 8080, vLLM 8000, SGLang 30000, LM Studio 1234)");
+  const svc = await serviceStatus();
+  line(svc.kind === "none" || svc.installed, `service: ${svc.kind}${svc.kind === "none" ? " (run cusp-node start yourself)" : `, installed=${svc.installed}, running=${svc.running}`}`);
+  const cli = nodeCli();
+  const st = parseJsonOut<NodeStatus>((await cli.captured(["status", "--json", "--offline"], 20_000)).stdout);
+  line(!!st?.signer, st?.signer ? `node key ${st.signer}` : "cusp-node status --json gave no receipt key (run cusp-node init)");
+  const gw = process.env.CUSP_GATEWAY_URL ?? st?.gateway;
+  if (st?.signer && gw) {
+    const v = await gatewayView(fetch, gw, st.signer);
+    line(!!v?.connected, v ? `gateway ${gw}: connected=${v.connected} status=${v.status}` : `gateway ${gw} unreachable`);
+  }
+  return bad ? 1 : 0;
+}
+
+export async function runInstallCommand(cmd: InstallCommand, args: string[]): Promise<number> {
+  switch (cmd) {
+    case "quickstart":
+      return quickstartMain(args);
+    case "service":
+      return service(args);
+    case "doctor":
+      return doctor();
+    case "backup":
+      return backup(args);
+  }
+}

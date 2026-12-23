@@ -1,0 +1,184 @@
+/**
+ * Keep the node running across reboots and logins: a launchd agent on macOS, a systemd user unit on Linux. Both run
+ * `cusp-node start` as the operator (never root) and restart it if it exits with an error. Where neither exists (WSL
+ * without systemd, a container) quickstart runs the node in the foreground instead.
+ */
+import { existsSync, mkdirSync, writeFileSync, rmSync } from "node:fs";
+import { homedir, userInfo } from "node:os";
+import { dirname, join } from "node:path";
+
+import { run, type Run } from "./hardware";
+
+export const LAUNCHD_LABEL = "network.cusp.node";
+export const SYSTEMD_UNIT = "cusp-node.service";
+
+export interface ServiceSpec {
+  /** Absolute path of the `cusp-node` executable. */
+  bin: string;
+  /** Extra leading args, for a `node /path/cli.js` style launch. */
+  prefixArgs?: string[];
+  home: string;
+  logDir: string;
+  /** Environment passed to the node: CUSP_HOME, CUSP_GATEWAY_URL and friends. */
+  env: Record<string, string>;
+}
+
+export type ServiceKind = "launchd" | "systemd-user" | "none";
+
+const xml = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+
+export function launchdPlist(s: ServiceSpec): string {
+  const args = [s.bin, ...(s.prefixArgs ?? []), "start"].map((a) => `    <string>${xml(a)}</string>`).join("\n");
+  const env = Object.entries(s.env)
+    .map(([k, v]) => `    <key>${xml(k)}</key>\n    <string>${xml(v)}</string>`)
+    .join("\n");
+  return `<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>${LAUNCHD_LABEL}</string>
+  <key>ProgramArguments</key>
+  <array>
+${args}
+  </array>
+  <key>EnvironmentVariables</key>
+  <dict>
+${env}
+  </dict>
+  <key>RunAtLoad</key>
+  <true/>
+  <key>KeepAlive</key>
+  <dict>
+    <key>SuccessfulExit</key>
+    <false/>
+  </dict>
+  <key>ThrottleInterval</key>
+  <integer>10</integer>
+  <key>ProcessType</key>
+  <string>Background</string>
+  <key>StandardOutPath</key>
+  <string>${xml(join(s.logDir, "node.log"))}</string>
+  <key>StandardErrorPath</key>
+  <string>${xml(join(s.logDir, "node.log"))}</string>
+</dict>
+</plist>
+`;
+}
+
+/** systemd quotes: wrap in double quotes, escape backslash, quote, dollar and percent. */
+const sdq = (s: string) => `"${s.replace(/\\/g, "\\\\").replace(/"/g, '\\"').replace(/\$/g, "$$$$").replace(/%/g, "%%")}"`;
+
+export function systemdUnit(s: ServiceSpec): string {
+  const exec = [s.bin, ...(s.prefixArgs ?? []), "start"].map(sdq).join(" ");
+  const env = Object.entries(s.env)
+    .map(([k, v]) => `Environment=${sdq(`${k}=${v}`)}`)
+    .join("\n");
+  return `[Unit]
+Description=CUSP provider node (cusp-node start)
+Documentation=https://github.com/Adityaakr/cusp-market/tree/main/docs/node
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=simple
+ExecStart=${exec}
+${env}
+Restart=on-failure
+RestartSec=10
+StandardOutput=append:${join(s.logDir, "node.log")}
+StandardError=append:${join(s.logDir, "node.log")}
+
+[Install]
+WantedBy=default.target
+`;
+}
+
+export function launchdPath(home = homedir()): string {
+  return join(home, "Library", "LaunchAgents", `${LAUNCHD_LABEL}.plist`);
+}
+
+export function systemdPath(home = homedir()): string {
+  return join(process.env.XDG_CONFIG_HOME ?? join(home, ".config"), "systemd", "user", SYSTEMD_UNIT);
+}
+
+export async function serviceKind(r: Run = run): Promise<ServiceKind> {
+  if (process.platform === "darwin") return "launchd";
+  if (process.platform === "linux") {
+    // `systemctl --user` needs a running user manager; WSL without systemd and most containers have none.
+    const out = await r("systemctl", ["--user", "is-system-running"]);
+    if (out !== null && !/offline/.test(out)) return "systemd-user";
+    if (out === null && (await r("systemctl", ["--user", "show-environment"])) !== null) return "systemd-user";
+  }
+  return "none";
+}
+
+export interface ServiceResult {
+  kind: ServiceKind;
+  path: string | null;
+  ok: boolean;
+  detail: string;
+}
+
+export async function installService(s: ServiceSpec, r: Run = run, kind?: ServiceKind): Promise<ServiceResult> {
+  const k = kind ?? (await serviceKind(r));
+  mkdirSync(s.logDir, { recursive: true });
+  if (k === "launchd") {
+    const p = launchdPath();
+    mkdirSync(dirname(p), { recursive: true });
+    writeFileSync(p, launchdPlist(s));
+    const domain = `gui/${userInfo().uid}`;
+    await r("launchctl", ["bootout", `${domain}/${LAUNCHD_LABEL}`]);
+    const ok = (await r("launchctl", ["bootstrap", domain, p])) !== null;
+    return { kind: k, path: p, ok, detail: ok ? `launchd agent ${LAUNCHD_LABEL} loaded; starts at login` : `wrote ${p} but launchctl bootstrap failed` };
+  }
+  if (k === "systemd-user") {
+    const p = systemdPath();
+    mkdirSync(dirname(p), { recursive: true });
+    writeFileSync(p, systemdUnit(s));
+    await r("systemctl", ["--user", "daemon-reload"]);
+    const ok = (await r("systemctl", ["--user", "enable", "--now", SYSTEMD_UNIT])) !== null;
+    // Lingering keeps the user manager (and the node) up without a login session; it may need polkit or sudo.
+    const linger = (await r("loginctl", ["enable-linger", userInfo().username])) !== null;
+    return {
+      kind: k,
+      path: p,
+      ok,
+      detail: ok
+        ? `systemd user unit ${SYSTEMD_UNIT} enabled${linger ? " (lingering on: runs without a login)" : "; run `sudo loginctl enable-linger $USER` to keep it running after logout"}`
+        : `wrote ${p} but systemctl --user enable failed`,
+    };
+  }
+  return { kind: k, path: null, ok: false, detail: "no launchd or systemd user manager here; run `cusp-node start` yourself (tmux, nohup or a container)" };
+}
+
+export async function uninstallService(r: Run = run, kind?: ServiceKind): Promise<ServiceResult> {
+  const k = kind ?? (await serviceKind(r));
+  if (k === "launchd") {
+    const p = launchdPath();
+    await r("launchctl", ["bootout", `gui/${userInfo().uid}/${LAUNCHD_LABEL}`]);
+    if (existsSync(p)) rmSync(p);
+    return { kind: k, path: p, ok: true, detail: `removed ${LAUNCHD_LABEL}` };
+  }
+  if (k === "systemd-user") {
+    const p = systemdPath();
+    await r("systemctl", ["--user", "disable", "--now", SYSTEMD_UNIT]);
+    if (existsSync(p)) rmSync(p);
+    await r("systemctl", ["--user", "daemon-reload"]);
+    return { kind: k, path: p, ok: true, detail: `removed ${SYSTEMD_UNIT}` };
+  }
+  return { kind: k, path: null, ok: true, detail: "no service installed" };
+}
+
+export async function serviceStatus(r: Run = run, kind?: ServiceKind): Promise<{ kind: ServiceKind; installed: boolean; running: boolean }> {
+  const k = kind ?? (await serviceKind(r));
+  if (k === "launchd") {
+    const out = await r("launchctl", ["print", `gui/${userInfo().uid}/${LAUNCHD_LABEL}`]);
+    return { kind: k, installed: existsSync(launchdPath()), running: !!out && /state = running/.test(out) };
+  }
+  if (k === "systemd-user") {
+    const out = await r("systemctl", ["--user", "is-active", SYSTEMD_UNIT]);
+    return { kind: k, installed: existsSync(systemdPath()), running: out?.trim() === "active" };
+  }
+  return { kind: k, installed: false, running: false };
+}

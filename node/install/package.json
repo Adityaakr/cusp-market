@@ -1,0 +1,14 @@
+{
+  "name": "@cusp/node-install",
+  "version": "0.1.0",
+  "description": "One-command setup for a CUSP provider node: install.sh, cusp-node quickstart, login service, single-file binaries.",
+  "license": "Apache-2.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "typecheck": "../../node_modules/.bin/tsc -p tsconfig.json",
+    "test": "node --import ../../scripts/test/ts-resolve.mjs --test test/*.test.ts",
+    "lint": "shellcheck -s sh install.sh build-binaries.sh serve-local.sh ../docker/*.sh",
+    "build:bin": "sh build-binaries.sh"
+  }
+}
