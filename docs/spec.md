@@ -298,6 +298,24 @@ score_bps = round(10000 * G * max(r,.01)^0.4 * max(v,.01)^0.4 * max(L,.01)^0.1 *
 Probation ends after 7 days, 1,000 organic requests and 5 distinct buyers. On probation, routed spend is capped at
 20 × stake per day.
 
+**Inputs, exactly** (`verifier/src/score/`):
+- A day of age `a` (0 = the scored day, up to 13) weighs `2^(−a/7)`, so counts are fractional.
+- `canary_ok` counts canaries that got a response; `canary_pass` counts those that also passed every check (receipt,
+  manifest, reference band, tool calls). `all_n` counts requests whose usage was recounted.
+- Organic: buyers under 100,000 micro-USDC spent with the endpoint in the window are dropped, then each buyer is
+  scaled down to at most 10% of the weighted organic attempts.
+- `p90_ttft` is over canary samples and `p50_tps` over all samples in the window, unweighted, nearest rank. The model
+  median is across every provider of the manifest with samples. With no samples, `L` or `T` is 1.
+- The score leaf's `r`, `v`, `l`, `t` are `round(10000 × value)`. Its `n` is `round(all_n)`.
+
+**Score tree.** Leaf hashes are sorted ascending and de-duplicated. Each level pairs neighbours left to right, and an
+odd last node is carried up unchanged. Proofs are sibling lists that verify with the section 8 node rule. The program
+checks the proof and stores the leaf's fields; it does not recompute `score_bps`, because `pow` is the one step where
+f64 results may differ by an ulp between languages. The vectors carry every component, so either side can check it.
+
+The design's worked-example table (report 3.6) was computed from rounded components, and it took `V = R` in some
+rows. The vectors give the exact results for the same scenarios next to the table's values.
+
 ## 10. Public HTTP API (`api/`)
 
 **OpenAI-compatible**

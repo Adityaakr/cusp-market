@@ -1,0 +1,27 @@
+{
+  "name": "cusp-verifier",
+  "version": "0.1.0",
+  "description": "CUSP verifier: provider admission, canaries, token recounts, re-execution audits, the daily score and its on-chain anchors.",
+  "license": "Apache-2.0",
+  "private": true,
+  "type": "module",
+  "bin": {
+    "cusp-verifier": "./src/cli.ts"
+  },
+  "scripts": {
+    "verifier": "tsx src/cli.ts",
+    "typecheck": "tsc --noEmit",
+    "test": "tsx --test test/*.test.ts"
+  },
+  "dependencies": {
+    "@cusp/gateway": "file:../gateway",
+    "@cusp/sdk": "file:../sdk",
+    "@noble/curves": "^1.9.8",
+    "@noble/hashes": "^1.8.2"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.8",
+    "tsx": "^4.23.15",
+    "typescript": "~5.9.3"
+  }
+}
