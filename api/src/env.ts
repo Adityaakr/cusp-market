@@ -1,0 +1,58 @@
+import type { AccountLedger } from "./payments/ledger";
+import type { ProviderConnection } from "./node/connection";
+
+export interface Env {
+  DB: D1Database;
+  PROVIDERS: DurableObjectNamespace<ProviderConnection>;
+  LEDGER: DurableObjectNamespace<AccountLedger>;
+  RATE_LIMITER?: RateLimit;
+  /** Hex 32-byte ed25519 seed: countersignatures (and leg-2 vouchers until lane M splits the router key). Secret. */
+  GATEWAY_KEY: string;
+  /** HMAC secret for sign-in challenges and session tokens. Secret. */
+  SESSION_SECRET: string;
+  /** Bearer token for admin endpoints (test credit top-ups). Secret. */
+  ADMIN_TOKEN?: string;
+  /** JSON array of HouseProvider: providers allowed and priced before the program's accounts are synced. */
+  HOUSE_PROVIDERS?: string;
+  FEE_BPS?: string;
+  DEV_SHARE_BPS?: string;
+  STARTER_CREDIT_MICRO?: string;
+  /** Domain shown in the wallet sign-in message. */
+  SIGNIN_DOMAIN?: string;
+  CLUSTER?: string;
+}
+
+export interface HouseOffer {
+  priceIn: string;
+  priceOut: string;
+  priceCached: string;
+  version: number;
+}
+
+export interface HouseProvider {
+  provider: string;
+  name: string;
+  operator: "cusp" | "independent";
+  status: "probation" | "active";
+  signers: string[];
+  offers: Record<string, HouseOffer>;
+}
+
+export function houseProviders(env: Pick<Env, "HOUSE_PROVIDERS">): HouseProvider[] {
+  if (!env.HOUSE_PROVIDERS) return [];
+  try {
+    const v = JSON.parse(env.HOUSE_PROVIDERS) as HouseProvider[];
+    return Array.isArray(v) ? v : [];
+  } catch {
+    return [];
+  }
+}
+
+export function fees(env: Pick<Env, "FEE_BPS" | "DEV_SHARE_BPS">): { feeBps: number; devShareBps: number; royaltyBps: number } {
+  return { feeBps: Number(env.FEE_BPS ?? 200), devShareBps: Number(env.DEV_SHARE_BPS ?? 100), royaltyBps: 0 };
+}
+
+export function hexSeed(hex: string): { seed: Uint8Array } {
+  if (!/^[0-9a-f]{64}$/i.test(hex)) throw new Error("GATEWAY_KEY must be 64 hex characters (a 32-byte ed25519 seed)");
+  return { seed: Uint8Array.from(hex.match(/../g)!.map((h) => parseInt(h, 16))) };
+}

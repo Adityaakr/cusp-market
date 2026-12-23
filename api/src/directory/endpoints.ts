@@ -1,0 +1,97 @@
+/** Directory reads from D1 (docs/spec.md section 11). Rows are written by ProviderConnection objects and the verifier. */
+import type { Endpoint, Tier } from "../routing/route";
+
+export interface EndpointRow {
+  signer: string;
+  model: string;
+  provider: string;
+  name: string;
+  operator: string;
+  manifest_root: string;
+  quantization: string;
+  context_length: number;
+  max_output: number;
+  supports: string;
+  price_in: string | null;
+  price_out: string | null;
+  price_cached: string | null;
+  offer_version: number | null;
+  status: string;
+  routable: number;
+  reason: string | null;
+  tier: string;
+  score_bps: number;
+  capacity: number;
+  inflight: number;
+  ttft_p50_ms: number | null;
+  tps_p50: number | null;
+  connected: number;
+  last_seen: number;
+  engine: string | null;
+  gpu_class: string | null;
+  faults: number;
+}
+
+export function toEndpoint(r: EndpointRow): Endpoint {
+  let supports = { tools: false, json: false, reasoning: false };
+  try {
+    supports = { ...supports, ...(JSON.parse(r.supports) as typeof supports) };
+  } catch {
+    /* keep defaults */
+  }
+  return {
+    provider: r.provider,
+    signer: r.signer,
+    name: r.name,
+    operator: r.operator === "cusp" ? "cusp" : "independent",
+    model: r.model,
+    manifestRoot: r.manifest_root,
+    quantization: r.quantization,
+    contextLength: r.context_length,
+    maxOutput: r.max_output,
+    supports,
+    price: { priceIn: BigInt(r.price_in ?? "0"), priceOut: BigInt(r.price_out ?? "0"), priceCached: BigInt(r.price_cached ?? r.price_in ?? "0") },
+    offerVersion: r.offer_version ?? 0,
+    status: r.status as Endpoint["status"],
+    tier: (r.tier || "signed") as Tier,
+    scoreBps: r.score_bps,
+    capacity: r.capacity,
+    inflight: r.inflight,
+    ttftP50Ms: r.ttft_p50_ms,
+    tpsP50: r.tps_p50,
+  };
+}
+
+/**
+ * A node that has not been seen for this long is treated as offline even if its row says connected. Connected nodes
+ * refresh last_seen every 5 minutes (ProviderConnection.heartbeat); a close frame marks them offline at once.
+ */
+export const STALE_MS = 12 * 60_000;
+
+const cache = new Map<string, { at: number; rows: EndpointRow[] }>();
+const CACHE_MS = 3_000;
+
+export async function liveEndpoints(db: D1Database, model: string, now = Date.now()): Promise<EndpointRow[]> {
+  const hit = cache.get(model);
+  if (hit && now - hit.at < CACHE_MS) return hit.rows;
+  const { results } = await db.prepare("SELECT * FROM endpoints WHERE model = ? AND connected = 1 AND routable = 1 AND last_seen > ?").bind(model, now - STALE_MS).all<EndpointRow>();
+  cache.set(model, { at: now, rows: results });
+  return results;
+}
+
+export async function allEndpoints(db: D1Database, opts: { model?: string; provider?: string; includeOffline?: boolean } = {}): Promise<EndpointRow[]> {
+  const where: string[] = [];
+  const args: unknown[] = [];
+  if (opts.model) {
+    where.push("model = ?");
+    args.push(opts.model);
+  }
+  if (opts.provider) {
+    where.push("provider = ?");
+    args.push(opts.provider);
+  }
+  if (!opts.includeOffline) where.push("connected = 1");
+  const sql = `SELECT * FROM endpoints${where.length ? ` WHERE ${where.join(" AND ")}` : ""} ORDER BY model, price_out`;
+  const { results } = await db.prepare(sql).bind(...args).all<EndpointRow>();
+  return results;
+}

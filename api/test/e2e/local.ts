@@ -1,0 +1,195 @@
+/**
+ * Local end-to-end run of the gateway: `wrangler dev` (Workers runtime, Durable Objects, local D1), simulated
+ * provider nodes over the real WebSocket protocol, wallet sign-in, an API key, and the OpenAI SDK as the client.
+ *
+ *   npm run e2e:local                      # stub engine
+ *   CUSP_E2E_ENGINE=http://127.0.0.1:8080 CUSP_E2E_ENGINE_MODEL=qwen3-8b npm run e2e:local   # a real llama-server
+ *   CUSP_E2E_OUT=/path/result.json         # where to write the summary
+ */
+import assert from "node:assert/strict";
+import { spawn, spawnSync, type ChildProcess } from "node:child_process";
+import { mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+
+import { ed25519 } from "@noble/curves/ed25519";
+import { Keypair } from "@solana/web3.js";
+import OpenAI from "openai";
+
+import { encodeBase58 } from "@cusp/sdk/base58";
+import { receiptV1Hash, seedFromSecretKey, verifyCountersignature, verifyReceiptV1, type Countersignature, type SignedReceiptV1 } from "@cusp/sdk/receipt-v1";
+
+import { startSimNode } from "./node-sim";
+
+const API_DIR = join(dirname(fileURLToPath(import.meta.url)), "../..");
+const PORT = Number(process.env.CUSP_E2E_PORT ?? 18787);
+const BASE = `http://127.0.0.1:${PORT}`;
+const ENGINE = process.env.CUSP_E2E_ENGINE ?? "stub";
+const ENGINE_MODEL = process.env.CUSP_E2E_ENGINE_MODEL ?? "stub";
+/** Small starter credit so the 402 path is reachable: 16,000 output tokens at $0.15/1M plus fees is about 2,472 micro-USDC. */
+const STARTER = "2000";
+const QWEN8B_Q4 = "1234edc75ddd5342b8b8ad34ab2e7fb9ccf9be34e9ccf9fddf52113681a7dbd6";
+const hex = (b: Uint8Array) => Buffer.from(b).toString("hex");
+
+const results: Record<string, unknown> = { startedAt: new Date().toISOString(), engine: ENGINE };
+const step = (name: string, v: unknown) => {
+  results[name] = v;
+  console.log(`✓ ${name}`);
+};
+
+async function waitFor(url: string, ms: number): Promise<void> {
+  const until = Date.now() + ms;
+  while (Date.now() < until) {
+    try {
+      const r = await fetch(url);
+      if (r.ok) return;
+    } catch {
+      /* not up yet */
+    }
+    await new Promise((r) => setTimeout(r, 500));
+  }
+  throw new Error(`timed out waiting for ${url}`);
+}
+
+async function main(): Promise<void> {
+  const persist = mkdtempSync(join(tmpdir(), "cusp-api-e2e-"));
+  const gatewaySeed = Keypair.generate().secretKey.slice(0, 32);
+  const house = Keypair.generate();
+  const houseNode = Keypair.generate();
+  const tamperer = Keypair.generate();
+  const tampererNode = Keypair.generate();
+  const stranger = Keypair.generate();
+  const wallet = Keypair.generate();
+  const offer = { priceIn: "50000", priceOut: "150000", priceCached: "25000", version: 1 };
+  const houseProviders = [
+    { provider: house.publicKey.toBase58(), name: "cusp-house", operator: "cusp", status: "active", signers: [houseNode.publicKey.toBase58()], offers: { "qwen/qwen3-8b": offer } },
+    { provider: tamperer.publicKey.toBase58(), name: "tamperer", operator: "independent", status: "probation", signers: [tampererNode.publicKey.toBase58()], offers: { "qwen/qwen3-8b": offer } },
+  ];
+
+  const mig = spawnSync("npx", ["wrangler", "d1", "migrations", "apply", "cusp-api", "--local", "--persist-to", persist], { cwd: API_DIR, encoding: "utf8", env: { ...process.env, CI: "1" } });
+  if (mig.status !== 0) throw new Error(`migrations failed: ${mig.stderr || mig.stdout}`);
+
+  const vars = { STARTER_CREDIT_MICRO: STARTER, GATEWAY_KEY: hex(gatewaySeed), SESSION_SECRET: hex(Keypair.generate().secretKey.slice(0, 32)), ADMIN_TOKEN: "e2e-admin", HOUSE_PROVIDERS: JSON.stringify(houseProviders) };
+  const dev: ChildProcess = spawn("npx", ["wrangler", "dev", "--port", String(PORT), "--ip", "127.0.0.1", "--persist-to", persist, ...Object.entries(vars).flatMap(([k, v]) => ["--var", `${k}:${v}`])], { cwd: API_DIR, env: { ...process.env, CI: "1" }, stdio: ["ignore", "pipe", "pipe"] });
+  let devLog = "";
+  dev.stdout?.on("data", (d) => (devLog += d));
+  dev.stderr?.on("data", (d) => (devLog += d));
+  const nodes: { close(): void }[] = [];
+  try {
+    await waitFor(`${BASE}/`, 90_000);
+    step("gateway up", (await (await fetch(`${BASE}/`)).json()) as unknown);
+
+    const wsBase = BASE.replace("http", "ws");
+    const engine = ENGINE;
+    const hn = startSimNode({ gateway: wsBase, key: seedFromSecretKey(houseNode.secretKey), provider: house.publicKey.toBase58(), engine, models: [{ id: "qwen/qwen3-8b", engineModel: ENGINE_MODEL, manifestRoot: QWEN8B_Q4, quantization: "int4" }], gpuClass: "apple-m5-24gb", capacity: 2 });
+    const tn = startSimNode({ gateway: wsBase, key: seedFromSecretKey(tampererNode.secretKey), provider: tamperer.publicKey.toBase58(), engine: "stub", models: [{ id: "qwen/qwen3-8b", engineModel: "stub", manifestRoot: QWEN8B_Q4, quantization: "int4" }], tamper: "usage" });
+    const sn = startSimNode({ gateway: wsBase, key: seedFromSecretKey(stranger.secretKey), provider: stranger.publicKey.toBase58(), engine: "stub", models: [{ id: "qwen/qwen3-8b", engineModel: "stub", manifestRoot: QWEN8B_Q4, quantization: "int4" }] });
+    nodes.push(hn, tn, sn);
+    const [w1, w2, w3] = await Promise.all([hn.welcomed, tn.welcomed, sn.welcomed]);
+    assert.equal(w1.status, "active");
+    assert.equal(w2.status, "probation");
+    assert.equal(w3.status, "unregistered");
+    step("nodes connected", { house: w1.status, tamperer: w2.status, stranger: w3.status });
+
+    const eps = (await (await fetch(`${BASE}/v1/models/qwen/qwen3-8b/endpoints`)).json()) as { data: { name: string; routable: boolean; reason: string | null }[] };
+    const strangerEp = eps.data.find((e) => e.name.startsWith("node "));
+    assert.equal(eps.data.filter((e) => e.routable).length, 2);
+    assert.equal(strangerEp?.routable, false);
+    step("directory", eps.data.map((e) => ({ name: e.name, routable: e.routable, reason: e.reason })));
+
+    // Wallet sign-in: challenge, wallet signature, session; starter credits granted.
+    const ch = (await (await fetch(`${BASE}/v1/auth/challenge`, { method: "POST", body: JSON.stringify({ wallet: wallet.publicKey.toBase58() }) })).json()) as { message: string; token: string };
+    const signature = encodeBase58(ed25519.sign(new TextEncoder().encode(ch.message), wallet.secretKey.slice(0, 32)));
+    const signin = (await (await fetch(`${BASE}/v1/auth/verify`, { method: "POST", body: JSON.stringify({ ...ch, signature }) })).json()) as { session: string; balance: { creditsMicro: string } };
+    assert.equal(signin.balance.creditsMicro, STARTER);
+    const keyRes = (await (await fetch(`${BASE}/v1/keys`, { method: "POST", headers: { authorization: `Bearer ${signin.session}` }, body: JSON.stringify({ name: "e2e" }) })).json()) as { key: string };
+    assert.match(keyRes.key, /^cusp_sk_/);
+    step("sign-in and key", { credits: signin.balance.creditsMicro });
+
+    const client = new OpenAI({ apiKey: keyRes.key, baseURL: `${BASE}/v1` });
+    const prompt = "Say hello to CUSP in five words. /no_think";
+
+    // Streaming, routed to the house node only.
+    const stream = await client.chat.completions.create({ model: "qwen/qwen3-8b", messages: [{ role: "user", content: prompt }], stream: true, max_tokens: 64, provider: { only: ["cusp-house"] } } as never);
+    let text = "";
+    type Meta = { receipt: SignedReceiptV1; countersignature: Countersignature; costMicro: string; checks: { name: string; ok: boolean }[] };
+    let found: Meta | null = null;
+    for await (const chunk of stream as unknown as AsyncIterable<{ choices: { delta?: { content?: string } }[]; cusp?: Meta }>) {
+      text += chunk.choices[0]?.delta?.content ?? "";
+      if (chunk.cusp) found = chunk.cusp;
+    }
+    assert.ok(text.length > 0, "streamed some text");
+    assert.ok(found, "final chunk carries cusp metadata");
+    const meta: Meta = found;
+    const v = verifyReceiptV1(meta.receipt, { registeredSigners: [houseNode.publicKey.toBase58()], model: "qwen/qwen3-8b", manifestRoot: QWEN8B_Q4 });
+    assert.equal(v.ok, true, JSON.stringify(v.checks));
+    assert.equal(verifyCountersignature(meta.countersignature), true);
+    assert.equal(meta.countersignature.receiptHash, receiptV1Hash(meta.receipt.receipt));
+    assert.ok(BigInt(meta.costMicro) > 0n);
+    step("stream with verified receipt", { text, costMicro: meta.costMicro, checks: meta.checks.length, usage: { prompt: meta.receipt.receipt.promptTokens, completion: meta.receipt.receipt.completionTokens } });
+
+    // Non-streaming.
+    const full = (await client.chat.completions.create({ model: "qwen3-8b", messages: [{ role: "user", content: prompt }], max_tokens: 32, provider: { only: ["cusp-house"] } } as never)) as unknown as { choices: { message: { content: string } }[]; usage: { completion_tokens: number }; cusp: { receipt: SignedReceiptV1; costMicro: string } };
+    assert.ok(full.choices[0]!.message.content.length > 0);
+    assert.equal(verifyReceiptV1(full.cusp.receipt).ok, true);
+    step("non-stream", { content: full.choices[0]!.message.content, costMicro: full.cusp.costMicro });
+
+    // A provider that over-reports usage in its receipt: not billed, checks name the fault.
+    const bad = (await client.chat.completions.create({ model: "qwen/qwen3-8b", messages: [{ role: "user", content: "hi there" }], max_tokens: 16, provider: { only: ["tamperer"] } } as never)) as unknown as { cusp: { costMicro: string; tier: string; checks: { name: string; ok: boolean }[] } };
+    assert.equal(bad.cusp.costMicro, "0");
+    assert.equal(bad.cusp.tier, "none");
+    const failed = bad.cusp.checks.filter((c) => !c.ok).map((c) => c.name);
+    assert.ok(failed.includes("usage matches stream"), JSON.stringify(failed));
+    step("tampered receipt not billed", { failed });
+
+    // Unknown model, no provider, payment required.
+    await assert.rejects(client.chat.completions.create({ model: "nope/nope", messages: [{ role: "user", content: "x" }] }), (e: { status?: number }) => e.status === 404);
+    await assert.rejects(client.chat.completions.create({ model: "openai/gpt-oss-20b", messages: [{ role: "user", content: "x" }] }), (e: { status?: number }) => e.status === 503);
+    await assert.rejects(client.chat.completions.create({ model: "qwen/qwen3-8b", messages: [{ role: "user", content: "x" }], max_tokens: 16000 }), (e: { status?: number }) => e.status === 402);
+    await assert.rejects(new OpenAI({ apiKey: "cusp_sk_invalidinvalidinvalidinvalidinv", baseURL: `${BASE}/v1` }).chat.completions.create({ model: "qwen/qwen3-8b", messages: [{ role: "user", content: "x" }] }), (e: { status?: number }) => e.status === 401);
+    step("errors", { unknown: 404, none: 503, insufficient: 402, badKey: 401 });
+
+    // Records: generation lookup, usage, balance.
+    await new Promise((r) => setTimeout(r, 500));
+    const gen = (await (await fetch(`${BASE}/v1/generation?id=${meta.receipt.receipt.requestId}`)).json()) as { status: string; receipt: SignedReceiptV1 };
+    assert.equal(gen.status, "ok");
+    assert.equal(verifyReceiptV1(gen.receipt).ok, true);
+    const acct = (await (await fetch(`${BASE}/v1/account`, { headers: { authorization: `Bearer ${keyRes.key}` } })).json()) as { balance: { creditsMicro: string; spentMicro: string; heldMicro: string } };
+    const usage = (await (await fetch(`${BASE}/v1/account/usage`, { headers: { authorization: `Bearer ${keyRes.key}` } })).json()) as { data: { status: string; billed_micro: string }[] };
+    const billed = usage.data.reduce((s, r) => s + BigInt(r.billed_micro), 0n);
+    assert.equal(BigInt(acct.balance.spentMicro), billed);
+    assert.equal(BigInt(acct.balance.creditsMicro) + billed, BigInt(STARTER));
+    assert.equal(acct.balance.heldMicro, "0");
+    step("records and balance", { balance: acct.balance, requests: usage.data.map((r) => r.status) });
+
+    const models = (await (await fetch(`${BASE}/v1/models`)).json()) as { data: { id: string; cusp: { endpoints: number } }[] };
+    const status = (await (await fetch(`${BASE}/v1/status`)).json()) as { status: string };
+    assert.equal(models.data.find((m) => m.id === "qwen/qwen3-8b")?.cusp.endpoints, 2);
+    assert.equal(status.status, "operational");
+    step("catalogue and status", { qwenEndpoints: 2, status: status.status });
+
+    results.ok = true;
+  } catch (e) {
+    results.ok = false;
+    results.error = String((e as Error).stack ?? e);
+    results.devLogTail = devLog.slice(-4000);
+    throw e;
+  } finally {
+    for (const n of nodes) n.close();
+    dev.kill("SIGINT");
+    results.finishedAt = new Date().toISOString();
+    if (process.env.CUSP_E2E_OUT) writeFileSync(process.env.CUSP_E2E_OUT, JSON.stringify(results, null, 2));
+  }
+}
+
+main().then(
+  () => {
+    console.log("e2e: all checks passed");
+    process.exit(0);
+  },
+  (e) => {
+    console.error("e2e FAILED:", e);
+    process.exit(1);
+  },
+);

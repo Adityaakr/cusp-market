@@ -1,0 +1,398 @@
+/**
+ * cusp-api: the CUSP gateway on Cloudflare Workers (docs/spec.md section 10).
+ *
+ * The Worker stays thin (the free plan allows 10 ms of CPU per request): it authenticates, routes and places the
+ * hold, then hands the request to the chosen node's ProviderConnection object, which streams the answer and does
+ * the receipt checks and billing.
+ */
+import { Hono, type Context } from "hono";
+import { cors } from "hono/cors";
+
+import { isPubkey, issueSession, looksLikeApiKey, makeChallenge, newApiKey, readSession, sha256Hex, verifySignin } from "./auth/tokens";
+import { CATALOG, findModel } from "./catalog/models";
+import { prepareChat, MAX_BODY_BYTES } from "./chat/prepare";
+import { allEndpoints, liveEndpoints, toEndpoint, STALE_MS, type EndpointRow } from "./directory/endpoints";
+import { fees as feesOf, houseProviders, type Env } from "./env";
+import { ApiError, badRequest, errorResponse, noProvider, notFound, paymentRequired, rateLimited, unauthorized } from "./errors";
+import { randomU32, ulid } from "./ids";
+import type { ServeInput } from "./node/connection";
+import { displayPrice, worstCase } from "./pricing";
+import { routeEndpoints } from "./routing/route";
+
+export { ProviderConnection } from "./node/connection";
+export { AccountLedger } from "./payments/ledger";
+
+type App = { Bindings: Env; Variables: { account: string; keyHash: string | null } };
+
+const app = new Hono<App>();
+
+app.use("*", cors({ origin: "*", allowHeaders: ["authorization", "content-type", "x-cusp-auth", "x-cusp-channel", "x-cusp-voucher", "x-payment"], exposeHeaders: ["cusp-request-id", "cusp-provider", "cusp-model", "cusp-manifest-root", "cusp-tier", "cusp-cost-micro"] }));
+
+app.onError((err, c) => {
+  if (err instanceof ApiError) return errorResponse(err);
+  console.error("unhandled", err);
+  return errorResponse(new ApiError(500, "server_error", "internal", "internal error"));
+});
+
+const micro = (v: bigint | string) => (Number(v) / 1e6).toFixed(6).replace(/0+$/, "").replace(/\.$/, "");
+
+app.get("/", (c) =>
+  c.json({
+    name: "CUSP gateway",
+    cluster: c.env.CLUSTER ?? "devnet",
+    note: "Devnet: test tokens only. Named verifiers check models off chain; Solana holds identity, stake, evidence and payments.",
+    docs: "https://github.com/Adityaakr/cusp-market/blob/main/docs/spec.md",
+    openai_base_url: new URL("/v1", c.req.url).toString(),
+  }),
+);
+
+/* ---------- auth ---------- */
+
+const keyCache = new Map<string, { account: string | null; at: number }>();
+
+async function authenticate(c: Context<App>): Promise<{ account: string; keyHash: string | null }> {
+  const h = c.req.header("authorization") ?? "";
+  const token = h.startsWith("Bearer ") ? h.slice(7).trim() : "";
+  if (!token) throw unauthorized();
+  if (token.startsWith("v1.")) {
+    const s = await readSession(c.env.SESSION_SECRET, token);
+    if (!s) throw unauthorized("session expired or invalid; sign in again");
+    return { account: s.sub, keyHash: null };
+  }
+  if (!looksLikeApiKey(token)) throw unauthorized();
+  const hash = await sha256Hex(token);
+  const now = Date.now();
+  const hit = keyCache.get(hash);
+  let account = hit && now - hit.at < 60_000 ? hit.account : undefined;
+  if (account === undefined) {
+    const row = await c.env.DB.prepare("SELECT account FROM api_keys WHERE hash = ? AND revoked_at IS NULL").bind(hash).first<{ account: string }>();
+    account = row?.account ?? null;
+    keyCache.set(hash, { account, at: now });
+  }
+  if (!account) throw unauthorized();
+  return { account, keyHash: hash };
+}
+
+async function session(c: Context<App>): Promise<string> {
+  const h = c.req.header("authorization") ?? "";
+  const s = h.startsWith("Bearer v1.") ? await readSession(c.env.SESSION_SECRET, h.slice(7).trim()) : null;
+  if (!s) throw unauthorized("sign in with your wallet first (POST /v1/auth/challenge, /v1/auth/verify)");
+  return s.sub;
+}
+
+function ledger(env: Env, account: string) {
+  return env.LEDGER.get(env.LEDGER.idFromName(account));
+}
+
+app.post("/v1/auth/challenge", async (c) => {
+  const body = (await c.req.json().catch(() => ({}))) as { wallet?: unknown };
+  if (!isPubkey(body.wallet)) throw badRequest("invalid_wallet", "wallet must be a Solana public key");
+  return c.json(await makeChallenge(c.env.SESSION_SECRET, body.wallet, c.env.SIGNIN_DOMAIN ?? new URL(c.req.url).host));
+});
+
+app.post("/v1/auth/verify", async (c) => {
+  const body = (await c.req.json().catch(() => ({}))) as Record<string, unknown>;
+  const r = await verifySignin(c.env.SESSION_SECRET, body);
+  if (!r.ok) throw new ApiError(401, "authentication_error", "signin_failed", r.reason);
+  const now = Date.now();
+  await c.env.DB.prepare("INSERT OR IGNORE INTO accounts (id, kind, created_at) VALUES (?, 'wallet', ?)").bind(r.wallet, now).run();
+  const balance = await ledger(c.env, r.wallet).grantStarter(r.wallet, c.env.STARTER_CREDIT_MICRO ?? "2000000");
+  const s = await issueSession(c.env.SESSION_SECRET, r.wallet);
+  return c.json({ account: r.wallet, session: s.token, expiresAt: s.expiresAt, balance });
+});
+
+/* ---------- keys and account ---------- */
+
+app.get("/v1/keys", async (c) => {
+  const account = await session(c);
+  const { results } = await c.env.DB.prepare("SELECT prefix, name, created_at, revoked_at, last_used_at FROM api_keys WHERE account = ? ORDER BY created_at DESC").bind(account).all();
+  return c.json({ data: results });
+});
+
+app.post("/v1/keys", async (c) => {
+  const account = await session(c);
+  const body = (await c.req.json().catch(() => ({}))) as { name?: unknown };
+  const name = typeof body.name === "string" && body.name.trim() ? body.name.trim().slice(0, 64) : "default";
+  const count = await c.env.DB.prepare("SELECT COUNT(*) AS n FROM api_keys WHERE account = ? AND revoked_at IS NULL").bind(account).first<{ n: number }>();
+  if ((count?.n ?? 0) >= 20) throw badRequest("too_many_keys", "revoke a key before creating more than 20");
+  const key = newApiKey();
+  const prefix = key.slice(0, 14);
+  await c.env.DB.prepare("INSERT INTO api_keys (hash, account, name, prefix, created_at) VALUES (?, ?, ?, ?, ?)").bind(await sha256Hex(key), account, name, prefix, Date.now()).run();
+  return c.json({ key, prefix, name, note: "Shown once. Store it now." }, 201);
+});
+
+app.delete("/v1/keys/:prefix", async (c) => {
+  const account = await session(c);
+  const r = await c.env.DB.prepare("UPDATE api_keys SET revoked_at = ? WHERE account = ? AND prefix = ? AND revoked_at IS NULL").bind(Date.now(), account, c.req.param("prefix")).run();
+  keyCache.clear();
+  if (!r.meta.changes) throw notFound("key_not_found", "no active key with that prefix");
+  return c.json({ revoked: c.req.param("prefix") });
+});
+
+app.get("/v1/account", async (c) => {
+  const { account } = await authenticate(c);
+  return c.json({ account, balance: await ledger(c.env, account).view(account), mode: "credits", cluster: c.env.CLUSTER ?? "devnet" });
+});
+
+app.get("/v1/account/usage", async (c) => {
+  const { account } = await authenticate(c);
+  const limit = Math.min(200, Number(c.req.query("limit") ?? 50));
+  const before = Number(c.req.query("before") ?? Date.now() + 1);
+  const { results } = await c.env.DB.prepare(
+    "SELECT id, provider, model, status, billed_micro, prompt_tokens, completion_tokens, cached_tokens, ttft_ms, latency_ms, tier, receipt_hash, error, created_at FROM requests WHERE account = ? AND created_at < ? ORDER BY created_at DESC LIMIT ?",
+  )
+    .bind(account, before, limit)
+    .all();
+  return c.json({ data: results });
+});
+
+/* ---------- catalogue ---------- */
+
+app.get("/v1/models", async (c) => {
+  const rows = await allEndpoints(c.env.DB);
+  const now = Date.now();
+  const f = feesOf(c.env);
+  const data = CATALOG.map((m) => {
+    const eps = rows.filter((r) => r.model === m.id && r.routable && now - r.last_seen < STALE_MS).map(toEndpoint);
+    const shown = eps.map((e) => displayPrice(e.price, f));
+    const min = (xs: bigint[]) => (xs.length ? xs.reduce((a, b) => (b < a ? b : a)) : null);
+    return {
+      id: m.id,
+      object: "model",
+      created: 0,
+      owned_by: m.author,
+      name: m.name,
+      description: m.description,
+      context_length: m.contextLength,
+      cusp: {
+        licence: m.licence,
+        hf_repo: m.hfRepo,
+        manifests: m.manifests.map((x) => ({ root: x.root, repo: x.repo, commit: x.commit, file: x.file ?? null, quantization: x.quantization, base: x.base ?? null })),
+        endpoints: eps.length,
+        pricing: { prompt: min(shown.map((s) => s.prompt)) === null ? null : micro(min(shown.map((s) => s.prompt))!), completion: min(shown.map((s) => s.completion)) === null ? null : micro(min(shown.map((s) => s.completion))!), unit: "USDC per 1M tokens (devnet test value)" },
+        tiers: [...new Set(eps.map((e) => e.tier))],
+        supports: m.supports,
+      },
+    };
+  });
+  return c.json({ object: "list", data });
+});
+
+function endpointView(r: EndpointRow, env: Env) {
+  const e = toEndpoint(r);
+  const shown = displayPrice(e.price, feesOf(env));
+  return {
+    provider: r.provider,
+    node: r.signer,
+    name: r.name,
+    operator: r.operator,
+    model: r.model,
+    manifest_root: r.manifest_root,
+    quantization: r.quantization,
+    context_length: r.context_length,
+    max_output: r.max_output,
+    supports: e.supports,
+    status: r.status,
+    routable: !!r.routable,
+    reason: r.reason,
+    tier: r.tier,
+    score_bps: r.score_bps,
+    pricing: r.price_in === null ? null : { prompt: micro(shown.prompt), completion: micro(shown.completion), cached: micro(shown.cached), provider_prompt: micro(e.price.priceIn), provider_completion: micro(e.price.priceOut), unit: "USDC per 1M tokens (devnet test value)" },
+    ttft_p50_ms: r.ttft_p50_ms,
+    tps_p50: r.tps_p50,
+    capacity: r.capacity,
+    engine: r.engine,
+    gpu_class: r.gpu_class,
+    connected: !!r.connected && Date.now() - r.last_seen < STALE_MS,
+    last_seen: r.last_seen,
+  };
+}
+
+app.get("/v1/models/:author/:slug/endpoints", async (c) => {
+  const m = findModel(`${c.req.param("author")}/${c.req.param("slug")}`);
+  if (!m) throw notFound("model_not_found", "no such model");
+  const rows = await allEndpoints(c.env.DB, { model: m.id, includeOffline: c.req.query("all") === "1" });
+  return c.json({ model: m.id, data: rows.map((r) => endpointView(r, c.env)) });
+});
+
+app.get("/v1/providers", async (c) => {
+  const rows = await allEndpoints(c.env.DB, { includeOffline: true });
+  const by = new Map<string, EndpointRow[]>();
+  for (const r of rows) by.set(r.provider, [...(by.get(r.provider) ?? []), r]);
+  const data = [...by.entries()].map(([provider, rs]) => ({
+    provider,
+    name: rs[0]!.name,
+    operator: rs[0]!.operator,
+    status: rs[0]!.status,
+    nodes: new Set(rs.map((r) => r.signer)).size,
+    models: [...new Set(rs.map((r) => r.model))],
+    connected: rs.some((r) => r.connected && Date.now() - r.last_seen < STALE_MS),
+    score_bps: Math.max(...rs.map((r) => r.score_bps)),
+  }));
+  return c.json({ data });
+});
+
+app.get("/v1/providers/:provider", async (c) => {
+  const provider = c.req.param("provider");
+  const rows = await allEndpoints(c.env.DB, { provider, includeOffline: true });
+  if (!rows.length) throw notFound("provider_not_found", "no such provider");
+  const day = Date.now() - 86_400_000;
+  const stats = await c.env.DB.prepare("SELECT COUNT(*) AS requests, SUM(CASE WHEN status = 'ok' THEN 1 ELSE 0 END) AS ok, SUM(CAST(provider_micro AS INTEGER)) AS earned_micro, SUM(completion_tokens) AS completion_tokens FROM requests WHERE provider = ? AND created_at > ?").bind(provider, day).first();
+  return c.json({ provider, name: rows[0]!.name, operator: rows[0]!.operator, status: rows[0]!.status, endpoints: rows.map((r) => endpointView(r, c.env)), last_24h: stats });
+});
+
+app.get("/v1/generation", async (c) => {
+  const id = c.req.query("id") ?? "";
+  const row = await c.env.DB.prepare("SELECT * FROM requests WHERE id = ?").bind(id).first<Record<string, unknown>>();
+  if (!row) throw notFound("generation_not_found", "no such generation");
+  return c.json({
+    id: row.id,
+    model: row.model,
+    provider: row.provider,
+    status: row.status,
+    tier: row.tier,
+    cost_micro: row.billed_micro,
+    usage: { prompt_tokens: row.prompt_tokens, completion_tokens: row.completion_tokens, cached_tokens: row.cached_tokens },
+    ttft_ms: row.ttft_ms,
+    latency_ms: row.latency_ms,
+    receipt: row.receipt ? JSON.parse(row.receipt as string) : null,
+    countersignature: row.countersig ? JSON.parse(row.countersig as string) : null,
+    anchor: null,
+    audit: null,
+    created_at: row.created_at,
+  });
+});
+
+/* ---------- chat ---------- */
+
+app.post("/v1/chat/completions", async (c) => {
+  const { account, keyHash } = await authenticate(c);
+  if (c.env.RATE_LIMITER) {
+    const { success } = await c.env.RATE_LIMITER.limit({ key: keyHash ?? account });
+    if (!success) throw rateLimited();
+  }
+  const len = Number(c.req.header("content-length") ?? 0);
+  if (len > MAX_BODY_BYTES) throw badRequest("body_too_large", "request body is over 1 MB");
+  const raw = (await c.req.json().catch(() => {
+    throw badRequest("invalid_json", "body is not valid JSON");
+  })) as Record<string, unknown>;
+  if (typeof raw.model !== "string") throw badRequest("missing_model", "model is required");
+  const model = findModel(raw.model);
+  if (!model) throw notFound("model_not_found", `unknown model ${raw.model}; see GET /v1/models`);
+  const prep = prepareChat(raw, model, randomU32());
+  const f = feesOf(c.env);
+  const rows = await liveEndpoints(c.env.DB, model.id);
+  const routed = routeEndpoints(rows.map(toEndpoint), prep.prefs, prep.needs, f);
+  if (!routed.endpoints.length) {
+    const why = Object.entries(routed.dropped).map(([k, n]) => `${n} ${k}`).join(", ");
+    throw noProvider(`no provider can serve ${model.id} right now${why ? ` (${why})` : ""}`);
+  }
+  const candidates = routed.endpoints.slice(0, 3);
+  const worst = candidates.reduce((mx, e) => {
+    const w = worstCase(prep.promptEstimate, prep.needs.maxTokens, e.price, f);
+    return w > mx ? w : mx;
+  }, 0n);
+  const requestId = ulid();
+  const led = ledger(c.env, account);
+  const held = await led.hold(account, requestId, worst.toString());
+  if (!held.ok) {
+    throw paymentRequired(`this request may cost up to ${micro(worst)} test USDC; ${micro(held.availableMicro)} is available`, { needed_micro: held.neededMicro, available_micro: held.availableMicro });
+  }
+  const created = Math.floor(Date.now() / 1000);
+  let last: Response | null = null;
+  for (const e of candidates) {
+    const input: ServeInput = {
+      requestId,
+      account,
+      keyHash,
+      model: model.id,
+      hashed: prep.hashed,
+      forward: prep.forward as unknown as Record<string, unknown>,
+      clientStream: prep.clientStream,
+      offer: { priceIn: e.price.priceIn.toString(), priceOut: e.price.priceOut.toString(), priceCached: e.price.priceCached.toString(), version: e.offerVersion },
+      hold: held.hold,
+      created,
+      deadlineMs: 300_000,
+    };
+    const stub = c.env.PROVIDERS.get(c.env.PROVIDERS.idFromName(e.signer));
+    const res = await stub.fetch("https://provider/serve", { method: "POST", body: JSON.stringify(input), headers: { "content-type": "application/json" } });
+    if (res.status >= 500 && res.headers.get("x-cusp-retryable") === "1") {
+      last = res;
+      continue;
+    }
+    return res;
+  }
+  await led.release(held.hold);
+  if (last) return new Response(last.body, { status: last.status, headers: { "content-type": "application/json" } });
+  throw noProvider("no provider answered");
+});
+
+/* ---------- nodes ---------- */
+
+app.get("/v1/node/connect", async (c) => {
+  const signer = c.req.query("signer") ?? "";
+  if (!isPubkey(signer)) return c.text("connect with ?signer=<receipt key>", 400);
+  const stub = c.env.PROVIDERS.get(c.env.PROVIDERS.idFromName(signer));
+  const url = new URL(c.req.url);
+  url.pathname = "/connect";
+  return stub.fetch(new Request(url.toString(), c.req.raw));
+});
+
+app.get("/v1/node/status", async (c) => {
+  const signer = c.req.query("signer") ?? "";
+  if (!isPubkey(signer)) throw badRequest("invalid_signer", "signer must be a receipt key");
+  const stub = c.env.PROVIDERS.get(c.env.PROVIDERS.idFromName(signer));
+  const info = (await (await stub.fetch("https://provider/info")).json()) as Record<string, unknown>;
+  const { results } = await c.env.DB.prepare("SELECT * FROM endpoints WHERE signer = ?").bind(signer).all<EndpointRow>();
+  return c.json({ ...info, endpoints: results.map((r) => endpointView(r, c.env)) });
+});
+
+/* ---------- network and status ---------- */
+
+app.get("/v1/network/stats", async (c) => {
+  const day = Date.now() - 86_400_000;
+  const [req, eps] = await Promise.all([
+    c.env.DB.prepare("SELECT COUNT(*) AS requests, SUM(CASE WHEN status = 'ok' THEN 1 ELSE 0 END) AS ok, SUM(prompt_tokens) AS prompt_tokens, SUM(completion_tokens) AS completion_tokens, SUM(CAST(billed_micro AS INTEGER)) AS billed_micro, COUNT(DISTINCT account) AS accounts FROM requests WHERE created_at > ?").bind(day).first(),
+    c.env.DB.prepare("SELECT COUNT(DISTINCT provider) AS providers, COUNT(DISTINCT signer) AS nodes, COUNT(*) AS endpoints FROM endpoints WHERE connected = 1 AND last_seen > ?").bind(Date.now() - STALE_MS).first(),
+  ]);
+  return c.json({ last_24h: req, live: eps, house_providers: houseProviders(c.env).length });
+});
+
+app.get("/v1/status", async (c) => {
+  const t0 = Date.now();
+  let db = "ok";
+  try {
+    await c.env.DB.prepare("SELECT 1").first();
+  } catch {
+    db = "down";
+  }
+  const live = await c.env.DB.prepare("SELECT model, COUNT(*) AS endpoints FROM endpoints WHERE connected = 1 AND routable = 1 AND last_seen > ? GROUP BY model").bind(Date.now() - STALE_MS).all<{ model: string; endpoints: number }>();
+  const recent = await c.env.DB.prepare("SELECT COUNT(*) AS n, SUM(CASE WHEN status = 'ok' THEN 1 ELSE 0 END) AS ok, AVG(ttft_ms) AS ttft_ms FROM requests WHERE created_at > ?").bind(Date.now() - 3_600_000).first<{ n: number; ok: number; ttft_ms: number | null }>();
+  const models = CATALOG.map((m) => ({ model: m.id, endpoints: live.results.find((r) => r.model === m.id)?.endpoints ?? 0 }));
+  return c.json({
+    status: db === "ok" && models.some((m) => m.endpoints > 0) ? "operational" : db === "ok" ? "degraded" : "down",
+    components: { api: "ok", directory: db, payments: "credits only (devnet)", anchoring: "not yet live" },
+    models,
+    last_hour: recent,
+    checked_in_ms: Date.now() - t0,
+  });
+});
+
+/* ---------- admin (devnet test credits) ---------- */
+
+app.post("/v1/admin/credits", async (c) => {
+  if (!c.env.ADMIN_TOKEN || c.req.header("authorization") !== `Bearer ${c.env.ADMIN_TOKEN}`) throw unauthorized("admin only");
+  const body = (await c.req.json()) as { account?: unknown; micro?: unknown };
+  if (!isPubkey(body.account) || typeof body.micro !== "string" || !/^[0-9]{1,12}$/.test(body.micro)) throw badRequest("invalid", "account and micro (string) required");
+  return c.json(await ledger(c.env, body.account).addCredits(body.account, body.micro));
+});
+
+app.notFound((c) => errorResponse(notFound("route_not_found", `no route ${c.req.method} ${new URL(c.req.url).pathname}`)));
+
+export default {
+  fetch: app.fetch,
+  async scheduled(_event: ScheduledController, env: Env): Promise<void> {
+    // Nodes whose object died without a close frame: mark them offline so the directory stays honest.
+    await env.DB.prepare("UPDATE endpoints SET connected = 0 WHERE connected = 1 AND last_seen < ?").bind(Date.now() - 15 * 60_000).run();
+  },
+} satisfies ExportedHandler<Env>;
