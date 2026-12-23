@@ -2,7 +2,7 @@
   "name": "@cusp/sdk",
   "version": "0.1.0",
   "description": "Typed TypeScript client for the CUSP protocol (Solana program) and the CUSP inference gateway.",
-  "license": "UNLICENSED",
+  "license": "Apache-2.0",
   "private": true,
   "type": "module",
   "sideEffects": false,

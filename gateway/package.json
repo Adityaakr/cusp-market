@@ -2,7 +2,7 @@
   "name": "@cusp/gateway",
   "version": "0.1.0",
   "description": "CUSP OpenAI-compatible inference gateway, provider node and a labeled stub model server for local runs.",
-  "license": "UNLICENSED",
+  "license": "Apache-2.0",
   "private": true,
   "type": "module",
   "scripts": {

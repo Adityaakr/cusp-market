@@ -2,7 +2,7 @@
   "name": "@cusp/agents",
   "version": "0.1.0",
   "description": "Agent distribution for CUSP: a Solana Agent Kit plugin, an MCP server and a pay.sh adapter that buy inference on CUSP.",
-  "license": "UNLICENSED",
+  "license": "Apache-2.0",
   "private": true,
   "type": "module",
   "exports": {
