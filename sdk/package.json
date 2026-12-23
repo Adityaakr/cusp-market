@@ -11,6 +11,10 @@
   "exports": {
     ".": "./src/index.ts",
     "./node": "./src/node.ts",
+    "./receipt-v1": "./src/receipt-v1.ts",
+    "./node-protocol": "./src/node-protocol.ts",
+    "./canonical": "./src/canonical.ts",
+    "./base58": "./src/base58.ts",
     "./agent-registry": "./src/agent-registry.ts",
     "./payment-channels": "./src/payment-channels.ts",
     "./idl/cusp.json": "./src/idl/cusp.json"

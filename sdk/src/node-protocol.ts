@@ -1,0 +1,155 @@
+/**
+ * The provider node to gateway protocol (docs/spec.md section 5): a node dials out over a WebSocket, so it needs no
+ * tunnel, domain or open port. Frames are JSON text messages with a `t` field. Depends only on @noble.
+ */
+import { randomNonceHex, signDetached, verifyDetached, type Ed25519Seed, publicKeyOf, type SignedReceiptV1 } from "./receipt-v1";
+
+export const NODE_SUBPROTOCOL = "cusp-node.v1";
+export const NODE_HELLO_DOMAIN = "cusp.node.hello.v1";
+/** How far a hello's timestamp may be from the gateway's clock. */
+export const HELLO_MAX_SKEW_SECS = 60;
+
+export type ProviderStatus = "registered" | "probation" | "active" | "suspended" | "unregistered";
+
+export interface NodeModel {
+  /** CUSP model id, `author/slug`. */
+  id: string;
+  manifestRoot: string;
+  quantization: string;
+  kvCacheDtype: string | null;
+  contextLength: number;
+  maxOutput: number;
+  supports: { tools: boolean; json: boolean; reasoning: boolean; logprobs: boolean };
+}
+
+export interface NodeInfo {
+  version: string;
+  engine: string;
+  engineVersion: string | null;
+  gpuClass: string | null;
+  /** Requests the node serves at once. */
+  capacity: number;
+  models: NodeModel[];
+  /** Optional HTTPS endpoint for direct mode. */
+  endpoint?: string;
+}
+
+export interface HelloFrame {
+  t: "hello";
+  v: 1;
+  provider: string;
+  signer: string;
+  ts: number;
+  nonce: string;
+  sig: string;
+  node: NodeInfo;
+}
+
+export interface WelcomeFrame {
+  t: "welcome";
+  sessionId: string;
+  status: ProviderStatus;
+  heartbeatMs: number;
+  /** Gateway key: signs countersignatures and leg-2 vouchers. */
+  gateway: string;
+}
+
+export interface RequestFrame {
+  t: "req";
+  id: string;
+  /** OpenAI chat request with `stream: true`, `stream_options.include_usage: true`, model = CUSP model id. */
+  body: Record<string, unknown>;
+  deadlineMs: number;
+  offerVersion: number;
+}
+
+export interface ChunksFrame {
+  t: "chunks";
+  id: string;
+  /** Raw OpenAI chunk JSON strings, in order. */
+  data: string[];
+}
+
+export interface DoneFrame {
+  t: "done";
+  id: string;
+  receipt: SignedReceiptV1;
+}
+
+export interface ErrorFrame {
+  t: "error";
+  id: string;
+  status: number;
+  code: string;
+  message: string;
+  retryable: boolean;
+}
+
+export interface CancelFrame {
+  t: "cancel";
+  id: string;
+}
+
+/** A leg-2 voucher on the provider's Foundation payment channel (docs/spec.md section 7). */
+export interface VoucherFrame {
+  t: "voucher";
+  channel: string;
+  /** Cumulative micro-USDC, decimal string. */
+  cumulative: string;
+  expiresAt: string;
+  signer: string;
+  /** Hex ed25519 over the Foundation 50-byte voucher payload. */
+  signature: string;
+}
+
+export interface StatusFrame {
+  t: "status";
+  inflight: number;
+  capacity: number;
+  models?: NodeModel[];
+}
+
+export interface PingFrame {
+  t: "ping" | "pong";
+  ts: number;
+}
+
+export type NodeToGatewayFrame = HelloFrame | ChunksFrame | DoneFrame | ErrorFrame | StatusFrame | PingFrame;
+export type GatewayToNodeFrame = WelcomeFrame | RequestFrame | CancelFrame | VoucherFrame | PingFrame;
+
+export function helloMessage(f: Pick<HelloFrame, "provider" | "signer" | "ts" | "nonce">): Uint8Array {
+  return new TextEncoder().encode([NODE_HELLO_DOMAIN, f.provider, f.signer, String(f.ts), f.nonce].join("\n"));
+}
+
+/** Build a signed hello. `signerKey` is the node's receipt key; `provider` is the provider authority. */
+export function makeHello(signerKey: Ed25519Seed, provider: string, node: NodeInfo, now = Math.floor(Date.now() / 1000), nonce = randomNonceHex()): HelloFrame {
+  const signer = publicKeyOf(signerKey);
+  const sig = signDetached(signerKey, helloMessage({ provider, signer, ts: now, nonce }));
+  return { t: "hello", v: 1, provider, signer, ts: now, nonce, sig, node };
+}
+
+export type HelloCheck = { ok: true } | { ok: false; reason: "version" | "signature" | "stale" | "malformed" };
+
+/** Check a hello's shape, signature and clock. Registration and nonce replay are the gateway's to check. */
+export function verifyHello(f: unknown, now = Math.floor(Date.now() / 1000)): HelloCheck {
+  const h = f as Partial<HelloFrame> | null;
+  if (!h || h.t !== "hello") return { ok: false, reason: "malformed" };
+  if (typeof h.provider !== "string" || typeof h.signer !== "string" || typeof h.nonce !== "string" || typeof h.sig !== "string" || !Number.isInteger(h.ts) || !h.node || !Array.isArray(h.node.models)) {
+    return { ok: false, reason: "malformed" };
+  }
+  if (!/^[0-9a-f]{32}$/.test(h.nonce)) return { ok: false, reason: "malformed" };
+  if (h.v !== 1) return { ok: false, reason: "version" };
+  if (Math.abs(now - (h.ts as number)) > HELLO_MAX_SKEW_SECS) return { ok: false, reason: "stale" };
+  const ok = verifyDetached(h.signer, helloMessage({ provider: h.provider, signer: h.signer, ts: h.ts as number, nonce: h.nonce }), h.sig);
+  return ok ? { ok: true } : { ok: false, reason: "signature" };
+}
+
+export function parseFrame<T extends { t: string }>(raw: string | ArrayBuffer): T | null {
+  try {
+    const text = typeof raw === "string" ? raw : new TextDecoder().decode(raw);
+    const v = JSON.parse(text) as T;
+    return v && typeof v === "object" && typeof v.t === "string" ? v : null;
+  } catch {
+    return null;
+  }
+}
