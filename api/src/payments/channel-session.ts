@@ -1,0 +1,389 @@
+/**
+ * `ChannelSession`: the leg-1 state machine for one payer (docs/spec.md section 7; report section 3.5). One instance
+ * holds either an account (its starter credits, then its operator-mode channel) or one session-mode channel. In
+ * production it lives in the `AccountLedger` Durable Object (`ledger.ts`), so every request on it is serialised;
+ * here it runs on any `PaymentStorage` behind a mutex, so it unit-tests without Workers.
+ *
+ * Invariants, each covered by a test:
+ * - available = cap − spent − (live holds), and a hold is refused when it would go below zero, so concurrent
+ *   requests can never overspend the credits, the deposit or what a session buyer signed;
+ * - every operation is idempotent by requestId: a second hold returns the first, a replayed capture changes nothing,
+ *   a release after a capture is a no-op;
+ * - capture bills at most the hold; release bills nothing;
+ * - in operator mode CUSP's operator key signs a cumulative voucher equal to `spent`, never above the deposit;
+ * - in session mode the gateway spends only up to the highest voucher the buyer signed, and a new voucher is
+ *   accepted only when it verifies against the channel's signer and does not go backwards.
+ */
+import type { Ed25519Seed } from "@cusp/sdk/receipt-v1";
+
+import { formatUsdc, MICRO_PER_USDC } from "./money";
+import { Mutex, type PaymentStorage } from "./storage";
+import type { BalanceView, Capture, ChannelVoucher, Hold, HoldResult, PaymentMode, QuoteResult } from "./types";
+import { checkChannelVoucher, signChannelVoucher } from "./voucher";
+
+export type ChannelKind = "operator" | "session";
+export type ChannelStatus = "open" | "closing" | "closed";
+
+export interface SessionConfig {
+  /** Signs operator-mode vouchers. Required for operator channels. */
+  operatorKey?: Ed25519Seed;
+  /** The largest deposit an operator-mode channel may hold, because CUSP's key can sign all of it. Default 5 USDC. */
+  operatorDepositCapMicro?: bigint;
+  /** A hold not captured or released within this many ms stops counting against the balance. Default 15 min. */
+  holdTtlMs?: number;
+  now?: () => number;
+}
+
+export const DEFAULT_OPERATOR_DEPOSIT_CAP_MICRO = 5n * MICRO_PER_USDC;
+export const DEFAULT_HOLD_TTL_MS = 15 * 60_000;
+
+/** What the gateway learned about a channel from chain and admission. Money as decimal strings (RPC-safe). */
+export interface ChannelInfo {
+  address: string;
+  kind: ChannelKind;
+  /** The channel's `authorized_signer`: CUSP's operator key (operator) or the buyer's session key (session). */
+  signer: string;
+  depositMicro: string;
+  /** The on-chain `settled` watermark. */
+  settledMicro?: string;
+  status?: ChannelStatus;
+}
+
+interface StoredChannel {
+  address: string;
+  kind: ChannelKind;
+  signer: string;
+  deposit: string;
+  settled: string;
+  status: ChannelStatus;
+  /** Cumulative billed on this channel. */
+  spent: string;
+  /** The highest voucher held: the buyer's (session) or CUSP's operator voucher (operator). The settler claims it. */
+  best: ChannelVoucher | null;
+}
+
+interface StoredState {
+  v: 1;
+  accountId: string;
+  /** `acct:<id>` or `chan:<channel>`. */
+  session: string;
+  starterGranted: boolean;
+  creditsGranted: string;
+  creditsSpent: string;
+  channel: StoredChannel | null;
+}
+
+interface StoredHold {
+  amount: string;
+  source: "credits" | "channel";
+  mode: PaymentMode;
+  channel: string | null;
+  createdAt: number;
+}
+
+interface StoredCapture {
+  mode: PaymentMode;
+  billed: string;
+  channel: string | null;
+  cumulative: string | null;
+  capped: boolean;
+  voucher: ChannelVoucher | null;
+}
+
+export type CaptureResult = ({ ok: true } & Capture) | { ok: false; code: "unknown_hold"; reason: string };
+export type AttachResult = { ok: true } | { ok: false; reason: string };
+
+const big = (s: string) => BigInt(s);
+const STATE = "state";
+const HOLD = "hold:";
+const CAP = "cap:";
+
+export class ChannelSessionCore {
+  private readonly lock = new Mutex();
+  private readonly storage: PaymentStorage;
+  private readonly cfg: SessionConfig;
+  private readonly now: () => number;
+  private readonly depositCap: bigint;
+  private readonly holdTtl: number;
+
+  constructor(storage: PaymentStorage, cfg: SessionConfig = {}) {
+    this.storage = storage;
+    this.cfg = cfg;
+    this.now = cfg.now ?? Date.now;
+    this.depositCap = cfg.operatorDepositCapMicro ?? DEFAULT_OPERATOR_DEPOSIT_CAP_MICRO;
+    this.holdTtl = cfg.holdTtlMs ?? DEFAULT_HOLD_TTL_MS;
+  }
+
+  /** Create the state on first sight, with no credits. */
+  ensure(accountId: string, session = `acct:${accountId}`): Promise<void> {
+    return this.lock.run(async () => {
+      if (await this.storage.get<StoredState>(STATE)) return;
+      await this.storage.put<StoredState>(STATE, { v: 1, accountId, session, starterGranted: false, creditsGranted: "0", creditsSpent: "0", channel: null });
+    });
+  }
+
+  /** The starter grant (docs/spec.md section 7: 2 USDC of test value by default). At most once, accounts only. */
+  grantStarter(amountMicro: string): Promise<BalanceView> {
+    const amount = big(amountMicro);
+    return this.lock.run(async () => {
+      const s = await this.state();
+      if (!s.starterGranted && !s.session.startsWith("chan:")) {
+        s.starterGranted = true;
+        s.creditsGranted = (big(s.creditsGranted) + amount).toString();
+        await this.storage.put(STATE, s);
+      }
+      return this.viewOf(s, await this.liveHolds());
+    });
+  }
+
+  /** Add test credits (admin top-up, faucet, referral). */
+  grantCredits(amountMicro: string): Promise<BalanceView> {
+    const amount = big(amountMicro);
+    if (amount <= 0n) throw new RangeError("grant must be positive");
+    return this.lock.run(async () => {
+      const s = await this.state();
+      s.creditsGranted = (big(s.creditsGranted) + amount).toString();
+      await this.storage.put(STATE, s);
+      return this.viewOf(s, await this.liveHolds());
+    });
+  }
+
+  /**
+   * Attach an admitted channel, or refresh it from chain (deposit after `top_up`, the settled watermark, `Closing`).
+   * Refuses an operator channel above the deposit cap, and replacing an open channel that still has holds.
+   */
+  attachChannel(info: ChannelInfo): Promise<AttachResult> {
+    const deposit = big(info.depositMicro);
+    const settled = big(info.settledMicro ?? "0");
+    return this.lock.run(async (): Promise<AttachResult> => {
+      const s = await this.state();
+      if (info.kind === "operator") {
+        if (!this.cfg.operatorKey) return { ok: false, reason: "this gateway has no operator key configured" };
+        if (deposit > this.depositCap) return { ok: false, reason: `operator-mode deposit ${formatUsdc(deposit)} is above the ${formatUsdc(this.depositCap)} test USDC cap: CUSP's key could sign all of it` };
+      }
+      const cur = s.channel;
+      if (cur && cur.address === info.address) {
+        if (deposit < big(cur.deposit)) return { ok: false, reason: "a channel's deposit never goes down while it is open" };
+        cur.deposit = deposit.toString();
+        if (info.settledMicro !== undefined) cur.settled = settled.toString();
+        cur.status = info.status ?? cur.status;
+      } else {
+        if (cur && cur.status === "open" && (await this.liveHolds()).some((h) => h.source === "channel")) {
+          return { ok: false, reason: "the current channel still has requests in flight" };
+        }
+        s.channel = { address: info.address, kind: info.kind, signer: info.signer, deposit: deposit.toString(), settled: settled.toString(), status: info.status ?? "open", spent: settled.toString(), best: null };
+      }
+      await this.storage.put(STATE, s);
+      return { ok: true };
+    });
+  }
+
+  /** What a hold of `amount` would use, without reserving anything. */
+  quote(amountMicro: string, voucher?: ChannelVoucher | null): Promise<QuoteResult> {
+    const amount = big(amountMicro);
+    return this.lock.run(async (): Promise<QuoteResult> => {
+      const s = await this.state();
+      const holds = await this.liveHolds();
+      const credits = this.creditsAvailable(s, holds);
+      if (credits >= amount && credits > 0n) return { ok: true, mode: "credits", availableMicro: credits.toString() };
+      const ch = s.channel;
+      if (!ch) return { ok: false, mode: null, availableMicro: credits.toString(), reason: noFundsReason(credits, amount) };
+      let best = ch.best;
+      if (voucher && ch.kind === "session") {
+        const v = this.acceptVoucher(ch, voucher);
+        if (!v.ok) return { ok: false, mode: null, availableMicro: "0", reason: v.reason };
+        best = v.best;
+      }
+      const avail = this.channelAvailable(ch, holds, best);
+      if (ch.status !== "open") return { ok: false, mode: null, availableMicro: "0", reason: "the channel is closing; open a new one" };
+      if (avail >= amount) return { ok: true, mode: ch.kind, availableMicro: avail.toString() };
+      const most = credits > avail ? credits : avail;
+      return { ok: false, mode: null, availableMicro: most.toString(), reason: noFundsReason(most, amount, ch.kind === "session") };
+    });
+  }
+
+  /** Reserve `amount` for `requestId`. A session buyer's voucher for this request is checked and kept first. */
+  hold(requestId: string, amountMicro: string, voucher?: ChannelVoucher | null): Promise<HoldResult> {
+    const amount = big(amountMicro);
+    if (amount < 0n) throw new RangeError("hold amount must not be negative");
+    return this.lock.run(async (): Promise<HoldResult> => {
+      const s = await this.state();
+      const refuse = (code: NonNullable<Extract<HoldResult, { ok: false }>["code"]>, reason: string, available: bigint): HoldResult => ({ ok: false, code, reason, availableMicro: available.toString(), neededMicro: amountMicro });
+      const existing = await this.storage.get<StoredHold>(HOLD + requestId);
+      if (existing) return { ok: true, hold: this.toHold(s, requestId, existing) };
+      if (await this.storage.get(CAP + requestId)) return refuse("request_done", `request ${requestId} was already captured`, 0n);
+
+      const holds = await this.liveHolds();
+      const credits = this.creditsAvailable(s, holds);
+      let rec: StoredHold;
+      if (credits >= amount && credits > 0n) {
+        rec = { amount: amountMicro, source: "credits", mode: "credits", channel: null, createdAt: this.now() };
+      } else if (s.channel) {
+        const ch = s.channel;
+        if (voucher && ch.kind === "session") {
+          const v = this.acceptVoucher(ch, voucher);
+          if (!v.ok) return refuse("invalid_voucher", v.reason, this.channelAvailable(ch, holds, ch.best));
+          if (v.best !== ch.best) {
+            ch.best = v.best;
+            await this.storage.put(STATE, s);
+          }
+        }
+        if (ch.status !== "open") return refuse("channel_closing", "the channel is closing and takes no new requests; open a new one", 0n);
+        const avail = this.channelAvailable(ch, holds, ch.best);
+        if (avail < amount) {
+          const most = credits > avail ? credits : avail;
+          return refuse("payment_required", noFundsReason(most, amount, ch.kind === "session"), most);
+        }
+        rec = { amount: amountMicro, source: "channel", mode: ch.kind, channel: ch.address, createdAt: this.now() };
+      } else {
+        return refuse("payment_required", noFundsReason(credits, amount), credits);
+      }
+      await this.storage.put(HOLD + requestId, rec);
+      return { ok: true, hold: this.toHold(s, requestId, rec) };
+    });
+  }
+
+  /** Bill `actual` (capped at the hold) for `requestId`. A second capture returns the first, unchanged. */
+  capture(requestId: string, actualMicro: string): Promise<CaptureResult> {
+    const actual = big(actualMicro);
+    if (actual < 0n) throw new RangeError("actual must not be negative");
+    return this.lock.run(async (): Promise<CaptureResult> => {
+      const done = await this.storage.get<StoredCapture>(CAP + requestId);
+      if (done) return fromStoredCapture(requestId, done, true);
+      const h = await this.storage.get<StoredHold>(HOLD + requestId);
+      if (!h) return { ok: false, code: "unknown_hold", reason: `no live hold for request ${requestId} (released, expired or never made)` };
+      const s = await this.state();
+      const limit = big(h.amount);
+      const billed = actual > limit ? limit : actual;
+      let cumulative: bigint | null = null;
+      let voucher: ChannelVoucher | null = null;
+      if (h.source === "credits") {
+        s.creditsSpent = (big(s.creditsSpent) + billed).toString();
+      } else {
+        const ch = s.channel;
+        if (!ch || ch.address !== h.channel) return { ok: false, code: "unknown_hold", reason: "the hold's channel is no longer attached" };
+        const spent = big(ch.spent) + billed;
+        ch.spent = spent.toString();
+        cumulative = spent;
+        if (ch.kind === "operator" && billed > 0n) {
+          // The operator signs exactly what was served. The cap check at attach keeps this under the deposit.
+          voucher = signChannelVoucher(this.operatorKey(), ch.address, spent);
+          ch.best = voucher;
+        }
+      }
+      const rec: StoredCapture = { mode: h.mode, billed: billed.toString(), channel: h.channel, cumulative: cumulative?.toString() ?? null, capped: actual > limit, voucher };
+      // State first, then the capture record, then drop the hold: a crash in between leaves a hold that expires,
+      // never a double charge (the capture record makes a retry a replay).
+      await this.storage.put(STATE, s);
+      await this.storage.put(CAP + requestId, rec);
+      await this.storage.delete(HOLD + requestId);
+      return fromStoredCapture(requestId, rec, false);
+    });
+  }
+
+  /** Free a hold without billing. Unknown or already captured: no-op. */
+  release(requestId: string): Promise<boolean> {
+    return this.lock.run(async () => this.storage.delete(HOLD + requestId));
+  }
+
+  /** The highest voucher held for the channel, for the settler. */
+  bestVoucher(): Promise<ChannelVoucher | null> {
+    return this.lock.run(async () => (await this.state()).channel?.best ?? null);
+  }
+
+  view(): Promise<BalanceView> {
+    return this.lock.run(async () => this.viewOf(await this.state(), await this.liveHolds()));
+  }
+
+  /** Drop holds past their TTL. Safe on an alarm. Returns how many were dropped. */
+  sweepExpiredHolds(): Promise<number> {
+    return this.lock.run(async () => {
+      const all = await this.storage.list<StoredHold>({ prefix: HOLD });
+      let n = 0;
+      for (const [k, h] of all) if (this.expired(h)) n += (await this.storage.delete(k)) ? 1 : 0;
+      return n;
+    });
+  }
+
+  // ---------------------------------------------------------------- internals
+
+  private async state(): Promise<StoredState> {
+    const s = await this.storage.get<StoredState>(STATE);
+    if (!s) throw new Error("ChannelSession used before ensure()");
+    return s;
+  }
+
+  private viewOf(s: StoredState, holds: StoredHold[]): BalanceView {
+    const held = holds.reduce((n, h) => n + big(h.amount), 0n);
+    const ch = s.channel;
+    return {
+      account: s.accountId,
+      creditsMicro: this.creditsAvailable(s, holds).toString(),
+      heldMicro: held.toString(),
+      spentMicro: (big(s.creditsSpent) + (ch ? big(ch.spent) : 0n)).toString(),
+      starterGranted: s.starterGranted,
+      channel: ch
+        ? {
+            address: ch.address,
+            kind: ch.kind,
+            status: ch.status,
+            depositMicro: ch.deposit,
+            spentMicro: ch.spent,
+            settledMicro: ch.settled,
+            voucherMicro: ch.best ? ch.best.cumulative : "0",
+            availableMicro: this.channelAvailable(ch, holds, ch.best).toString(),
+          }
+        : null,
+    };
+  }
+
+  private expired(h: StoredHold): boolean {
+    return this.now() - h.createdAt > this.holdTtl;
+  }
+
+  private async liveHolds(): Promise<StoredHold[]> {
+    return [...(await this.storage.list<StoredHold>({ prefix: HOLD })).values()].filter((h) => !this.expired(h));
+  }
+
+  private creditsAvailable(s: StoredState, holds: StoredHold[]): bigint {
+    const held = holds.filter((h) => h.source === "credits").reduce((n, h) => n + big(h.amount), 0n);
+    const left = big(s.creditsGranted) - big(s.creditsSpent) - held;
+    return left > 0n ? left : 0n;
+  }
+
+  private channelAvailable(ch: StoredChannel, holds: StoredHold[], best: ChannelVoucher | null): bigint {
+    // Operator mode spends up to the deposit (CUSP signs); session mode only up to what the buyer signed.
+    const cap = ch.kind === "operator" ? big(ch.deposit) : best ? big(best.cumulative) : 0n;
+    const held = holds.filter((h) => h.source === "channel" && h.channel === ch.address).reduce((n, h) => n + big(h.amount), 0n);
+    const left = cap - big(ch.spent) - held;
+    return left > 0n ? left : 0n;
+  }
+
+  /** A session voucher that verifies and does not go backwards becomes the best one. */
+  private acceptVoucher(ch: StoredChannel, v: ChannelVoucher): { ok: true; best: ChannelVoucher | null } | { ok: false; reason: string } {
+    const c = checkChannelVoucher(v, { channel: ch.address, signer: ch.signer, deposit: big(ch.deposit), nowSecs: Math.floor(this.now() / 1000) });
+    if (!c.ok) return c;
+    if (c.expiresAt !== 0n) return { ok: false, reason: "session vouchers must not expire (expiresAt 0): the settler may claim them at any time within the grace" };
+    if (c.cumulative < big(ch.spent)) return { ok: false, reason: `voucher cumulative ${c.cumulative} is below what was already served (${ch.spent}); sign at least that` };
+    if (ch.best && c.cumulative <= big(ch.best.cumulative)) return { ok: true, best: ch.best };
+    return { ok: true, best: { channel: v.channel, cumulative: c.cumulative.toString(), expiresAt: "0", signer: v.signer, signature: v.signature } };
+  }
+
+  private operatorKey(): Ed25519Seed {
+    if (!this.cfg.operatorKey) throw new Error("operator key not configured");
+    return this.cfg.operatorKey;
+  }
+
+  private toHold(s: StoredState, requestId: string, h: StoredHold): Hold {
+    return { requestId, account: s.accountId, mode: h.mode, amountMicro: h.amount, session: s.session, channel: h.channel };
+  }
+}
+
+function fromStoredCapture(requestId: string, c: StoredCapture, replay: boolean): CaptureResult {
+  return { ok: true, requestId, mode: c.mode, billedMicro: c.billed, channel: c.channel, cumulativeMicro: c.cumulative, capped: c.capped, replay, voucher: c.voucher };
+}
+
+function noFundsReason(available: bigint, needed: bigint, session = false): string {
+  const hint = session ? "sign a voucher with more headroom or top up the channel" : "top up your channel or open one";
+  return `this request can cost up to ${formatUsdc(needed)} test USDC and ${formatUsdc(available)} is available; ${hint}`;
+}

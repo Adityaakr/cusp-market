@@ -1,93 +1,157 @@
 /**
- * AccountLedger: one Durable Object per account. Holds the account's starter credits, its open holds and what it
- * has spent, so concurrent requests from one account cannot overspend. Every call is idempotent by request id.
+ * The payment Durable Objects.
+ *
+ * - `AccountLedger`: one per account (`idFromName(account)`) or per session channel (`idFromName("chan:" +
+ *   channel)`). It runs `ChannelSessionCore` on the object's own storage: starter credits, the operator-mode channel
+ *   or the session channel, holds, captures. Concurrent requests from one payer cannot overspend, and every call is
+ *   idempotent by request id.
+ * - `ProviderLedger`: one per provider authority (`idFromName(provider)`). It runs `ProviderLedgerCore`: what CUSP
+ *   owes the provider, and the router-key vouchers on its leg-2 channel.
+ *
+ * Keys come from Worker secrets: `OPERATOR_KEY` signs operator-mode vouchers, `ROUTER_KEY` signs leg-2 vouchers
+ * (both hex 32-byte ed25519 seeds; `GATEWAY_KEY` is the fallback on devnet until they are split).
  */
 import { DurableObject } from "cloudflare:workers";
 
-import type { BalanceView, Capture, Hold, HoldResult } from "./types";
+import { ChannelSessionCore, type AttachResult, type CaptureResult, type ChannelInfo } from "./channel-session";
+import { ProviderLedgerCore, type Leg2ChannelInfo, type Leg2Status, type LedgerSnapshot, type TopUpPlan } from "./provider-ledger";
+import type { PaymentStorage } from "./storage";
+import type { BalanceView, Capture, ChannelVoucher, Hold, HoldResult, QuoteResult, VoucherFrame } from "./types";
 
-interface HoldRow {
-  amount: string;
-  at: number;
+/** The Worker vars and secrets the payment objects read. */
+export interface PaymentsEnv {
+  GATEWAY_KEY?: string;
+  OPERATOR_KEY?: string;
+  ROUTER_KEY?: string;
+  /** Operator-mode deposit cap, micro-USDC (default 5 USDC). */
+  OPERATOR_DEPOSIT_CAP_MICRO?: string;
+  /** Leg-2 deposit cap per provider, micro-USDC (default 20 USDC). */
+  LEG2_MAX_DEPOSIT_MICRO?: string;
 }
 
-interface CaptureRow {
-  billed: string;
-  at: number;
+export function seedFromHex(hex: string | undefined, name: string): { seed: Uint8Array } | undefined {
+  if (!hex) return undefined;
+  if (!/^[0-9a-f]{64}$/i.test(hex)) throw new Error(`${name} must be 64 hex characters (a 32-byte ed25519 seed)`);
+  return { seed: Uint8Array.from(hex.match(/../g)!.map((h) => parseInt(h, 16))) };
 }
 
-const HOLD_TTL_MS = 15 * 60_000;
+const optBig = (s: string | undefined) => (s && /^\d+$/.test(s) ? BigInt(s) : undefined);
 
-export class AccountLedger extends DurableObject {
-  private async state(): Promise<{ credits: bigint; spent: bigint; starter: boolean }> {
-    const [credits, spent, starter] = await Promise.all([this.ctx.storage.get<string>("credits"), this.ctx.storage.get<string>("spent"), this.ctx.storage.get<boolean>("starter")]);
-    return { credits: BigInt(credits ?? "0"), spent: BigInt(spent ?? "0"), starter: !!starter };
+/** Durable Object storage as `PaymentStorage`. */
+export function doStorage(storage: DurableObjectStorage): PaymentStorage {
+  return {
+    get: <T>(key: string) => storage.get<T>(key),
+    put: <T>(key: string, value: T) => storage.put(key, value),
+    delete: (key: string) => storage.delete(key),
+    list: <T>(o: { prefix: string }) => storage.list<T>({ prefix: o.prefix }),
+  };
+}
+
+export class AccountLedger extends DurableObject<PaymentsEnv> {
+  private readonly core: ChannelSessionCore;
+
+  constructor(ctx: DurableObjectState, env: PaymentsEnv) {
+    super(ctx, env);
+    this.core = new ChannelSessionCore(doStorage(ctx.storage), {
+      operatorKey: seedFromHex(env.OPERATOR_KEY ?? env.GATEWAY_KEY, "OPERATOR_KEY"),
+      operatorDepositCapMicro: optBig(env.OPERATOR_DEPOSIT_CAP_MICRO),
+    });
   }
 
-  private async holds(): Promise<Map<string, HoldRow>> {
-    const m = await this.ctx.storage.list<HoldRow>({ prefix: "hold:" });
-    const now = Date.now();
-    const out = new Map<string, HoldRow>();
-    for (const [k, v] of m) {
-      if (now - v.at > HOLD_TTL_MS) await this.ctx.storage.delete(k);
-      else out.set(k.slice(5), v);
-    }
-    return out;
+  private async ready(account: string, session?: string): Promise<ChannelSessionCore> {
+    await this.core.ensure(account, session ?? `acct:${account}`);
+    return this.core;
   }
 
-  private async held(): Promise<bigint> {
-    let s = 0n;
-    for (const h of (await this.holds()).values()) s += BigInt(h.amount);
-    return s;
-  }
-
+  /** Grant the starter credits once (sign-in). */
   async grantStarter(account: string, amountMicro: string): Promise<BalanceView> {
-    const s = await this.state();
-    if (!s.starter) {
-      await this.ctx.storage.put({ credits: (s.credits + BigInt(amountMicro)).toString(), starter: true, account });
-    }
-    return this.view(account);
+    return (await this.ready(account)).grantStarter(amountMicro);
   }
 
   /** Test and admin top-up of credits (devnet test value only). */
   async addCredits(account: string, amountMicro: string): Promise<BalanceView> {
-    const s = await this.state();
-    await this.ctx.storage.put({ credits: (s.credits + BigInt(amountMicro)).toString(), account });
-    return this.view(account);
+    return (await this.ready(account)).grantCredits(amountMicro);
   }
 
-  async hold(account: string, requestId: string, amountMicro: string): Promise<HoldResult> {
-    const existing = await this.ctx.storage.get<HoldRow>(`hold:${requestId}`);
-    if (existing) return { ok: true, hold: { requestId, account, mode: "credits", amountMicro: existing.amount } };
-    const s = await this.state();
-    const available = s.credits - (await this.held());
-    const need = BigInt(amountMicro);
-    if (available < need) return { ok: false, availableMicro: (available < 0n ? 0n : available).toString(), neededMicro: need.toString() };
-    await this.ctx.storage.put(`hold:${requestId}`, { amount: amountMicro, at: Date.now() } satisfies HoldRow);
-    return { ok: true, hold: { requestId, account, mode: "credits", amountMicro } };
+  async quote(account: string, amountMicro: string, opts: { session?: string; voucher?: ChannelVoucher | null } = {}): Promise<QuoteResult> {
+    return (await this.ready(account, opts.session)).quote(amountMicro, opts.voucher ?? null);
   }
 
-  /** Bill the actual cost against the hold. Usage above the hold is billed up to what the account still has. */
+  /** Reserve the worst case. Session mode passes the channel's session key and the request's voucher. */
+  async hold(account: string, requestId: string, amountMicro: string, opts: { session?: string; voucher?: ChannelVoucher | null } = {}): Promise<HoldResult> {
+    return (await this.ready(account, opts.session)).hold(requestId, amountMicro, opts.voucher ?? null);
+  }
+
+  /** Bill the actual cost (at most the hold). Replaying a capture returns the first one. */
   async capture(hold: Hold, actualMicro: string): Promise<Capture> {
-    const done = await this.ctx.storage.get<CaptureRow>(`cap:${hold.requestId}`);
-    if (done) return { requestId: hold.requestId, billedMicro: done.billed, mode: "credits", channel: null, cumulativeMicro: null };
-    const s = await this.state();
-    const row = await this.ctx.storage.get<HoldRow>(`hold:${hold.requestId}`);
-    const otherHeld = (await this.held()) - BigInt(row?.amount ?? "0");
-    const room = s.credits - otherHeld;
-    let billed = BigInt(actualMicro);
-    if (billed > room) billed = room > 0n ? room : 0n;
-    await this.ctx.storage.delete(`hold:${hold.requestId}`);
-    await this.ctx.storage.put({ credits: (s.credits - billed).toString(), spent: (s.spent + billed).toString(), [`cap:${hold.requestId}`]: { billed: billed.toString(), at: Date.now() } satisfies CaptureRow });
-    return { requestId: hold.requestId, billedMicro: billed.toString(), mode: "credits", channel: null, cumulativeMicro: null };
+    const r: CaptureResult = await (await this.ready(hold.account, hold.session)).capture(hold.requestId, actualMicro);
+    if (!r.ok) {
+      // Nothing to bill: the hold was released or expired. Billing 0 is the safe answer for the buyer.
+      return { requestId: hold.requestId, billedMicro: "0", mode: hold.mode, channel: hold.channel ?? null, cumulativeMicro: null, capped: false, replay: false };
+    }
+    const { ok: _ok, ...capture } = r;
+    return capture;
   }
 
   async release(hold: Hold): Promise<void> {
-    await this.ctx.storage.delete(`hold:${hold.requestId}`);
+    await (await this.ready(hold.account, hold.session)).release(hold.requestId);
   }
 
-  async view(account: string): Promise<BalanceView> {
-    const s = await this.state();
-    return { account, creditsMicro: s.credits.toString(), heldMicro: (await this.held()).toString(), spentMicro: s.spent.toString(), starterGranted: s.starter };
+  async view(account: string, session?: string): Promise<BalanceView> {
+    return (await this.ready(account, session)).view();
+  }
+
+  /** Attach an admitted channel, or refresh it from chain (top-up, settled watermark, closing). */
+  async attachChannel(account: string, info: ChannelInfo, session?: string): Promise<AttachResult> {
+    return (await this.ready(account, session)).attachChannel(info);
+  }
+
+  async bestVoucher(account: string, session?: string): Promise<ChannelVoucher | null> {
+    return (await this.ready(account, session)).bestVoucher();
+  }
+}
+
+export class ProviderLedger extends DurableObject<PaymentsEnv> {
+  private readonly core: ProviderLedgerCore;
+
+  constructor(ctx: DurableObjectState, env: PaymentsEnv) {
+    super(ctx, env);
+    const routerKey = seedFromHex(env.ROUTER_KEY ?? env.GATEWAY_KEY, "ROUTER_KEY");
+    if (!routerKey) throw new Error("ProviderLedger needs ROUTER_KEY (or GATEWAY_KEY on devnet)");
+    this.core = new ProviderLedgerCore(doStorage(ctx.storage), { routerKey, maxDepositMicro: optBig(env.LEG2_MAX_DEPOSIT_MICRO) });
+  }
+
+  private async ready(provider: string): Promise<ProviderLedgerCore> {
+    await this.core.ensure(provider);
+    return this.core;
+  }
+
+  /** Credit a checked response; returns the voucher frame to push to the node, if any. */
+  async credit(provider: string, requestId: string, amountMicro: string): Promise<VoucherFrame | null> {
+    return (await (await this.ready(provider)).credit(requestId, amountMicro)).voucher;
+  }
+
+  async withhold(provider: string, requestId: string, amountMicro: string, reason: string): Promise<boolean> {
+    return (await (await this.ready(provider)).withhold(requestId, amountMicro, reason)).withheld;
+  }
+
+  async latest(provider: string): Promise<VoucherFrame | null> {
+    return (await this.ready(provider)).latest();
+  }
+
+  async snapshot(provider: string): Promise<LedgerSnapshot> {
+    return (await this.ready(provider)).snapshot();
+  }
+
+  async attachChannel(provider: string, info: Leg2ChannelInfo): Promise<{ ok: true; voucher: VoucherFrame | null } | { ok: false; reason: string }> {
+    return (await this.ready(provider)).attachChannel(info);
+  }
+
+  async markChannel(provider: string, status: Leg2Status, settledMicro?: string): Promise<void> {
+    return (await this.ready(provider)).markChannel(status, settledMicro);
+  }
+
+  async topUpPlan(provider: string): Promise<TopUpPlan> {
+    return (await this.ready(provider)).topUpPlan();
   }
 }

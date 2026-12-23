@@ -1,16 +1,42 @@
 /**
- * The payment engine interface the gateway core calls (docs/spec.md section 7). Lane M (payments) owns this
- * directory: the first implementation here is the `credits` mode only; operator, session, x402 and MPP modes and the
- * leg-2 provider channels plug in behind the same calls.
+ * The payment engine's contract with the rest of `api/` (docs/spec.md section 7). Lane M (payments) owns this
+ * directory. Money crosses Durable Object RPC as decimal strings of micro-USDC.
+ *
+ * The gateway resolves who pays, reserves the worst case before routing (`hold`), bills the actual cost after the
+ * receipt (`capture`) or nothing on failure (`release`), and pushes the provider's leg-2 voucher to its node
+ * (`creditProvider`).
  */
 import type { SignedReceiptV1 } from "@cusp/sdk/receipt-v1";
 import type { VoucherFrame } from "@cusp/sdk/node-protocol";
 
+export type { SignedReceiptV1, VoucherFrame };
+
+/** How a request is paid (docs/spec.md section 7). */
 export type PaymentMode = "credits" | "operator" | "session" | "x402" | "mpp";
 
+/** A Foundation channel voucher as it travels in JSON: `x-cusp-voucher`, `voucher` frames, settler input. */
+export interface ChannelVoucher {
+  /** Channel PDA, base58. */
+  channel: string;
+  /** Cumulative base units (micro-USDC), decimal string. */
+  cumulative: string;
+  /** Unix seconds as a decimal string; "0" means it never expires. */
+  expiresAt: string;
+  /** The channel's `authorized_signer`, base58. */
+  signer: string;
+  /** Hex ed25519 signature over the 50-byte voucher payload. */
+  signature: string;
+}
+
+/**
+ * Who pays for a request. One `ChannelSession` (the `AccountLedger` Durable Object) holds one account (credits and
+ * its operator-mode channel) or one session-mode channel; `sessionKeyOf` names it.
+ */
 export interface AccountRef {
   /** Account id: the wallet pubkey for wallet accounts. */
   id: string;
+  /** Session mode only: the buyer's channel (`x-cusp-channel`) and the voucher sent with this request (`x-cusp-voucher`). */
+  session?: { channel: string; voucher: ChannelVoucher | null };
 }
 
 export interface Hold {
@@ -18,9 +44,17 @@ export interface Hold {
   account: string;
   mode: PaymentMode;
   amountMicro: string;
+  /** The `ChannelSession` that holds it; `acct:<id>` or `chan:<channel>`. Absent means `acct:<account>`. */
+  session?: string;
+  /** Channel modes: the leg-1 channel the hold is on. */
+  channel?: string | null;
 }
 
-export type HoldResult = { ok: true; hold: Hold } | { ok: false; availableMicro: string; neededMicro: string };
+export type HoldCode = "payment_required" | "invalid_voucher" | "channel_closing" | "request_done" | "unknown_channel" | "channel_refused";
+
+export type HoldResult =
+  | { ok: true; hold: Hold }
+  | { ok: false; availableMicro: string; neededMicro: string; code?: HoldCode; reason?: string };
 
 export interface Capture {
   requestId: string;
@@ -29,6 +63,24 @@ export interface Capture {
   /** Set for channel modes: the leg-1 channel and the cumulative amount now owed on it. */
   channel: string | null;
   cumulativeMicro: string | null;
+  /** True when the actual cost was above the hold and was cut to it (max_tokens leaked: log it). */
+  capped?: boolean;
+  /** True when this requestId was already captured and nothing changed. */
+  replay?: boolean;
+  /** Operator mode: the cumulative voucher CUSP's operator key signed after this capture. */
+  voucher?: ChannelVoucher | null;
+}
+
+export interface ChannelView {
+  address: string;
+  kind: "operator" | "session";
+  status: "open" | "closing" | "closed";
+  depositMicro: string;
+  spentMicro: string;
+  settledMicro: string;
+  /** The highest signed cumulative: what the buyer signed (session) or what CUSP signed (operator). */
+  voucherMicro: string;
+  availableMicro: string;
 }
 
 export interface BalanceView {
@@ -37,6 +89,14 @@ export interface BalanceView {
   heldMicro: string;
   spentMicro: string;
   starterGranted: boolean;
+  channel?: ChannelView | null;
+}
+
+export interface QuoteResult {
+  ok: boolean;
+  mode: PaymentMode | null;
+  availableMicro: string;
+  reason?: string;
 }
 
 export interface PaymentEngine {
@@ -44,4 +104,16 @@ export interface PaymentEngine {
   capture(hold: Hold, actualMicro: bigint, receipt: SignedReceiptV1): Promise<Capture>;
   release(hold: Hold): Promise<void>;
   creditProvider(provider: string, amountMicro: bigint, requestId: string): Promise<VoucherFrame | null>;
+}
+
+/** A request the engine refuses for a reason other than balance: unknown hold, receipt mismatch, refused channel. */
+export class PaymentError extends Error {
+  readonly status: number;
+  readonly code: string;
+  constructor(code: string, message: string, status = 400) {
+    super(message);
+    this.name = "PaymentError";
+    this.code = code;
+    this.status = status;
+  }
 }
