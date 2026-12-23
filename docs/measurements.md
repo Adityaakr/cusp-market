@@ -56,10 +56,6 @@ What this says:
 - **Real fp8 (W8A8).** fp8 on H100 or Ada also quantizes activations and uses different kernels, so a weights-only simulation would be a lower bound on the drift. The real measurement needs an fp8-capable GPU under vLLM or SGLang, with the BF16 reference on the same GPU type, which is finding 1 again.
 - **Larger k and more prompts.** 24 canaries put wide error bars on these rates. A production canary set should be a few hundred prompts, sampled per check.
 
-## K11 time-lock spike
-
-See [spikes/k11-tlock.md](spikes/k11-tlock.md). drand tlock works in Node and in the browser. Sealing a bid takes 18-58 ms (median, Node and Chrome). Opening a past round takes 0.1-0.3 s, including the beacon fetch. The ciphertext is 710 bytes armored for the 113-byte reveal payload. Use the first round **at or after** `commit_end` plus a clock margin, not tlock's `roundAt`.
-
 ## Reproducing
 
 ```
