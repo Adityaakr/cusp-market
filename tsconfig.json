@@ -40,8 +40,9 @@
     "protocol",
     "sdk",
     "gateway",
-    "indexer",
     "agents",
-    "spikes"
+    "api",
+    "node",
+    "verifier"
   ]
 }
