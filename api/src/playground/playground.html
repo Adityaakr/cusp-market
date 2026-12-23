@@ -1,0 +1,291 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CUSP gateway · playground</title>
+<style>
+  :root { --bg:#0b0c0e; --panel:#131418; --line:#24262c; --text:#e8e9ec; --dim:#8b8f98; --ok:#3fcf8e; --bad:#ff6b6b; --accent:#9b8cff; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font:14px/1.5 ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif; }
+  header { display:flex; gap:16px; align-items:baseline; padding:18px 24px; border-bottom:1px solid var(--line); flex-wrap:wrap; }
+  header h1 { font-size:16px; margin:0; letter-spacing:.02em; }
+  header .tag { color:var(--dim); font-size:12px; }
+  #status-pill { margin-left:auto; font-size:12px; padding:2px 10px; border-radius:999px; border:1px solid var(--line); color:var(--dim); }
+  #status-pill.operational { color:var(--ok); border-color:#1f5f45; }
+  #status-pill.degraded { color:#f5c451; border-color:#6b5520; }
+  main { display:grid; grid-template-columns:minmax(0,1.35fr) minmax(0,1fr); gap:20px; padding:20px 24px; max-width:1400px; }
+  @media (max-width: 960px) { main { grid-template-columns:minmax(0,1fr); } }
+  section { background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:16px; min-width:0; }
+  h2 { font-size:12px; text-transform:uppercase; letter-spacing:.08em; color:var(--dim); margin:0 0 12px; font-weight:600; }
+  label { display:block; font-size:12px; color:var(--dim); margin:10px 0 4px; }
+  input, select, textarea { width:100%; background:#0e0f12; color:var(--text); border:1px solid var(--line); border-radius:6px; padding:8px 10px; font:inherit; }
+  textarea { min-height:84px; resize:vertical; }
+  .row { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:10px; }
+  .keyrow { display:flex; gap:8px; } .keyrow input { flex:1; min-width:0; }
+  button { background:var(--accent); color:#0b0c0e; border:0; border-radius:6px; padding:8px 14px; font:inherit; font-weight:600; cursor:pointer; white-space:nowrap; }
+  button.ghost { background:transparent; color:var(--text); border:1px solid var(--line); font-weight:500; }
+  button:disabled { opacity:.5; cursor:default; }
+  #answer { white-space:pre-wrap; min-height:72px; padding:12px; background:#0e0f12; border:1px solid var(--line); border-radius:6px; margin-top:14px; overflow-wrap:anywhere; }
+  #answer .think { color:var(--dim); font-style:italic; }
+  .meta { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:10px; margin-top:14px; }
+  .meta div { background:#0e0f12; border:1px solid var(--line); border-radius:6px; padding:8px 10px; min-width:0; }
+  .meta b { display:block; font-size:11px; color:var(--dim); font-weight:500; }
+  .meta span { overflow-wrap:anywhere; }
+  ul.checks { list-style:none; padding:0; margin:10px 0 0; display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:4px 14px; }
+  ul.checks li { font-size:13px; overflow-wrap:anywhere; } .ok { color:var(--ok); } .bad { color:var(--bad); }
+  details { margin-top:12px; } summary { cursor:pointer; color:var(--dim); font-size:12px; }
+  pre { background:#0e0f12; border:1px solid var(--line); border-radius:6px; padding:10px; overflow:auto; font-size:12px; max-height:360px; }
+  table { width:100%; border-collapse:collapse; font-size:13px; table-layout:fixed; }
+  th { text-align:left; color:var(--dim); font-weight:500; font-size:11px; padding:6px 4px; border-bottom:1px solid var(--line); }
+  td { padding:7px 4px; border-bottom:1px solid var(--line); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .muted { color:var(--dim); font-size:12px; }
+  .err { color:var(--bad); margin-top:10px; white-space:pre-wrap; overflow-wrap:anywhere; }
+  code { font-family:ui-monospace,SFMono-Regular,Menlo,monospace; font-size:12px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>CUSP gateway</h1>
+  <span class="tag">Open inference marketplace · devnet, test credits only</span>
+  <span id="status-pill">checking…</span>
+</header>
+<main>
+  <div style="display:grid; gap:20px; min-width:0">
+    <section>
+      <h2>Try a request</h2>
+      <label for="key">API key or session</label>
+      <div class="keyrow">
+        <input id="key" placeholder="cusp_sk_…" autocomplete="off" spellcheck="false">
+        <button class="ghost" id="signin" title="Sign a message with a Solana wallet (Phantom, Solflare, Backpack). Grants starter test credits.">Sign in with wallet</button>
+      </div>
+      <div class="row">
+        <div><label for="model">Model</label><select id="model"></select></div>
+        <div><label for="sort">Provider order</label>
+          <select id="sort"><option value="">balanced (default)</option><option value="price">cheapest first</option><option value="throughput">fastest output</option><option value="latency">lowest latency</option></select></div>
+        <div><label for="max">Max tokens</label><input id="max" type="number" value="256" min="1" max="16384"></div>
+      </div>
+      <label for="prompt">Prompt</label>
+      <textarea id="prompt">In two sentences, what does it mean for an AI answer to come with a signed receipt? /no_think</textarea>
+      <div style="display:flex; gap:10px; margin-top:12px; align-items:center">
+        <button id="send">Send</button>
+        <button class="ghost" id="curl">Copy as curl</button>
+        <span class="muted" id="hint"></span>
+      </div>
+      <div id="answer" class="muted">The answer streams here.</div>
+      <div id="error" class="err"></div>
+    </section>
+    <section id="receipt-panel" hidden>
+      <h2>Receipt</h2>
+      <div class="meta">
+        <div><b>Provider</b><span id="m-provider"></span></div>
+        <div><b>Cost (test USDC)</b><span id="m-cost"></span></div>
+        <div><b>Tier</b><span id="m-tier"></span></div>
+        <div><b>Tokens in / out</b><span id="m-tokens"></span></div>
+      </div>
+      <p class="muted" style="margin:12px 0 0">The serving node signed what it ran: the model and weights manifest it claims, a hash of your request, a hash of the answer and the token counts. The gateway checked that against the bytes it relayed before billing and countersigned. Your browser re-checks both signatures below. <em>Signed</em> means the node is accountable for its claim; it does not by itself prove which weights ran (audits and re-execution do that).</p>
+      <ul class="checks" id="checks"></ul>
+      <details><summary>Signed receipt and countersignature</summary><pre id="receipt-json"></pre></details>
+    </section>
+  </div>
+  <div style="display:grid; gap:20px; align-content:start; min-width:0">
+    <section>
+      <h2>Live providers for <span id="ep-model"></span></h2>
+      <table><thead><tr><th style="width:26%">Provider</th><th>Operator</th><th>Price in / out per 1M</th><th>Tier</th><th>TTFT</th><th>State</th></tr></thead><tbody id="endpoints"></tbody></table>
+      <p class="muted">Anyone can run a node: it dials out to the gateway, so there is no port to open. Unregistered nodes are listed but receive only test traffic until they register and stake.</p>
+    </section>
+    <section>
+      <h2>Account</h2>
+      <div id="account" class="muted">Add a key to see your balance and recent requests.</div>
+    </section>
+    <section>
+      <h2>Use it from code</h2>
+      <pre id="snippet"></pre>
+    </section>
+  </div>
+</main>
+<script>
+const BASE = location.origin + "/v1";
+const $ = (id) => document.getElementById(id);
+const keyInput = $("key");
+// A key can arrive in the URL fragment (never sent to the server), e.g. from `npm run dev:stack`; keep it and clear the address bar.
+if (location.hash.startsWith("#key=")) { localStorage.setItem("cusp.key", decodeURIComponent(location.hash.slice(5))); history.replaceState(null, "", location.pathname); }
+keyInput.value = localStorage.getItem("cusp.key") || "";
+keyInput.addEventListener("change", () => { localStorage.setItem("cusp.key", keyInput.value.trim()); loadAccount(); });
+
+const usdc = (micro) => (Number(micro) / 1e6).toFixed(6).replace(/0+$/, "").replace(/\.$/, "") || "0";
+const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+
+async function api(path, init = {}) {
+  const headers = { "content-type": "application/json", ...(init.headers || {}) };
+  const key = keyInput.value.trim();
+  if (key && !headers.authorization) headers.authorization = "Bearer " + key;
+  const r = await fetch(BASE + path, { ...init, headers });
+  if (!r.ok) { const b = await r.json().catch(() => ({})); throw new Error((b.error && b.error.message) || ("HTTP " + r.status)); }
+  return r;
+}
+
+async function loadStatus() {
+  try {
+    const s = await (await fetch(BASE + "/status")).json();
+    const pill = $("status-pill");
+    pill.textContent = s.status + " · " + s.models.filter((m) => m.endpoints > 0).length + " model(s) live";
+    pill.className = s.status;
+  } catch { $("status-pill").textContent = "unreachable"; }
+}
+
+async function loadModels() {
+  const { data } = await (await fetch(BASE + "/models")).json();
+  const sel = $("model");
+  sel.innerHTML = data.map((m) => '<option value="' + esc(m.id) + '">' + esc(m.id) + (m.cusp.endpoints ? " · " + m.cusp.endpoints + " live" : " · offline") + "</option>").join("");
+  const live = data.find((m) => m.cusp.endpoints > 0);
+  if (live) sel.value = live.id;
+  sel.addEventListener("change", () => { loadEndpoints(); snippet(); });
+  loadEndpoints(); snippet();
+}
+
+async function loadEndpoints() {
+  const id = $("model").value;
+  $("ep-model").textContent = id;
+  const { data } = await (await fetch(BASE + "/models/" + id + "/endpoints")).json();
+  $("endpoints").innerHTML = data.length ? data.map((e) =>
+    "<tr><td title='" + esc(e.provider) + "'>" + esc(e.name) + "</td><td>" + esc(e.operator) + "</td><td>" +
+    (e.pricing ? "$" + e.pricing.prompt + " / $" + e.pricing.completion : "—") + "</td><td>" + esc(e.tier) + "</td><td>" +
+    (e.ttft_p50_ms ? e.ttft_p50_ms + " ms" : "—") + "</td><td class='" + (e.routable ? "ok" : "muted") + "'>" + (e.routable ? "serving" : esc(e.reason || "not routable")) + "</td></tr>"
+  ).join("") : "<tr><td colspan='6' class='muted'>No node is serving this model right now.</td></tr>";
+}
+
+async function loadAccount() {
+  if (!keyInput.value.trim()) return;
+  try {
+    const a = await (await api("/account")).json();
+    const u = await (await api("/account/usage?limit=5")).json();
+    $("account").innerHTML = "<div>Account <code>" + esc(a.account.slice(0, 6) + "…" + a.account.slice(-4)) + "</code> · balance <b>" + usdc(a.balance.creditsMicro) + "</b> test USDC · spent " + usdc(a.balance.spentMicro) + "</div>" +
+      (u.data.length ? "<table style='margin-top:8px'><thead><tr><th>Request</th><th>Model</th><th>Status</th><th>Cost</th></tr></thead><tbody>" + u.data.map((r) =>
+        "<tr><td><code>" + esc(r.id.slice(-8)) + "</code></td><td>" + esc(r.model) + "</td><td class='" + (r.status === "ok" ? "ok" : "bad") + "'>" + esc(r.status) + "</td><td>" + usdc(r.billed_micro) + "</td></tr>").join("") + "</tbody></table>" : "");
+  } catch (e) { $("account").textContent = e.message; }
+}
+
+function body() {
+  const b = { model: $("model").value, messages: [{ role: "user", content: $("prompt").value }], stream: true, max_tokens: Number($("max").value) || 256 };
+  if ($("sort").value) b.provider = { sort: $("sort").value };
+  return b;
+}
+
+function snippet() {
+  $("snippet").textContent =
+`from openai import OpenAI
+
+client = OpenAI(base_url="${BASE}", api_key="cusp_sk_...")
+r = client.chat.completions.create(
+    model="${$("model").value}",
+    messages=[{"role": "user", "content": "Hello"}],
+    extra_body={"provider": {"sort": "price"}},
+)
+print(r.choices[0].message.content)
+print(r.model_extra["cusp"]["receipt"])  # signed by the node`;
+}
+
+$("curl").addEventListener("click", () => {
+  const cmd = "curl -N " + BASE + "/chat/completions -H 'authorization: Bearer $CUSP_KEY' -H 'content-type: application/json' -d '" + JSON.stringify(body()).replace(/'/g, "'\\''") + "'";
+  navigator.clipboard.writeText(cmd); $("hint").textContent = "copied";
+  setTimeout(() => ($("hint").textContent = ""), 1500);
+});
+
+/* ---- receipt checks in the browser (Web Crypto Ed25519) ---- */
+const ALPHABET = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
+function b58decode(s) {
+  let n = 0n; for (const c of s) { const i = ALPHABET.indexOf(c); if (i < 0) throw new Error("bad base58"); n = n * 58n + BigInt(i); }
+  const out = []; while (n > 0n) { out.unshift(Number(n % 256n)); n /= 256n; }
+  for (const c of s) { if (c !== "1") break; out.unshift(0); }
+  return new Uint8Array(out);
+}
+const hexBytes = (h) => new Uint8Array(h.match(/../g).map((x) => parseInt(x, 16)));
+const canon = (v) => v === null || typeof v !== "object" ? JSON.stringify(v) : Array.isArray(v) ? "[" + v.map(canon).join(",") + "]" :
+  "{" + Object.keys(v).filter((k) => v[k] !== undefined).sort().map((k) => JSON.stringify(k) + ":" + canon(v[k])).join(",") + "}";
+async function edVerify(signerB58, sigHex, message) {
+  const key = await crypto.subtle.importKey("raw", b58decode(signerB58), { name: "Ed25519" }, false, ["verify"]);
+  return crypto.subtle.verify({ name: "Ed25519" }, key, hexBytes(sigHex), new TextEncoder().encode(message));
+}
+async function sha256hex(s) { return [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s)))].map((b) => b.toString(16).padStart(2, "0")).join(""); }
+
+async function browserChecks(meta) {
+  const out = [];
+  if (!meta.receipt) return out;
+  const msg = "cusp.receipt.v1\n" + canon(meta.receipt.receipt);
+  try { out.push({ name: "node signature (your browser)", ok: await edVerify(meta.receipt.receipt.signer, meta.receipt.signature, msg) }); }
+  catch (e) { out.push({ name: "node signature (your browser): " + e.message, ok: false }); }
+  if (meta.countersignature) {
+    const { signature, ...fields } = meta.countersignature;
+    try { out.push({ name: "gateway countersignature (your browser)", ok: await edVerify(fields.signer, signature, "cusp.countersign.v1\n" + canon(fields)) }); }
+    catch (e) { out.push({ name: "gateway countersignature (your browser): " + e.message, ok: false }); }
+    out.push({ name: "countersignature covers this receipt", ok: (await sha256hex(msg)) === fields.receiptHash });
+  }
+  return out;
+}
+
+/* ---- send ---- */
+$("send").addEventListener("click", async () => {
+  $("error").textContent = ""; $("receipt-panel").hidden = true;
+  const ans = $("answer"); ans.className = ""; ans.textContent = "";
+  const btn = $("send"); btn.disabled = true;
+  const t0 = performance.now(); let first = 0, text = "", think = "", meta = null;
+  try {
+    const r = await api("/chat/completions", { method: "POST", body: JSON.stringify(body()) });
+    const reader = r.body.getReader(); const dec = new TextDecoder(); let buf = "";
+    for (;;) {
+      const { value, done } = await reader.read(); if (done) break;
+      buf += dec.decode(value, { stream: true });
+      let i; while ((i = buf.indexOf("\n\n")) >= 0) {
+        const line = buf.slice(0, i).trim(); buf = buf.slice(i + 2);
+        if (!line.startsWith("data:")) continue;
+        const d = line.slice(5).trim(); if (d === "[DONE]") continue;
+        const c = JSON.parse(d);
+        if (c.cusp) meta = c.cusp;
+        const delta = (c.choices && c.choices[0] && c.choices[0].delta) || {};
+        if (delta.content || delta.reasoning_content) { if (!first) first = performance.now() - t0; }
+        text += delta.content || ""; think += delta.reasoning_content || delta.reasoning || "";
+        ans.innerHTML = (think ? "<div class='think'>" + esc(think) + "</div>" : "") + esc(text);
+      }
+    }
+    $("hint").textContent = "first token " + Math.round(first) + " ms · total " + Math.round(performance.now() - t0) + " ms";
+    if (meta) await showReceipt(meta);
+  } catch (e) { $("error").textContent = e.message; }
+  btn.disabled = false; loadAccount(); loadEndpoints();
+});
+
+async function showReceipt(meta) {
+  const rc = meta.receipt && meta.receipt.receipt;
+  $("m-provider").textContent = rc ? rc.provider.slice(0, 4) + "…" + rc.provider.slice(-4) + " · " + (rc.gpuClass || rc.engine) : meta.provider;
+  $("m-cost").textContent = usdc(meta.costMicro);
+  $("m-tier").textContent = meta.tier;
+  $("m-tokens").textContent = rc ? rc.promptTokens + " / " + rc.completionTokens : "—";
+  const all = [...meta.checks.map((c) => ({ ...c, name: c.name + " (gateway)" })), ...(await browserChecks(meta))];
+  $("checks").innerHTML = all.map((c) => "<li class='" + (c.ok ? "ok" : "bad") + "'>" + (c.ok ? "✓ " : "✗ ") + esc(c.name) + "</li>").join("");
+  $("receipt-json").textContent = JSON.stringify({ receipt: meta.receipt, countersignature: meta.countersignature }, null, 2);
+  $("receipt-panel").hidden = false;
+}
+
+/* ---- wallet sign-in ---- */
+$("signin").addEventListener("click", async () => {
+  $("error").textContent = "";
+  const w = (window.phantom && window.phantom.solana) || window.solflare || window.backpack || window.solana;
+  if (!w) { $("error").textContent = "No Solana wallet found in this browser. Install Phantom, Solflare or Backpack, or paste an API key."; return; }
+  try {
+    const { publicKey } = await w.connect();
+    const wallet = publicKey.toString();
+    const ch = await (await fetch(BASE + "/auth/challenge", { method: "POST", body: JSON.stringify({ wallet }) })).json();
+    const signed = await w.signMessage(new TextEncoder().encode(ch.message), "utf8");
+    const sig = [...(signed.signature || signed)].map((b) => b.toString(16).padStart(2, "0")).join("");
+    const v = await (await fetch(BASE + "/auth/verify", { method: "POST", body: JSON.stringify({ message: ch.message, token: ch.token, signature: sig }) })).json();
+    if (!v.session) throw new Error((v.error && v.error.message) || "sign-in failed");
+    const k = await (await fetch(BASE + "/keys", { method: "POST", headers: { authorization: "Bearer " + v.session }, body: JSON.stringify({ name: "playground" }) })).json();
+    keyInput.value = k.key; localStorage.setItem("cusp.key", k.key); loadAccount();
+  } catch (e) { $("error").textContent = e.message; }
+});
+
+loadStatus(); loadModels(); loadAccount();
+setInterval(() => { loadStatus(); loadEndpoints(); }, 15000);
+</script>
+</body>
+</html>

@@ -16,6 +16,7 @@ import { fees as feesOf, houseProviders, type Env } from "./env";
 import { ApiError, badRequest, errorResponse, noProvider, notFound, paymentRequired, rateLimited, unauthorized } from "./errors";
 import { randomU32, ulid } from "./ids";
 import type { ServeInput } from "./node/connection";
+import playground from "./playground/playground.html";
 import { displayPrice, worstCase } from "./pricing";
 import { routeEndpoints } from "./routing/route";
 
@@ -36,13 +37,18 @@ app.onError((err, c) => {
 
 const micro = (v: bigint | string) => (Number(v) / 1e6).toFixed(6).replace(/0+$/, "").replace(/\.$/, "");
 
+app.get("/playground", (c) => c.html(playground));
+
 app.get("/", (c) =>
-  c.json({
+  (c.req.header("accept") ?? "").includes("text/html")
+    ? c.html(playground)
+    : c.json({
     name: "CUSP gateway",
     cluster: c.env.CLUSTER ?? "devnet",
     note: "Devnet: test tokens only. Named verifiers check models off chain; Solana holds identity, stake, evidence and payments.",
     docs: "https://github.com/Adityaakr/cusp-market/blob/main/docs/spec.md",
     openai_base_url: new URL("/v1", c.req.url).toString(),
+    playground: new URL("/playground", c.req.url).toString(),
   }),
 );
 
