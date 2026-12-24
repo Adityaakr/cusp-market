@@ -17,7 +17,7 @@ import { terminalUi, type Ui } from "../../install/src/ui";
 import { findGpu, GPUS, listPrice, LIST_PRICES, PRICES_AS_OF, PROVIDERS, type Gpu, type ProviderId } from "./gpus";
 import { CloudError, redact, type CloudProvider, type Ctx } from "./provider";
 import { CLOUDS } from "./providers";
-import { buildSpec, type LaunchSpec } from "./spec";
+import { buildSpec, GPU_IMAGE, type LaunchSpec } from "./spec";
 import { DEFAULT_CONTEXT, sizeFor } from "./sizing";
 
 export const CLOUD_HELP = `cusp-node cloud: run a CUSP provider node on a rented GPU (devnet)
@@ -34,7 +34,7 @@ export const CLOUD_HELP = `cusp-node cloud: run a CUSP provider node on a rented
 up options
   --model M        catalogue model (default: the largest launch model that fits)
   --wallet PUBKEY  your provider wallet's public key (default: this computer's node)
-  --image REF      the GPU image to run (or $CUSP_GPU_IMAGE); build it from node/cloud/docker
+  --image REF      your own build of the GPU image (or $CUSP_GPU_IMAGE; default ${GPU_IMAGE})
   --name NAME      default cusp-<model>-<gpu>
   --count N        start N nodes, one GPU and one receipt key each
   --gpus N         split one model over 2, 4 or 8 GPUs (Runpod and Modal), only for a model that needs it
@@ -172,8 +172,7 @@ async function up(d: Deps, args: Args): Promise<number> {
   const wallet = args.get("wallet") ?? d.localWallet() ?? (dry ? "YOUR_PROVIDER_WALLET_PUBLIC_KEY" : undefined);
   if (!wallet) throw new Error("--wallet: your provider wallet's public key (or run `cusp-node init` here first)");
   if (!dry && !/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(wallet)) throw new Error("--wallet must be a public key, not a key file");
-  const image = args.get("image") ?? ctx.env.CUSP_GPU_IMAGE ?? (dry ? "registry.example/cusp-gpu-node:latest" : undefined);
-  if (!image) throw new Error("--image: no public GPU image is published yet. Build node/cloud/docker, push it to a registry the provider can pull from, and pass its name");
+  const image = args.get("image") ?? ctx.env.CUSP_GPU_IMAGE ?? GPU_IMAGE;
 
   const base = args.get("name") ?? `cusp-${model.split("/")[1]!.replace(/[^a-z0-9]+/g, "-")}-${gpu.id}`.slice(0, 38).replace(/-+$/, "");
   const names = count === 1 ? [base] : Array.from({ length: count }, (_, i) => `${base}-${i + 1}`);

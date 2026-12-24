@@ -13,9 +13,9 @@ receiptKeys:
 replicaCount: 1
 
 image:
-  # The GPU image (node/cloud/docker) in a registry your cluster can pull from. Required.
-  repository: ""
-  tag: ""
+  # The GPU image (node/cloud/docker).
+  repository: ghcr.io/adityaakr/cusp-node
+  tag: 0.1.0-cuda
   # Pin the exact build with a digest (sha256:...); it wins over the tag.
   digest: ""
   pullPolicy: IfNotPresent

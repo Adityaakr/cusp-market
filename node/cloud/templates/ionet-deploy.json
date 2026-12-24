@@ -21,6 +21,6 @@
     }
   },
   "registry_config": {
-    "image_url": "registry.example/cusp-gpu-node:latest"
+    "image_url": "ghcr.io/adityaakr/cusp-node:0.1.0-cuda"
   }
 }

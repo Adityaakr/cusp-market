@@ -4,7 +4,7 @@
  *
  *   npm run --prefix node/cloud generate
  */
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -12,10 +12,9 @@ import { CATALOG } from "../../install/src/models";
 import { GPUS, PROVIDERS, type ProviderId } from "./gpus";
 import { CLOUDS } from "./providers";
 import { sizeFor } from "./sizing";
-import { buildSpec } from "./spec";
+import { buildSpec, GPU_IMAGE } from "./spec";
 import { userData } from "./userdata";
 
-const IMAGE = "registry.example/cusp-gpu-node:latest";
 const WALLET = "YOUR_PROVIDER_WALLET_PUBLIC_KEY";
 
 /** The setup script as a Terraform template. Terraform's own markers in the script are escaped by doubling them. */
@@ -55,6 +54,16 @@ export function catalogue(): unknown {
   };
 }
 
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
+
+/** The README with its size table filled in. */
+function readme(): string {
+  const models = CATALOG.filter((m) => m.vllm);
+  const rows = GPUS.map((g) => `| ${g.label} (\`${g.id}\`) | ${models.map((m) => { const s = sizeFor(m.id, g); return s.fits ? `${s.maxModelLen} / ${s.capacity}` : "-"; }).join(" | ")} |`);
+  const table = [`| GPU | ${models.map((m) => m.id).join(" | ")} |`, `|---|${models.map(() => "---").join("|")}|`, ...rows].join("\n");
+  return readFileSync(join(ROOT, "README.md"), "utf8").replace(/(<!-- generated: sizes -->\n)[\s\S]*?(<!-- \/generated -->)/, (_, a: string, b: string) => `${a}${table}\n${b}`);
+}
+
 const GPU_FOR: Record<ProviderId, string> = { runpod: "rtx4090", vast: "rtx4090", lambda: "a10", modal: "l4", aws: "l4", gcp: "l4", akash: "rtx4090", ionet: "rtx4090" };
 
 /** Path under node/cloud, and contents. */
@@ -63,7 +72,7 @@ export function generated(): Record<string, string> {
   for (const id of PROVIDERS) {
     if (id === "aws" || id === "gcp") continue; // the Terraform modules cover these two
     const gpu = GPUS.find((g) => g.id === GPU_FOR[id])!;
-    const spec = buildSpec({ name: "cusp-node", image: IMAGE, provider: WALLET, receiptKey: "[receipt-key]", sizing: sizeFor("qwen/qwen3-8b", gpu) });
+    const spec = buildSpec({ name: "cusp-node", image: GPU_IMAGE, provider: WALLET, receiptKey: "[receipt-key]", sizing: sizeFor("qwen/qwen3-8b", gpu) });
     const plan = CLOUDS[id].plan({ ...spec, ...(id === "ionet" ? { hours: 24 } : {}) });
     out[`templates/${plan.file!}`] = plan.body + (plan.body.endsWith("\n") ? "" : "\n");
   }
@@ -73,14 +82,14 @@ export function generated(): Record<string, string> {
     out[`terraform/${cloud}/catalogue.json`] = cat;
   }
   out["helm/cusp-gpu-node/catalogue.json"] = cat;
+  out["README.md"] = readme();
   return out;
 }
 
 if (process.argv[1]?.endsWith("generate.ts")) {
-  const root = join(dirname(fileURLToPath(import.meta.url)), "..");
   for (const [path, text] of Object.entries(generated())) {
-    mkdirSync(dirname(join(root, path)), { recursive: true });
-    writeFileSync(join(root, path), text);
+    mkdirSync(dirname(join(ROOT, path)), { recursive: true });
+    writeFileSync(join(ROOT, path), text);
     console.log(path);
   }
 }

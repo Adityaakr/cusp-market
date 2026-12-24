@@ -1,5 +1,5 @@
 {
-  "image": "registry.example/cusp-gpu-node:latest",
+  "image": "ghcr.io/adityaakr/cusp-node:0.1.0-cuda",
   "label": "cusp-node",
   "disk": 51,
   "runtype": "args",

@@ -5,6 +5,8 @@ import { GPU_MEMORY_UTILIZATION, shapeOf, type Sizing } from "./sizing";
 
 /** The CUDA version of the vLLM release the GPU image is built on. A host with an older driver cannot run it. */
 export const MIN_CUDA = "13.2";
+/** The published GPU image (.github/workflows/node-gpu-image.yml). */
+export const GPU_IMAGE = "ghcr.io/adityaakr/cusp-node:0.1.0-cuda";
 export const HEALTH_PORT = 8080;
 
 export interface LaunchSpec {

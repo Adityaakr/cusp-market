@@ -5,7 +5,7 @@ chart="$(CDPATH='' cd -- "$(dirname -- "$0")/../helm/cusp-gpu-node" && pwd)"
 out="$(mktemp -d "${TMPDIR:-/tmp}/cusp-helm.XXXXXX")"
 helm() { docker run --rm -v "$chart:/chart:ro" alpine/helm:3.19.0 "$@"; }
 wallet=4Nd1mYQZ8kq2mYw3rB3cVf5S1hN7t9pXzLrE6uJdCgAa
-base="--set providerWallet=$wallet --set image.repository=registry.example/cusp-gpu-node --set image.tag=1"
+base="--set providerWallet=$wallet"
 
 # shellcheck disable=SC2086 # $base is a list of flags
 {
@@ -23,8 +23,8 @@ refuse() { # refuse <expected message> <flags...>
 }
 # shellcheck disable=SC2086
 {
-  refuse "set providerWallet" --set image.repository=a --set image.tag=1
-  refuse "set image.repository" --set providerWallet=$wallet
+  refuse "set providerWallet" --set replicaCount=1
+  refuse "set image.repository" $base --set image.repository=
   refuse "does not fit on one l4" $base --set model=google/gemma-4-26b-a4b-it --set gpu=l4
   refuse "has no pinned vLLM build" $base --set model=nope/nope
 }
@@ -32,6 +32,7 @@ refuse() { # refuse <expected message> <flags...>
 has() { grep -qF -- "$2" "$out/$1.yaml" || { echo "FAIL: $1.yaml lacks: $2"; exit 1; }; }
 # shellcheck disable=SC2016 # Kubernetes expands $(POD_NAME), not this shell
 has default 'subPathExpr: $(POD_NAME).json'
+has default 'image: ghcr.io/adityaakr/cusp-node:0.1.0-cuda'
 has default 'nvidia.com/gpu: 1'
 has default 'terminationGracePeriodSeconds: 90'
 has full 'url: "https://cusp-api.08quant.workers.dev/v1/capacity/qwen/qwen3-8b"'
