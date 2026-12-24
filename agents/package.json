@@ -36,7 +36,7 @@
     "@types/node": "^22.20.8",
     "solana-agent-kit": "2.0.10",
     "tsx": "^4.23.15",
-    "typescript": "~5.9.3",
+    "typescript": "~7.1.2",
     "@solana/web3.js": "1.99.0"
   },
   "overrides": {
