@@ -323,7 +323,7 @@ export async function quickstart(opts: QuickstartOptions, deps: QuickstartDeps):
 
   ui.step("4/6 Register on devnet (optional now)");
   ui.say("    Unregistered nodes connect and get admission canaries, so you can see results before staking.");
-  ui.say("    Registering stakes 10 test USDC and posts your prices on the CUSP devnet program; then buyers' traffic is routed.");
+  ui.say("    Registering stakes 10 USDC and posts your prices on the CUSP devnet program; then buyers' traffic is routed.");
   const help = (await cli.captured(["help"], 10_000)).stdout;
   if (!/\bregister\b/.test(help)) {
     ui.ok("this cusp-node build has no `register` yet; the node runs unregistered until it does");

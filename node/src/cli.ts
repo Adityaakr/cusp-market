@@ -5,7 +5,7 @@
  *   cusp-node start    connect to the gateway and serve requests (Ctrl-C to stop)
  *   cusp-node status   connection, models, in-flight requests, today's requests and earnings
  *   cusp-node earnings leg-2 vouchers received from the gateway
- *   cusp-node settle   settle and distribute them on devnet; withdraw moves the test USDC to another wallet
+ *   cusp-node settle   settle and distribute them on devnet; withdraw moves the USDC to another wallet
  *   cusp-node checks   admission and canary results, with what to fix
  *   cusp-node login    use an existing Solana wallet as the provider authority
  *
@@ -43,7 +43,7 @@ Commands
   status      Show connection, models, in-flight requests, today's requests and earnings
   earnings    Show leg-2 vouchers received from the gateway (--chain: compare with the channel accounts)
   settle      Settle and distribute the latest leg-2 vouchers on devnet (permissionless; you pay the fee)
-  withdraw    Send test USDC from the provider authority to another wallet (--to PUBKEY [--amount 1.5])
+  withdraw    Send USDC from the provider authority to another wallet (--to PUBKEY [--amount 1.5])
   register    Register this provider on the CUSP program (devnet): stake, this node's receipt key, an offer per model
   offer       Re-price (a new offer version) or --close the offers
   stake       add <USDC> | unstake <USDC> (starts unbonding) | withdraw (after unbonding)
@@ -93,8 +93,8 @@ start options
 register and offer options
   --price-in USDC     Price per 1M input tokens, e.g. 0.10; --price-out USDC per 1M output tokens;
                       --price-cached USDC per 1M cached input tokens (default: the input price)
-  --stake USDC        register: test USDC to stake (default: the program's minimum)
-  --stake-mint MINT   register: stake in cusp (CUSP test USDC, the default), circle (Circle's devnet USDC) or a mint
+  --stake USDC        register: USDC to stake (default: the program's minimum)
+  --stake-mint MINT   register: stake in cusp (CUSP USDC, the default), circle (Circle USDC) or a mint address
                       address the program allows
   --name NAME         register: provider name (at most 32 characters)
   --register-models   register: also register a served build the program does not know yet, from its pinned manifest
@@ -333,7 +333,7 @@ async function cmdStatus(args: Args, home: NodeHome): Promise<void> {
   for (const m of cfg.models) say(`  model      ${m.id} ${m.quantization} ← ${m.engineModel} (manifest ${m.manifestRoot.slice(0, 12)}…${m.weightsChecked ? ", weights checked" : ""})`);
   if (s) {
     say(`in flight    ${running ? s.inflight : 0} of ${s.capacity}`);
-    say(`today        ${s.today.requests} served, ${s.today.failed} failed, ${s.today.promptTokens + s.today.completionTokens} tokens, earned ${fmtUsdc(s.today.earnedMicro)} test USDC`);
+    say(`today        ${s.today.requests} served, ${s.today.failed} failed, ${s.today.promptTokens + s.today.completionTokens} tokens, earned ${fmtUsdc(s.today.earnedMicro)} USDC`);
     const w = s.window;
     if (w && w.n) say(`serving      last ${w.n}: TTFT p50 ${w.ttftP50Ms ?? "?"} ms / p95 ${w.ttftP95Ms ?? "?"} ms, gap p95 ${w.gapP95Ms ?? "?"} ms, decode ${w.decodeTpsP50 ?? "?"} tok/s, cache hits ${w.cacheHitRatio === null ? "?" : `${Math.round(w.cacheHitRatio * 100)} %`}, goodput ${w.goodput === null ? "?" : `${Math.round(w.goodput * 100)} %`}`);
     const es = s.engineStats;
@@ -342,7 +342,7 @@ async function cmdStatus(args: Args, home: NodeHome): Promise<void> {
     // The voucher book is the source of truth: `settle` updates it while the node may be stopped.
     const book = existsSync(home.vouchers) ? new VoucherStore(home.vouchers) : null;
     const unsettled = book ? book.unsettled() : s.total.unsettledMicro;
-    say(`all time     ${s.total.requests} served, earned ${fmtUsdc(book ? book.total() : s.total.earnedMicro)} test USDC (${fmtUsdc(unsettled)} not yet settled)`);
+    say(`all time     ${s.total.requests} served, earned ${fmtUsdc(book ? book.total() : s.total.earnedMicro)} USDC (${fmtUsdc(unsettled)} not yet settled)`);
   }
   if (args.has("chain")) await printChain(args, cfg);
 }
@@ -357,7 +357,7 @@ async function printChain(args: Args, cfg: NodeConfig): Promise<void> {
   const p = await client.fetchProvider(authority);
   if (!p) return say("on chain     not registered: run cusp-node register");
   const keyOwner = await client.receiptKeyOwner(new PublicKey(readKeyFile(cfg.receiptKeyPath).publicKey));
-  say(`on chain     ${p.status}${p.statusReason && p.statusReason !== "0".repeat(64) ? ` (${p.statusReason.slice(0, 12)}…)` : ""}, stake ${fmtUsdc(p.stake)} test USDC${p.unbondingAmount ? `, ${fmtUsdc(p.unbondingAmount)} unbonding` : ""}, ${p.receiptKeys} receipt key(s)${keyOwner?.equals(authority) ? " incl. this node's" : "; this node's key is NOT registered"}`);
+  say(`on chain     ${p.status}${p.statusReason && p.statusReason !== "0".repeat(64) ? ` (${p.statusReason.slice(0, 12)}…)` : ""}, stake ${fmtUsdc(p.stake)} USDC${p.unbondingAmount ? `, ${fmtUsdc(p.unbondingAmount)} unbonding` : ""}, ${p.receiptKeys} receipt key(s)${keyOwner?.equals(authority) ? " incl. this node's" : "; this node's key is NOT registered"}`);
   for (const m of cfg.models) {
     const o = await client.fetchOffer(authority, m.manifestRoot);
     say(`  offer      ${m.id}: ${o ? `${o.active ? "active" : "closed"} v${o.version}, ${fmtUsdc(o.priceIn)} in / ${fmtUsdc(o.priceOut)} out / ${fmtUsdc(o.priceCached)} cached USDC per 1M, ${o.quantization}, context ${o.contextLength}` : "none: run cusp-node register or offer"}`);
@@ -369,7 +369,7 @@ async function cmdEarnings(args: Args, home: NodeHome): Promise<void> {
   const rows = Object.entries(store.book.channels);
   if (args.has("json")) return say(JSON.stringify({ today: store.earnedToday().toString(), total: store.total().toString(), unsettled: store.unsettled().toString(), channels: store.book.channels }, null, 2));
   if (!rows.length) return say("no vouchers yet: the gateway sends one after each checked response once your provider has a payout channel");
-  say(`today ${fmtUsdc(store.earnedToday())} · total ${fmtUsdc(store.total())} · unsettled ${fmtUsdc(store.unsettled())} test USDC`);
+  say(`today ${fmtUsdc(store.earnedToday())} · total ${fmtUsdc(store.total())} · unsettled ${fmtUsdc(store.unsettled())} USDC`);
   let chain: Map<string, { depositMicro: bigint; settledMicro: bigint } | null> | null = null;
   if (args.has("chain")) {
     const cfg = readConfig(home.config);
@@ -400,7 +400,7 @@ async function cmdSettle(args: Args, home: NodeHome): Promise<void> {
   if (args.has("json")) return say(JSON.stringify(results, null, 2));
   for (const r of results) {
     if (r.skipped) say(`  ${r.channel}: ${r.skipped}`);
-    else say(`  ${r.channel}: settled ${fmtUsdc(r.settledBeforeMicro)} → ${fmtUsdc(r.settledAfterMicro)} test USDC, tx ${r.signature}`);
+    else say(`  ${r.channel}: settled ${fmtUsdc(r.settledBeforeMicro)} → ${fmtUsdc(r.settledAfterMicro)} USDC, tx ${r.signature}`);
   }
 }
 
@@ -545,7 +545,7 @@ async function cmdRegister(args: Args, home: NodeHome): Promise<void> {
   say(`provider ${r.provider}`);
   printSteps(r.steps);
   if (!r.steps.length) say("  nothing to do: already registered with this receipt key and these offers");
-  if (r.view) say(`on chain: ${r.view.status}, stake ${fmtUsdc(r.view.stake)} test USDC, ${r.view.receiptKeys} receipt key(s), ${r.view.offers} offer(s)`);
+  if (r.view) say(`on chain: ${r.view.status}, stake ${fmtUsdc(r.view.stake)} USDC, ${r.view.receiptKeys} receipt key(s), ${r.view.offers} offer(s)`);
 }
 
 async function cmdStake(args: Args, home: NodeHome): Promise<void> {
@@ -566,7 +566,7 @@ async function cmdStake(args: Args, home: NodeHome): Promise<void> {
   if (args.has("json")) return say(JSON.stringify(r, (_k, v) => (typeof v === "bigint" ? v.toString() : v), 2));
   printSteps(r.steps);
   const v = r.view;
-  say(`stake ${fmtUsdc(v.stake)} test USDC${v.unbondingAmount ? `; ${fmtUsdc(v.unbondingAmount)} unbonding until ${new Date(v.unbondingAt * 1000).toISOString()}` : ""}`);
+  say(`stake ${fmtUsdc(v.stake)} USDC${v.unbondingAmount ? `; ${fmtUsdc(v.unbondingAmount)} unbonding until ${new Date(v.unbondingAt * 1000).toISOString()}` : ""}`);
 }
 
 async function cmdOffer(args: Args, home: NodeHome): Promise<void> {
@@ -622,7 +622,7 @@ async function cmdWithdraw(args: Args, home: NodeHome): Promise<void> {
   const r = await withdraw({ rpc: args.get("rpc") ?? cfg.rpc ?? process.env.CUSP_RPC ?? DEVNET_RPC, cluster, authority: readKeyFile(cfg.authorityKeyPath), to, mint, amount: amountArg && amountArg !== "all" ? parseAmount(amountArg) : null });
   if (args.has("json")) return say(JSON.stringify(r, null, 2));
   if (!r.signature) return say(`nothing to withdraw: ${r.from} holds 0 of ${r.mint}`);
-  say(`sent ${fmtUsdc(r.amountMicro)} test USDC from ${r.from} to ${r.to}, tx ${r.signature}`);
+  say(`sent ${fmtUsdc(r.amountMicro)} USDC from ${r.from} to ${r.to}, tx ${r.signature}`);
 }
 
 async function cmdLogin(args: Args, home: NodeHome): Promise<void> {

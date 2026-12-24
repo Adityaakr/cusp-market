@@ -109,8 +109,8 @@ export class Metrics {
       if (es.waiting !== null) gauge("cusp_node_engine_waiting_requests", "Requests queued inside the engine, from its /metrics.", es.waiting);
       if (es.kvUsage !== null) gauge("cusp_node_engine_kv_cache_usage_ratio", "KV cache in use, 0 to 1, from the engine's /metrics.", es.kvUsage);
     }
-    gauge("cusp_node_earned_test_usdc", "Vouchers received so far, in devnet test USDC.", usdc(s.total.earnedMicro));
-    gauge("cusp_node_unsettled_test_usdc", "Vouchers not settled yet, in devnet test USDC.", usdc(s.total.unsettledMicro));
+    gauge("cusp_node_earned_test_usdc", "Vouchers received so far, in USDC.", usdc(s.total.earnedMicro));
+    gauge("cusp_node_unsettled_test_usdc", "Vouchers not settled yet, in USDC.", usdc(s.total.unsettledMicro));
     return out.join("\n") + "\n";
   }
 }

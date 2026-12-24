@@ -133,7 +133,7 @@ async function main(): Promise<void> {
     const offer = (await program.fetchOffer(provider, STUB_ROOT))!;
     assert.equal(offer.priceIn, 2_000_000_000n);
     const status = (await ok(["status", "--home", home, "--rpc", RPC, "--chain"])).out;
-    assert.match(status, /on chain\s+registered, stake 10\.000000 test USDC, 1 receipt key\(s\) incl\. this node's/);
+    assert.match(status, /on chain\s+registered, stake 10\.000000 USDC, 1 receipt key\(s\) incl\. this node's/);
     assert.match(status, /offer\s+cusp-test\/journey-stub: active v1/);
     step("registered", { steps: reg.steps, status: status.trim().split("\n").filter((l) => /on chain|offer/.test(l)) });
 
