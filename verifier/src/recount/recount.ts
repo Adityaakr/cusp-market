@@ -1,0 +1,69 @@
+/**
+ * Asynchronous token recount (the `metered` tier, docs/spec.md section 6). The node reports the engine's usage; the
+ * verifier recounts the visible tokens with the model's pinned tokenizer and chat template, bills
+ * min(reported, recount + allowance) through `meter()` (gateway/src/metering/meter.ts, measured in E3), and issues a
+ * credit note for anything billed beyond that.
+ *
+ * Not recountable, and so outside the metered tier's coverage: responses with tool calls (their wire form is model
+ * specific), and models with no pinned tokenizer. Cache hits are taken from the receipt, because the recount does not
+ * see the gateway's prefix-cache state.
+ */
+import { meter, type Metered } from "@cusp/gateway/src/metering/meter";
+import type { ChatMessage, PinnedTokenizer } from "@cusp/gateway/src/metering/tokenizer";
+
+import type { OfferTerms } from "../api/contract";
+import { buyerCost, providerCost } from "../pricing";
+
+export interface RecountInput {
+  requestId: string;
+  request: { messages: unknown[]; tools?: unknown[] | null };
+  response: { content: string | null; reasoning: string | null; tool_calls: unknown[] | null; finish_reason: string | null };
+  reported: { prompt: number; completion: number; cached: number };
+  billedMicro: bigint;
+  offer: OfferTerms;
+}
+
+export type RecountResult =
+  | { recountable: false; reason: string }
+  | {
+      recountable: true;
+      counted: { prompt: number; completion: number };
+      metered: Metered;
+      /** No token billed beyond the recount and its allowance. */
+      usageOk: boolean;
+      /** Micro-USDC owed back to the buyer, and to hold back from the provider; zero when usageOk. */
+      buyerCreditMicro: bigint;
+      providerCreditMicro: bigint;
+    };
+
+/** The text the model generated, reconstructed for counting: a thinking block in the template's own tags, then content. */
+export function generatedText(tok: PinnedTokenizer, r: RecountInput["response"]): string {
+  const content = r.content ?? "";
+  if (r.reasoning === null) return content;
+  const thinks = (tok.templateText ?? "").includes("<think>");
+  if (!thinks) return r.reasoning + content;
+  // Cut off while thinking: no closing tag was generated.
+  if (r.finish_reason === "length" && r.content === null) return `<think>\n${r.reasoning}`;
+  return `<think>\n${r.reasoning}\n</think>\n\n${content}`;
+}
+
+export function recount(tok: PinnedTokenizer, i: RecountInput): RecountResult {
+  if (i.response.tool_calls && i.response.tool_calls.length) return { recountable: false, reason: "tool calls" };
+  if (!tok.hasChatTemplate) return { recountable: false, reason: "no pinned chat template" };
+  const extra = i.request.tools && i.request.tools.length ? { tools: i.request.tools } : {};
+  const prompt = tok.promptIds(i.request.messages as ChatMessage[], extra).length;
+  const completion = tok.count(generatedText(tok, i.response));
+  const cached = Math.min(i.reported.cached, i.reported.prompt);
+  const m = meter({ prompt: i.reported.prompt, completion: i.reported.completion }, { prompt, completion, cachedPrompt: cached }, i.response.finish_reason ?? "stop");
+  const usageOk = m.disallowed.prompt === 0 && m.disallowed.completion === 0;
+  const price = { priceIn: BigInt(i.offer.priceIn), priceOut: BigInt(i.offer.priceOut), priceCached: BigInt(i.offer.priceCached) };
+  const fees = { feeBps: i.offer.feeBps, devShareBps: i.offer.devShareBps, royaltyBps: i.offer.royaltyBps };
+  const fair = { promptTokens: m.billed.prompt, completionTokens: m.billed.completion, cachedTokens: m.billed.cachedPrompt };
+  const asReported = { promptTokens: i.reported.prompt, completionTokens: i.reported.completion, cachedTokens: cached };
+  const fairTotal = buyerCost(fair, price, fees).total;
+  const buyerCreditMicro = usageOk ? 0n : i.billedMicro > fairTotal ? i.billedMicro - fairTotal : 0n;
+  const pRep = providerCost(asReported, price);
+  const pFair = providerCost(fair, price);
+  const providerCreditMicro = usageOk ? 0n : pRep > pFair ? pRep - pFair : 0n;
+  return { recountable: true, counted: { prompt, completion }, metered: m, usageOk, buyerCreditMicro, providerCreditMicro };
+}

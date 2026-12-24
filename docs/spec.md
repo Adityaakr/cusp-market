@@ -193,6 +193,35 @@ section 8.
 - Statistical failures raise the audit rate and lower the score.
 - Nothing is slashed automatically in v1.
 
+**How the verifier decides** (`verifier/`):
+- `metered`: the manifest has a pinned tokenizer, recounts ran in the last 7 days, and the usage flag is down. The flag
+  goes up when, over at least 10 recounts, more than 25% of responses were billed beyond the recount and the excess
+  is over 0.5% of tokens. Every response billed beyond `meter()`'s allowance gets a credit note, flag or not.
+  Responses with tool calls are not recountable and count against coverage.
+- `audited`: `metered` holds, and at least 20 canaries in 7 days pass a one-sided binomial test: the endpoint fails
+  when `P(X ≤ passes | n, 0.8) < 1e-6`, and is suspect (audit rate ×10) below 0.01. A canary is temperature 0 and
+  passes when the receipt verifies against what was sent and received, the manifest is listed, and the output shares
+  at least half of the reference's tokens before the first divergence (E2's rule, on pinned-tokenizer token ids).
+- Admission runs the same canaries (12, with `alpha` 1e-3) plus health, offer, streaming and non-streaming receipts,
+  token parity, tool calls (schema accuracy and trigger agreement with the reference, after Moonshot's K2 Vendor
+  Verifier), JSON mode, and the declared capacity in flight.
+
+**Verifier and api.** The verifier buys canaries like any buyer: ordinary API keys on ordinary accounts, with
+`provider: { only: [provider], allow_fallbacks: false }`. The node sees only the forwarded body, so it cannot tell
+them apart. Everything else is signed with the verifier key:
+
+`x-cusp-verifier: v1 signer=<base58> ts=<unix s> nonce=<hex 16 B> sig=<hex ed25519>`, signed over
+`"cusp.verifier.v1\n" + METHOD + "\n" + path_with_query + "\n" + ts + "\n" + nonce + "\n" + sha256hex(body)`. The api
+accepts keys in `VERIFIER_KEYS`, at most 120 s of skew, and each nonce once.
+
+| Route | Body | Notes |
+|---|---|---|
+| `GET /v1/verifier/feed?after=&limit=` | `{ records: FeedRecord[], next }` | Oldest first. A record has the request id, time, `buyer` (sha256 of the account), provider, signer, model, manifest, status (`ok`, `empty`, `error`, `timeout`, `rate_limited`, `receipt_fault`), `belowCapacity` for failures, billed micro-USDC, offer terms with fee bps, the hashed request fields, the assembled response, the receipt and the countersignature |
+| `POST /v1/verifier/reports` | `{ items: Report[] }` → `{ accepted }` | Idempotent by item `id`. Kinds: `admission` (served by `GET /v1/node/admission`), `credit` (give `buyerMicro` back to the buyer and hold `providerMicro` back from the next leg-2 voucher), `endpoint` (tier, coverage, flags, score: write to `endpoints`), `incident`, `audit` (per request, served in `/v1/generation`'s `audit`) |
+
+Types are `verifier/src/api/contract.ts`. A credit is `billed − buyerCost(recounted usage)` with the api's rounding
+(`api/src/pricing.ts`).
+
 ## 7. Payments
 
 The gateway (CUSP) is the hub. Both legs use the audited Solana Foundation payment channels program, unchanged.

@@ -6,8 +6,21 @@ decides each endpoint's verification tier and score, and posts the evidence on d
 
 | Part | Where | What it does |
 |---|---|---|
+| api contract | `src/api/` | Signed verifier requests, the feed and report types, gateway and reference-engine clients |
+| Admission | `src/admission/` | The published rule set a new endpoint must pass, including K2-Vendor-Verifier-style tool checks |
+| Canaries | `src/canary/` | Traffic-shaped prompts bought with ordinary API keys, the reference band, the binomial decision |
+| Recount | `src/recount/` | Pinned-tokenizer recount through `meter()`, credit notes with the gateway's rounding |
+| Service | `src/verifier.ts`, `src/store.ts` | Bookkeeping, per-endpoint verdicts (tier, flags, incidents), feed ingestion, report posting |
 | Score v1 | `src/score/` | Wilson lower bounds, the 14-day window, the probation and fault gate, `score_bps` |
 | Evidence trees | `src/merkle.ts`, `src/leaves.ts` | Score, usage and receipt leaves; sorted-pair Merkle trees and proofs |
+
+## What each tier rests on
+
+- `metered`: every response is recounted with the model's pinned tokenizer and chat template. Billing beyond the
+  recount is credited back. Responses with tool calls are not recounted.
+- `audited`: temperature-0 canaries, indistinguishable from traffic at the node, stay inside the band of CUSP's
+  reference deployment. It does not prove anything about a single request, catch 8-bit quantization, or catch a
+  provider that spots canaries.
 
 ## Develop
 
@@ -16,6 +29,9 @@ npm ci --prefix sdk && npm ci --prefix gateway && npm ci --prefix verifier
 npm --prefix verifier run typecheck
 npm --prefix verifier test
 ```
+
+Tests run offline: `test/support/` has a tiny pinned tokenizer, stub models (honest, drifting, substitute) and an
+in-process gateway with the verifier routes, so the V1 checks run without weights or network.
 
 `test/score-vectors.json` is shared with the program's tests. Regenerate it with
 `npx tsx scripts/score-vectors.ts` (run inside `verifier/`), and check that it is current with `--check`.
