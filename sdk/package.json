@@ -11,6 +11,9 @@
   "exports": {
     ".": "./src/index.ts",
     "./node": "./src/node.ts",
+    "./api": "./src/api.ts",
+    "./assemble": "./src/assemble.ts",
+    "./response": "./src/response.ts",
     "./receipt-v1": "./src/receipt-v1.ts",
     "./node-protocol": "./src/node-protocol.ts",
     "./canonical": "./src/canonical.ts",
