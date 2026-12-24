@@ -37,7 +37,8 @@ stop() {
 trap stop EXIT INT TERM
 
 guard() {
-  if pgrep -fl "llama-server|ollama|mlx|cusp_difr.server" >&2; then
+  # Match process names (and python running the reference), not command lines that merely mention them.
+  if pgrep -lx "llama-server|ollama|llama-cli" >&2 || pgrep -lf "python[0-9.]* .*(mlx_lm|cusp_difr\.server)" >&2; then
     echo "another model process is running (above); refusing to start a second one" >&2
     exit 2
   fi
