@@ -18,7 +18,7 @@ import { pickLiveModel } from "@/lib/cusp/live-model";
 import * as fx from "@/lib/cusp/fixtures";
 import { addr, microUsdc, ms } from "@/lib/cusp/format";
 import { ChatAssembler } from "@/lib/cusp/stream";
-import { canTurnOffThinking, cutOffWhileThinking, NO_THINK, resumeMessages } from "@/lib/cusp/thinking";
+import { canTurnOffThinking, cutOffWhileThinking, NO_THINK, resumeMessages, THINKING_ROOM } from "@/lib/cusp/thinking";
 import { TIERS } from "@/lib/cusp/tiers";
 import { ClaimCredits } from "../account/ClaimCredits";
 import { useApi, useQuery } from "../api";
@@ -125,7 +125,8 @@ export function PlaygroundView() {
     const messages = opts.resumeFrom ? resumeMessages(history, prompt, opts.resumeFrom, model) : [...(off ? [NO_THINK] : []), ...history, { role: "user", content: prompt }];
     const r: ChatRequest = { model, messages };
     const mt = Number(maxTokens);
-    if (maxTokens && Number.isFinite(mt) && mt > 0) r.max_tokens = Math.floor(mt);
+    // Resuming gets room for the answer: a limit too small for it is left out, so the model's default applies.
+    if (maxTokens && Number.isFinite(mt) && mt >= (opts.resumeFrom ? THINKING_ROOM : 1)) r.max_tokens = Math.floor(mt);
     if (provider) r.provider = provider;
     return r;
   }
@@ -393,7 +394,7 @@ function TurnView({
   const cutOff = run.done && !run.sample && cutOffWhileThinking({ text: a.text, thinking: a.thinking, finishReason: a.finishReason, completionTokens: a.usage?.completion_tokens ?? null, maxTokens: run.request.max_tokens ?? null });
   return (
     <>
-      <div className={styles.user}>{turn.resumeFrom ? <span className={ui.muted}>Continue the answer above</span> : turn.prompt}</div>
+      <div className={styles.user}>{turn.resumeFrom ? "Continue the answer above" : turn.prompt}</div>
       <div className={cx(styles.assistant, active && styles.assistantActive)}>
         {run.sample ? (
           <p className={styles.fine}>
@@ -430,6 +431,11 @@ function TurnView({
                   {canTurnOffThinking(answeredBy) ? <MiniButton onClick={onNoThink}>Ask without thinking</MiniButton> : null}
                 </div>
               </div>
+            ) : null}
+            {run.done && !cutOff && a.text && a.finishReason === "length" ? (
+              <p className={styles.fine}>
+                The answer stopped at the output limit{a.usage ? ` (${a.usage.completion_tokens} tokens)` : ""}. Raise Longest answer under Routing for a longer one.
+              </p>
             ) : null}
             {meta && meta.model !== run.request.model ? (
               <p className={styles.fine}>
