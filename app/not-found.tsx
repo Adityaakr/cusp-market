@@ -1,7 +1,7 @@
 /** 404: the page header in the shared style, a way home and to the docs, then the closing band. */
 import type { Metadata } from "next";
 import { Button } from "@/components/ui/Button";
-import { FinalCta } from "@/components/sections/FinalCta";
+import { ClosingBand } from "@/components/pages/ClosingBand";
 import styles from "@/components/pages/NotFound.module.css";
 
 export const metadata: Metadata = {
@@ -29,7 +29,7 @@ export default function NotFound() {
           </div>
         </div>
       </section>
-      <FinalCta />
+      <ClosingBand />
     </>
   );
 }

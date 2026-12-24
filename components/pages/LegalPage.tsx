@@ -1,5 +1,5 @@
 /** Privacy policy and terms: the page header, then the text in a readable column, then the closing band. */
-import { FinalCta } from "@/components/sections/FinalCta";
+import { ClosingBand } from "@/components/pages/ClosingBand";
 import { PageBody, PageHeader } from "./PageHeader";
 import type { LegalDoc } from "./legal";
 import styles from "./LegalPage.module.css";
@@ -33,7 +33,7 @@ export function LegalPage({ doc }: { doc: LegalDoc }) {
           })}
         </article>
       </PageBody>
-      <FinalCta />
+      <ClosingBand />
     </>
   );
 }

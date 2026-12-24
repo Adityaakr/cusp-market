@@ -1,0 +1,190 @@
+/* Final CTA (Framer component Nl0qDHEcm), shown above the footer on every page. */
+
+.section {
+  position: relative;
+  height: 518px;
+  overflow: hidden;
+}
+
+/* ---- Background grid (desktop and tablet) ---- */
+.grid {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.lines {
+  position: absolute;
+  inset: 0 0 auto;
+  height: 517px;
+  overflow: hidden;
+  opacity: 0.7;
+}
+
+.vertical {
+  position: absolute;
+  inset: 0;
+  left: 50%;
+  width: calc(100% - 2 * var(--edge-inset));
+  max-width: calc(var(--page-max) - 2 * var(--edge-inset));
+  transform: translateX(-50%);
+}
+
+.v {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  background: var(--color-border);
+}
+
+.h {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 1px;
+  background: var(--color-border);
+}
+
+.stars {
+  position: absolute;
+  inset: 0;
+}
+
+.star {
+  position: absolute;
+  margin: -8px 0 0 -8px;
+  color: var(--color-border);
+}
+
+.pixels {
+  position: absolute;
+  inset: 0;
+  max-width: 1200px;
+  margin-inline: auto;
+}
+
+.dot {
+  position: absolute;
+  width: 7.273px;
+  height: 7.273px;
+  background: var(--color-border);
+}
+
+.icon {
+  position: absolute;
+}
+
+/* ---- Text block ---- */
+.text {
+  position: absolute;
+  z-index: 2;
+  top: 106px;
+  left: 50%;
+  width: 672px;
+  max-width: calc(100% - 48px);
+  transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 32px;
+  text-align: center;
+}
+
+.title {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+}
+
+.top {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+}
+
+.heading {
+  text-wrap: balance;
+}
+
+.description {
+  color: var(--color-black);
+  text-wrap: pretty;
+}
+
+.buttons {
+  display: flex;
+  gap: 12px;
+}
+
+.button {
+  padding-inline: 0;
+}
+
+.phoneFrame {
+  display: none;
+}
+
+/* ---- Tablet: every other line, four icons 40px from the edges ---- */
+@media (min-width: 810px) and (max-width: 1199.98px) {
+  .odd,
+  .dot,
+  .desktopOnly {
+    display: none;
+  }
+
+  .pixels {
+    max-width: none;
+  }
+
+  .tablet-left {
+    left: 40px !important;
+  }
+
+  .tablet-right {
+    left: auto !important;
+    right: 40px;
+  }
+
+  .text {
+    top: 115px;
+  }
+}
+
+/* ---- Phone: no grid, text in flow ---- */
+@media (max-width: 809.98px) {
+  .section {
+    height: auto;
+    padding: 100px 24px;
+    overflow: visible;
+  }
+
+  .grid {
+    display: none;
+  }
+
+  .phoneFrame {
+    display: block;
+  }
+
+  .text {
+    position: relative;
+    top: auto;
+    left: auto;
+    width: 100%;
+    max-width: none;
+    transform: none;
+  }
+
+  .buttons {
+    flex-direction: column;
+    gap: 6px;
+    width: 100%;
+  }
+
+  .button {
+    width: 100% !important;
+  }
+}

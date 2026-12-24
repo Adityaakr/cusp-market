@@ -1,0 +1,286 @@
+/* Results (template eoxLm0WIX). Framer draws every rule here as an overlay that takes no
+   layout space (::after borders), and puts a small rounded bracket in each cell corner. */
+.section {
+  position: relative;
+}
+
+.content {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 60px;
+}
+
+/* The template's header variant keeps this title on one line. */
+.header {
+  max-width: 1000px;
+}
+
+.br {
+  display: inline;
+}
+
+.cards {
+  position: relative;
+  width: 100%;
+  display: flex;
+  background: var(--color-main-grey);
+}
+
+/* Shared overlay rule: each cell sets its own border widths. */
+.cards::after,
+.topRow::after,
+.stat::after,
+.statBody::after,
+.devShare::after,
+.toolbar::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  border: 0 solid var(--color-border);
+  border-radius: inherit;
+}
+
+.cards::after {
+  border-width: 1px;
+}
+
+.caseCol {
+  position: relative;
+  width: 36%;
+  flex: none;
+  display: flex;
+  padding: 10px;
+  background: var(--color-bg-alt);
+}
+
+.case {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 40px;
+  padding: 24px;
+  background: var(--color-white);
+  border-radius: var(--radius-lg);
+  box-shadow:
+    inset 0 0 0 1px var(--color-border),
+    0 0 0 1px var(--color-shadow-3),
+    0 16px 24px -12px var(--color-shadow-3),
+    0 32px 32px -20px var(--color-shadow-3),
+    0 40px 48px -20px var(--color-shadow-2);
+}
+
+/* Nav Link: a 24 x 23 mark and the wordmark, 23px tall. */
+.logo {
+  height: 23px;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-family: var(--font-display);
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  line-height: 1;
+}
+
+.caseText {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.caseButton {
+  margin-top: 20px;
+}
+
+.detail {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.topRow {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  padding: 24px;
+}
+
+.topRow::after,
+.devShare::after {
+  border-width: 0 2px 2px;
+}
+
+.topIcon {
+  flex: none;
+}
+
+.topText {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+/* Toolbar: four 16px icons in 24px slots, 6px apart (130 x 32). */
+.toolbar {
+  position: relative;
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 14px;
+  padding: 8px 12px;
+  background: var(--color-white);
+  border-radius: var(--radius-xs);
+}
+
+.toolbar::after {
+  border-width: 2px;
+}
+
+.stats {
+  display: flex;
+}
+
+.stat {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  height: 240px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: 24px;
+}
+
+.stat::after {
+  border-width: 0 2px 2px;
+}
+
+.stat + .stat::after {
+  border-left-width: 0;
+}
+
+.statTop {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.statTop :global(.t-metric-label) {
+  line-height: 16px;
+}
+
+/* Animated Counter: Medium 46px, 1em, -0.02em, tabular. The template draws it in
+   white; CUSP keeps the figures black so the worked example stays readable. */
+.counter {
+  font-size: 46px;
+  font-weight: 500;
+  letter-spacing: -0.02em;
+  line-height: 1em;
+  font-variant-numeric: tabular-nums;
+  color: var(--color-black);
+}
+
+.statBody {
+  position: relative;
+  padding-top: 16px;
+}
+
+.statBody::after {
+  border-top-width: 2px;
+}
+
+.devShare {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  padding: 24px;
+}
+
+.ticker {
+  height: 76px;
+  display: flex;
+  align-items: center;
+}
+
+.tile {
+  display: block;
+  padding: 2px;
+  background: var(--color-bg-alt);
+  border-radius: var(--radius-xs);
+}
+
+.tileInner {
+  width: 66px;
+  height: 66px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--color-white);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-xs);
+}
+
+/* ---- Tablet: case card on top, details below; blocks 42px apart ---- */
+@media (max-width: 1199.98px) {
+  .cards {
+    flex-direction: column;
+  }
+  .caseCol {
+    width: 100%;
+  }
+  .case {
+    justify-content: flex-start;
+    gap: 42px;
+  }
+  .topRow,
+  .devShare {
+    gap: 42px;
+  }
+  .topRow::after {
+    border-top-width: 2px;
+  }
+  .stat {
+    height: auto;
+    justify-content: center;
+    gap: 42px;
+  }
+}
+
+/* ---- Phone: everything stacked, blocks 32px apart ---- */
+@media (max-width: 809.98px) {
+  .content {
+    gap: 40px;
+  }
+  .br {
+    display: none;
+  }
+  .case,
+  .topRow,
+  .devShare,
+  .stat {
+    gap: 32px;
+  }
+  .caseButton {
+    margin-top: 10px;
+  }
+  .topRow {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+  .topRow::after {
+    border-top-width: 0;
+  }
+  .stats {
+    flex-direction: column;
+  }
+}

@@ -1,0 +1,22 @@
+/* Examples (template spxyNbBOB) and Open Marketplace share this shell. */
+.content {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 60px;
+}
+
+.br {
+  display: inline;
+}
+
+@media (max-width: 809.98px) {
+  .content {
+    gap: 40px;
+  }
+  .br {
+    display: none;
+  }
+}

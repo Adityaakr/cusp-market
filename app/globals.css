@@ -107,7 +107,7 @@ input {
   line-height: 1.1em;
 }
 
-:root:has(header[data-site]) .t-h1 {
+:root:has(header[data-site]) .t-h1:not(.cusp-legacy *) {
   font-family: var(--cusp-font-display);
   font-stretch: var(--cusp-display-stretch);
   font-weight: var(--cusp-display-weight);
@@ -122,7 +122,7 @@ input {
   line-height: 1.1em;
 }
 
-:root:has(header[data-site]) .t-h2 {
+:root:has(header[data-site]) .t-h2:not(.cusp-legacy *) {
   font-family: var(--cusp-font-display);
   font-stretch: var(--cusp-display-stretch);
   font-weight: var(--cusp-display-weight);
@@ -137,7 +137,7 @@ input {
   line-height: 1.1em;
 }
 
-:root:has(header[data-site]) .t-h3 {
+:root:has(header[data-site]) .t-h3:not(.cusp-legacy *) {
   font-family: var(--cusp-font-display);
   font-stretch: var(--cusp-display-stretch);
   font-weight: var(--cusp-display-weight);

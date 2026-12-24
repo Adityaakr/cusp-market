@@ -168,6 +168,84 @@
 }
 
 /*
+ * The home page's lower sections and the footer are the site as it was before the light identity (owner, December
+ * 2026). Inside .cusp-legacy they get the template values back, so they look and move exactly as they did.
+ */
+.cusp-legacy {
+  --color-black: rgb(24, 24, 24);
+  --color-black-hover: rgb(51, 54, 55);
+  --color-white: rgb(255, 255, 255);
+  --color-main-grey: rgb(249, 249, 249);
+  --color-bg-alt: rgb(246, 246, 246);
+  --color-border: rgb(237, 237, 237);
+  --color-border-strong: rgb(195, 196, 196);
+  --color-text-secondary: rgb(104, 104, 104);
+  --color-text-muted: rgb(133, 133, 133);
+  --color-violet: rgb(174, 171, 255);
+  --color-red: rgb(236, 107, 94);
+  --color-yellow: rgb(255, 204, 64);
+  --color-green: rgb(162, 225, 152);
+  --color-blue: rgb(194, 225, 255);
+  --color-white-50: rgba(255, 255, 255, 0.5);
+  --color-white-90: rgba(255, 255, 255, 0.9);
+  --color-grey-30: rgba(249, 249, 249, 0.3);
+  --font-display: var(--font-sans);
+  --fs-h1: 60px;
+  --fs-h2: 48px;
+  --fs-h3: 32px;
+  --radius-xs: 4px;
+  --radius-sm: 5px;
+  --radius-md: 6px;
+  --radius-lg: 12px;
+  --radius-xl: 16px;
+  --shadow-card:
+    0 0.6px 1.6px -1.5px var(--color-shadow-3),
+    0 2.3px 6px -3px var(--color-shadow-3),
+    0 10px 26px -4.5px var(--color-shadow-2);
+  --shadow-float:
+    0 0.7px 0.7px -0.6px rgba(0, 0, 0, 0.04),
+    0 1.8px 1.8px -1.25px rgba(0, 0, 0, 0.04),
+    0 3.6px 3.6px -1.9px rgba(0, 0, 0, 0.04),
+    0 6.9px 6.9px -2.5px rgba(0, 0, 0, 0.04),
+    0 13.6px 13.6px -3.1px rgba(0, 0, 0, 0.03),
+    0 30px 30px -3.75px rgba(0, 0, 0, 0.02);
+  --shadow-dashboard: 0 4px 50px var(--color-shadow-warm-6);
+  --content-max: 1360px;
+  --gutter: 40px;
+  --section-pad-y: 120px;
+  --section-pad-bottom: 120px;
+  --section-pad-x: 40px;
+  --section-border: 1.5px;
+  background: var(--color-main-grey);
+  color: var(--color-black);
+  font-family: var(--font-sans);
+  line-height: 1.4;
+  letter-spacing: var(--tracking-body);
+}
+
+.cusp-legacy .t-body-12 {
+  font-style: italic;
+}
+
+@media (max-width: 1199.98px) {
+  .cusp-legacy {
+    --fs-h1: 52px;
+    --fs-h2: 42px;
+  }
+}
+
+@media (max-width: 809.98px) {
+  .cusp-legacy {
+    --fs-h1: 42px;
+    --fs-h2: 34px;
+    --gutter: 20px;
+    --section-pad-y: 100px;
+    --section-pad-bottom: 50px;
+    --section-pad-x: 24px;
+  }
+}
+
+/*
  * App tokens (/app product UI). The app keeps the site's palette, Satoshi and the
  * 1.5px grid lines, and adds what a dense product surface needs: alpha lines that
  * sit on any fill, ring-and-shadow elevation, status colours in OKLCH derived from

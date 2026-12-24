@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { ContactCard } from "@/components/pages/ContactCard";
 import { PageBody, PageHeader } from "@/components/pages/PageHeader";
-import { FinalCta } from "@/components/sections/FinalCta";
+import { ClosingBand } from "@/components/pages/ClosingBand";
 
 export const metadata: Metadata = {
   title: "Contact CUSP",
@@ -19,7 +19,7 @@ export default function ContactPage() {
       <PageBody>
         <ContactCard />
       </PageBody>
-      <FinalCta />
+      <ClosingBand />
     </>
   );
 }
