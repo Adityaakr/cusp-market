@@ -20,13 +20,13 @@ const cusp = new OpenAI({
   apiKey: process.env.CUSP_API_KEY,
 });
 const res = await cusp.chat.completions.create({
-  model: "qwen/qwen3-8b",
+  model: "openai/gpt-oss-20b",
   messages: [{ role: "user", content: "Summarise this ticket" }],
   provider: { sort: "price", min_tier: "signed" },
 });
-// The provider's signed receipt for this exact request:
-const gen = await (await fetch(\`\${base}/generation?id=\${res.id}\`)).json();
-console.log(gen.provider, gen.tier, gen.receipt);`,
+// CUSP adds a cusp object: provider, tier, cost and the signed receipt
+const { cusp: meta } = res as any;
+console.log(meta.provider, meta.tier, meta.receipt);`,
   },
   {
     id: "mcp",
@@ -66,7 +66,7 @@ const agent = new SolanaAgentKit(wallet, rpcUrl, {})
     code: `curl ${apiBase}/v1/chat/completions \\
   -H "Authorization: Bearer $CUSP_API_KEY" \\
   -H "Content-Type: application/json" \\
-  -d '{"model":"qwen/qwen3-8b",
+  -d '{"model":"openai/gpt-oss-20b",
        "messages":[{"role":"user","content":"Hello"}],
        "provider":{"sort":"latency"}}'`,
   },
