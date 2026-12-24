@@ -1,0 +1,33 @@
+{
+  "name": "@cusp/node",
+  "version": "0.1.0",
+  "description": "The CUSP provider node: put any local inference engine on the CUSP marketplace with one outbound connection, signed receipts and on-chain earnings.",
+  "license": "Apache-2.0",
+  "private": true,
+  "type": "module",
+  "bin": {
+    "cusp-node": "./bin/cusp-node.mjs"
+  },
+  "scripts": {
+    "cli": "tsx src/cli.ts",
+    "build": "esbuild src/cli.ts --bundle --platform=node --format=esm --target=node22 --outfile=dist/cusp-node.mjs --banner:js=\"import { createRequire as __cr } from 'node:module'; const require = __cr(import.meta.url);\"",
+    "typecheck": "tsc --noEmit",
+    "test": "tsx --test test/*.test.ts"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "dependencies": {
+    "@cusp/sdk": "file:../sdk",
+    "@noble/curves": "^1.9.8",
+    "@noble/hashes": "^1.8.2"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.8",
+    "@types/ws": "^8.18.1",
+    "esbuild": "^0.25.12",
+    "tsx": "^4.23.15",
+    "typescript": "~5.9.3",
+    "ws": "^8.18.3"
+  }
+}

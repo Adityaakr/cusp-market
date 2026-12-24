@@ -1,0 +1,123 @@
+# @cusp/node
+
+The CUSP provider node. It puts a local inference engine on the CUSP marketplace over one outbound WebSocket, so no
+open port, domain or tunnel is needed. For each request it signs a receipt v1 with the engine's own usage, and it
+keeps the leg-2 vouchers the gateway pays it with.
+
+Devnet only. Nothing here moves real money.
+
+```
+cusp-node init     generate keys, detect the engine and its models, map them to CUSP models, estimate capacity
+cusp-node start    connect to the gateway and serve requests
+cusp-node status   connection, models, in-flight requests, today's requests and earnings
+cusp-node earnings leg-2 vouchers received from the gateway
+```
+
+## Quick start
+
+```sh
+# 1. Run an engine with stream usage. For example llama.cpp with a GGUF from the catalogue:
+llama-server -m Qwen3-8B-Q4_K_M.gguf --jinja -np 4 --port 8080
+
+# 2. Set up the node (keys go in ~/.cusp/node/, mode 0600)
+npx tsx src/cli.ts init --api https://cusp-api.08quant.workers.dev
+
+# 3. Serve
+npx tsx src/cli.ts start
+```
+
+`npm run build` bundles the CLI into one file, `dist/cusp-node.mjs`, about 200 kB and with no runtime dependencies.
+`bin/cusp-node.mjs` runs the bundle if it exists, and otherwise runs the TypeScript source.
+
+## What `init` does
+
+1. Detects the machine and derives the receipt's `gpuClass`, for example `apple-m4-pro-24gb` or `rtx-3090-24gb`.
+2. Creates `receipt-key.json`, a Solana CLI keypair file.
+   - The node signs hellos and receipts with this key.
+   - Each machine needs its own key.
+3. Sets the provider authority:
+   - with `--provider <pubkey>`, your own wallet, so the authority key can stay off this machine;
+   - with `--authority <file>`, a keypair file you already have;
+   - otherwise it generates `authority.json`. Back that file up.
+4. Finds the engine.
+   - It probes Ollama (:11434), llama.cpp (:8080), vLLM (:8000), SGLang (:30000) and LM Studio (:1234).
+   - `--engine-url` with `--engine <kind>` picks one explicitly. That includes `mlx` and any `openai-compatible`
+     server.
+5. Maps each local model to a CUSP model id and a pinned manifest from the gateway's `GET /v1/models`. It matches:
+   - by weights file name (llama.cpp, SGLang);
+   - by Hugging Face repo (vLLM, SGLang, LM Studio);
+   - by an `hf.co/<repo>:<quant>` Ollama name.
+
+   You can map anything else yourself:
+   - `--map <engine-model>=<cusp-id>[@<manifestRoot>]`;
+   - `--map <engine-model>=hf:<repo>[:<file>]`, which pins the build straight from the Hub through
+     `gateway/src/registry/`.
+
+   A model that matches nothing is not announced. A different quantization is a different manifest, so a Q3 file
+   never passes as Q4.
+6. Checks the weights, only with `--verify-weights`. It re-pins the build from the Hub at its commit (weights are
+   not downloaded) and compares the local file's SHA-256 with the pinned one.
+7. Sets the capacity:
+   - the engine's own parallel slots when it reports them (llama.cpp `total_slots`);
+   - otherwise an estimate for the engine and hardware;
+   - `--capacity` overrides both.
+
+## What `start` does
+
+- Dials `wss://<api>/v1/node/connect?signer=<receipt key>` with subprotocol `cusp-node.v1`. Every attempt sends a
+  freshly signed `hello` (docs/spec.md section 5).
+- Serves `req` frames:
+  - forwards the gateway's body to the engine, with the engine's model name and with unset fields dropped;
+  - relays raw chunks in `chunks` frames, at most 16 chunks or 50 ms per frame;
+  - ends with `done` and a signed receipt.
+- Builds the receipt:
+  - usage is the engine's own (`prompt_tokens`, `completion_tokens`, `cached_tokens`, `reasoning_tokens`);
+  - the response hash is over the assembled message, built exactly as the gateway builds it;
+  - the request hash covers the body as the gateway sent it, including the seed the gateway assigned.
+- Turns refusals into `error` frames, retryable only while no chunk has been relayed:
+  - `node_busy` at capacity;
+  - `model_not_served`;
+  - `engine_bad_request` (4xx: another node would refuse it too);
+  - `engine_error` and `engine_unreachable`;
+  - `engine_no_usage`, because the node signs no receipt without the engine's usage;
+  - `deadline` after `deadlineMs`;
+  - `cancelled`.
+- Handles `cancel` and dropped links. `cancel` aborts the engine request, which frees the slot. If the link drops,
+  every in-flight request is aborted, and the gateway fails them over.
+- Keeps the link alive:
+  - sends `ping` every half `heartbeatMs`;
+  - redials when the gateway goes silent;
+  - reconnects with jittered exponential backoff (0.5 s up to 30 s).
+- Watches the engine every 30 s. If the engine stops answering, it withdraws the models with a `status` frame, so
+  the gateway stops routing here.
+- Keeps leg-2 vouchers in `vouchers.json`, only when:
+  - they are signed by the gateway key from `welcome`;
+  - they never go backwards.
+- Serves a local status server on `127.0.0.1:7470` (`--status-port`, 0 disables it):
+  - `/health`, `/status`;
+  - `/v1/models`;
+  - `/.well-known/cusp-node.json`.
+
+## Files in `~/.cusp/node/` (or `$CUSP_NODE_HOME`, `--home`)
+
+| File | What |
+|---|---|
+| `config.json` | API, provider, engine, models and capacity. Holds no secrets |
+| `receipt-key.json` | Receipt key (0600) |
+| `authority.json` | Provider authority, only when `init` generated it (0600). Back it up |
+| `state.json` | Live status written by `start` |
+| `vouchers.json` | Latest leg-2 voucher per channel |
+
+## Tests
+
+```sh
+npm test          # unit tests, then the node end to end against test/mock-gateway.ts and test/fake-engine.ts
+npm run typecheck
+```
+
+The tests cover these files:
+
+- `test/mock-gateway.ts` is the gateway side of the protocol. It checks hellos, sends `welcome`, `req`, `cancel`
+  and `voucher` frames, and checks every receipt with the gateway's own stream assembler and `verifyReceiptV1`. Run
+  it on its own with `npx tsx test/mock-gateway.ts --port 18790`.
+- `test/fake-engine.ts` is a deterministic llama.cpp-shaped engine. It records when a client aborts a stream.

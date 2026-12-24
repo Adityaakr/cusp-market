@@ -1,0 +1,151 @@
+/**
+ * Serves `req` frames: streams each request to the local engine, relays its chunks in batches, honours `cancel` and
+ * the deadline, and finishes with a signed receipt carrying the engine's own usage.
+ */
+import type { ErrorFrame, NodeToGatewayFrame, RequestFrame } from "@cusp/sdk/node-protocol";
+import type { Ed25519Seed } from "@cusp/sdk/receipt-v1";
+
+import { Assembler } from "./assemble";
+import { ChunkBatcher } from "./batcher";
+import type { NodeConfig, ServedModel } from "./config";
+import { engineBody, streamChat } from "./engines/adapters";
+import { EngineError, type EngineKind, type Fetch } from "./engines/types";
+import { signedReceipt } from "./receipt";
+
+export interface ServedEvent {
+  id: string;
+  model: string;
+  ok: boolean;
+  code?: string;
+  promptTokens: number;
+  completionTokens: number;
+  ttftMs: number;
+  latencyMs: number;
+}
+
+export interface RequestServerOptions {
+  config: Pick<NodeConfig, "provider" | "engine" | "gpuClass" | "capacity" | "models">;
+  receiptKey: Ed25519Seed & { publicKey: string };
+  send: (f: NodeToGatewayFrame) => void;
+  fetch?: Fetch;
+  onEvent?: (e: ServedEvent) => void;
+  log?: (s: string) => void;
+}
+
+interface Inflight {
+  ac: AbortController;
+  cancelled: boolean;
+  batcher: ChunkBatcher;
+}
+
+export class RequestServer {
+  private inflight = new Map<string, Inflight>();
+
+  constructor(private readonly o: RequestServerOptions) {}
+
+  get count(): number {
+    return this.inflight.size;
+  }
+
+  /** Abort one request (gateway `cancel`). Nothing more is sent for it except a final `error` with code `cancelled`. */
+  cancel(id: string): void {
+    const r = this.inflight.get(id);
+    if (!r) return;
+    r.cancelled = true;
+    r.batcher.discard();
+    r.ac.abort(new Error("cancelled by the gateway"));
+  }
+
+  /** Abort everything, e.g. when the gateway connection drops: the gateway fails those requests over. */
+  cancelAll(): void {
+    for (const id of [...this.inflight.keys()]) this.cancel(id);
+  }
+
+  handle(f: RequestFrame): Promise<void> {
+    const fail = (status: number, code: string, message: string, retryable: boolean) => this.o.send({ t: "error", id: f.id, status, code, message, retryable } satisfies ErrorFrame);
+    if (typeof f.id !== "string" || !f.id || !f.body || typeof f.body !== "object") return Promise.resolve();
+    if (this.inflight.has(f.id)) {
+      fail(409, "duplicate_request", "a request with this id is already in flight", false);
+      return Promise.resolve();
+    }
+    const model = this.o.config.models.find((m) => m.id === f.body.model);
+    if (!model) {
+      fail(404, "model_not_served", `this node does not serve ${String(f.body.model)}`, true);
+      return Promise.resolve();
+    }
+    if (this.inflight.size >= Math.max(1, this.o.config.capacity)) {
+      fail(503, "node_busy", "the node is at capacity", true);
+      return Promise.resolve();
+    }
+    return this.run(f, model);
+  }
+
+  private async run(f: RequestFrame, model: ServedModel): Promise<void> {
+    const { config, receiptKey } = this.o;
+    const ac = new AbortController();
+    const deadlineMs = Number.isFinite(f.deadlineMs) && f.deadlineMs > 0 ? f.deadlineMs : 120_000;
+    const timer = setTimeout(() => ac.abort(new Error("deadline")), deadlineMs);
+    const batcher = new ChunkBatcher((data) => this.o.send({ t: "chunks", id: f.id, data }));
+    const entry: Inflight = { ac, cancelled: false, batcher };
+    this.inflight.set(f.id, entry);
+    const asm = new Assembler();
+    const started = performance.now();
+    let ttft: number | null = null;
+    const event = (ok: boolean, code?: string): ServedEvent => ({
+      id: f.id,
+      model: model.id,
+      ok,
+      code,
+      promptTokens: asm.usage?.prompt_tokens ?? 0,
+      completionTokens: asm.usage?.completion_tokens ?? 0,
+      ttftMs: ttft ?? 0,
+      latencyMs: performance.now() - started,
+    });
+    try {
+      const body = engineBody(f.body, model.engineModel, config.engine.kind as EngineKind);
+      for await (const item of streamChat(config.engine.url, body, ac.signal, this.o.fetch)) {
+        if (entry.cancelled) break;
+        if (asm.push(item.chunk) && ttft === null) ttft = performance.now() - started;
+        batcher.push(item.raw);
+      }
+      if (entry.cancelled) throw new Error("cancelled");
+      batcher.flush();
+      if (!asm.usage || typeof asm.usage.completion_tokens !== "number" || typeof asm.usage.prompt_tokens !== "number") {
+        throw new EngineError("the engine sent no usage; enable stream usage (stream_options.include_usage) on the engine", 502, "engine_no_usage", asm.chunks === 0);
+      }
+      const latencyMs = performance.now() - started;
+      const receipt = signedReceipt(receiptKey, {
+        requestId: f.id,
+        provider: config.provider,
+        signer: receiptKey.publicKey,
+        model,
+        engine: config.engine.kind,
+        engineVersion: config.engine.version,
+        gpuClass: config.gpuClass,
+        body: f.body,
+        response: asm.assembled(),
+        usage: asm.usage,
+        ttftMs: ttft ?? latencyMs,
+        latencyMs,
+        servedAt: Date.now(),
+        offerVersion: f.offerVersion,
+      });
+      this.o.send({ t: "done", id: f.id, receipt });
+      this.o.onEvent?.(event(true));
+    } catch (e) {
+      batcher.discard();
+      const err = e as Error;
+      let frame: Omit<ErrorFrame, "t" | "id">;
+      if (entry.cancelled) frame = { status: 499, code: "cancelled", message: "cancelled by the gateway", retryable: false };
+      else if (ac.signal.aborted) frame = { status: 504, code: "deadline", message: `no answer within ${deadlineMs} ms`, retryable: false };
+      else if (err instanceof EngineError) frame = { status: err.status, code: err.code, message: err.message.slice(0, 300), retryable: err.retryable && asm.chunks === 0 };
+      else frame = { status: 502, code: "engine_error", message: String(err.message ?? err).slice(0, 300), retryable: asm.chunks === 0 };
+      this.o.send({ t: "error", id: f.id, ...frame });
+      this.o.onEvent?.(event(false, frame.code));
+      this.o.log?.(`request ${f.id} failed: ${frame.code} ${frame.message}`);
+    } finally {
+      clearTimeout(timer);
+      this.inflight.delete(f.id);
+    }
+  }
+}

@@ -1,0 +1,203 @@
+/** The node end to end against the mock gateway and a fake engine: hello, serving, receipts, cancel, reconnect. */
+import assert from "node:assert/strict";
+import { after, before, test } from "node:test";
+
+import type { NodeConfig } from "../src/config";
+import { generateKey, type KeyFile } from "../src/keys";
+import { runNode, type RunningNode } from "../src/runner";
+import { FakeEngine } from "./fake-engine";
+import { MockGateway } from "./mock-gateway";
+
+const QWEN8B_Q4 = "1234edc75ddd5342b8b8ad34ab2e7fb9ccf9be34e9ccf9fddf52113681a7dbd6";
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+async function until(cond: () => boolean, ms = 5000, what = "condition"): Promise<void> {
+  const end = Date.now() + ms;
+  while (!cond()) {
+    if (Date.now() > end) throw new Error(`timed out waiting for ${what}`);
+    await sleep(20);
+  }
+}
+
+function config(api: string, engineUrl: string, provider: string, capacity = 2): NodeConfig {
+  return {
+    v: 1,
+    api,
+    provider,
+    authorityKeyPath: null,
+    receiptKeyPath: "unused",
+    engine: { kind: "llama.cpp", url: engineUrl, version: "b0000-fake" },
+    gpuClass: "test-gpu",
+    capacity,
+    models: [{ id: "qwen/qwen3-8b", manifestRoot: QWEN8B_Q4, quantization: "int4", kvCacheDtype: null, contextLength: 8192, maxOutput: 4096, supports: { tools: true, json: true, reasoning: true, logprobs: false }, engineModel: "qwen3-8b", repo: "Qwen/Qwen3-8B-GGUF", commit: null, file: "Qwen3-8B-Q4_K_M.gguf", source: "catalogue", weightsChecked: null }],
+    statusPort: 0,
+    rpc: null,
+    createdAt: new Date().toISOString(),
+  };
+}
+
+let gw: MockGateway;
+let engine: FakeEngine;
+let node: RunningNode;
+let key: KeyFile;
+let provider: string;
+
+before(async () => {
+  gw = new MockGateway({ heartbeatMs: 2000 });
+  await gw.start();
+  engine = new FakeEngine();
+  await engine.start();
+  key = generateKey();
+  provider = generateKey().publicKey;
+  node = runNode({ config: config(gw.url, engine.url, provider), receiptKey: key, home: null, initialBackoffMs: 100, engineCheckMs: 0 });
+  await gw.waitConnected();
+});
+
+after(async () => {
+  await node.stop();
+  await gw.stop();
+  await engine.stop();
+});
+
+test("the node dials out with a signed hello that announces its models", async () => {
+  await until(() => node.state().link.phase === "connected", 3000, "welcome");
+  const h = gw.hello!;
+  assert.equal(h.signer, key.publicKey);
+  assert.equal(h.provider, provider);
+  assert.equal(h.node.engine, "llama.cpp");
+  assert.equal(h.node.capacity, 2);
+  assert.deepEqual(h.node.models.map((m) => [m.id, m.manifestRoot]), [["qwen/qwen3-8b", QWEN8B_Q4]]);
+  assert.equal((h.node.models[0] as unknown as Record<string, unknown>).engineModel, undefined, "local engine names stay local");
+  assert.equal(node.state().link.status, "active");
+});
+
+test("streamed requests come back as batched chunks with a receipt the gateway accepts", async () => {
+  const r = await gw.request({ messages: [{ role: "user", content: "one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen" }], max_tokens: 64, temperature: 0.5, seed: 1234 });
+  assert.equal(r.error, null);
+  assert.ok(r.check?.ok, JSON.stringify(r.check?.checks.filter((c) => !c.ok)));
+  assert.equal(r.usageMatches, true);
+  assert.ok(r.frames < r.chunks.length, "chunks are batched");
+  const rc = r.receipt!.receipt;
+  assert.equal(rc.sampling.seed, 1234);
+  assert.equal(rc.cachedTokens, 3);
+  assert.equal(rc.reasoningTokens, 0);
+  assert.equal(rc.engine, "llama.cpp");
+  assert.equal(rc.gpuClass, "test-gpu");
+  assert.equal(rc.finishReason, "stop");
+  assert.ok(rc.latencyMs >= rc.ttftMs);
+  const sent = engine.requests.at(-1)!.body;
+  assert.equal(sent.model, "qwen3-8b", "the engine gets its own model name");
+  assert.equal(sent.seed, 1234);
+  assert.equal("tools" in sent, false, "unset fields are not forwarded");
+  assert.deepEqual(sent.stream_options, { include_usage: true });
+});
+
+test("tool calls pass through and the receipt covers them", async () => {
+  const r = await gw.request({ messages: [{ role: "user", content: "weather?" }], tools: [{ type: "function", function: { name: "get_weather", parameters: { type: "object" } } }], tool_choice: "auto" });
+  assert.ok(r.check?.ok);
+  assert.deepEqual(r.assembled.tool_calls, [{ id: "call_1", type: "function", function: { name: "get_weather", arguments: '{"city":"Paris"}' } }]);
+  assert.equal(r.receipt!.receipt.finishReason, "tool_calls");
+  assert.ok(Array.isArray(engine.requests.at(-1)!.body.tools));
+});
+
+test("concurrent requests up to capacity; beyond it the node says busy", async () => {
+  engine.o.delayMs = 20;
+  const long = { messages: [{ role: "user", content: "a b c d e f g h i j" }] };
+  const rs = [gw.request(long), gw.request(long), gw.request(long)];
+  const out = await Promise.all(rs);
+  engine.o.delayMs = 0;
+  const busy = out.filter((r) => r.error?.code === "node_busy");
+  assert.equal(busy.length, 1);
+  assert.equal(busy[0]!.error!.retryable, true);
+  assert.equal(out.filter((r) => r.check?.ok).length, 2);
+});
+
+test("cancel aborts the engine request and frees the slot", async () => {
+  engine.o.delayMs = 30;
+  const words = Array.from({ length: 200 }, (_, i) => `w${i}`).join(" ");
+  let p!: ReturnType<MockGateway["request"]>;
+  p = gw.request({ messages: [{ role: "user", content: words }], max_tokens: 400 }, { onChunk: (n) => n >= 3 && gw.cancel(p.id) });
+  const r = await p;
+  engine.o.delayMs = 0;
+  assert.equal(r.error?.code, "cancelled");
+  assert.equal(r.receipt, null);
+  await until(() => engine.requests.at(-1)!.aborted, 2000, "engine abort");
+  const sent = engine.requests.at(-1)!.chunksSent;
+  await sleep(150);
+  assert.equal(engine.requests.at(-1)!.chunksSent, sent, "generation stopped");
+  assert.ok(sent < 200);
+  assert.equal(node.server.count, 0);
+});
+
+test("deadline, unknown model, engine refusal and missing usage become error frames", async () => {
+  engine.o.delayMs = 50;
+  const d = await gw.request({ messages: [{ role: "user", content: "a b c d e f g h" }] }, { deadlineMs: 120 });
+  engine.o.delayMs = 0;
+  assert.equal(d.error?.code, "deadline");
+
+  const m = await gw.request({ model: "qwen/qwen3-4b", messages: [{ role: "user", content: "x" }] });
+  assert.equal(m.error?.code, "model_not_served");
+
+  engine.o.failStatus = 400;
+  const bad = await gw.request({ messages: [{ role: "user", content: "x" }] });
+  assert.equal(bad.error?.code, "engine_bad_request");
+  assert.equal(bad.error?.retryable, false);
+  engine.o.failStatus = 503;
+  const down = await gw.request({ messages: [{ role: "user", content: "x" }] });
+  assert.equal(down.error?.code, "engine_error");
+  assert.equal(down.error?.retryable, true);
+  engine.o.failStatus = undefined;
+
+  engine.o.noUsage = true;
+  const nu = await gw.request({ messages: [{ role: "user", content: "x" }] });
+  engine.o.noUsage = false;
+  assert.equal(nu.error?.code, "engine_no_usage");
+  assert.equal(nu.receipt, null, "no receipt without the engine's own usage");
+
+  engine.o.errorAfter = 2;
+  const mid = await gw.request({ messages: [{ role: "user", content: "a b c d e" }] });
+  engine.o.errorAfter = undefined;
+  assert.equal(mid.error?.code, "engine_stream_error");
+  assert.equal(mid.error?.retryable, false, "not retryable once chunks were relayed");
+});
+
+test("vouchers from the gateway key are kept; others are refused", async () => {
+  const channel = generateKey().publicKey;
+  gw.sendVoucher(channel, 1500n);
+  await until(() => node.vouchers.total() === 1500n, 2000, "voucher");
+  gw.sendVoucher(channel, 900n);
+  gw.sendVoucher(channel, 9_999n, 0n, generateKey());
+  await sleep(100);
+  assert.equal(node.vouchers.total(), 1500n);
+  gw.sendVoucher(channel, 2100n);
+  await until(() => node.vouchers.total() === 2100n, 2000, "second voucher");
+  assert.equal(node.state().today.requests > 0, true);
+});
+
+test("heartbeats flow, and the node reconnects after the gateway restarts", async () => {
+  await until(() => gw.pings > 0, 3000, "ping");
+  const port = gw.port;
+  const hellosBefore = gw.hellos.length;
+  await gw.stop();
+  await until(() => node.state().link.phase !== "connected", 3000, "disconnect seen");
+  await sleep(300);
+  await gw.start(port);
+  await gw.waitConnected(10_000);
+  assert.equal(gw.hellos.length, hellosBefore + 1);
+  assert.notEqual(gw.hellos.at(-1)!.nonce, gw.hellos.at(-2)?.nonce, "a fresh nonce on every hello");
+  const r = await gw.request({ messages: [{ role: "user", content: "back again" }] });
+  assert.ok(r.check?.ok);
+  assert.ok(node.state().link.connects >= 2);
+});
+
+test("in-flight requests are aborted when the link drops", async () => {
+  engine.o.delayMs = 40;
+  const seen = engine.requests.length;
+  const p = gw.request({ messages: [{ role: "user", content: Array.from({ length: 100 }, (_, i) => `x${i}`).join(" ") }] });
+  await until(() => engine.requests.length > seen && engine.requests.at(-1)!.chunksSent > 2, 3000, "streaming");
+  gw.kick();
+  const r = await p;
+  engine.o.delayMs = 0;
+  assert.equal(r.error?.code, "node_disconnected");
+  await until(() => engine.requests.at(-1)!.aborted, 3000, "engine abort after link drop");
+  await gw.waitConnected(10_000);
+});
