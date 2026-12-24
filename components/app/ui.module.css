@@ -1439,6 +1439,10 @@ html[data-app-theme="dark"] .miniSolid {
 .rulerMark:not(.rulerFinish) b {
   top: auto;
   bottom: -20px;
+  /* The label sits on the panel's surface, so a lower label's leader passes behind it, not through its words. */
+  padding: 0 3px;
+  margin-left: -3px;
+  background: var(--surface);
 }
 
 .rulerMark[data-flip] b {
@@ -1449,6 +1453,13 @@ html[data-app-theme="dark"] .miniSolid {
 .rulerFinish[data-flip] b {
   left: auto;
   right: 9px;
+}
+
+/* A label pushed to a lower lane: its line runs down to it as a leader, in a lighter ink than the mark. */
+.rulerMark[data-lane]:not(.rulerFinish) {
+  bottom: calc(-8px - var(--lane) * 18px);
+  height: calc(30px + var(--lane) * 18px);
+  background: linear-gradient(to bottom, var(--ink) 30px, var(--ink-3) 30px);
 }
 
 /* A thin vertical rule between two facts on one line, never a dot. */

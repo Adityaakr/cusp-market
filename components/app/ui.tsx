@@ -7,7 +7,7 @@
  */
 import { animate, motion, useMotionValue, useReducedMotion, useTransform } from "motion/react";
 import Link from "next/link";
-import { useEffect, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes } from "react";
 import { Badge as SiteBadge, type BadgeTone } from "@/components/ui/Badge";
 import type { ComponentProps } from "react";
 
@@ -17,6 +17,7 @@ function Badge(props: ComponentProps<typeof SiteBadge>) {
   return <SiteBadge {...props} className={cx(props.className, styles.badgeTheme, styles[`badge-${tone}`])} />;
 }
 import type { Source } from "@/lib/cusp/api";
+import { rulerLanes } from "@/lib/cusp/ruler";
 import { tierHref, tierInfo } from "@/lib/cusp/tiers";
 import styles from "./ui.module.css";
 
@@ -580,29 +581,77 @@ export function splitTime(msValue: number): string {
  * Time runs left to right: a millisecond scale with ticks, split marks in ink and the finish line in timing red at the
  * measured figure. The scale picks the smallest round range that holds every mark.
  */
+/** Rows below the rule for mark labels that would otherwise overlap; each row is this many px lower. */
+const RULER_LANE_PX = 18;
+
+
 export function TimingRuler({ marks, label, caption }: { marks: { at: number; label: string; finish?: boolean }[]; label: string; caption?: ReactNode }) {
-  const valid = marks.filter((m) => Number.isFinite(m.at) && m.at >= 0);
+  const valid = marks.filter((m) => Number.isFinite(m.at) && m.at >= 0).sort((a, b) => a.at - b.at);
+  const scaleRef = useRef<HTMLDivElement>(null);
+  const [lanes, setLanes] = useState<Record<string, number>>({});
+  const key = valid.map((m) => `${m.label}:${Math.round(m.at)}`).join("|");
+
+  // Measure the rendered labels and stack any that would overlap; again whenever the scale changes width.
+  useLayoutEffect(() => {
+    const el = scaleRef.current;
+    if (!el) return;
+    const place = () => {
+      const labels = [...el.querySelectorAll<HTMLElement>("[data-sublabel]")];
+      const boxes = labels.map((b) => {
+        const r = b.getBoundingClientRect();
+        return { left: r.left, right: r.right, name: b.dataset.sublabel! };
+      });
+      const next = rulerLanes(boxes);
+      const out: Record<string, number> = {};
+      boxes.forEach((b, i) => (out[b.name] = next[i]!));
+      setLanes((prev) => (JSON.stringify(prev) === JSON.stringify(out) ? prev : out));
+    };
+    place();
+    const ro = new ResizeObserver(place);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [key]);
+
   if (valid.length === 0) return null;
   const top = Math.max(...valid.map((m) => m.at));
   const [max, step, major] = RULER_SCALES.find(([m]) => m >= top * 1.08) ?? RULER_SCALES[RULER_SCALES.length - 1];
   const ticks = Array.from({ length: Math.floor(max / step) + 1 }, (_, i) => i * step);
   const pos = (v: number) => `${Math.min(1, v / max) * 100}%`;
   const fmt = (v: number) => (max >= 2000 ? `${+(v / 1000).toFixed(2)}s` : `${Math.round(v)}`);
+  const deepest = Math.max(0, ...valid.filter((m) => !m.finish).map((m) => lanes[m.label] ?? 0));
+  // A tick's number sits just right of its tick, in the finish line's row: drop it where the finish line would cross it.
+  const finishAt = valid.find((m) => m.finish)?.at;
+  const finishOn = (t: number) => finishAt != null && finishAt >= t - max * 0.01 && finishAt <= t + max * 0.06;
   return (
     <figure className={styles.ruler} data-sub={valid.some((m) => !m.finish) || undefined}>
-      <div className={styles.rulerScale} role="img" aria-label={`${label}: ${valid.map((m) => `${m.label} ${Math.round(m.at)} ms`).join(", ")}`}>
+      <div
+        ref={scaleRef}
+        className={styles.rulerScale}
+        style={deepest ? { marginBottom: 30 + deepest * RULER_LANE_PX } : undefined}
+        role="img"
+        aria-label={`${label}: ${valid.map((m) => `${m.label} ${Math.round(m.at)} ms`).join(", ")}`}
+      >
         {ticks.map((t, i) => (
           <span key={i} className={styles.rulerTick} style={{ left: pos(t) }} data-major={t % major === 0 || undefined} data-last={i === ticks.length - 1 || undefined}>
-            {t % major === 0 ? <b>{fmt(t)}</b> : null}
+            {t % major === 0 && !finishOn(t) ? <b>{fmt(t)}</b> : null}
           </span>
         ))}
-        {valid.map((m) => (
-          <span key={m.label} className={cx(styles.rulerMark, m.finish && styles.rulerFinish)} style={{ left: pos(m.at) }} data-flip={m.at / max > 0.55 || undefined}>
-            <b>
-              {m.label} {m.at >= 1000 ? splitTime(m.at) : `${Math.round(m.at)} ms`}
-            </b>
-          </span>
-        ))}
+        {valid.map((m) => {
+          const lane = m.finish ? 0 : (lanes[m.label] ?? 0);
+          return (
+            <span
+              key={m.label}
+              className={cx(styles.rulerMark, m.finish && styles.rulerFinish)}
+              style={{ left: pos(m.at), zIndex: m.finish ? 5 : 4 - lane, ...(lane ? { "--lane": lane } : {}) } as CSSProperties}
+              data-lane={lane || undefined}
+              data-flip={m.at / max > 0.55 || undefined}
+            >
+              <b data-sublabel={m.finish ? undefined : m.label}>
+                {m.label} {m.at >= 1000 ? splitTime(m.at) : `${Math.round(m.at)} ms`}
+              </b>
+            </span>
+          );
+        })}
       </div>
       {caption ? <figcaption className={styles.rulerCaption}>{caption}</figcaption> : null}
     </figure>
