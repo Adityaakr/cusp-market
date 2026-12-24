@@ -67,7 +67,7 @@ export const docs: Doc[] = [
       {
         ol: [
           `Open the [playground](${apiBase}/playground) and sign in with a Solana wallet such as Phantom.`,
-          "New accounts get starter credits, spent before anything else.",
+          "New accounts get starter credits, spent before anything else. Top up any time from your wallet in CUSP USDC or Circle USDC, 1:1, or claim free daily credits, on the [credits page](https://cusp.fi/app/credits).",
           "The playground creates an API key that starts with `cusp_sk_`. It is shown once and stored hashed, so copy it now.",
         ],
       },
@@ -306,10 +306,10 @@ console.log(result.ok, result.checks);`,
         table: {
           head: ["Mode", "Who signs", "Limit"],
           rows: [
-            ["credits", "Nobody: starter credits CUSP grants to each new account, spent first", "The starter grant"],
+            ["credits", "Nobody: credits you topped up from your wallet (CUSP USDC or Circle USDC, 1:1), claimed daily, or the starter grant, spent first", "Your credits"],
             ["operator", "CUSP's operator key signs a voucher after each request, against your channel deposit. You use an API key", "Your deposit"],
             ["session", "Your own session key signs each cumulative voucher, only after checking the receipt (`x-cusp-auth`, `x-cusp-channel`, `x-cusp-voucher`)", "Whatever you signed"],
-            ["x402 / MPP", "The client's own key, per the scheme (built, not on the public endpoint yet)", "Per the scheme"],
+            ["x402 / MPP", "The client's own key, per the scheme, with no API key: the 402 offers CUSP USDC and Circle USDC", "Per the scheme"],
           ],
         },
       },
@@ -405,7 +405,7 @@ const r = await agent.methods.cuspChat(agent, { model: "google/gemma-4-26b-a4b-i
         title: "Solana Agent Kit plugin: actions CUSP_LIST_MODELS, CUSP_LIST_PROVIDERS, CUSP_CHAT, CUSP_GET_RECEIPT",
       },
       { p: "Without a key or wallet the MCP server starts read-only, with the three tools that do not spend." },
-      { note: "x402 (exact and batch settlement) and MPP sessions, which pay inside the HTTP request itself, are built and tested end to end in the repository. They are not on the public endpoint yet." },
+      { note: "x402 (exact and batch settlement) and MPP sessions pay inside the HTTP request itself, with no key: call `POST /v1/chat/completions` without one and pay the 402 in CUSP USDC or Circle USDC." },
     ],
   },
   {
