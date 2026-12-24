@@ -22,7 +22,7 @@
     "@cloudflare/workers-types": "5.20261217.1",
     "@noble/curves": "^1.9.8",
     "@solana/web3.js": "^1.99.0",
-    "@types/node": "^22.20.8",
+    "@types/node": "^26.6.12",
     "@types/ws": "^8.18.1",
     "openai": "^5.23.2",
     "tsx": "^4.23.15",
