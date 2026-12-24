@@ -44,7 +44,7 @@ A share of every request funds the developers of the open model that served it.
 |---|---|
 | Cluster | `devnet`, genesis `EtWTRABZaYq6iMfeYKouRu166VU2xqa1wcaWoxPkrZBG` |
 | Public RPC | `https://api.devnet.solana.com` (100 requests per 10 s per IP; servers use their own RPC URL from env) |
-| Settlement and stake mint | `2Q1KG8qHz6xvzxcLCERcSRpUUKbnTnyLZmprzfXEYNum`: CUSP test USDC, classic SPL Token, 6 decimals, mint authority the CUSP owner key, no freeze authority. One mint for program v2 config (`init_config`), the api's leg 1 and leg 2 (`LEG2_MINT`) and the node's settlement; every component takes it as configuration, never as a constant. Circle's devnet USDC (`4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU`) is not used: it cannot be minted for test wallets. |
+| Settlement and stake mint | `2Q1KG8qHz6xvzxcLCERcSRpUUKbnTnyLZmprzfXEYNum`: CUSP test USDC, classic SPL Token, 6 decimals, mint authority the CUSP owner key, no freeze authority. One mint for program v2 config (`init_config`), the api's leg 1 and leg 2 (`LEG2_MINT`) and the node's settlement; every component takes it as configuration, never as a constant. Circle's devnet USDC (`4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU`, 6 decimals) is accepted from buyers too: `PAYMENT_MINTS` lists every mint leg 1 accepts, 1:1 USD, and the ledger stays in USD. |
 | Payment channels program (Solana Foundation) | `CHNLxYvVA28MJP9PrFuDXccuoGXAx7jBacfLEkahyGsX` |
 | Agent registry (8004) | `8oo4J9tBB3Hna1jRQ3rWvJjojqM5DYTDJo5cejUuJy3C` (optional mirror) |
 | Solana Attestation Service | `22zoJMtdu4tQc2PzL74ZUT7FrwgB1Udec8DdW4yw4BdG` (v1.1) |
@@ -280,13 +280,18 @@ Every failed check in an admission report carries `fix`, the operator's next ste
 
 The gateway (CUSP) is the hub. Both legs use the audited Solana Foundation payment channels program, unchanged.
 
-**Leg 1: buyer to CUSP.** One Foundation channel per buyer:
+**Leg 1: buyer to CUSP.** One Foundation channel per buyer in any mint of `PAYMENT_MINTS` (devnet: CUSP test USDC and Circle's devnet USDC):
 - payer = buyer;
 - payee = CUSP lifecycle key, 0% share;
 - recipients `[{ cusp_settlement_vault, 10000 }]`;
 - `authorized_signer` = the buyer's session key (client-signed) or the CUSP operator key (API-key mode);
 - grace 3600 s;
 - `expires_at` 0.
+
+A 402 offers every accepted mint: one MPP `session` challenge (`www-authenticate`) and one x402 offer per scheme for
+each, the primary mint (`LEG2_MINT`) first; the payment names the mint it pays in and is checked against that mint's
+terms. Session-mode channels may use any accepted mint. The vault, the lifecycle payee and the channel program's
+treasury hold a token account for each mint.
 
 | Mode | Who signs vouchers | Cap |
 |---|---|---|

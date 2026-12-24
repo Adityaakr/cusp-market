@@ -50,6 +50,8 @@
     "FAUCET_DAILY_MICRO": "10000000000",
     // CUSP's devnet test USDC (classic SPL Token, 6 decimals): the leg-2 settlement and stake mint.
     "LEG2_MINT": "2Q1KG8qHz6xvzxcLCERcSRpUUKbnTnyLZmprzfXEYNum",
+    // Buyers may pay in any of these (1:1 USD, 6 decimals): CUSP test USDC and Circle's official devnet USDC.
+    "PAYMENT_MINTS": "2Q1KG8qHz6xvzxcLCERcSRpUUKbnTnyLZmprzfXEYNum,4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU",
     // The settlement loop (PaymentsOps) and the leg-1 vault owner (a public key). The Solana RPC is the secret
     // SOLANA_RPC_URL (a keyed devnet endpoint: the public devnet RPC refuses Cloudflare Workers); without it the
     // pay-per-request door, session admission, settlement and anchoring stay off.

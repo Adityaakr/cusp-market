@@ -56,7 +56,10 @@ export interface FrontDoorConfig {
   /** The operator key's public key: MPP channels' voucher signer. */
   operator: string;
   vault: string;
+  /** The primary payment mint, offered first. */
   mint: string;
+  /** More accepted mints (1:1 USD stablecoins with the same decimals, e.g. Circle's devnet USDC): offered too. */
+  extraMints?: string[];
   decimals?: number;
   mppNetwork: "mainnet" | "devnet" | "localnet";
   x402Network: string;
@@ -122,11 +125,16 @@ export class FrontDoor {
     return this.cfg.graceSecs ?? 3600;
   }
 
-  sessionTerms(): SessionTerms {
+  /** Every accepted mint, the primary first. */
+  mints(): string[] {
+    return [...new Set([this.cfg.mint, ...(this.cfg.extraMints ?? [])])];
+  }
+
+  sessionTerms(mint = this.cfg.mint): SessionTerms {
     return {
       realm: this.cfg.realm,
       network: this.cfg.mppNetwork,
-      currency: this.cfg.mint,
+      currency: mint,
       decimals: this.cfg.decimals ?? 6,
       payee: this.cfg.lifecycle.publicKey,
       operator: this.cfg.operator,
@@ -145,10 +153,10 @@ export class FrontDoor {
     return this.cfg.x402Schemes ?? ["batch-settlement", "exact"];
   }
 
-  batchTerms(): BatchTerms {
+  batchTerms(mint = this.cfg.mint): BatchTerms {
     return {
       network: this.cfg.x402Network,
-      asset: this.cfg.mint,
+      asset: mint,
       decimals: this.cfg.decimals ?? 6,
       payTo: this.cfg.vault,
       feePayer: this.cfg.lifecycle.publicKey,
@@ -160,17 +168,21 @@ export class FrontDoor {
     };
   }
 
-  exactTerms(): ExactTerms {
-    return { network: this.cfg.x402Network, asset: this.cfg.mint, decimals: this.cfg.decimals ?? 6, payTo: this.cfg.vault, feePayer: this.cfg.lifecycle.publicKey, maxTimeoutSeconds: 60 };
+  exactTerms(mint = this.cfg.mint): ExactTerms {
+    return { network: this.cfg.x402Network, asset: mint, decimals: this.cfg.decimals ?? 6, payTo: this.cfg.vault, feePayer: this.cfg.lifecycle.publicKey, maxTimeoutSeconds: 60 };
   }
 
   /** The 402 with every offer for a request whose worst case is `ceilingMicro`. */
   async challenge(url: string, ceilingMicro: bigint, why?: { problem?: ReturnType<typeof problem>; x402Error?: string }): Promise<Response> {
     const [bh, slot] = await Promise.all([this.cfg.rpc.getLatestBlockhash(), this.cfg.rpc.getSlot()]);
-    const mpp = makeChallenge(this.cfg.challengeSecret, this.sessionTerms(), { blockhash: bh.blockhash, slot }, this.now());
-    const accepts = this.schemes().map((s) => (s === "exact" ? exactRequirements(this.exactTerms(), ceilingMicro, bh) : batchRequirements(this.batchTerms(), ceilingMicro, { ...bh, slot })));
+    // One MPP challenge and one x402 offer per scheme for each accepted mint, the primary mint first.
+    const mints = this.mints();
+    const mpp = mints.map((m) => makeChallenge(this.cfg.challengeSecret, this.sessionTerms(m), { blockhash: bh.blockhash, slot }, this.now()));
+    const accepts = mints.flatMap((m) => this.schemes().map((s) => (s === "exact" ? exactRequirements(this.exactTerms(m), ceilingMicro, bh) : batchRequirements(this.batchTerms(m), ceilingMicro, { ...bh, slot }))));
     const pr = paymentRequired(url, "CUSP inference", accepts, why?.x402Error);
-    return json(402, { ...pr, ...(why?.problem ? { problem: why.problem } : {}) }, { "www-authenticate": wwwAuthenticate(mpp), [X402_PAYMENT_REQUIRED]: encodeHeader(pr), "cache-control": "no-store" });
+    const headers = new Headers({ "content-type": "application/json", [X402_PAYMENT_REQUIRED]: encodeHeader(pr), "cache-control": "no-store" });
+    for (const c of mpp) headers.append("www-authenticate", wwwAuthenticate(c));
+    return new Response(JSON.stringify({ ...pr, ...(why?.problem ? { problem: why.problem } : {}) }), { status: 402, headers });
   }
 
   /** Take payment for one call and serve it. `ceilingMicro` is the most it can cost. */
@@ -272,7 +284,9 @@ export class FrontDoor {
   }
 
   private async mppOpen(cred: Credential, ceilingMicro: bigint, serve: Serve): Promise<Response> {
-    const terms = this.sessionTerms();
+    const currency = String(cred.request.currency ?? "");
+    if (!this.mints().includes(currency)) throw new MppError("invalid-challenge", `currency ${currency} is not accepted`);
+    const terms = this.sessionTerms(currency);
     const v = verifyOpen(cred, terms, BigInt(await this.cfg.rpc.getSlot()));
     if (v.deposit > this.cfg.maxDepositMicro) throw new MppError("verification-failed", `deposit ${v.deposit} is above the ${this.cfg.maxDepositMicro} operator-mode cap`);
     const account: AccountRef = { id: v.channel, session: { channel: v.channel, voucher: null } };
@@ -289,7 +303,7 @@ export class FrontDoor {
     const adm = admitChannel(state, { owner: acct.owner, address: v.channel, splits: v.splits }, {
       payee: terms.payee,
       vault: this.cfg.vault,
-      mint: this.cfg.mint,
+      mint: terms.currency,
       minGraceSecs: this.grace(),
       expectedSigner: this.cfg.operator,
       minDeposit: this.cfg.minimumDepositMicro,
@@ -336,6 +350,13 @@ export class FrontDoor {
 
   // ---------------------------------------------------------------- x402
 
+  /** The mint an x402 payment names: one CUSP accepts (its terms are checked against the payload from there). */
+  private assetOf(p: PaymentPayload): string {
+    const asset = String((p.accepted as { asset?: unknown }).asset ?? this.cfg.mint);
+    if (!this.mints().includes(asset)) throw new X402Error("invalid_payload", `asset ${asset} is not accepted; accepted: ${this.mints().join(", ")}`);
+    return asset;
+  }
+
   private async x402(url: string, header: string, ceilingMicro: bigint, serve: Serve): Promise<Response> {
     const refuse = (code: string, detail: string) => this.challenge(url, ceilingMicro, { x402Error: `${code}: ${detail}`, problem: problem("verification-failed", `${code}: ${detail}`) });
     try {
@@ -352,7 +373,7 @@ export class FrontDoor {
   // ---------------------------------------------------------------- x402 batch-settlement (client vouchers)
 
   private async batch(p: PaymentPayload, ceilingMicro: bigint, serve: Serve, refuse: (code: string, detail: string) => Promise<Response>): Promise<Response> {
-    const t = this.batchTerms();
+    const t = this.batchTerms(this.assetOf(p));
     const type = p.payload.type;
     if (type === "deposit") {
       const v = verifyBatchOpen(p, t, ceilingMicro, BigInt(await this.cfg.rpc.getSlot()));
@@ -371,7 +392,7 @@ export class FrontDoor {
       const adm = admitChannel(state, { owner: acct.owner, address: v.channel, splits: this.splits }, {
         payee: t.feePayer,
         vault: this.cfg.vault,
-        mint: this.cfg.mint,
+        mint: t.asset,
         minGraceSecs: this.grace(),
         expectedSigner: v.cc.payerAuthorizer,
         minDeposit: ceilingMicro,
@@ -437,7 +458,7 @@ export class FrontDoor {
   // ---------------------------------------------------------------- x402 exact
 
   private async exact(p: PaymentPayload, ceilingMicro: bigint, serve: Serve, refuse: (code: string, detail: string) => Promise<Response>): Promise<Response> {
-    const terms = this.exactTerms();
+    const terms = this.exactTerms(this.assetOf(p));
     const v = verifyExact(p, terms, ceilingMicro);
     const account: AccountRef = { id: `x402:${v.payer}` };
     // Duplicate-settlement guard (spec "Duplicate Settlement Mitigation"): one settle per client signature.

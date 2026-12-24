@@ -20,9 +20,19 @@ import { SOLANA_DEVNET_CAIP2 } from "./x402";
 /** CUSP's devnet test USDC (docs/provider-journey.md): the payment mint unless LEG2_MINT says otherwise. */
 export const DEFAULT_PAYMENT_MINT = "2Q1KG8qHz6xvzxcLCERcSRpUUKbnTnyLZmprzfXEYNum";
 
-type PayEnv = Env & OpsEnv & { PAYMENTS_OPS?: DurableObjectNamespace; PRICE_PER_TOKEN_MICRO?: string; SESSION_CREDIT_MICRO?: string; DOOR_MAX_DEPOSIT_MICRO?: string };
+/** Circle's official devnet USDC: accepted alongside CUSP's test USDC (both 6 decimals, 1:1 USD). */
+export const CIRCLE_DEVNET_USDC = "4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU";
+
+type PayEnv = Env & OpsEnv & { PAYMENTS_OPS?: DurableObjectNamespace; PRICE_PER_TOKEN_MICRO?: string; SESSION_CREDIT_MICRO?: string; DOOR_MAX_DEPOSIT_MICRO?: string; PAYMENT_MINTS?: string };
 
 const mintOf = (env: PayEnv) => env.LEG2_MINT ?? DEFAULT_PAYMENT_MINT;
+
+/** Every mint buyers may pay in (PAYMENT_MINTS, comma-separated), the primary (LEG2_MINT) first. */
+export function paymentMints(env: Env): string[] {
+  const e = env as PayEnv;
+  const listed = (e.PAYMENT_MINTS ?? "").split(",").map((m) => m.trim()).filter(Boolean);
+  return [...new Set([mintOf(e), ...listed])];
+}
 
 /** The engine, with session channels admitted from chain on first use. */
 export function paymentEngine(env: Env): CuspPaymentEngine {
@@ -30,7 +40,7 @@ export function paymentEngine(env: Env): CuspPaymentEngine {
   const lifecycle = e.LIFECYCLE_KEY ? publicKeyOf(hexSeed(e.LIFECYCLE_KEY)) : null;
   const admit =
     e.SOLANA_RPC_URL && lifecycle && e.PAYMENTS_VAULT
-      ? chainSessionAdmission(new JsonRpc(e.SOLANA_RPC_URL), { payee: lifecycle, vault: e.PAYMENTS_VAULT, mint: mintOf(e), minGraceSecs: 3600 }, e.SESSION_CREDIT_MICRO ?? "250000")
+      ? chainSessionAdmission(new JsonRpc(e.SOLANA_RPC_URL), { payee: lifecycle, vault: e.PAYMENTS_VAULT, mint: mintOf(e), mints: paymentMints(env), minGraceSecs: 3600 }, e.SESSION_CREDIT_MICRO ?? "250000")
       : undefined;
   return new CuspPaymentEngine({ backends: doBackends(env), ...(admit ? { admitSessionChannel: (channel: string) => admit(channel) } : {}) });
 }
@@ -53,6 +63,7 @@ export function frontDoor(env: Env, url: URL, engine: CuspPaymentEngine = paymen
     operator: publicKeyOf(hexSeed(e.OPERATOR_KEY)),
     vault: e.PAYMENTS_VAULT,
     mint: mintOf(e),
+    extraMints: paymentMints(env).slice(1),
     mppNetwork: e.PAYMENTS_CLUSTER === "localnet" ? "localnet" : "devnet",
     x402Network: SOLANA_DEVNET_CAIP2,
     pricePerTokenMicro: BigInt(e.PRICE_PER_TOKEN_MICRO ?? "1"),

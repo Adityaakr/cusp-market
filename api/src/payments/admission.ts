@@ -32,6 +32,8 @@ export interface AdmissionPolicy {
   /** Where leg-1 money lands. A split to it counts as CUSP's payout. */
   vault: string;
   mint: string;
+  /** Other accepted mints (1:1 USD stablecoins, same decimals); `mint` is always accepted. */
+  mints?: string[];
   /** The settler's ceiling for answering `request_close` plus a margin, in seconds. The grace must be at least this. */
   minGraceSecs: number;
   /** Smallest share of every settled amount, in bps, that must reach the vault or the payee. Default 10000. */
@@ -76,7 +78,8 @@ export function admitChannel(ch: PcChannel, ctx: { owner: string; address: strin
   if (ch.status !== "open") refuse("not_open", `status ${ch.status}; only open channels are metered`);
   if (ch.payee !== policy.payee) refuse("wrong_payee", `payee ${ch.payee} is not CUSP's ${policy.payee}`);
   if (ch.gracePeriod < policy.minGraceSecs) refuse("grace_too_short", `grace ${ch.gracePeriod}s is under ${policy.minGraceSecs}s: the payer could seal and withdraw before CUSP settles`);
-  if (ch.mint !== policy.mint) refuse("wrong_mint", `mint ${ch.mint} is not ${policy.mint}`);
+  const accepted = [policy.mint, ...(policy.mints ?? [])];
+  if (!accepted.includes(ch.mint)) refuse("wrong_mint", `mint ${ch.mint} is not one of ${accepted.join(", ")}`);
   if (policy.expectedSigner && ch.authorizedSigner !== policy.expectedSigner) refuse("unexpected_signer", `voucher signer ${ch.authorizedSigner} is not ${policy.expectedSigner}`);
   if (policy.minDeposit !== undefined && ch.deposit < policy.minDeposit) refuse("deposit_too_small", `deposit ${ch.deposit} is under ${policy.minDeposit}`);
   if (policy.maxDeposit !== undefined && ch.deposit > policy.maxDeposit) refuse("deposit_over_cap", `deposit ${ch.deposit} is over ${policy.maxDeposit}`);
