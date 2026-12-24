@@ -70,8 +70,7 @@ Commands:
 ```sh
 npx wrangler login    # once per machine
 npm run preview:cf    # build, then serve the Worker locally on http://localhost:8787
-npm run deploy:cf     # build, then deploy to workers.dev
-scripts/deploy-site.sh   # the release path: builds with the live gateway URL, checks the size, deploys, checks pages
+npm run deploy:cf     # scripts/deploy-site.sh: builds with the live gateway and site URLs, checks the size, deploys, checks pages
 ```
 
 `opennextjs-cloudflare preview` and `deploy` copy the prerendered pages into the asset store before starting.
@@ -84,7 +83,7 @@ None are needed: with nothing set the app builds in local mode. `scripts/deploy-
 `lib/site.ts`); without it docs and samples point at a local `npm --prefix api run dev:stack` on port 8787. The other
 names below are optional.
 
-Build time (read by `next build`, so set them in the shell or CI that runs `npm run deploy:cf`, or on the Vercel
+Build time (read by `next build`, so set them in the shell or CI that runs `scripts/deploy-site.sh`, or on the Vercel
 project): `NEXT_PUBLIC_CUSP_MODE`, `NEXT_PUBLIC_SOLANA_RPC_URL`, `NEXT_PUBLIC_CUSP_GATEWAY_URL`,
 `NEXT_PUBLIC_CUSP_FAUCET_URL`, `NEXT_PUBLIC_CUSP_PROGRAM_ID`, `NEXT_PUBLIC_CUSP_COMMIT_SECS`,
 `NEXT_PUBLIC_CUSP_REVEAL_SECS`. The README's chain mode section describes them.

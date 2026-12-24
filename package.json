@@ -12,7 +12,7 @@
     "start": "next start",
     "build:cf": "opennextjs-cloudflare build",
     "preview:cf": "opennextjs-cloudflare build && opennextjs-cloudflare preview",
-    "deploy:cf": "opennextjs-cloudflare build && opennextjs-cloudflare deploy",
+    "deploy:cf": "scripts/deploy-site.sh",
     "typecheck": "tsc --noEmit",
     "test:samples": "node --import ./scripts/test/ts-resolve.mjs scripts/test/samples-live.mts",
     "test:cusp": "node --import ./scripts/test/ts-resolve.mjs --test lib/**/*.test.mts",
