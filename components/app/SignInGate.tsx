@@ -25,7 +25,7 @@ export function SignInGate({ title, children, body }: { title: string; body: Rea
   }
   return (
     <Empty title="Sign in to the gateway" action={<ActionButton busy={signingIn} onClick={() => void signIn()}>Sign the sign-in message</ActionButton>}>
-      Your wallet signs one plain-text message so the gateway knows this account is yours. It is not a transaction and moves no money. New accounts get starter credits.
+      Your wallet signs one plain-text message so the gateway knows this account is yours. It is not a transaction and moves no money. New accounts get starter credits while the daily allowance lasts.
     </Empty>
   );
 }

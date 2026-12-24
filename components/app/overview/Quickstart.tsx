@@ -46,7 +46,7 @@ export function Quickstart({ model }: { model: string }) {
   return (
     <ol className={styles.stepper}>
       <Step n={1} title="Sign in" done={done[0]!} active={active === 0}>
-        <p>{signedIn ? "This browser holds a session for your wallet." : "Connect a Solana wallet and sign one short message. No transaction, no fee. New accounts get starter credits."}</p>
+        <p>{signedIn ? "This browser holds a session for your wallet." : "Connect a Solana wallet and sign one short message. No transaction, no fee. New accounts get starter credits while the daily allowance lasts."}</p>
         {!signedIn && live ? (
           <div className={styles.stepActions}>
             {publicKey ? (

@@ -251,7 +251,7 @@ export function PlaygroundView() {
         <div className={styles.composer}>
           {needsSignIn ? (
             <div className={styles.composerGate}>
-              <span>Sign in with your wallet to chat. New accounts get starter credits.</span>
+              <span>Sign in with your wallet to chat. New accounts get starter credits while the daily allowance lasts.</span>
               {signInButton}
             </div>
           ) : (

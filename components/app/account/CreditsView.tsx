@@ -5,7 +5,7 @@ import Link from "next/link";
 import { microUsdc, relTime, tokens } from "@/lib/cusp/format";
 import { useApi, useNow, useQuery } from "../api";
 import { SignInGate } from "../SignInGate";
-import { Empty, ErrorNote, KV, MiniLink, PageHeader, Panel, Skeleton, SourceTag, Stat, StatGrid, StatusTag, ui } from "../ui";
+import { Empty, ErrorNote, KV, MiniLink, Note, PageHeader, Panel, Skeleton, SourceTag, Stat, StatGrid, StatusTag, ui } from "../ui";
 import pages from "../pages.module.css";
 import styles from "./Account.module.css";
 
@@ -20,7 +20,7 @@ export function CreditsView() {
         description="Every request is billed per token at the provider's posted price, plus 3% for CUSP's fee and the model developer's share. The worst case is held while a request runs, and the actual cost is charged when it ends."
         actions={<MiniLink href="/app/activity">See every request</MiniLink>}
       />
-      <SignInGate title="Sign in to see your credits" body="New accounts get starter credits when they first sign in.">
+      <SignInGate title="Sign in to see your credits" body="New accounts get starter credits when they first sign in, while the daily allowance lasts.">
         <CreditsBody />
       </SignInGate>
     </>
@@ -37,6 +37,13 @@ function CreditsBody() {
   if (account.error) return <ErrorNote error={account.error} onRetry={account.reload} />;
   return (
     <>
+      {b && !b.starterGranted && b.creditsMicro === "0" && b.spentMicro === "0" ? (
+        <section className={pages.section}>
+          <Note tone="warn">
+            This account did not receive starter credits: each network gets a few new accounts a day, and today&apos;s allowance was used. Try again tomorrow, or top up through a payment channel once it opens.
+          </Note>
+        </section>
+      ) : null}
       <section className={pages.section}>
         <StatGrid cols={3}>
           <Stat label="Available" value={b ? microUsdc(b.creditsMicro) : null} hint={b?.starterGranted ? "Includes your starter credits" : undefined} />
