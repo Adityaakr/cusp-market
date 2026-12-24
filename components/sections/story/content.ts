@@ -52,35 +52,39 @@ export const clientLogos = {
 
 export const problem = {
   eyebrow: "the problem",
-  titleLines: ["Today you cannot see", "who served your request"],
+  titleLines: ["You pay for a model.", "You can’t prove you got it."],
   description:
-    "Closed gateways choose providers for you and never show which model answered. Open networks let anyone in and check nothing. Neither pays the people who build the models.",
+    "Gateways pick a provider for you and return an answer with no proof of what ran. Open networks let anyone serve and check nothing, so a smaller or cheaper model can stand in unseen. And the people who train the models earn nothing from the traffic.",
   versions: [
     {
       kind: "dropped",
+      art: "blackbox",
       title: "Closed gateways",
       points: [
-        "A central team decides who gets listed",
-        "No record of which model or quantization served",
-        "Nothing flows back to model developers",
+        "One company decides who gets listed",
+        "No proof of which model, version or quantization answered",
+        "Model developers see none of the revenue",
       ],
     },
     {
       kind: "dropped",
+      art: "swap",
       title: "Open networks without checks",
       points: [
-        "Anyone can join, and nobody checks the output",
-        "A cheaper model or quantization goes unseen",
-        "Reputation is self-reported",
+        "Anyone can serve, nobody checks the answers",
+        "A cheaper or smaller model can swap in unseen",
+        "Reputation is whatever the provider claims",
       ],
     },
     {
       kind: "chosen",
-      title: "An open marketplace with receipts",
+      art: "receipt",
+      title: "CUSP: an open market with receipts",
       points: [
-        "Providers join by stake and automated tests",
-        "Every response carries a signed receipt",
-        "1% of spend funds the model’s developers",
+        "Providers stake and pass automated tests before serving",
+        "Every answer carries a receipt signed by the node that served it",
+        "Spot checks re-run answers, and failures cost reputation",
+        "1% of every request goes to the model’s developers",
       ],
     },
   ],
