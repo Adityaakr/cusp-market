@@ -1,0 +1,19 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { credits, microCredits, microUsdc } from "./format.ts";
+
+test("a credit balance is never rounded, so a small spend shows", () => {
+  // 5 USDC topped up, then two playground requests billed 17 and 112 micro-USDC.
+  assert.equal(microCredits("4999871"), "4.999871 USDC");
+  assert.notEqual(microCredits("4999871"), microCredits("5000000"));
+  assert.equal(microUsdc("4999871"), "5.00 USDC", "the general formatter rounds: why balances need their own");
+});
+
+test("a credit balance drops trailing zeros down to two decimals", () => {
+  assert.deepEqual(["5000000", "12500000", "1234567890", "0", "82", "4999800"].map((v) => microCredits(v, { unit: false })), ["5.00", "12.50", "1,234.56789", "0.00", "0.000082", "4.9998"]);
+});
+
+test("an animated balance in USDC lands on the exact micro-USDC", () => {
+  assert.equal(credits(4.999871, { unit: false }), "4.999871");
+  assert.equal(credits(0.1 + 0.2, { unit: false }), "0.30");
+});

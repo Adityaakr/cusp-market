@@ -14,7 +14,7 @@ import { curlCall } from "@/components/developers/samples";
 import type { ApiModel, ApiNewKey } from "@/lib/cusp/api-types";
 import { BUILD_API_URL } from "@/lib/cusp/config";
 import { canClaim } from "@/lib/cusp/credits";
-import { microUsdc } from "@/lib/cusp/format";
+import { microCredits } from "@/lib/cusp/format";
 import { ClaimCredits } from "../account/ClaimCredits";
 import { useAction, useApi, useCopy, useQuery } from "../api";
 import { ActionButton, MiniButton, MiniLink, cx } from "../ui";
@@ -71,7 +71,7 @@ export function Quickstart({ models }: { models: ApiModel[] | null }) {
       </Step>
 
       <Step n={2} title="Get free credits" done={done[1]!} active={active === 1}>
-        <p>{funded ? `You have ${microUsdc(balance!.creditsMicro)} of credits. Requests are billed per token from them.` : "Claim free credits for this wallet. They pay for your first requests."}</p>
+        <p>{funded ? `You have ${microCredits(balance!.creditsMicro)} of credits. Requests are billed per token from them.` : "Claim free credits for this wallet. They pay for your first requests."}</p>
         {signedIn && balance && canClaim(balance) ? <ClaimCredits onClaimed={() => account.reload()} /> : null}
       </Step>
 

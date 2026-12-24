@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { earnings, lowestOffer, tokens, usdc } from "./earnings.ts";
+import { earnedWhere, earnings, lowestOffer, tokens, usdc } from "./earnings.ts";
 
 test("earnings are tokens times the posted price, with nothing taken off", () => {
   const e = earnings({ tokensIn: 20e6, tokensOut: 5e6, priceIn: 0.05, priceOut: 0.2 });
@@ -37,4 +37,11 @@ test("the lowest live offer skips endpoints with no offer on chain", () => {
   ];
   assert.equal(lowestOffer(o, "a")?.providerOut, 0.2);
   assert.equal(lowestOffer(o, "b"), null);
+});
+
+test("earnings are said to be on the payment channel only when a voucher covers them", () => {
+  assert.equal(earnedWhere({ unvouchered_micro: "0", channel: "XrA49eaRTcgrAG2Gwam5NiwxrjZ754Skyq3YUZWgwSA" }, true), "Credited to your payment channel");
+  assert.equal(earnedWhere({ unvouchered_micro: "12", channel: "XrA49eaRTcgrAG2Gwam5NiwxrjZ754Skyq3YUZWgwSA" }, true), "Partly waiting for CUSP to top up your payment channel");
+  assert.equal(earnedWhere({ unvouchered_micro: "182", channel: null }, false), "Owed; waiting for CUSP to open its payment channel");
+  assert.equal(earnedWhere(null, true), "Owed to you for checked answers");
 });

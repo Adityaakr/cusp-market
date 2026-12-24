@@ -23,6 +23,24 @@ export function microUsdc(v: string | number | bigint | null | undefined, opts: 
   return usdc(fromMicro(v), opts);
 }
 
+/**
+ * A credit balance to the micro-USDC: "4.999871", "5.00", "12.50". Never rounded, so a spend of a few micro-USDC
+ * still shows: rounding 4.999871 to "5.00" made it look as if nothing was billed. Trailing zeros are dropped down to
+ * two decimals. Takes USDC as a number (what an animated figure passes) and works in whole micro-USDC.
+ */
+export function credits(x: number, opts: { unit?: boolean } = {}): string {
+  const m = Math.round(x * 1e6);
+  const a = Math.abs(m);
+  const frac = String(a % 1e6).padStart(6, "0").replace(/0+$/, "").padEnd(2, "0");
+  const s = `${m < 0 ? "-" : ""}${int.format(Math.floor(a / 1e6))}.${frac}`;
+  return opts.unit === false ? s : `${s} USDC`;
+}
+
+/** Micro-USDC straight to an exact credit balance (see `credits`). */
+export function microCredits(v: string | number | bigint | null | undefined, opts: { unit?: boolean } = {}): string {
+  return credits(fromMicro(v), opts);
+}
+
 /** A per-1M-token price as "$0.18", keeping precision for sub-cent prices. */
 export function perM(p: string | number | null | undefined): string {
   if (p == null || p === "") return "—";

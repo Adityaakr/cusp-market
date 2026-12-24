@@ -69,3 +69,22 @@ export function lowestOffer<T extends PricedOffer>(offers: T[], model: string): 
   const priced = offers.filter((o): o is T & { providerIn: number; providerOut: number } => o.model === model && o.providerIn !== null && o.providerOut !== null);
   return priced.sort((a, b) => a.providerOut - b.providerOut || a.providerIn - b.providerIn)[0] ?? null;
 }
+
+/** Where a provider's earnings sit, from its live ledger feed: what `/v1/providers/{authority}/live` returns. */
+export interface LedgerEarnings {
+  unvouchered_micro: string;
+  channel: string | null;
+}
+
+/**
+ * The line under "Earned": says the money is on the payment channel only when the ledger has a channel and a signed
+ * voucher covers every credit. Otherwise it is owed and waiting for CUSP to open or top up that channel.
+ */
+export function earnedWhere(e: LedgerEarnings | null | undefined, mine: boolean): string {
+  const whose = mine ? "your" : "its";
+  if (!e) return `Owed to ${mine ? "you" : "this provider"} for checked answers`;
+  const waiting = BigInt(e.unvouchered_micro || "0") > 0n;
+  if (e.channel && !waiting) return `Credited to ${whose} payment channel`;
+  if (e.channel) return `Partly waiting for CUSP to top up ${whose} payment channel`;
+  return `Owed; waiting for CUSP to open ${whose} payment channel`;
+}

@@ -20,7 +20,7 @@ import { accountLabel, savedAccountEmails } from "@/lib/cusp/account";
 import { coinName } from "@/lib/cusp/credits";
 import { walletBalances } from "@/lib/cusp/deposit";
 import { PRIVY_METHODS, PRIVY_WALLET_NAME, type PrivyMethod } from "@/lib/cusp/privy";
-import { addr, fromMicro, microUsdc, usdc } from "@/lib/cusp/format";
+import { addr, credits as creditsText, fromMicro, microUsdc } from "@/lib/cusp/format";
 import { springDrawer } from "@/lib/tokens";
 import { useApi, useQuery } from "../api";
 import { usePrivyBridge } from "../privy/PrivyHost";
@@ -154,7 +154,7 @@ export function WalletButton({ full }: { full?: boolean }) {
             {wallet?.adapter.icon ? <img src={wallet.adapter.icon} alt="" width={18} height={18} /> : null}
           </span>
           <span className={styles.connectedText}>
-            <span className={styles.balance}>Credits {credits === undefined ? "—" : <AnimatedNumber value={credits} format={(n) => usdc(n, { unit: false })} />}</span>
+            <span className={styles.balance}>Credits {credits === undefined ? "—" : <AnimatedNumber value={credits} format={(n) => creditsText(n, { unit: false })} />}</span>
             <span className={styles.address}>{accountEmail ? accountLabel({ email: accountEmail, address: signer.publicKey }) : addr(signer.publicKey)}</span>
           </span>
         </button>
@@ -202,7 +202,7 @@ export function WalletButton({ full }: { full?: boolean }) {
                 <dl className={styles.fundRows}>
                   <div>
                     <dt>Credits</dt>
-                    <dd>{credits === undefined ? "…" : usdc(credits)}</dd>
+                    <dd>{credits === undefined ? "…" : creditsText(credits)}</dd>
                   </div>
                   {(mints ?? []).map((m) => (
                     <div key={m.mint}>

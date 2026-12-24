@@ -8,7 +8,7 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import type { ApiAccount } from "@/lib/cusp/api-types";
 import { canClaim, coinName } from "@/lib/cusp/credits";
-import { microUsdc, relTime, tokens } from "@/lib/cusp/format";
+import { microCredits, microUsdc, relTime, tokens } from "@/lib/cusp/format";
 import { Updated, useApi, useNow, useQuery } from "../api";
 import { SignInGate } from "../SignInGate";
 import { Empty, ErrorNote, KV, MiniLink, PageHeader, Panel, Skeleton, SourceTag, Stat, StatGrid, StatusTag, ui } from "../ui";
@@ -99,15 +99,15 @@ function CreditsBody() {
         <StatGrid cols={3}>
           <Stat
             label="Available"
-            value={b ? microUsdc(b.creditsMicro) : null}
+            value={b ? microCredits(b.creditsMicro) : null}
             hint={
               <a className={ui.linkish} href="#top-up">
                 Top up
               </a>
             }
           />
-          <Stat label="Held for requests in flight" value={b ? microUsdc(b.heldMicro) : null} />
-          <Stat label="Spent" value={b ? microUsdc(b.spentMicro) : null} />
+          <Stat label="Held for requests in flight" value={b ? microCredits(b.heldMicro) : null} />
+          <Stat label="Spent" value={b ? microCredits(b.spentMicro) : null} />
         </StatGrid>
       </section>
 

@@ -8,6 +8,7 @@
 import Link from "next/link";
 import { useMemo, type ReactNode } from "react";
 import type { ApiProviderActivity, ApiProviderDetail } from "@/lib/cusp/api-types";
+import { earnedWhere } from "@/lib/cusp/earnings";
 import { communityOnly, standing } from "@/lib/cusp/onboarding";
 import { addr, day, hexShort, microUsdc, ms, num, perM, relTime, score, speedWords, tps } from "@/lib/cusp/format";
 import { Updated, useCopy, useNow, useQuery } from "../api";
@@ -114,7 +115,7 @@ function ActivityBody({ ctx }: { ctx: ProviderCtx }) {
       <section className={pages.section}>
         <StatGrid cols={4}>
           <Stat label="Requests, 24h" value={d.last_24h ? num(d.last_24h.requests) : "—"} hint={d.last_24h ? `${num(d.last_24h.ok)} answered` : "Not reported yet"} />
-          <Stat label="Earned, 24h" value={d.last_24h?.earned_micro != null ? microUsdc(d.last_24h.earned_micro) : a ? microUsdc(a.earnings.today_micro) : null} hint={d.last_24h?.earned_micro != null ? ctx.mine ? "Credited to your payment channel" : "Credited to its payment channel" : "From the activity feed"} />
+          <Stat label="Earned, 24h" value={d.last_24h?.earned_micro != null ? microUsdc(d.last_24h.earned_micro) : a ? microUsdc(a.earnings.today_micro) : null} hint={d.last_24h?.earned_micro != null ? earnedWhere(ctx.live.data?.earnings, ctx.mine) : "From the activity feed"} />
           <Stat label="Endpoints routable" value={`${routable} of ${d.endpoints.length}`} hint={<StatusTag status={place?.status ?? d.status} label={place?.label} />} />
           <Stat label="Best score" value={score(best)} hint="0 to 100, from reliability, checks and latency" />
         </StatGrid>
