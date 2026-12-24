@@ -4,7 +4,7 @@ import { test } from "node:test";
 
 import { estimate } from "../src/routing/expected";
 import { cachedTokensFor, PREFIX_BLOCK_CHARS, prefixKeys, promptText, RecentPrefixes, SESSION_DEPTH, sessionKey, sessionKeyOf } from "../src/routing/prefix";
-import { routeEndpoints, type Endpoint } from "../src/routing/route";
+import { effectiveMaxTokens, routeEndpoints, type Endpoint } from "../src/routing/route";
 
 const price = { priceIn: 50_000n, priceOut: 150_000n, priceCached: 25_000n };
 const fees = { feeBps: 200, devShareBps: 100, royaltyBps: 0 };
@@ -124,4 +124,16 @@ test("routing: loading and draining nodes are skipped; latency sort uses expecte
   assert.deepEqual(slo.endpoints.map((e) => e.signer), ["b"], "A needs 8 s of prefill");
   const none = routeEndpoints([ready, fast], { max_ttft_ms: 10 }, needs, fees);
   assert.equal(none.endpoints.length, 2, "when nobody meets the target, everyone stays");
+});
+
+test("routing: an unset max_tokens defaults to what each endpoint can output; an explicit one larger than that is refused", () => {
+  const small = ep({ provider: "W", signer: "w", maxOutput: 4096 });
+  const prompt = { tools: false, json: false, maxTokens: 8192, contextNeeded: 100 + 8192, promptTokens: 100 };
+  const defaulted = routeEndpoints([small], undefined, { ...prompt, maxTokensDefault: true }, fees);
+  assert.deepEqual(defaulted.endpoints.map((e) => e.signer), ["w"]);
+  assert.equal(effectiveMaxTokens({ maxTokens: 8192, maxTokensDefault: true }, small), 4096);
+  const explicit = routeEndpoints([small], undefined, prompt, fees);
+  assert.equal(explicit.endpoints.length, 0);
+  assert.equal(explicit.dropped["max output"], 1);
+  assert.equal(effectiveMaxTokens({ maxTokens: 512 }, small), 512);
 });

@@ -26,7 +26,7 @@ import type { ServeInput } from "./node/connection";
 import playground from "./playground/playground.html";
 import { displayPrice, worstCase } from "./pricing";
 import { FANOUT_MIN_BLOCKS, PREFIX_TTL_MS, prefixKeys, promptText, RecentPrefixes, sessionKey, sessionKeyOf, type PrefixKey } from "./routing/prefix";
-import { routeEndpoints } from "./routing/route";
+import { effectiveMaxTokens, routeEndpoints } from "./routing/route";
 
 export { ProviderConnection } from "./node/connection";
 export { AccountLedger, ProviderLedger } from "./payments/ledger";
@@ -388,7 +388,7 @@ app.post("/v1/chat/completions", async (c) => {
   }
   const candidates = routed.endpoints.slice(0, 3);
   const worst = candidates.reduce((mx, e) => {
-    const w = worstCase(prep.promptEstimate, prep.needs.maxTokens, e.price, f);
+    const w = worstCase(prep.promptEstimate, effectiveMaxTokens(prep.needs, e), e.price, f);
     return w > mx ? w : mx;
   }, 0n);
   const cap = BigInt(c.env.DAILY_SPEND_CAP_MICRO ?? "1000000");
@@ -405,13 +405,16 @@ app.post("/v1/chat/completions", async (c) => {
   const created = Math.floor(Date.now() / 1000);
   let last: Response | null = null;
   for (const e of candidates) {
+    // A request without max_tokens gets the model's default clamped to this endpoint's max output; the receipt's
+    // request hash covers what the node was actually sent.
+    const mt = effectiveMaxTokens(prep.needs, e);
     const input: ServeInput = {
       requestId,
       account,
       keyHash,
       model: model.id,
-      hashed: prep.hashed,
-      forward: prep.forward as unknown as Record<string, unknown>,
+      hashed: { ...prep.hashed, max_tokens: mt },
+      forward: { ...(prep.forward as unknown as Record<string, unknown>), max_tokens: mt },
       clientStream: prep.clientStream,
       offer: { priceIn: e.price.priceIn.toString(), priceOut: e.price.priceOut.toString(), priceCached: e.price.priceCached.toString(), version: e.offerVersion },
       hold: held.hold,

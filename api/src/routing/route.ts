@@ -65,8 +65,15 @@ export interface RouteNeeds {
   /** Prompt estimate plus max_tokens; endpoints with a smaller context are skipped. */
   contextNeeded: number;
   maxTokens: number;
+  /** max_tokens was not set: each endpoint then uses min(maxTokens, its max output) instead of being skipped. */
+  maxTokensDefault?: boolean;
   /** The gateway's prompt token estimate. */
   promptTokens?: number;
+}
+
+/** The max_tokens an endpoint is sent: the buyer's, or the default clamped to what the endpoint can output. */
+export function effectiveMaxTokens(needs: Pick<RouteNeeds, "maxTokens" | "maxTokensDefault">, e: { maxOutput: number }): number {
+  return needs.maxTokensDefault ? Math.max(1, Math.min(needs.maxTokens, e.maxOutput)) : needs.maxTokens;
 }
 
 export interface RouteHints {
@@ -107,8 +114,9 @@ export function routeEndpoints(all: Endpoint[], prefs: ProviderPrefs | undefined
     if (p.ignore?.length && match(e, p.ignore)) return drop("ignored");
     if (p.quantizations?.length && !p.quantizations.includes(e.quantization)) return drop("quantization");
     if (p.min_tier && TIER_RANK[e.tier] < TIER_RANK[p.min_tier]) return drop("tier");
-    if (needs.contextNeeded > e.contextLength) return drop("context");
-    if (needs.maxTokens > e.maxOutput) return drop("max output");
+    const mt = effectiveMaxTokens(needs, e);
+    if (needs.contextNeeded - needs.maxTokens + mt > e.contextLength) return drop("context");
+    if (mt > e.maxOutput) return drop("max output");
     if (needs.tools && !e.supports.tools) return drop("tools");
     if (needs.json && !e.supports.json) return drop("json");
     const shown = displayPrice(e.price, fees);
@@ -121,7 +129,7 @@ export function routeEndpoints(all: Endpoint[], prefs: ProviderPrefs | undefined
   const promptTokens = needs.promptTokens ?? Math.max(0, needs.contextNeeded - needs.maxTokens);
   const estimates = new Map<string, Estimate>();
   for (const e of live) {
-    estimates.set(e.signer, estimate({ capacity: e.capacity, inflight: e.inflight, queued: e.queued ?? 0, prefillTps: e.prefillTps ?? null, decodeGapMs: e.decodeGapMs ?? null, ttftP50Ms: e.ttftP50Ms, tpsP50: e.tpsP50 }, { promptTokens, cachedTokens: cachedTokensFor(depth(e), promptTokens), maxTokens: needs.maxTokens }));
+    estimates.set(e.signer, estimate({ capacity: e.capacity, inflight: e.inflight, queued: e.queued ?? 0, prefillTps: e.prefillTps ?? null, decodeGapMs: e.decodeGapMs ?? null, ttftP50Ms: e.ttftP50Ms, tpsP50: e.tpsP50 }, { promptTokens, cachedTokens: cachedTokensFor(depth(e), promptTokens), maxTokens: effectiveMaxTokens(needs, e) }));
   }
   const est = (e: Endpoint) => estimates.get(e.signer)!;
 
