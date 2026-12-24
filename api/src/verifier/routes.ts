@@ -98,6 +98,7 @@ function reportSubject(item: Record<string, unknown>): { provider: string | null
 interface ProviderLedgerStub {
   snapshot(provider: string): Promise<LedgerSnapshot>;
   withhold(provider: string, requestId: string, amountMicro: string, reason: string): Promise<boolean>;
+  clawback(provider: string, requestId: string, amountMicro: string, reason: string): Promise<{ clawedMicro: string; fromOwedMicro: string; debtMicro: string; replay: boolean }>;
 }
 interface AccountLedgerStub {
   addCredits(account: string, amountMicro: string): Promise<unknown>;
@@ -177,9 +178,8 @@ export function registerVerifierRoutes<E extends { Bindings: Env }>(app: Hono<E>
           const buyerMicro = creditable(it.buyerMicro, req.billed_micro);
           const providerMicro = creditable(it.providerMicro, req.provider_micro);
           if (buyerMicro !== "0") await accountLedger(c.env, req.account).addCredits(req.account, buyerMicro);
-          // Recorded under its own key (the request itself was credited). Lane M: the ledger does not yet subtract it
-          // from the next leg-2 voucher; until then it is bookkeeping only.
-          if (req.provider && providerMicro !== "0") await providerLedger(c.env, req.provider).withhold(req.provider, `recount:${it.requestId}`, providerMicro, String(it.reason ?? "usage_over_report"));
+          // The provider gives back its share of the overcount: from what no voucher covers yet, else from its next credits.
+          if (req.provider && providerMicro !== "0") await providerLedger(c.env, req.provider).clawback(req.provider, it.requestId, providerMicro, String(it.reason ?? "usage_over_report"));
           applied++;
         }
       }
@@ -275,7 +275,8 @@ export function registerVerifierRoutes<E extends { Bindings: Env }>(app: Hono<E>
         today_micro: microSum(sums?.today),
         week_micro: microSum(sums?.week),
         unsettled_micro: ch ? (BigInt(ch.signedMicro) - BigInt(ch.settledMicro) + BigInt(snap!.unvoucheredMicro)).toString() : (snap?.unvoucheredMicro ?? "0"),
-        withheld_micro: snap?.withheldMicro ?? "0",
+        // Held back from the provider: failed checks (withheld) and verifier recounts of credited requests (clawed back).
+        withheld_micro: (BigInt(snap?.withheldMicro ?? "0") + BigInt(snap?.clawedBackMicro ?? "0")).toString(),
         days: days.results.map((d) => ({ day: d.day as string, requests: (d.requests as number) ?? 0, earned_micro: microSum(d.earned) })),
         vouchers: snap?.last ? [{ channel: snap.last.channel, cumulativeMicro: snap.last.cumulative, settledMicro: ch?.settledMicro ?? "0", issued_at: null }] : [],
       },

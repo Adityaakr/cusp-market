@@ -9,7 +9,9 @@
  * - a voucher never exceeds the channel's deposit, and the deposit never exceeds `maxDepositMicro`, so a leaked
  *   router key can sign away at most the sum of leg-2 deposits;
  * - a credit is idempotent by requestId, and a withheld request (failed check) is never credited;
- * - what is owed beyond the deposit is kept and paid by the next voucher after a top-up.
+ * - what is owed beyond the deposit is kept and paid by the next voucher after a top-up;
+ * - a clawback (a verifier recount of a credited request) takes back only what no voucher covers yet, and carries
+ *   the rest as a debt that the provider's next credits pay first: a signed voucher is never undone.
  */
 import { publicKeyOf, type Ed25519Seed } from "@cusp/sdk/receipt-v1";
 import type { VoucherFrame } from "@cusp/sdk/node-protocol";
@@ -62,6 +64,11 @@ interface StoredLedger {
   withheld: string;
   credits: number;
   withholds: number;
+  /** Taken back from credited requests by verifier recounts, ever. */
+  clawed?: string;
+  /** The part of those clawbacks a voucher already covered: future credits pay it first. */
+  debt?: string;
+  clawbacks?: number;
 }
 
 export interface LedgerSnapshot {
@@ -72,6 +79,8 @@ export interface LedgerSnapshot {
   withheldMicro: string;
   credits: number;
   withholds: number;
+  clawedBackMicro: string;
+  debtMicro: string;
   channel: null | { address: string; status: Leg2Status; depositMicro: string; settledMicro: string; signedMicro: string; headroomMicro: string };
   last: ChannelVoucher | null;
 }
@@ -89,6 +98,7 @@ const big = (s: string) => BigInt(s);
 const STATE = "state";
 const CREDIT = "cr:";
 const WITHHELD = "wh:";
+const CLAWBACK = "cb:";
 const NONCE = "nonce:";
 
 export class ProviderLedgerCore {
@@ -166,7 +176,11 @@ export class ProviderLedgerCore {
       const s = await this.state();
       if (await this.storage.get(WITHHELD + requestId)) return { voucher: null, replay: true, withheld: true };
       if (await this.storage.get(CREDIT + requestId)) return { voucher: s.last ? frame(s.last) : null, replay: true, withheld: false };
-      s.owed = (big(s.owed) + amount).toString();
+      // A clawback debt is paid first, out of this credit.
+      const debt = big(s.debt ?? "0");
+      const toDebt = amount < debt ? amount : debt;
+      s.debt = (debt - toDebt).toString();
+      s.owed = (big(s.owed) + amount - toDebt).toString();
       s.credits += 1;
       const voucher = this.signUpTo(s);
       // One write: a crash between the two would credit the request again on a retry.
@@ -189,6 +203,32 @@ export class ProviderLedgerCore {
       s.withholds += 1;
       await this.storage.putAll({ [STATE]: s, [WITHHELD + requestId]: { amount: amount.toString(), reason, at: (this.cfg.now ?? Date.now)() } });
       return { withheld: true };
+    });
+  }
+
+  /**
+   * Take back (part of) a credited request after a verifier recount: at most what that request was credited. What no
+   * voucher covers yet comes off what is owed; the rest becomes a debt the next credits pay. Idempotent by requestId;
+   * a request that was never credited takes nothing (withhold it instead).
+   */
+  clawback(requestId: string, amountMicro: string, reason: string): Promise<{ clawedMicro: string; fromOwedMicro: string; debtMicro: string; replay: boolean }> {
+    const asked = big(amountMicro);
+    if (asked < 0n) throw new RangeError("clawback must not be negative");
+    return this.lock.run(async () => {
+      const prior = await this.storage.get<{ amount: string; fromOwed: string }>(CLAWBACK + requestId);
+      if (prior) return { clawedMicro: prior.amount, fromOwedMicro: prior.fromOwed, debtMicro: (big(prior.amount) - big(prior.fromOwed)).toString(), replay: true };
+      const credited = await this.storage.get<string>(CREDIT + requestId);
+      if (!credited) return { clawedMicro: "0", fromOwedMicro: "0", debtMicro: "0", replay: false };
+      const amount = asked < big(credited) ? asked : big(credited);
+      const s = await this.state();
+      const room = big(s.owed) - big(s.paidClosed) - big(s.signed);
+      const fromOwed = room <= 0n ? 0n : amount < room ? amount : room;
+      s.owed = (big(s.owed) - fromOwed).toString();
+      s.debt = (big(s.debt ?? "0") + amount - fromOwed).toString();
+      s.clawed = (big(s.clawed ?? "0") + amount).toString();
+      s.clawbacks = (s.clawbacks ?? 0) + 1;
+      await this.storage.putAll({ [STATE]: s, [CLAWBACK + requestId]: { amount: amount.toString(), fromOwed: fromOwed.toString(), reason, at: (this.cfg.now ?? Date.now)() } });
+      return { clawedMicro: amount.toString(), fromOwedMicro: fromOwed.toString(), debtMicro: (amount - fromOwed).toString(), replay: false };
     });
   }
 
@@ -219,6 +259,8 @@ export class ProviderLedgerCore {
         withheldMicro: s.withheld,
         credits: s.credits,
         withholds: s.withholds,
+        clawedBackMicro: s.clawed ?? "0",
+        debtMicro: s.debt ?? "0",
         channel: ch
           ? { address: ch.address, status: ch.status, depositMicro: ch.deposit, settledMicro: ch.settled, signedMicro: s.signed, headroomMicro: (big(ch.deposit) - big(s.signed)).toString() }
           : null,

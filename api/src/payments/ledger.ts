@@ -182,6 +182,11 @@ export class ProviderLedger extends DurableObject<PaymentsEnv> {
     return (await (await this.ready(provider)).withhold(requestId, amountMicro, reason)).withheld;
   }
 
+  /** A verifier recount of a credited request: see ProviderLedgerCore.clawback. */
+  async clawback(provider: string, requestId: string, amountMicro: string, reason: string): Promise<{ clawedMicro: string; fromOwedMicro: string; debtMicro: string; replay: boolean }> {
+    return (await this.ready(provider)).clawback(requestId, amountMicro, reason);
+  }
+
   async useNonce(provider: string, signer: string, nonce: string): Promise<boolean> {
     return (await this.ready(provider)).useNonce(signer, nonce);
   }
