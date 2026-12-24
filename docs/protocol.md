@@ -38,7 +38,7 @@ formula, leaf bytes, Merkle roots and proofs against the vectors the verifier ge
 (`verifier/test/score-vectors.json`), and posts those proofs to the program.
 
 The release profile builds for size (`opt-level = "z"`), because program rent is paid per byte. The program is
-about 450 KB.
+about 460 KB.
 
 ## Accounts
 
@@ -68,6 +68,7 @@ Vaults are SPL token accounts owned by their PDA, so only the program moves thei
 | | `accept_admin` | the proposed admin | Two-step handover |
 | | `set_paused` | admin or pauser to pause; admin to unpause | |
 | Models | `register_model` | anyone (pays rent) | Opens the model's developer vault at the same time |
+| | `correct_model` | claim verifier | Rewrites slug, repo, commit, licence, quantization or base of a squatted entry; never the root, vault or claim |
 | | `attest_model_claim` | claim verifier | Opens the challenge window |
 | | `challenge_model_claim` | anyone, inside the window | Publishes evidence off chain, its hash here |
 | | `resolve_model_claim` | admin | Upholds (claimed) or rejects (back to unclaimed) |

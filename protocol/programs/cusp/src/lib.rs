@@ -95,6 +95,10 @@ pub mod cusp {
         instructions::models::handle_register_model(ctx, args)
     }
 
+    pub fn correct_model(ctx: Context<CorrectModel>, args: RegisterModelArgs) -> Result<()> {
+        instructions::models::handle_correct_model(ctx, args)
+    }
+
     pub fn attest_model_claim(ctx: Context<ClaimAction>, payout: Pubkey, royalty_bps: u16, evidence_hash: [u8; 32]) -> Result<()> {
         instructions::claims::handle_attest_model_claim(ctx, payout, royalty_bps, evidence_hash)
     }

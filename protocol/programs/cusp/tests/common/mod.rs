@@ -410,6 +410,11 @@ impl Env {
         )
     }
 
+    pub fn ix_correct_model(&self, signer: &Pubkey, args: RegisterModelArgs) -> Instruction {
+        let root = args.manifest_root;
+        self.ix(cusp::instruction::CorrectModel { args }.data(), cusp::accounts::CorrectModel { claim_verifier: *signer, config: self.config, model: model_pda(&root) })
+    }
+
     pub fn ix_register_provider(&self, authority: &Pubkey, name: &str, manifest_uri: &str, stake: u64) -> Instruction {
         self.ix(
             cusp::instruction::RegisterProvider { name: name.into(), manifest_uri: manifest_uri.into(), manifest_hash: [5; 32], stake }.data(),

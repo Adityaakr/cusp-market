@@ -249,3 +249,25 @@ fn models_register_once_per_manifest_with_a_vault() {
     env.exec(&payer, ix).unwrap();
     assert_eq!(env.load::<ModelEntry>(&model_pda(&[5; 32])).base_manifest, root);
 }
+
+#[test]
+fn the_claim_verifier_corrects_a_squatted_model_entry() {
+    let mut env = Env::new();
+    let root = [6u8; 32];
+    let squatter = env.wallet(0);
+    let mut wrong = model_args(root, "evil/not-qwen");
+    wrong.hf_repo = "evil/not-qwen".into();
+    let ix = env.ix_register_model(&squatter.pubkey(), wrong);
+    env.exec(&squatter, ix).unwrap();
+
+    let ix = env.ix_correct_model(&squatter.pubkey(), model_args(root, "qwen/qwen3-8b"));
+    expect_err(env.exec(&squatter, ix), "NotClaimVerifier");
+    let cv = env.claim_verifier.insecure_clone();
+    let ix = env.ix_correct_model(&cv.pubkey(), model_args([7; 32], "qwen/qwen3-8b"));
+    assert!(env.exec(&cv, ix).is_err(), "the root never changes");
+    let ix = env.ix_correct_model(&cv.pubkey(), model_args(root, "qwen/qwen3-8b"));
+    let meta = env.run_as(&cv, ix).unwrap();
+    assert_eq!(events::<ModelUpdated>(&meta)[0].slug, "qwen/qwen3-8b");
+    let m: ModelEntry = env.load(&model_pda(&root));
+    assert_eq!((m.slug.as_str(), m.hf_repo.as_str(), m.registered_by), ("qwen/qwen3-8b", "Qwen/Qwen3-8B", squatter.pubkey()));
+}

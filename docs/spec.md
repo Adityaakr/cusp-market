@@ -338,7 +338,8 @@ Mainnet will use 100 USDC, 14 days, 14 days and 12 months.
   (sha256 of the published leaf file) and refuses an epoch that has not ended. Anchors are immutable.
 - `post_score` only replaces an older epoch; a zero score records `last_fault_epoch`.
 - `add_receipt_key` is signed by the provider and by the receipt key itself.
-- Added instructions: `resolve_model_claim` (admin: uphold or reject a challenged claim), `set_royalty` (claimed
+- Added instructions: `correct_model` (claim verifier: rewrites a squatted entry's descriptive fields, never its
+  root, vault or claim), `resolve_model_claim` (admin: uphold or reject a challenged claim), `set_royalty` (claimed
   payout), `set_leg2_channel` (operator), `distribute_pool` (operator: pays claimed models from `OpenWeightsPool`
   against a usage root). `register_model` also opens the model's `DevVault`; `init_config` also opens the pool.
 - `fund_dev_vaults` and `distribute_pool` fund each vault at most once per usage epoch. Their remaining accounts are

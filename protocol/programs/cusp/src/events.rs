@@ -54,6 +54,14 @@ pub struct ModelRegistered {
 }
 
 #[event]
+pub struct ModelUpdated {
+    pub manifest_root: [u8; 32],
+    pub slug: String,
+    pub base_manifest: [u8; 32],
+    pub by: Pubkey,
+}
+
+#[event]
 pub struct ModelClaimChanged {
     pub manifest_root: [u8; 32],
     pub state: ClaimState,
