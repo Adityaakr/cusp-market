@@ -94,8 +94,12 @@ export class CuspBuyer {
   private api: CuspApi;
   private spent = 0n;
   private signingIn: Promise<void> | null = null;
+  /** With a budget, the last chat started: the next one waits for it, so its cost is known first. */
+  private turn: Promise<unknown> = Promise.resolve();
 
   constructor(private readonly opts: CuspBuyerOptions = {}) {
+    const cap = opts.maxTokensPerRequest;
+    if (cap !== undefined && !(Number.isInteger(cap) && cap > 0)) throw new Error("maxTokensPerRequest (CUSP_MAX_TOKENS) must be a positive whole number");
     this.api = new CuspApi({ baseUrl: opts.baseUrl ?? CUSP_API_URL, apiKey: opts.apiKey, gatewayKey: opts.gatewayKey, fetch: opts.fetch });
   }
 
@@ -175,7 +179,18 @@ export class CuspBuyer {
     }));
   }
 
-  async chat(input: ChatInput): Promise<ChatOutcome> {
+  /**
+   * One checked chat. With `budgetMicro` set, chats run one at a time: calls made together would otherwise all pass
+   * the budget check before any of them had a cost. The last one may still end above the budget by its own cost.
+   */
+  chat(input: ChatInput): Promise<ChatOutcome> {
+    if (this.opts.budgetMicro === undefined) return this.runChat(input);
+    const next = this.turn.then(() => this.runChat(input));
+    this.turn = next.catch(() => undefined);
+    return next;
+  }
+
+  private async runChat(input: ChatInput): Promise<ChatOutcome> {
     const cap = this.opts.maxTokensPerRequest ?? 2048;
     const maxTokens = Math.min(input.maxTokens ?? cap, cap);
     if (this.opts.budgetMicro !== undefined && this.spent >= this.opts.budgetMicro) throw new Error(`budget reached: spent ${this.spent} of ${this.opts.budgetMicro} micro-USDC`);

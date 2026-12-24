@@ -12,12 +12,16 @@
  *   CUSP_API_KEY=cusp_sk_… tsx src/pay/house-buyer.ts [--port 18300]
  *
  * Binds 127.0.0.1 only: put pay gate in front of it, never expose it directly (it spends the house's credits for
- * anyone who can reach it). Streaming is not relayed yet; pay meters the final usage of a JSON body.
+ * anyone who can reach it). Requests from web pages are refused: any page open on this machine could otherwise post
+ * here and spend them. Streaming is not relayed yet; pay meters the final usage of a JSON body.
  */
 import { createServer } from "node:http";
 import { fileURLToPath } from "node:url";
 
 import { CuspApi, CuspApiError, CUSP_API_URL, type ChatRequest } from "@cusp/sdk/api";
+
+/** Largest request body relayed. */
+const MAX_BODY = 1024 * 1024;
 
 export interface HouseBuyerOptions {
   api: CuspApi;
@@ -39,6 +43,8 @@ export async function startHouseBuyer(opts: HouseBuyerOptions): Promise<{ url: s
       res.end(JSON.stringify(body));
     };
     try {
+      // Browsers put an Origin on every cross-site POST; pay gate and other servers send none.
+      if (req.headers.origin !== undefined) return send(403, { error: { message: "requests from web pages are refused", type: "permission_error" } });
       const url = new URL(req.url ?? "/", "http://localhost");
       if (req.method === "GET" && (url.pathname === "/v1/models" || url.pathname === "/models")) {
         const models = (await opts.api.models()).filter((m) => !opts.models || opts.models.includes(m.id));
@@ -48,7 +54,12 @@ export async function startHouseBuyer(opts: HouseBuyerOptions): Promise<{ url: s
         return send(404, { error: { message: `no route ${req.method} ${url.pathname}`, type: "not_found_error" } });
       }
       const chunks: Buffer[] = [];
-      for await (const c of req) chunks.push(c as Buffer);
+      let size = 0;
+      for await (const c of req) {
+        size += (c as Buffer).length;
+        if (size > MAX_BODY) return send(413, { error: { message: `the request is larger than ${MAX_BODY} bytes`, type: "invalid_request_error" } }, { connection: "close" });
+        chunks.push(c as Buffer);
+      }
       let body: ChatRequest;
       try {
         body = JSON.parse(Buffer.concat(chunks).toString("utf8")) as ChatRequest;
@@ -57,7 +68,9 @@ export async function startHouseBuyer(opts: HouseBuyerOptions): Promise<{ url: s
       }
       if (body.stream) return send(400, { error: { message: "streaming is not relayed by the house buyer; send stream: false", type: "invalid_request_error" } });
       if (opts.models && !opts.models.includes(body.model)) return send(404, { error: { message: `this endpoint serves ${opts.models.join(", ")}`, type: "not_found_error" } });
-      const max = Math.min(Number(body.max_tokens ?? body.max_completion_tokens ?? cap), cap);
+      const asked = body.max_tokens ?? body.max_completion_tokens ?? cap;
+      if (!Number.isInteger(asked) || asked < 1) return send(400, { error: { message: "max_tokens must be a positive whole number", type: "invalid_request_error" } });
+      const max = Math.min(asked, cap);
       const r = await opts.api.chat({ ...body, max_tokens: max, max_completion_tokens: undefined });
       if (!r.check.ok) {
         log(`refused ${r.cusp?.requestId}: ${r.check.checks.filter((c) => !c.ok).map((c) => c.name).join(", ")}`);

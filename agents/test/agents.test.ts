@@ -58,6 +58,16 @@ test("buyer: a wallet signs in for a key once, and spend limits apply before sen
   await assert.rejects(new CuspBuyer({ baseUrl: BASE, fetch: g.fetch }).chat({ model: "qwen/qwen3-8b", messages: ask }), /no CUSP API key/);
 });
 
+test("buyer: chats made together cannot overrun the budget", async () => {
+  const g = fakeGateway();
+  const b = new CuspBuyer({ baseUrl: BASE, apiKey: KEY, fetch: g.fetch, budgetMicro: 40n });
+  const r = await Promise.allSettled(Array.from({ length: 6 }, () => b.chat({ model: "qwen/qwen3-8b", messages: ask })));
+  // 31 a chat: the second passes at 31 of 40, the third finds 62 spent.
+  assert.deepEqual(r.map((x) => x.status), ["fulfilled", "fulfilled", "rejected", "rejected", "rejected", "rejected"]);
+  assert.equal(b.spentMicro, 62n);
+  assert.throws(() => CuspBuyer.fromEnv({ CUSP_API_KEY: KEY, CUSP_MAX_TOKENS: "lots" }), /positive whole number/);
+});
+
 function agentWith(g = fakeGateway()) {
   return new SolanaAgentKit(new KeypairWallet(Keypair.generate(), RPC), RPC, {}).use(createCuspPlugin({ baseUrl: BASE, fetch: g.fetch }));
 }
@@ -127,6 +137,11 @@ test("house buyer: relays checked answers with usage for pay to meter, refuses u
     assert.deepEqual([j.usage.completion_tokens, j.cusp.tier], [2, "signed"]);
     assert.equal((await post(bad.url, { model: "qwen/qwen3-8b", messages: ask })).status, 502);
     assert.equal((await post(good.url, { model: "qwen/qwen3-8b", messages: ask, stream: true })).status, 400);
+    assert.equal((await post(good.url, { model: "qwen/qwen3-8b", messages: ask, max_tokens: "x" })).status, 400);
+    assert.equal((await post(good.url, { model: "qwen/qwen3-8b", messages: [{ role: "user", content: "x".repeat(1024 * 1024) }] })).status, 413);
+    // What a web page open on the same machine would send: a "simple" cross-site POST, which needs no preflight.
+    const page = await fetch(`${good.url}/v1/chat/completions`, { method: "POST", headers: { origin: "https://evil.example", "content-type": "text/plain" }, body: JSON.stringify({ model: "qwen/qwen3-8b", messages: ask }) });
+    assert.equal(page.status, 403);
     assert.equal(((await (await fetch(`${good.url}/v1/models`)).json()) as { data: { id: string }[] }).data[0]!.id, "qwen/qwen3-8b");
   } finally {
     await good.close();
