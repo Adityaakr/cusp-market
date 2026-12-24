@@ -3,3 +3,10 @@
   X-Content-Type-Options: nosniff
   Strict-Transport-Security: max-age=31536000
   Referrer-Policy: strict-origin-when-cross-origin
+
+# Build output named by content hash (chunks, fonts): a file at a given URL never changes, so browsers and the edge
+# keep it. Not the build-id folder's manifests: with a deployment id their folder name stays the same between builds.
+/_next/static/chunks/*
+  Cache-Control: public, max-age=31536000, immutable
+/_next/static/media/*
+  Cache-Control: public, max-age=31536000, immutable
