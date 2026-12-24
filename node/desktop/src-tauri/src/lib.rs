@@ -200,7 +200,7 @@ async fn engines(app: AppHandle) -> Result<Value, String> {
     Ok(first_json(&o.stdout))
 }
 
-/// `cusp-node init --engine` names: the setup commands report a generic OpenAI-compatible server as "openai".
+/// `cusp-node init --engine` names: the setup commands report a generic chat-completions server as "openai".
 fn init_engine_kind(kind: &str) -> &str {
     match kind {
         "openai" | "" => "openai-compatible",

@@ -5,7 +5,7 @@
  */
 export interface FoundEngine {
   engine: "ollama" | "llama.cpp" | "lmstudio" | "vllm" | "sglang" | "openai";
-  /** Base URL of the engine's OpenAI-compatible API, without `/v1`. */
+  /** Base URL of the engine's chat-completions API, without `/v1`. */
   url: string;
   version: string | null;
   models: string[];
@@ -51,7 +51,7 @@ export async function probeEngine(fetchFn: Fetch, engine: FoundEngine["engine"],
   let version: string | null = null;
   if (engine === "vllm") version = ((await getJson(fetchFn, `${base}/version`)) as { version?: string } | null)?.version ?? null;
   if (engine === "llama.cpp") {
-    // llama-server answers /props; anything else on :8080 (mlx_lm.server, a proxy) is a generic OpenAI engine.
+    // llama-server answers /props; anything else on :8080 (mlx_lm.server, a proxy) is a generic chat-completions engine.
     const props = (await getJson(fetchFn, `${base}/props`)) as { build_info?: string } | null;
     if (!props) return { engine: "openai", url: base, version: null, models };
     version = props.build_info ?? null;

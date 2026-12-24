@@ -80,7 +80,7 @@ that `settle` loads on demand, and needs nothing installed beside Node 22.
 
 ## Engines
 
-Every engine is served through its OpenAI-compatible `/v1/chat/completions` with `stream_options.include_usage`, so
+Every engine is served through its standard chat-completions API (`/v1/chat/completions`) with `stream_options.include_usage`, so
 the receipt carries the engine's own token counts. The engines differ in how the node recognises them and reads their
 models:
 

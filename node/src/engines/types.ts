@@ -1,4 +1,4 @@
-/** One local inference engine the node fronts. Every supported engine speaks OpenAI chat completions with streaming. */
+/** One local inference engine the node fronts. Every supported engine speaks the standard chat-completions API with streaming. */
 
 export const ENGINE_KINDS = ["llama.cpp", "ollama", "vllm", "sglang", "lmstudio", "mlx", "openai-compatible"] as const;
 export type EngineKind = (typeof ENGINE_KINDS)[number];

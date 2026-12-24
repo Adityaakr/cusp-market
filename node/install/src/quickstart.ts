@@ -38,7 +38,7 @@ export const QUICKSTART_HELP = `cusp-node quickstart: set up and start a CUSP pr
 Options:
   --yes              take every default without asking (also when there is no terminal)
   --api <url>        gateway base URL (default: the node's built-in gateway; env CUSP_API)
-  --engine <url>     use this OpenAI-compatible engine instead of detecting one
+  --engine <url>     use this engine (any standard chat-completions server) instead of detecting one
   --model <id>       CUSP model id to serve, e.g. qwen/qwen3-8b (default: sized to this machine)
   --no-ollama        never offer to install Ollama
   --no-service       do not install a login service; run in the foreground
@@ -272,7 +272,7 @@ export async function quickstart(opts: QuickstartOptions, deps: QuickstartDeps):
           return res;
         }
         if (!(await ui.confirm(`Ollama is not installed. Install it with ${plan.describe}`, true)) || !(await ollama.install(hw))) {
-          ui.warn("Ollama was not installed. Start any OpenAI-compatible engine and run quickstart again with --engine <url>.");
+          ui.warn("Ollama was not installed. Start any engine with the standard chat-completions API and run quickstart again with --engine <url>.");
           return res;
         }
         ui.ok("Ollama installed");

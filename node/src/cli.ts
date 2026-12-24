@@ -128,7 +128,7 @@ async function detectEngine(args: Args): Promise<EngineProbe> {
   }
   if (url) {
     const p = await probeEngine(url, kind);
-    if (!p) throw new Error(`no ${kind ?? "OpenAI-compatible"} engine answers at ${url}`);
+    if (!p) throw new Error(`no ${kind ? `${kind} engine` : "chat-completions engine"} answers at ${url}`);
     return p;
   }
   for (const d of DEFAULT_ENGINE_URLS) {

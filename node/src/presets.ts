@@ -154,7 +154,7 @@ export function enginePreset(i: PresetInput): Preset {
     }
     default:
       urls.push(`http://127.0.0.1:${port}`);
-      notes.push("generic OpenAI-compatible server: turn on continuous batching, prefix caching and FlashAttention if it has them, and stream usage (stream_options.include_usage)");
+      notes.push("generic chat-completions server: turn on continuous batching, prefix caching and FlashAttention if it has them, and stream usage (stream_options.include_usage)");
   }
   if (!i.plan.fits) notes.unshift(`does not fit: ${i.plan.lines.at(-1)!.replace(/^fits\s+/, "")}`);
   return { engine: i.engine, commands, env, urls, replicas: urls.length, tensorParallel: par.tensorParallel, expertParallel: par.expertParallel, features, speculative, notes };

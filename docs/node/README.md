@@ -1,6 +1,6 @@
 # Run a CUSP provider node
 
-CUSP is one OpenAI-compatible endpoint in front of inference providers that anyone can run. A provider node is
+CUSP is one standard chat-completions endpoint in front of inference providers that anyone can run. A provider node is
 the program that connects your machine's inference engine to that endpoint. It signs a receipt for every request
 it serves and earns your posted price for each one.
 
@@ -70,8 +70,8 @@ weights you really loaded. Quickstart picks the largest launch model that fits, 
 The installer's table is `node/install/src/models.ts`, and a test keeps it in step with the gateway catalogue.
 A model outside the catalogue still connects, but it is unlisted and gets canaries only.
 
-**Engines.** Any of Ollama, llama.cpp (`llama-server`), vLLM, SGLang, LM Studio, MLX, or another server with an
-OpenAI-compatible API. On NVIDIA Linux, vLLM is the engine that can reach the `re-executed` tier (below).
+**Engines.** Any of Ollama, llama.cpp (`llama-server`), vLLM, SGLang, LM Studio, MLX, or another server with the
+standard chat-completions API. On NVIDIA Linux, vLLM is the engine that can reach the `re-executed` tier (below).
 
 ## Joining: no listing process
 

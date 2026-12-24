@@ -1,5 +1,5 @@
 /**
- * Engine adapters. Streaming is the same for every engine (OpenAI `/v1/chat/completions`, `stream_options.include_usage`);
+ * Engine adapters. Streaming is the same for every engine (the standard chat-completions `/v1/chat/completions`, `stream_options.include_usage`);
  * what differs is how each one is recognised, what it says about its models and version, and its quirks.
  */
 import { sseData } from "./sse";

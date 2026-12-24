@@ -1,4 +1,4 @@
-/** Parse an OpenAI-style server-sent event stream into `data:` payloads, keeping each payload's exact text. */
+/** Parse a chat-completions server-sent event stream into `data:` payloads, keeping each payload's exact text. */
 export async function* sseData(body: ReadableStream<Uint8Array>): AsyncGenerator<string> {
   const reader = body.getReader();
   const dec = new TextDecoder();
