@@ -11,6 +11,7 @@ import type { NodeHome } from "./home";
 import type { KeyFile } from "./keys";
 import { GatewayLink } from "./link";
 import { Metrics, startHealthServer } from "./metrics";
+import { MetricsWindow } from "./request-metrics";
 import { RequestServer, type ServedEvent } from "./serve";
 import { emptyCounters, previousCounters, recordEvent, writeState, type RuntimeState } from "./state";
 import { startStatusServer } from "./status-server";
@@ -87,6 +88,7 @@ export function runNode(o: RunOptions): RunningNode {
     recent: [],
   };
 
+  const window = new MetricsWindow();
   let dirty = true;
   const flush = () => {
     s.updatedAt = Date.now();
@@ -146,6 +148,8 @@ export function runNode(o: RunOptions): RunningNode {
         engineTimer = null;
         void checkEngine();
       }
+      window.add(e.ok, e.metrics ?? null);
+      s.window = window.summary();
       dirty = true;
       o.onEvent?.(e);
     },

@@ -76,6 +76,8 @@ export class MockGateway {
   voucherPulls: { provider: string; ok: boolean }[] = [];
   /** What `GET /v1/node/admission` answers (the verifier's admission reports), or null for 404. */
   storedAdmission: unknown[] | null = null;
+  /** The unsigned `metrics` extension of each done frame. */
+  doneMetrics: unknown[] = [];
   port = 0;
   private connectedWaiters: (() => void)[] = [];
 
@@ -192,6 +194,7 @@ export class MockGateway {
         case "chunks":
           return this.onChunks(f.id, f.data);
         case "done":
+          if ((f as { metrics?: unknown }).metrics) this.doneMetrics.push((f as { metrics?: unknown }).metrics);
           return this.finish(f.id, f.receipt, null);
         case "error":
           return this.finish(f.id, null, f);

@@ -5,6 +5,7 @@ import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import type { NodeLoad, ProviderStatus } from "@cusp/sdk/node-protocol";
 
 import type { LinkState } from "./link";
+import type { WindowSummary } from "./request-metrics";
 import type { ServedEvent } from "./serve";
 import { utcDay } from "./vouchers";
 
@@ -38,6 +39,8 @@ export interface RuntimeState {
   today: Counters & { day: string; earnedMicro: string };
   total: Counters & { earnedMicro: string; unsettledMicro: string };
   recent: ServedEvent[];
+  /** Rolling serving metrics over the last requests (TTFT, gaps, decode speed, cache hits, goodput). */
+  window?: WindowSummary;
 }
 
 const zero = (): Counters => ({ requests: 0, failed: 0, promptTokens: 0, completionTokens: 0 });

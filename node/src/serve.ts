@@ -10,6 +10,7 @@ import { ChunkBatcher } from "./batcher";
 import type { NodeConfig, ServedModel } from "./config";
 import { engineBody, streamChat } from "./engines/adapters";
 import { EngineError, type EngineKind, type Fetch } from "./engines/types";
+import { requestMetrics, type RequestMetrics } from "./request-metrics";
 import { signedReceipt } from "./receipt";
 
 export interface ServedEvent {
@@ -21,6 +22,8 @@ export interface ServedEvent {
   completionTokens: number;
   ttftMs: number;
   latencyMs: number;
+  /** Present for requests that streamed (successful or not). */
+  metrics?: RequestMetrics;
 }
 
 export interface RequestServerOptions {
@@ -97,7 +100,8 @@ export class RequestServer {
     const asm = new Assembler();
     const started = performance.now();
     let ttft: number | null = null;
-    const event = (ok: boolean, code?: string): ServedEvent => ({
+    const outputAt: number[] = [];
+    const event = (ok: boolean, code?: string, metrics?: RequestMetrics): ServedEvent => ({
       id: f.id,
       model: model.id,
       ok,
@@ -106,12 +110,17 @@ export class RequestServer {
       completionTokens: asm.usage?.completion_tokens ?? 0,
       ttftMs: ttft ?? 0,
       latencyMs: performance.now() - started,
+      ...(metrics ? { metrics } : {}),
     });
     try {
       const body = engineBody(f.body, model.engineModel, config.engine.kind as EngineKind);
       for await (const item of streamChat(config.engine.url, body, ac.signal, this.o.fetch)) {
         if (entry.cancelled) break;
-        if (asm.push(item.chunk) && ttft === null) ttft = performance.now() - started;
+        if (asm.push(item.chunk)) {
+          const at = performance.now() - started;
+          outputAt.push(at);
+          if (ttft === null) ttft = at;
+        }
         batcher.push(item.raw);
       }
       if (entry.cancelled) throw new Error("cancelled");
@@ -136,8 +145,10 @@ export class RequestServer {
         servedAt: Date.now(),
         offerVersion: f.offerVersion,
       });
-      this.o.send({ t: "done", id: f.id, receipt });
-      this.o.onEvent?.(event(true));
+      const metrics = requestMetrics(outputAt, latencyMs, asm.usage);
+      // `metrics` is an unsigned extension of the done frame for routing hints; the signed numbers are in the receipt.
+      this.o.send({ t: "done", id: f.id, receipt, metrics } as NodeToGatewayFrame);
+      this.o.onEvent?.(event(true, undefined, metrics));
     } catch (e) {
       batcher.discard();
       const err = e as Error;

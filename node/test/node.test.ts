@@ -91,6 +91,20 @@ test("streamed requests come back as batched chunks with a receipt the gateway a
   assert.deepEqual(sent.stream_options, { include_usage: true });
 });
 
+test("serving metrics: the done frame carries timings, status and /metrics summarise them", async () => {
+  const before = gw.doneMetrics.length;
+  const r = await gw.request({ messages: [{ role: "user", content: "one two three four five" }] });
+  assert.ok(r.check?.ok);
+  await until(() => gw.doneMetrics.length > before, 2000, "metrics on done");
+  const m = gw.doneMetrics.at(-1) as { ttftMs: number; gapMeanMs: number | null; cachedTokens: number; completionTokens: number };
+  assert.ok(m.ttftMs >= 0);
+  assert.equal(m.cachedTokens, 3);
+  assert.equal(m.completionTokens, r.receipt!.receipt.completionTokens);
+  assert.equal(r.receipt!.receipt.cachedTokens, 3, "cache hits are in the signed receipt");
+  const w = node.state().window!;
+  assert.ok(w.n >= 1 && w.cacheHitRatio !== null);
+});
+
 test("tool calls pass through and the receipt covers them", async () => {
   const r = await gw.request({ messages: [{ role: "user", content: "weather?" }], tools: [{ type: "function", function: { name: "get_weather", parameters: { type: "object" } } }], tool_choice: "auto" });
   assert.ok(r.check?.ok);
