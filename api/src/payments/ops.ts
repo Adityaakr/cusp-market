@@ -59,6 +59,8 @@ export interface OpsEnv extends PaymentsEnv {
   PAYMENTS_MAX_UNSETTLED_SECS?: string;
   PROVIDER_LEDGER?: unknown;
   LEDGER?: unknown;
+  /** The node connections (one per receipt key), to hand a cron-signed leg-2 voucher to a connected node. */
+  PROVIDERS?: unknown;
 }
 
 /** A provider's chosen payout mint (provider_payout), or null for the default. */
@@ -66,6 +68,21 @@ export async function payoutMintOf(db: D1Database | undefined, provider: string)
   if (!db) return null;
   const r = await db.prepare("SELECT mint FROM provider_payout WHERE provider = ?").bind(provider).first<{ mint: string }>();
   return r?.mint ?? null;
+}
+
+/**
+ * Hand a leg-2 voucher to every connected node of the provider (endpoints in D1, one connection object per receipt
+ * key). The node keeps the highest voucher, so a duplicate is harmless.
+ */
+export async function deliverVoucher(env: Pick<OpsEnv, "DB" | "PROVIDERS">, provider: string, voucher: VoucherFrame): Promise<void> {
+  const ns = env.PROVIDERS as { get(id: unknown): { fetch(url: string, init: RequestInit): Promise<Response> }; idFromName(n: string): unknown } | undefined;
+  if (!env.DB || !ns) return;
+  const rows = await env.DB.prepare("SELECT DISTINCT signer FROM endpoints WHERE provider = ? AND connected = 1").bind(provider).all<{ signer: string }>();
+  await Promise.all(
+    (rows.results ?? []).map((r) =>
+      ns.get(ns.idFromName(r.signer)).fetch(`https://provider/voucher?signer=${r.signer}`, { method: "POST", body: JSON.stringify({ provider, voucher }) }).catch(() => undefined),
+    ),
+  );
 }
 
 export const OPS_OBJECT = "ops";
@@ -92,7 +109,7 @@ export class PaymentsOps extends DurableObject<OpsEnv> {
     if (rpc && treasury && router && env.LEG2_MINT && env.PROVIDER_LEDGER) {
       const ledger = providerLedgers(env.PROVIDER_LEDGER as Namespace<ProviderLedgerRpc>);
       const signer = keySigner(treasury.seed);
-      leg2 = { ledger, operator: new Leg2Operator(ledger, { rpc, treasury: signer, feePayer: signer, routerSigner: publicKeyOf(router), mint: env.LEG2_MINT, mints: paymentMints(env), payoutMint: (provider) => payoutMintOf(env.DB, provider), treasuryOwner, maxDepositMicro: maxDeposit, store: prefixed(store, "leg2/") }) };
+      leg2 = { ledger, operator: new Leg2Operator(ledger, { rpc, treasury: signer, feePayer: signer, routerSigner: publicKeyOf(router), mint: env.LEG2_MINT, mints: paymentMints(env), payoutMint: (provider) => payoutMintOf(env.DB, provider), deliver: (provider, voucher) => deliverVoucher(env, provider, voucher), treasuryOwner, maxDepositMicro: maxDeposit, store: prefixed(store, "leg2/") }) };
     }
     let leg1: ConstructorParameters<typeof OpsCore>[1]["leg1"] = null;
     if (rpc && lifecycle && env.LEDGER) {

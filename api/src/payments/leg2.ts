@@ -66,6 +66,11 @@ export interface Leg2Config {
   now?: () => number;
   /** Slot source for `open_slot` (defaults to the RPC). */
   slot?: () => Promise<bigint>;
+  /**
+   * Hands a voucher signed on an open or top-up (for usage served before the channel had room) to the provider's
+   * connected nodes, so a quiet node does not wait for its next request. Best effort: `GET /v1/node/vouchers` remains.
+   */
+  deliver?: (provider: string, voucher: VoucherFrame) => Promise<void>;
 }
 
 export type Leg2EventKind = "opened" | "opening" | "missing" | "topped_up" | "provider_closed" | "distributed" | "error";
@@ -186,6 +191,7 @@ export class Leg2Operator {
     const signature = await sendAndConfirm(this.cfg.rpc, this.cfg.feePayer, ixs, this.cosigners());
     const voucher = await this.ledger.attachProviderChannel(provider, { address: channel, depositMicro: deposit.toString(), settledMicro: "0", status: "open", mint });
     await this.store.delete(OPENING + provider);
+    await this.push(provider, voucher);
     return { kind: "opened", provider, channel, signature, detail: { deposit: deposit.toString(), salt: salt.toString(), mint, voucher: voucher?.cumulative ?? null } };
   }
 
@@ -199,6 +205,7 @@ export class Leg2Operator {
     const acct = await this.cfg.rpc.getAccountInfo(channel);
     const state = decodeChannel(acct!.data);
     const voucher = await this.ledger.attachProviderChannel(provider, { address: channel, depositMicro: state.deposit.toString(), settledMicro: state.settled.toString(), status: "open", mint: state.mint });
+    await this.push(provider, voucher);
     return { kind: "topped_up", provider, channel, signature, detail: { added: amount.toString(), deposit: state.deposit.toString(), voucher: voucher?.cumulative ?? null } };
   }
 
@@ -206,6 +213,10 @@ export class Leg2Operator {
   private async mintFor(provider: string): Promise<string> {
     const chosen = this.cfg.payoutMint ? await this.cfg.payoutMint(provider).catch(() => null) : null;
     return chosen && (this.cfg.mints ?? [this.cfg.mint]).includes(chosen) ? chosen : this.cfg.mint;
+  }
+
+  private async push(provider: string, voucher: VoucherFrame | null): Promise<void> {
+    if (voucher && this.cfg.deliver) await this.cfg.deliver(provider, voucher).catch(() => undefined);
   }
 
   private cosigners(): TxSigner[] {

@@ -7,7 +7,7 @@
  * request.
  */
 import { DurableObject } from "cloudflare:workers";
-import { verifyHello, parseFrame, type DoneFrame, type ErrorFrame, type GatewayToNodeFrame, type HelloFrame, type NodeInfo, type NodeLoad, type NodeModel, type NodeToGatewayFrame, type ProviderStatus, type RequestFrame } from "@cusp/sdk/node-protocol";
+import { verifyHello, parseFrame, type DoneFrame, type ErrorFrame, type GatewayToNodeFrame, type HelloFrame, type VoucherFrame, type NodeInfo, type NodeLoad, type NodeModel, type NodeToGatewayFrame, type ProviderStatus, type RequestFrame } from "@cusp/sdk/node-protocol";
 import { countersign, publicKeyOf, randomNonceHex, receiptV1Hash, requestHashV1, responseHashV1, signReceiptV1, verifyReceiptV1, type Countersignature, type HashedRequest, type ReceiptV1, type SignedReceiptV1 } from "@cusp/sdk/receipt-v1";
 
 import { chainProvider, gatewayStatus, syncRegistry } from "../chain/registry";
@@ -202,6 +202,14 @@ export class ProviderConnection extends DurableObject<Env> {
     if (url.pathname === "/serve" && request.method === "POST") return this.serve((await request.json()) as ServeInput);
     if (url.pathname === "/info") return Response.json(this.info());
     if (url.pathname === "/builtin") return this.publishBuiltin();
+    if (url.pathname === "/voucher" && request.method === "POST") {
+      // A leg-2 voucher signed outside a request (a payout channel opened or topped up by the payments cron), for this
+      // provider's connected node. A node of another provider never gets it.
+      const { provider, voucher } = (await request.json()) as { provider: string; voucher: VoucherFrame };
+      const l = this.link();
+      if (l && l.provider === provider && voucher?.t === "voucher") l.send(voucher);
+      return Response.json({ sent: !!(l && l.provider === provider) });
+    }
     if (url.pathname === "/warm" && request.method === "POST") {
       const w = (await request.json()) as { model: string; until: number };
       const ws = this.socket();

@@ -201,6 +201,19 @@ test("a channel that vanished is not paid out a second time through the next one
   assert.equal(reopened!.detail.voucher, "50");
 });
 
+test("a channel opened after the work it pays for hands that voucher to the provider's nodes at once", async () => {
+  const { rpc } = chain();
+  const engine = new CuspPaymentEngine({ backends: memoryBackends({ ledger: { routerKey: { seed: new Uint8Array(32).fill(5) } } }) });
+  const treasury = keySigner(new Uint8Array(32).fill(6));
+  const delivered: { provider: string; cumulative: string }[] = [];
+  const mint = encodeBase58(new Uint8Array(32).fill(8));
+  const op = new Leg2Operator(engine, { rpc, treasury, feePayer: treasury, routerSigner: encodeBase58(new Uint8Array(32).fill(7)), mint, treasuryOwner: treasury.publicKey, store: new MemoryStorage(), deliver: async (provider, v) => void delivered.push({ provider, cumulative: v.cumulative }) });
+  await engine.creditProvider(P, 1234n, "r1");
+  const opened = (await op.tick(P)).find((e) => e.kind === "opened")!;
+  assert.equal(opened.detail.voucher, "1234");
+  assert.deepEqual(delivered, [{ provider: P, cumulative: "1234" }]);
+});
+
 test("a provider's payout mint: its next channel opens in it, and a mint the treasury does not pay in falls back", async () => {
   const circle = encodeBase58(new Uint8Array(32).fill(11));
   const primary = encodeBase58(new Uint8Array(32).fill(8));
