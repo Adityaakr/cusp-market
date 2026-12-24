@@ -1,146 +1,208 @@
-# CUSP
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="public/brand/cusp-mark-white.svg">
+    <img src="public/brand/cusp-mark.svg" alt="CUSP" width="64">
+  </picture>
+</p>
 
-CUSP is an open marketplace for AI inference on Solana. Developers choose, verify and pay inference providers
-through one OpenAI-compatible endpoint. Providers join by running a node and posting stake on chain; no one approves
-a listing. Every response carries a signed receipt naming the model that served it, with published checks behind it.
-Measured performance becomes an on-chain reputation, payment runs over Solana payment channels in USDC, and a share
-of each request funds the developers of the open model that served it.
+<h1 align="center">CUSP</h1>
 
-**Status: devnet build in progress.** The repository is moving from CUSP's earlier forward market for inference to
-the marketplace above. The contract between the packages is [`docs/spec.md`](docs/spec.md). Forward-market code that
-is still here (auctions, blocks, resale) is being removed package by package. Nothing runs on mainnet. Mainnet waits
-for an external audit and the owner's decision.
+<p align="center"><strong>The open market for AI inference on Solana</strong></p>
 
-## Try it (devnet, test credits only)
+<p align="center">
+  <a href="https://github.com/Adityaakr/cusp-market/actions/workflows/bench.yml"><img src="https://github.com/Adityaakr/cusp-market/actions/workflows/bench.yml/badge.svg" alt="bench"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/licence-Apache--2.0-blue" alt="Licence: Apache-2.0"></a>
+  <img src="https://img.shields.io/badge/network-Solana%20devnet-9945FF" alt="Network: Solana devnet">
+  <img src="https://img.shields.io/badge/status-beta-orange" alt="Status: beta">
+</p>
 
-The gateway is live at https://cusp-api.08quant.workers.dev. Open the
-[playground](https://cusp-api.08quant.workers.dev/playground), sign in with a Solana wallet for starter test credits,
-and send a request: the answer comes back with the serving node's signed receipt, which the page re-checks in your
-browser. From code, point any OpenAI SDK at `https://cusp-api.08quant.workers.dev/v1` with a `cusp_sk_` key. Live
-models today come from the CUSP-operated Workers AI node (spec section 12); outside nodes join by dialling in.
+<p align="center">
+  <a href="https://cusp-app.08quant.workers.dev">Site</a> ·
+  <a href="https://cusp-app.08quant.workers.dev/app">App</a> ·
+  <a href="https://cusp-app.08quant.workers.dev/docs">Docs</a> ·
+  <a href="https://cusp-app.08quant.workers.dev/status">Status</a> ·
+  <a href="https://cusp-api.08quant.workers.dev/v1/models">API</a> ·
+  <a href="docs/spec.md">Spec</a>
+</p>
 
-```bash
-curl https://cusp-api.08quant.workers.dev/v1/models
-curl https://cusp-api.08quant.workers.dev/v1/status
+CUSP is one OpenAI-compatible API in front of an open network of inference providers. Anyone with a GPU or a Mac can
+run a node and serve open models; no one approves a listing. Developers and agents choose providers by price, speed
+and reputation. Each answer comes back with a receipt signed by the node that served it, naming the model, and each
+request is paid in USDC over Solana payment channels. One percent of every payment is set aside for the developers of
+the model that answered, who claim it by committing a small file to the model's Hugging Face repo.
+
+> [!NOTE]
+> CUSP is in beta on Solana devnet. Payments use test USDC and starter credits, and nothing runs on mainnet. Mainnet
+> waits for an external audit and the owner's decision. What the roadmap lists under Building does not run yet.
+
+## How it works
+
+```mermaid
+flowchart LR
+    buyer["Developer or agent"]
+    gw["CUSP gateway<br/>OpenAI-compatible API, routing"]
+    nd["cusp-node<br/>in front of vLLM, SGLang,<br/>llama.cpp, Ollama or MLX"]
+    ver["Verifier<br/>canaries, recounts,<br/>re-execution, scores"]
+    prog[("CUSP program<br/>stake, receipt keys,<br/>offers, score roots")]
+    pc[("Payment channels<br/>USDC vouchers")]
+
+    buyer -- "request + API key or voucher" --> gw
+    gw -- "answer + receipt + countersignature" --> buyer
+    nd -- "outbound WebSocket:<br/>answer + signed receipt" --> gw
+    gw -- "request" --> nd
+    ver -- "checks" --> nd
+    ver -- "tiers, scores, receipt roots" --> prog
+    nd -- "register, price" --> prog
+    gw -- "voucher after each checked answer" --> pc
+    pc -- "settle" --> nd
 ```
 
-The whole stack also runs on one machine: `npm --prefix api run dev:stack` starts the gateway under `wrangler dev`,
-two simulated nodes and a signed-in test key, and prints a playground link.
+1. A provider runs `cusp-node` next to its inference engine. The node dials out to the gateway, so it needs no open
+   port, domain or tunnel. On chain it posts a stake, its receipt key and a price per model.
+2. A developer or agent sends an ordinary chat completion. The gateway picks a provider by score and price, or by the
+   rules in the request's `provider` object.
+3. The node signs a receipt over the request, the response and the engine's token counts. The gateway countersigns it
+   and returns it in a top-level `cusp` object.
+4. Once the receipt checks out, the gateway signs the provider's next cumulative voucher. Providers settle whenever
+   they choose.
+5. The verifier tests endpoints off chain and posts what it finds to the program, where anyone can read it.
 
-## Repository layout
+## Quickstart for developers
+
+Get a key: open the [playground](https://cusp-api.08quant.workers.dev/playground) and sign in with a Solana wallet.
+New accounts get starter credits and a `cusp_sk_` key. Then point any OpenAI SDK at CUSP:
+
+```ts
+import OpenAI from "openai";
+const cusp = new OpenAI({ baseURL: "https://cusp-api.08quant.workers.dev/v1", apiKey: process.env.CUSP_API_KEY });
+const res = await cusp.chat.completions.create({ model: "openai/gpt-oss-20b", messages: [{ role: "user", content: "Hello" }] });
+```
+
+`res.cusp` holds the provider, tier, cost, receipt and countersignature. With curl:
+
+```bash
+curl https://cusp-api.08quant.workers.dev/v1/chat/completions \
+  -H "Authorization: Bearer $CUSP_API_KEY" -H "Content-Type: application/json" \
+  -d '{"model":"openai/gpt-oss-20b","messages":[{"role":"user","content":"Hello"}],"provider":{"sort":"price"}}'
+
+curl https://cusp-api.08quant.workers.dev/v1/models   # catalogue, live endpoints, prices, tiers (no key needed)
+```
+
+Streaming, tools and JSON mode work as in OpenAI's API, and provider preferences follow OpenRouter's `provider`
+object, plus `min_tier`. Agents can read [`llms.txt`](https://cusp-app.08quant.workers.dev/llms.txt) and the
+[OpenAPI spec](https://cusp-app.08quant.workers.dev/openapi.json), or use the MCP server and Agent Kit plugin in
+[`agents/`](agents/README.md).
+
+## Run a node
+
+```bash
+curl -fsSL https://cusp-app.08quant.workers.dev/install.sh | sh             # installs cusp-node, then runs quickstart
+cusp-node login --pubkey <your wallet address>                               # your wallet is the provider; its key stays off the node
+cusp-node register --name <your name> --price-in 0.05 --price-out 0.20       # 10 USDC stake, receipt key, an offer per model
+```
+
+The installer works on macOS, on Linux, and on Windows through WSL. It installs into `~/.cusp` with no sudo.
+`quickstart` detects your hardware, offers to install Ollama, pulls the largest catalogue model that fits, and waits
+until the gateway sees the node. The prices above are examples, in USDC per 1M tokens. With a wallet linked by
+address, `register` prints transactions for your wallet to sign. For Docker, run `sh node/docker/up.sh`. For a rented
+GPU, one container runs vLLM and the node together (`node/cloud/`). See the
+[Run a node guide](https://cusp-app.08quant.workers.dev/docs/run-a-node).
+
+## Receipts and verification
+
+Every response carries a receipt v1: canonical JSON over the request hash, response hash, model, pinned weights
+manifest, token counts and timings, signed with Ed25519 by the node's receipt key. The gateway countersigns it. Anyone
+can check both signatures, and that the hashes match the bytes they sent and received
+([`@cusp/sdk`](sdk/) does this in a few lines).
+
+A valid signature only proves who made the claim. Each endpoint therefore carries a tier that says how far its claim
+has been tested, and each tier has a stated limit:
+
+| Tier | What it shows | What it does not prove |
+| --- | --- | --- |
+| `signed` | The provider claimed model M for this exact request and response | That M ran |
+| `metered` | Billing matches the visible tokens, recounted with M's tokenizer | That the tokens came from M |
+| `audited` | Hidden canary prompts matched M's reference band over 7 days | Any single request |
+| `re-executed` | A secret sample of about 2% of real requests matched M's weights on a reference machine | Requests outside the sample |
+| `upstream-attested` | A TEE upstream's attested enclave signed the request and response | Anything outside that enclave |
+
+The verifier runs these checks off chain. Solana stores the evidence (receipt roots, daily scores) and moves the money;
+it does not check models itself. Live endpoints are `signed` today, while the verifier and anchoring are being built.
+See [spec section 6](docs/spec.md).
+
+## Repository
 
 | Path | What it is |
 | --- | --- |
-| `docs/spec.md` | The v2 specification: receipts, the node protocol, the public API, payments, the program, the score |
-| `api/` | Gateway on Cloudflare Workers: OpenAI-compatible API, routing, node connections, receipts, payments, playground (live on devnet) |
-| `node/` | `@cusp/node`: the provider node and the `cusp-node` CLI anyone can run (in progress) |
-| `verifier/` | Admission, canaries, recounts, sampled re-execution, score and anchoring (in progress) |
-| `protocol/` | Anchor workspace: the CUSP program (being rewritten for v2) and its LiteSVM tests |
-| `sdk/` | `@cusp/sdk`: receipts, Solana Foundation payment-channel client, request auth, program client |
-| `gateway/` | Reused gateway building blocks: channel admission and settlement, x402/MPP front door, metering, model registry, benchmarks, 8004 |
-| `app/`, `components/`, `lib/`, `public/` | Next.js site and the product app under `/app` |
-| `agents/`, `distribution/` | MCP server, Solana Agent Kit plugin, pay.sh listing and agent skill |
-| `scripts/` | Local validator, harnesses, deploy and helper scripts |
-| `docs/` | Spec, Solana AI stack notes, payment channels, registry, measurements, deploy, design system |
+| [`api/`](api/) | The gateway on Cloudflare Workers: OpenAI-compatible API, routing, node connections, receipts, payments, playground |
+| [`node/`](node/) | `cusp-node`, the provider node and CLI, with the installer, Docker setup, desktop tray app and one-container cloud GPU image (`node/cloud/`) |
+| [`sdk/`](sdk/) | `@cusp/sdk`: API client (`CuspApi`), payment sessions (`CuspSession`), receipt checks, payment-channel and program clients |
+| [`agents/`](agents/) | MCP server and Solana Agent Kit plugin, both on the public API, plus the pay.sh house buyer |
+| [`protocol/`](protocol/) | The CUSP program (Anchor): providers, stake, receipt keys, offers, model entries, score roots |
+| [`verifier/`](verifier/) | Admission, canaries, token recounts, sampled re-execution, scores and anchoring |
+| [`bench/`](bench/) | `cusp-bench`: replays traffic against an engine or the gateway and reports speed, correctness and cost |
+| [`gateway/`](gateway/) | Shared gateway pieces: channel admission and settlement, the x402 and MPP front door, the model registry |
+| `app/`, `components/`, `lib/`, `content/`, `public/` | The website, docs and status page, and the product app at `/app` (Next.js) |
+| [`distribution/`](distribution/) | The pay.sh listing, agent skill and Solana MCP source entry |
+| [`docs/`](docs/) | The [specification](docs/spec.md), deployment, provider journey, payment channels and measurements |
 
-## Quick start
+## Develop
 
 Requires Node.js 22 or newer.
 
-**Site and app, local mode** (no chain; the market is simulated in the browser):
-
 ```bash
-npm install
-npm run dev            # http://localhost:3000, the app at http://localhost:3000/app
+npm install && npm run dev               # site and app on http://localhost:3000
+npm --prefix api run dev:stack           # gateway, a house and a community node on stub engines, and a signed-in key
 ```
 
-**Tests** for each package:
+Each package has its own tests:
 
 ```bash
-npm run typecheck && npm run test:cusp        # site and app
-(cd sdk && npm ci && npm test)                # SDK
-(cd gateway && npm ci && npm test)            # gateway
-protocol/scripts/test.sh                      # program (Rust, LiteSVM); needs Rust, Anchor and the Solana CLI
+npm run typecheck && npm run test:cusp   # site and app
+npm --prefix api test                    # gateway
+npm --prefix node test                   # node
+npm --prefix sdk test                    # SDK
+npm --prefix verifier test               # verifier
+npm --prefix agents test                 # MCP server and Agent Kit plugin
+protocol/scripts/test.sh                 # program; needs Rust, Anchor and the Solana CLI
 ```
 
-**Localnet** (needs the Solana (Agave) CLI, and Anchor to build the program):
+Deployment is described in [`docs/deploy.md`](docs/deploy.md).
 
-```bash
-scripts/e2e.sh --build   # build, start a throwaway validator, run the full market cycle
-npm run dev:chain        # seeded local stack plus the app in chain mode on http://localhost:3020/app
-```
+## Roadmap
 
-The program's localnet id is fixed in `declare_id!`, but its keypair is not in the repository. Without
-`protocol/keys/cusp-program-keypair.json` the local scripts load the program into the validator at genesis, with the
-run's deployer key as upgrade authority. With that file present they deploy it through `scripts/deploy.sh`. See
-`protocol/keys/README.md`.
+### Live on devnet
 
-## The site
+- The OpenAI-compatible gateway with routing, streaming, starter credits and API keys
+- Signed and countersigned receipts on every response
+- `cusp-node` with the one-line installer, Docker and the cloud GPU image
+- Provider stake, receipt keys and offers on the v2 program
+- The MCP server and Agent Kit plugin
 
-The marketing site is a code rebuild of the Verseo Framer template (Next.js App Router, TypeScript, and Framer Motion
-through the `motion` package). The Framer projects are a design reference only; nothing here is exported from Framer.
+### Building
 
-```bash
-npm run build      # production build (also type-checks)
-npm run start      # serve the production build
-npm run typecheck  # tsc --noEmit
-```
+- The verifier's `metered`, `audited` and `re-executed` tiers, and hourly receipt roots on chain
+- Admission results on the public API
+- x402 and MPP payments on the public endpoint (built and tested in the repository)
+- Session-mode payments from the buyer's own channel
 
-The site and app are hosted on Cloudflare Workers (free plan) at https://cusp-app.08quant.workers.dev, deployed with
-`scripts/deploy-site.sh`; the gateway is the `cusp-api` Worker. The older Vercel deployment (https://cusp-app-eight.vercel.app) stays up but gets no new
-releases. See `docs/deploy.md`.
+### Later
 
-## The CUSP app (`/app`)
+- Mainnet, after an external audit
+- Scores mirrored to the Solana Agent Registry
+- Routing rules written in plain words
 
-The product app lives under `/app`: the model catalogue (`/app/models`), market and block auctions, resale, portfolio, gateway, the provider console, each provider's trust page (`/app/providers`, Verified next to Self-reported), the network ledger (`/app/network`) and model developers. It runs in one of two modes, chosen at build time by `NEXT_PUBLIC_CUSP_MODE`.
+## Contributing
 
-Sign-in takes an email or a Solana wallet. An email account gets a Solana key kept in the browser; in this build no email is sent and none is verified, and the page says so. `lib/cusp/account.ts` is the seam where a real account provider plugs in.
+Issues and pull requests are welcome. [`docs/spec.md`](docs/spec.md) is the contract between the packages, so a
+change to receipts, the node protocol, the API or the program starts there. Keep commits small, run the tests of the
+packages you touch, and never commit a key: keypair files stay out of the repository.
 
-**Local mode** (the default) needs nothing else. `npm run dev`, then open http://localhost:3000/app. The market is simulated in your browser, and your account gets demo USDC at first sign-in. Nothing touches a chain.
+## Security
 
-**Chain mode** runs every screen against the CUSP program on a local validator, with the gateway in between. One command starts all of it:
+Please do not report a vulnerability in a public issue. A security policy (`SECURITY.md`) with a private reporting
+channel is being written. Until it lands, open an issue asking for a private contact, without details.
 
-```bash
-npm run dev:chain              # app on http://localhost:3020/app
-PORT=3030 npm run dev:chain    # another app port
-npm run dev:chain -- --build   # rebuild the program first
-```
+## Licence
 
-`scripts/dev-chain.sh` runs `scripts/local-stack.sh`. That script starts a fresh `solana-test-validator`, deploys the program and seeds a demo market: two labeled stub models, three providers, live blocks, an open auction and resale offers. It then starts the gateway, the provider nodes and a local faucet. Once `gateway/.local/stack/stack.json` appears, the script starts the app in chain mode. Ctrl-C stops everything. Prerequisites are those of the local stack (see `docs/protocol.md`): the Solana (Agave) CLI, plus Anchor if you pass `--build`. The root `npm install` links `@cusp/sdk` and can leave a partial `sdk/node_modules`; the scripts skip installing a package whose `node_modules` exists, so if `scripts/e2e.sh` fails creating the USDC mint, run `npm ci` in `sdk/` once.
-
-In chain mode:
-
-- The account key (or the local test wallet) signs real transactions, and the first sign-in funds it from the local faucet.
-- Bids are committed and revealed on chain. The app acts as a keeper while it is open: it clears auctions when their reveal phase ends and settles the bids it knows about.
-- Gateway requests are served by the provider nodes. Each receipt is verified in the browser with the SDK before the session key signs a voucher.
-- Completions come from stub model servers and are labeled as such.
-
-| Variable | Default | |
-| --- | --- | --- |
-| `NEXT_PUBLIC_CUSP_MODE` | `local` | `chain` to use the program |
-| `NEXT_PUBLIC_SOLANA_RPC_URL` | `http://127.0.0.1:18899` | RPC the app reads and sends through |
-| `NEXT_PUBLIC_CUSP_GATEWAY_URL` | `http://127.0.0.1:18080` | CUSP gateway |
-| `NEXT_PUBLIC_CUSP_FAUCET_URL` | local stack faucet when the RPC is local, otherwise none | USDC faucet; with none, the faucet buttons are hidden |
-| `NEXT_PUBLIC_CUSP_PROGRAM_ID` | the SDK's program ID | a CUSP deployment at another address |
-| `NEXT_PUBLIC_CUSP_COMMIT_SECS`, `NEXT_PUBLIC_CUSP_REVEAL_SECS` | `180`, `120` | bidding and reveal phases for blocks listed from the app |
-
-Localnet is the development default. To point the app at another cluster, set the RPC and gateway URLs, plus the program ID if that deployment uses a different one.
-
-## Where things are
-
-- `app/`: root layout (fonts, navigation, footer), home page, `tokens.css` and `globals.css`; `app/app/` is the product app (Satoshi, self-hosted in `app/app/fonts/`)
-- `components/app/`, `lib/cusp/`: the app's screens and its client (`local.ts` in memory, `chain.ts` on the CUSP SDK)
-- `protocol/`, `sdk/`, `gateway/`, `scripts/`: the CUSP program, TypeScript SDK, gateway and local stack (see `docs/protocol.md`)
-- `components/ui/`: shared primitives (Button, SectionHeader, Badge, Card, Section, icons, Appear)
-- `components/layout/`: Navigation (with the mobile drawer), Footer, logo
-- `components/sections/`: one file per home-page section, with copy in `story/content.ts`, `faq/data.ts` and `pricing/data.ts`
-- `npm run test:cusp`: unit tests for the app's math, catalogue, trust, network and account helpers, plus the copy rules in `lib/cusp/copy.test.mts` (no resale-gain or below-spot pitch, no mainnet or verified-TEE claim)
-- `lib/`: site copy and navigation (`site.ts`), breakpoints and motion presets (`tokens.ts`)
-- `public/template/`: assets downloaded from the template, with sources in `SOURCES.md`
-- `public/llms.txt`: CUSP for agents, served at `/llms.txt`
-- `agents/`, `distribution/`: how agents buy CUSP inference: a Solana Agent Kit plugin, an MCP server, a pay.sh
-  listing and gate, and an agent skill (`scripts/agents-e2e.sh` runs them end to end on local validators)
-
-See `docs/design-system.md` for the tokens, the primitives, and how to add a section. See `docs/solana-ai.md` for how
-CUSP uses the Solana Foundation's AI stack (solana.ai): payment channels, x402 and MPP, pay.sh, the Agent Registry,
-Confidential Compute, Agent Kit, MCP, skills and the Developer Platform API.
+[Apache-2.0](LICENSE)
