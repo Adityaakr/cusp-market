@@ -1,0 +1,262 @@
+/* "Change one line, get a receipt": copy and steps beside the code window and the receipt. */
+.lead {
+  display: flex;
+  justify-content: center;
+  width: 100%;
+  max-width: 1120px;
+}
+
+.card {
+  display: grid;
+  grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+  width: 100%;
+  max-width: 1120px;
+  background: var(--color-white);
+  border-radius: var(--radius-lg);
+  box-shadow: inset 0 0 0 1px var(--color-border), var(--shadow-card);
+  overflow: hidden;
+}
+
+.left {
+  display: flex;
+  flex-direction: column;
+  gap: 28px;
+  padding: 36px 36px 32px;
+}
+
+.head {
+  display: grid;
+  gap: 12px;
+}
+
+.title {
+  font-size: var(--fs-title-28);
+  font-weight: 600;
+  line-height: 1.15;
+  letter-spacing: var(--tracking-heading);
+  text-wrap: balance;
+}
+
+.lede {
+  font-size: var(--fs-body-16);
+  line-height: 1.5;
+  color: var(--color-text-secondary);
+  text-wrap: pretty;
+}
+
+.steps {
+  display: grid;
+  gap: 0;
+  list-style: none;
+  counter-reset: none;
+}
+
+.step {
+  position: relative;
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr);
+  gap: 16px;
+  padding-bottom: 20px;
+}
+
+.step:last-child {
+  padding-bottom: 0;
+}
+
+/* The rule joining the step numbers, like a progress line. */
+.step:not(:last-child)::before {
+  content: "";
+  position: absolute;
+  left: 13.5px;
+  top: 30px;
+  bottom: 2px;
+  width: 1px;
+  background: var(--color-border-strong);
+}
+
+.stepNo {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  background: var(--cusp-bg-inverse);
+  box-shadow: inset -3px 0 0 var(--cusp-signal);
+  font-family: var(--font-mono);
+  font-size: 13px;
+  color: var(--cusp-ink-inverse);
+}
+
+.stepTitle {
+  font-size: var(--fs-body-16);
+  font-weight: 600;
+  line-height: 28px;
+}
+
+.stepText {
+  margin-top: 2px;
+  font-size: var(--fs-body-14);
+  line-height: 1.5;
+  color: var(--color-text-secondary);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 4px;
+}
+
+.links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 20px;
+  list-style: none;
+  font-size: var(--fs-body-14);
+}
+
+.links a {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--color-black);
+  text-decoration: underline;
+  text-decoration-color: var(--color-border-strong);
+  text-underline-offset: 3px;
+  transition: text-decoration-color 150ms var(--ease-out-quart);
+}
+
+.links a::after {
+  content: "↗";
+  font-size: 12px;
+  color: var(--color-text-muted);
+  text-decoration: none;
+}
+
+.links a:hover {
+  text-decoration-color: var(--cusp-signal);
+}
+
+.right {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+  padding: 24px;
+  background: var(--color-main-grey);
+  border-left: 1px solid var(--color-border);
+}
+
+.code {
+  box-shadow: 0 0 0 1px var(--color-border), var(--shadow-card);
+}
+
+/* The response, as a receipt slip: mono fields with dotted leaders, a perforated top edge. */
+.receipt {
+  position: relative;
+  margin: 0;
+  padding: 16px 20px 14px;
+  background: var(--color-white);
+  box-shadow: 0 0 0 1px var(--color-border), var(--shadow-card);
+  font-family: var(--font-mono);
+}
+
+.receipt::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: -1px;
+  height: 6px;
+  background: radial-gradient(circle at 5px -1px, var(--color-main-grey) 4px, transparent 4.5px) 0 0 / 10px 6px repeat-x;
+}
+
+.receiptHead {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding-bottom: 10px;
+  border-bottom: 1px dashed var(--color-border-strong);
+  font-size: 11.5px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--color-text-secondary);
+}
+
+.liveWord {
+  color: var(--cusp-ok);
+}
+
+.mutedWord {
+  color: var(--color-text-muted);
+}
+
+.fields {
+  display: grid;
+  gap: 2px;
+  padding: 10px 0;
+  font-size: 12.5px;
+  line-height: 1.7;
+}
+
+.field {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+}
+
+/* The key, then a dotted leader that fills the gap to the value. */
+.field dt {
+  display: flex;
+  flex: 1;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+  color: var(--color-text-secondary);
+}
+
+.field dt::after {
+  content: "";
+  flex: 1;
+  min-width: 12px;
+  border-bottom: 1px dotted var(--color-border-strong);
+  transform: translateY(-3px);
+}
+
+.field dd {
+  flex: none;
+  max-width: 68%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--color-black);
+  font-variant-numeric: tabular-nums;
+}
+
+.receiptFoot {
+  padding-top: 10px;
+  border-top: 1px dashed var(--color-border-strong);
+  font-family: var(--font-sans);
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--color-text-muted);
+}
+
+@media (max-width: 1199.98px) {
+  .card {
+    grid-template-columns: 1fr;
+  }
+  .right {
+    border-left: 0;
+    border-top: 1px solid var(--color-border);
+  }
+}
+
+@media (max-width: 809.98px) {
+  .left {
+    padding: 24px 20px;
+  }
+  .right {
+    padding: 16px;
+  }
+}

@@ -1,19 +1,18 @@
 /**
  * Built for agents (a CUSP section the template does not have, placed after "one api"): how AI agents use CUSP on
- * their own, and how every part of it is readable by machines. Built from two native template patterns: one
- * Examples-style card (copy beside a framed panel, here a tabbed code block) over a Features-style tile grid.
+ * their own, and how every part of it is readable by machines: the "Change one line, get a receipt" card (steps, a
+ * code window per client and the cusp object as a receipt) over a Features-style tile grid.
  *
  * Status rule: "Available" works against the public API today; "Building" is being built now; "Planned" is not
  * started. Nothing here claims a mainnet launch.
  */
-import Link from "next/link";
 import { Appear } from "@/components/ui/Appear";
 import { CornerBrackets } from "@/components/ui/Card";
 import { Section } from "@/components/ui/Section";
 import { SectionHeader } from "@/components/ui/SectionHeader";
-import { apiBase, sectionIds } from "@/lib/site";
-import { CodeTabs } from "./agents/CodeTabs";
-import codeStyles from "./agents/CodeTabs.module.css";
+import { sectionIds } from "@/lib/site";
+import { ChangeOneLine } from "./agents/ChangeOneLine";
+import leadStyles from "./agents/ChangeOneLine.module.css";
 import { PixelIcon, pixelTone, type PixelIconName } from "./product/PixelIcon";
 import { SectionFrame, sectionFrameInner } from "./product/SectionFrame";
 import cardStyles from "./product/ShowcaseCard.module.css";
@@ -94,41 +93,9 @@ export function Agents() {
           }
         />
 
-        <ul className={cardStyles.list}>
-          <Appear y={40} className={cardStyles.card} as="li">
-            <div className={cardStyles.textCell}>
-              <CornerBrackets />
-              <article className={cardStyles.text}>
-                <div className={cardStyles.iconRow}>
-                  <PixelIcon name={3} size={32} color={pixelTone.blue} />
-                  <StatusPill status="Available" />
-                </div>
-                <div className={cardStyles.copy}>
-                  <h3 className="t-title-24">Change one line, get a receipt</h3>
-                  <div className={`t-body-15 ${cardStyles.body}`}>
-                    Point the SDK you already use at CUSP’s base URL, or give your agent the MCP server or the Agent Kit plugin. Every
-                    response carries the provider’s signed receipt, so the agent can check what served it before it
-                    trusts the answer.
-                  </div>
-                </div>
-                <p className="t-body-12">
-                  <Link href="/docs/agents">Agents docs</Link>
-                  <span aria-hidden="true"> | </span>
-                  <Link href="/llms.txt">llms.txt</Link>
-                  <span aria-hidden="true"> | </span>
-                  <a href="/openapi.json">OpenAPI spec</a>
-                  <span aria-hidden="true"> | </span>
-                  <Link href={`${apiBase}/v1/models`}>Catalogue JSON</Link>
-                </p>
-              </article>
-            </div>
-            <div className={cardStyles.imageCell}>
-              <div className={codeStyles.cell}>
-                <CodeTabs />
-              </div>
-            </div>
-          </Appear>
-        </ul>
+        <Appear y={40} className={leadStyles.lead}>
+          <ChangeOneLine />
+        </Appear>
 
         <ul className={styles.grid}>
           {tiles.map((item, i) => (

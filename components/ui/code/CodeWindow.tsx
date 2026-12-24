@@ -2,14 +2,22 @@
 
 /**
  * A code window for samples on the site and in the docs: text tabs (one per sample), a one-line caption, a copy button
- * with a copied state, line numbers and syntax highlighting in the light theme. Long lines scroll sideways inside the
+ * with a copied state, line numbers, syntax highlighting in the light theme and optional marked (changed) lines. Long lines scroll sideways inside the
  * window; the page never scrolls.
  */
 import { useState } from "react";
 import { highlightLine } from "./highlight";
 import styles from "./CodeWindow.module.css";
 
-export type CodeSample = { id: string; label: string; lang: string; code: string; caption?: string };
+export type CodeSample = {
+  id: string;
+  label: string;
+  lang: string;
+  code: string;
+  caption?: string;
+  /** 1-based line numbers to mark as the changed lines. */
+  mark?: number[];
+};
 
 export function CodeWindow({
   samples,
@@ -80,7 +88,7 @@ export function CodeWindow({
         <pre className={styles.pre} data-lines={lineNumbers || undefined}>
           <code>
             {lines.map((line, i) => (
-              <span key={i} className={styles.line}>
+              <span key={i} className={styles.line} data-mark={sample.mark?.includes(i + 1) || undefined}>
                 {lineNumbers ? (
                   <span className={styles.num} aria-hidden="true">
                     {i + 1}
