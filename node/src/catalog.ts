@@ -76,10 +76,12 @@ export function autoMatch(cat: CatalogueModel[], m: EngineModelInfo): { model: C
     if (hit) return { ...hit, how: `weights file ${file}` };
   }
   if (m.repo) {
-    const quant = ggufLabel(m.name);
-    const hit =
-      findByManifest(cat, (x) => lc(x.repo) === lc(m.repo) && !x.file) ??
-      (quant ? findByManifest(cat, (x) => lc(x.repo) === lc(m.repo) && !!x.file && ggufLabel(x.file) === quant) : null);
+    // A quantized local build (Q4_K_M in its name or its engine's label) only matches a GGUF manifest of that quant
+    // in that repo: it must never pass as the repo's full-precision build.
+    const quant = ggufLabel(m.name) ?? ggufLabel(m.quantization);
+    const hit = quant
+      ? findByManifest(cat, (x) => lc(x.repo) === lc(m.repo) && !!x.file && ggufLabel(x.file) === quant)
+      : findByManifest(cat, (x) => lc(x.repo) === lc(m.repo) && !x.file);
     if (hit) return { ...hit, how: `hub repo ${m.repo}${quant ? ` ${quant}` : ""}` };
   }
   return null;
@@ -152,7 +154,8 @@ export async function matchModels(probe: EngineProbe, o: MatchOptions): Promise<
         out.push({ engineModel: e.name, model: null, reason: `--map: say which build of ${id} with ${id}@<manifestRoot> (${model.manifests.map((x) => `${x.root.slice(0, 8)} ${x.quantization}${x.file ? ` ${x.file}` : ""}`).join(", ")})` });
         continue;
       }
-      out.push({ engineModel: e.name, model: served(e.name, model, manifest, e, "operator"), reason: `mapped by the operator to ${id} ${manifest.quantization}` });
+      const byLabel = !root && !(e.path && manifest.file === basename(e.path));
+      out.push({ engineModel: e.name, model: served(e.name, model, manifest, e, "operator"), reason: `mapped by the operator to ${id} ${manifest.quantization}${byLabel && manifest.file ? ` (${manifest.file}, chosen by quant label: run init --verify-weights where the engine exposes the file)` : ""}` });
       continue;
     }
     const hit = autoMatch(o.catalogue, e);

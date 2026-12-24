@@ -181,7 +181,9 @@ export async function* streamChat(url: string, body: Record<string, unknown>, si
   if (!res.ok || !res.body) {
     const text = (await res.text().catch(() => "")).slice(0, 300);
     const status = res.status;
-    // 4xx is about the request (context too long, bad tool schema): another node would refuse it too.
+    // 404 means this engine has no such model loaded (a node problem): another node may serve it.
+    if (status === 404) throw new EngineError(`engine has no such model: ${text}`, 503, "model_not_loaded", true);
+    // Other 4xx are about the request (context too long, bad tool schema): another node would refuse it too.
     if (status >= 400 && status < 500 && status !== 408 && status !== 429) throw new EngineError(`engine refused: HTTP ${status} ${text}`, 400, "engine_bad_request", false);
     throw new EngineError(`engine error: HTTP ${status} ${text}`, status === 429 ? 503 : 502, status === 429 ? "engine_busy" : "engine_error", true);
   }
