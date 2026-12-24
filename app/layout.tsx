@@ -22,9 +22,8 @@ const satoshi = localFont({
 const jetbrainsMono = JetBrains_Mono({ subsets: ["latin"], variable: "--font-jetbrains-mono", display: "swap" });
 
 export const metadata: Metadata = {
-  title: `${brand.name}: the forward market for inference on Solana`,
-  description:
-    "CUSP is reserved inference on Solana: bonded providers presell capacity, buyers redeem it through one gateway, and a missed delivery is refunded with a penalty from the bond.",
+  title: `${brand.name}: ${brand.tagline.toLowerCase()}`,
+  description: brand.description,
 };
 
 export const viewport: Viewport = {

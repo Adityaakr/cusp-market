@@ -27,6 +27,36 @@
   gap: 6px;
 }
 
+/* The devnet notice beside the logo: an outline badge from the design system, always visible. */
+.brandGroup {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.devnet {
+  display: inline-flex;
+  color: var(--color-black);
+}
+
+.devnetDot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--color-yellow);
+}
+
+.devnetText {
+  color: var(--color-text-muted);
+}
+
+@media (max-width: 1399.98px) {
+  .devnetText {
+    display: none;
+  }
+}
+
 .links {
   display: flex;
   align-items: center;

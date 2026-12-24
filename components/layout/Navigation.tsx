@@ -10,20 +10,17 @@
 import Link from "next/link";
 import { AnimatePresence, motion } from "motion/react";
 import { useCallback, useEffect, useId, useState } from "react";
+import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { CloseIcon, HamburgerIcon } from "@/components/ui/Icons";
-import { drawerExtraNav, primaryCta, primaryNav } from "@/lib/site";
+import { devnetNotice, drawerExtraNav, primaryCta, primaryNav } from "@/lib/site";
 import { media, springDrawer, tweenLinkReveal } from "@/lib/tokens";
 import { EdgeLines } from "./EdgeLines";
 import { LogoMark, Wordmark } from "./Logo";
 import styles from "./Navigation.module.css";
 
-// Drawer order follows the template: section links, legal links, then Contact Us.
-const drawerLinks = [
-  ...primaryNav.filter((l) => l.href !== "/contact-us"),
-  ...drawerExtraNav,
-  ...primaryNav.filter((l) => l.href === "/contact-us"),
-];
+// Drawer order follows the template: section links, then contact and legal links.
+const drawerLinks = [...primaryNav, ...drawerExtraNav];
 
 export function Navigation() {
   const [open, setOpen] = useState(false);
@@ -49,10 +46,19 @@ export function Navigation() {
       <EdgeLines />
       <nav className={styles.inner} aria-label="Main">
         <div className={styles.bar}>
-          <Link href="/" className={styles.logo} aria-label="CUSP home" onClick={close}>
-            <LogoMark size={27} />
-            <Wordmark size={16} />
-          </Link>
+          <span className={styles.brandGroup}>
+            <Link href="/" className={styles.logo} aria-label="CUSP home" onClick={close}>
+              <LogoMark size={27} />
+              <Wordmark size={16} />
+            </Link>
+            <Link href="/status" className={styles.devnet} title={devnetNotice.text} onClick={close}>
+              <Badge variant="outline" mono>
+                <span className={styles.devnetDot} aria-hidden="true" />
+                {devnetNotice.label}
+                <span className={styles.devnetText}>· {devnetNotice.text}</span>
+              </Badge>
+            </Link>
+          </span>
 
           <ul className={styles.links}>
             {primaryNav.map((link) => (

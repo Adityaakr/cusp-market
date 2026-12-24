@@ -14,15 +14,15 @@ import styles from "./ContactCard.module.css";
 export const contactCopy = {
   eyebrow: "get in touch",
   heading: "Tell us which side you’re on",
-  body: "Providers: how much capacity sits idle, and at what price would you presell it? Buyers: what do you spend on open-weight inference each month?",
+  body: "Developers: which open models do you call, and how much each month? Providers: what engine and hardware would you run cusp-node on? Model developers: which Hugging Face repo is yours?",
   statusLabel: "network",
-  status: "Local validator, pre-audit",
+  status: "Solana devnet, test tokens",
 } as const;
 
 const fields = [
   { name: "name", label: "Full Name", type: "text", placeholder: "Your name", autoComplete: "name" },
   { name: "email", label: "Email Address", type: "email", placeholder: "you@example.com", autoComplete: "email" },
-  { name: "subject", label: "Subject", type: "text", placeholder: "Provider or buyer?", autoComplete: "off" },
+  { name: "subject", label: "Subject", type: "text", placeholder: "Developer, provider or model developer?", autoComplete: "off" },
 ] as const;
 
 export function ContactCard() {

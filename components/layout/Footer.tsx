@@ -14,21 +14,21 @@ import { LogoMark, Wordmark } from "./Logo";
 import { NewsletterForm } from "./NewsletterForm";
 import styles from "./Footer.module.css";
 
-/** Faint claim-lifecycle log (the CUSP Framer footer's "Claim lifecycle log", Main Grey at 20%). */
-const terminal = `claim_lifecycle:
-> 1,000M tokens, one delivery month
+/** Faint request log (the template footer's terminal block, Main Grey at 20%): one request through CUSP. */
+const terminal = `request:
+> qwen/qwen3-8b, 1,184 tokens
 
-settling…
-→ provider bonded
-→ sealed auction cleared
-→ claims redeemed per receipt
+routing…
+→ 3 endpoints, price × score
+→ seed assigned, hold placed
+→ streamed from a provider node
 
-output:
-+ escrow released on delivery
-+ receipts signed per request
-+ misses refunded, bond pays penalty
+receipt:
++ provider signature ok
++ hashes match relayed bytes
++ countersigned by the gateway
 
-status: window settled ✓`;
+status: paid, voucher sent ✓`;
 
 export function Footer() {
   return (
@@ -82,7 +82,7 @@ export function Footer() {
           </div>
 
           <div className={`${styles.panel} ${styles.bottom}`}>
-            <p className="t-body-14">© 2026 CUSP | All Rights Reserved</p>
+            <p className="t-body-14">© 2026 CUSP | Apache-2.0 | Devnet, test tokens only</p>
             <p className={`t-body-14 ${styles.credit}`}>
               Design based on the Verseo template by <span className={styles.creditName}>Tvorba</span>
             </p>

@@ -36,7 +36,7 @@ export default function NotFound() {
             <Appear delay={0.1}>
               <p className={`t-body-18 ${styles.text}`}>
                 This page doesn’t exist. <br />
-                Head back to the homepage to see how CUSP claims work.
+                Head back to the homepage to see how CUSP works.
               </p>
             </Appear>
           </div>
