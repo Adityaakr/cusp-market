@@ -1,7 +1,7 @@
 /**
- * Copy and snippets for the /cusp-agents hub: two sections, For providers (run a node) and For developers (buy
+ * Copy and snippets for the /agents hub: two sections, For providers (run a node) and For developers (buy
  * inference), each with one prompt to hand an agent, a tab per tool, steps that each end with a check, and the error
- * table keyed by exact text. The machine entry is public/cusp-agents.md, which links public/cusp-agents/providers.md
+ * table keyed by exact text. The machine entry is public/agents.md, which links public/agents/providers.md
  * (written by the provider lane, shared through lib/cusp/agent-setup.ts) and developers.md; agents-hub.test.mts keeps these in step with those files, the skill and the MCP tool list.
  */
 import type { CodeSample } from "@/components/ui/code/CodeWindow";
@@ -12,8 +12,8 @@ import { apiBase, repoUrl } from "@/lib/site";
 export const publicSite = "https://cusp.fi";
 export const mcpUrl = `${apiBase}/mcp`;
 export const skillUrl = `${publicSite}/skills/cusp/SKILL.md`;
-export const entryMdUrl = `${publicSite}/cusp-agents.md`;
-export const developersMdUrl = `${publicSite}/cusp-agents/developers.md`;
+export const entryMdUrl = `${publicSite}/agents.md`;
+export const developersMdUrl = `${publicSite}/agents/developers.md`;
 export const providersMdUrl = PROVIDER_GUIDE_URL;
 export const providerSkillUrl = PROVIDER_SKILL_URL;
 
@@ -212,9 +212,9 @@ export const statusEndpoints: { ask: string; path: string }[] = [
 
 /** Files written for agents, served by this site. */
 export const agentFiles: { href: string; label: string; does: string }[] = [
-  { href: "/cusp-agents.md", label: "cusp-agents.md", does: "Start here: both paths, the safety contract and live status" },
-  { href: "/cusp-agents/providers.md", label: "providers.md", does: "Running a node: setup, admission, earnings, stop, errors" },
-  { href: "/cusp-agents/developers.md", label: "developers.md", does: "Buying inference: MCP, x402, sessions, credits, receipts" },
+  { href: "/agents.md", label: "agents.md", does: "Start here: both paths, the safety contract and live status" },
+  { href: "/agents/providers.md", label: "providers.md", does: "Running a node: setup, admission, earnings, stop, errors" },
+  { href: "/agents/developers.md", label: "developers.md", does: "Buying inference: MCP, x402, sessions, credits, receipts" },
   { href: "/skills/cusp/SKILL.md", label: "SKILL.md", does: "The developer path as an agent skill" },
   { href: "/provider.md", label: "provider.md", does: "The full provider guide, every hardware path" },
   { href: "/llms.txt", label: "llms.txt", does: "The whole API in plain text" },

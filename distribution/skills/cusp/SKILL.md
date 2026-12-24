@@ -13,7 +13,7 @@ providers. Each answer carries a `cusp` object: the provider's signed receipt (m
 build, request and response hashes, token counts) and the gateway's countersignature over the cost.
 
 Prices are **USDC per 1M tokens**, fees included. Costs come back in **micro-USDC** (`17` = 0.000017 USDC).
-Full guide: https://cusp.fi/cusp-agents/developers.md (start of everything for agents: https://cusp.fi/cusp-agents.md).
+Full guide: https://cusp.fi/agents/developers.md (start of everything for agents: https://cusp.fi/agents.md).
 
 ## Set up
 

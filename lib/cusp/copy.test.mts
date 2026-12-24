@@ -27,7 +27,7 @@ const SITE = [
   "app/terms-of-service",
   "app/docs",
   "app/status",
-  "app/cusp-agents",
+  "app/agents",
   "components/agents-hub",
   "components/sections",
   "components/layout",
@@ -39,10 +39,10 @@ const SITE = [
   "content/docs.ts",
   // The setup guide coding agents read (served at /provider.md and as the cusp-provider Agent Skill).
   "public/provider.md",
-  "public/cusp-agents/providers.md",
+  "public/agents/providers.md",
   // The agents hub's own machine files.
-  "public/cusp-agents.md",
-  "public/cusp-agents/developers.md",
+  "public/agents.md",
+  "public/agents/developers.md",
   "public/skills/cusp",
   "public/skills/cusp-provider",
 ];
@@ -158,13 +158,13 @@ for (const rule of rules) {
   });
 }
 
-test("the provider guide is one text at /cusp-agents/providers.md, /provider.md and the cusp-provider Agent Skill, and keeps its safety contract", () => {
-  const guide = readFileSync(join(ROOT, "public/cusp-agents/providers.md"), "utf8");
-  assert.equal(readFileSync(join(ROOT, "public/provider.md"), "utf8"), guide, "public/provider.md is a copy of public/cusp-agents/providers.md");
+test("the provider guide is one text at /agents/providers.md, /provider.md and the cusp-provider Agent Skill, and keeps its safety contract", () => {
+  const guide = readFileSync(join(ROOT, "public/agents/providers.md"), "utf8");
+  assert.equal(readFileSync(join(ROOT, "public/provider.md"), "utf8"), guide, "public/provider.md is a copy of public/agents/providers.md");
   const skill = readFileSync(join(ROOT, "public/skills/cusp-provider/SKILL.md"), "utf8");
   const m = /^---\nname: cusp-provider\ndescription: (.+)\n---\n\n([\s\S]*)$/.exec(skill);
   assert.ok(m, "SKILL.md starts with name and description frontmatter");
-  assert.equal(m[2], guide, "SKILL.md body equals public/cusp-agents/providers.md: regenerate it after editing the guide");
+  assert.equal(m[2], guide, "SKILL.md body equals public/agents/providers.md: regenerate it after editing the guide");
   assert.match(guide, /Never ask for, read, print, copy or store a private key, seed phrase or keypair file/);
   assert.match(guide, /--provider <ADDRESS>/);
   assert.match(guide, /--dry-run/);

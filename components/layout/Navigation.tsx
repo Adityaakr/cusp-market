@@ -10,13 +10,13 @@ import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { useCallback, useEffect, useId, useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { CloseIcon, HamburgerIcon } from "@/components/ui/Icons";
-import { drawerExtraNav, primaryCta, primaryNav } from "@/lib/site";
+import { agentsCta, drawerExtraNav, primaryCta, primaryNav } from "@/lib/site";
 import { media } from "@/lib/tokens";
 import { LogoMark, Wordmark } from "./Logo";
 import styles from "./Navigation.module.css";
 
-// Drawer order follows the template: section links, then contact and legal links.
-const drawerLinks = [...primaryNav, ...drawerExtraNav];
+// Drawer order follows the template: the agents hub first, then section links, then legal links.
+const drawerLinks = [agentsCta, ...primaryNav, ...drawerExtraNav];
 
 export function Navigation() {
   const [open, setOpen] = useState(false);
@@ -57,6 +57,13 @@ export function Navigation() {
         </ul>
 
         <span className={styles.spacer} />
+
+        <Link className={styles.agents} href={agentsCta.href} onClick={close}>
+          <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+            <path d="M2.5 4l3.5 4-3.5 4M8 12.5h5.5" stroke="currentColor" strokeWidth="1.5" />
+          </svg>
+          {agentsCta.label}
+        </Link>
 
         <Link className={styles.cta} href={primaryCta.href} onClick={close}>
           {primaryCta.label}

@@ -39,7 +39,7 @@ export const repoUrl = "https://github.com/Adityaakr/cusp-market";
 
 export const primaryNav: NavLink[] = [
   { label: "How it works", href: `/#${sectionIds.howItWorks}` },
-  { label: "Agents", href: "/cusp-agents" },
+  { label: "Agents", href: `/#${sectionIds.agents}` },
   { label: "Providers", href: `/#${sectionIds.node}` },
   { label: "Docs", href: "/docs" },
   { label: "Pricing", href: `/#${sectionIds.pricing}` },
@@ -53,6 +53,9 @@ export const drawerExtraNav: NavLink[] = [
 ];
 
 export const primaryCta: NavLink = { label: "Open the app", href: "/app" };
+
+/** The highlighted header cell beside the app CTA: straight to the agents hub (nav "Agents" is the home section). */
+export const agentsCta: NavLink = { label: "For agents", href: "/agents" };
 
 export const brand = {
   name: "CUSP",
@@ -73,7 +76,7 @@ export const footerColumns: { label: string; links: NavLink[] }[] = [
     links: [
       { label: "Quickstart", href: "/docs/quickstart" },
       { label: "Receipts", href: "/docs/receipts" },
-      { label: "For agents", href: "/cusp-agents" },
+      { label: "For agents", href: "/agents" },
       { label: "Status", href: "/status" },
       { label: "llms.txt", href: "/llms.txt" },
     ],

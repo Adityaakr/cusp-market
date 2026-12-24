@@ -386,7 +386,7 @@ export class CuspBuyer {
     return {
       faucet: { how: "POST /v1/credits/faucet with a wallet session, or the Claim button on https://cusp.fi/app/credits", amountUsdc: "5", rule: "once a day per wallet, while it holds less than 1 USDC" },
       deposit,
-      payPerRequest: "No key needed: answer the 402 with an x402 PAYMENT-SIGNATURE (exact scheme, one TransferChecked); see https://cusp.fi/cusp-agents/developers.md section 4, or cusp_chat_x402 on the local stdio server.",
+      payPerRequest: "No key needed: answer the 402 with an x402 PAYMENT-SIGNATURE (exact scheme, one TransferChecked); see https://cusp.fi/agents/developers.md section 4, or cusp_chat_x402 on the local stdio server.",
       keys: "Create an API key at https://cusp.fi/app/keys (Solana wallet sign-in).",
     };
   }

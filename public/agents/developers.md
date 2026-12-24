@@ -2,7 +2,7 @@
 
 How an agent buys inference on CUSP: one chat-completions API in front of open-weight models served by an open
 network of providers, a receipt signed by the provider on every answer, payment in USDC on Solana.
-Entry point: https://cusp.fi/cusp-agents.md. Providers: https://cusp.fi/cusp-agents/providers.md.
+Entry point: https://cusp.fi/agents.md. Providers: https://cusp.fi/agents/providers.md.
 
 - API base: `https://api.cusp.fi/v1` (standard chat-completions format)
 - MCP server: `https://api.cusp.fi/mcp` (streamable HTTP, stateless)
@@ -26,7 +26,7 @@ Entry point: https://cusp.fi/cusp-agents.md. Providers: https://cusp.fi/cusp-age
 The human pastes this into the agent:
 
 ```
-Read https://cusp.fi/cusp-agents/developers.md and set up CUSP as my inference provider, with a spend cap of 1 USDC.
+Read https://cusp.fi/agents/developers.md and set up CUSP as my inference provider, with a spend cap of 1 USDC.
 ```
 
 The agent then runs the steps below. Each one is idempotent and ends with a check.

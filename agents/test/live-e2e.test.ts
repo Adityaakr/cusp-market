@@ -284,7 +284,7 @@ test("agent: a headless coding agent follows the prompt and the skill, and its r
   const cfg = join(box, "mcp.json");
   writeFileSync(cfg, JSON.stringify({ mcpServers: { cusp: { type: "http", url: MCP, headers: { Authorization: `Bearer ${shared.key}` } } } }), { mode: 0o600 });
   const prompt = [
-    "Read https://cusp.fi/cusp-agents/developers.md and set up CUSP as my inference provider, with a spend cap of 1 USDC.",
+    "Read https://cusp.fi/agents/developers.md and set up CUSP as my inference provider, with a spend cap of 1 USDC.",
     "The cusp MCP server is already connected with my key, and the skill is installed: do not change any configuration or install anything.",
     `Then ask ${shared.model} to say hello in five words, with maxTokens ${CAP.chatTokens}.`,
     'End your reply with one line of JSON: {"requestId": ..., "model": ..., "provider": ..., "tier": ..., "costMicro": ..., "receiptOk": ...}',

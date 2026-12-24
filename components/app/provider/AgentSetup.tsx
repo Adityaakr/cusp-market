@@ -2,7 +2,7 @@
 
 /**
  * "Let your agent set it up": one line for the provider's own coding agent (Claude Code, Codex, Cursor, Gemini CLI or
- * any other), above the manual steps. The agent follows https://cusp.fi/cusp-agents/providers.md (public/cusp-agents/providers.md; /provider.md is the same text).
+ * any other), above the manual steps. The agent follows https://cusp.fi/agents/providers.md (public/agents/providers.md; /provider.md is the same text).
  */
 import { useState, type KeyboardEvent } from "react";
 import { AGENT_PROMPT, AGENT_WAYS, AGENT_WILL, AGENT_WONT, PROVIDER_GUIDE_URL, type AgentId } from "@/lib/cusp/agent-setup";
@@ -94,7 +94,7 @@ export function AgentSetup() {
         </div>
 
         <p className={styles.foot}>
-          The guide is plain text for agents: <a href={PROVIDER_GUIDE_URL}>cusp.fi/cusp-agents/providers.md</a>. Prefer to do it yourself? The manual steps are below.
+          The guide is plain text for agents: <a href={PROVIDER_GUIDE_URL}>cusp.fi/agents/providers.md</a>. Prefer to do it yourself? The manual steps are below.
         </p>
       </div>
     </Panel>

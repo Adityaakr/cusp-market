@@ -119,7 +119,7 @@ export function AgentSetup() {
       </div>
 
       <p className={styles.small}>
-        The guide is plain text written for agents: <a className={styles.link} href={PROVIDER_GUIDE_URL}>cusp.fi/cusp-agents/providers.md</a>
+        The guide is plain text written for agents: <a className={styles.link} href={PROVIDER_GUIDE_URL}>cusp.fi/agents/providers.md</a>
       </p>
     </div>
   );

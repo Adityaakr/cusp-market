@@ -4,7 +4,7 @@
  * non-interactive flags (quickstart --dry-run --json --provider). Shared by the provider console and the site.
  */
 /** The provider section of the agents hub; https://cusp.fi/provider.md serves the same text. */
-export const PROVIDER_GUIDE_URL = "https://cusp.fi/cusp-agents/providers.md";
+export const PROVIDER_GUIDE_URL = "https://cusp.fi/agents/providers.md";
 export const PROVIDER_SKILL_URL = "https://cusp.fi/skills/cusp-provider/SKILL.md";
 export const AGENT_PROMPT = `Set up a CUSP provider node on this machine: follow ${PROVIDER_GUIDE_URL}`;
 

@@ -1,6 +1,6 @@
 /**
  * The agent-facing files stay in step: the skill served at /skills/cusp/SKILL.md is the one in distribution/; the
- * /cusp-agents hub, the entry /cusp-agents.md, developers.md, the skill and llms.txt name the same MCP endpoint and
+ * /agents hub, the entry /agents.md, developers.md, the skill and llms.txt name the same MCP endpoint and
  * the same tools as the MCP core (sdk/src/mcp.ts); the entry links both guides and llms.txt links the entry; every
  * docs page has a markdown twin. Agent files carry no network-stage or "test USDC" wording and no OpenAI in prose.
  */
@@ -15,8 +15,8 @@ const ROOT = fileURLToPath(new URL("../..", import.meta.url));
 const read = (p: string) => readFileSync(`${ROOT}/${p}`, "utf8");
 
 const hub = read("components/agents-hub/hub.ts");
-const entry = read("public/cusp-agents.md");
-const agentsMd = read("public/cusp-agents/developers.md");
+const entry = read("public/agents.md");
+const agentsMd = read("public/agents/developers.md");
 const skill = read("public/skills/cusp/SKILL.md");
 const llms = read("public/llms.txt");
 const core = read("sdk/src/mcp.ts");
@@ -31,7 +31,7 @@ test("the served skill is the distributed skill", () => {
 
 test("the MCP core offers the tools the hub, agents.md, the skill and llms.txt name", () => {
   assert.ok(coreTools.size >= 9, `core tools: ${[...coreTools]}`);
-  for (const [name, text] of [["hub", hub], ["cusp-agents.md", entry], ["developers.md", agentsMd], ["SKILL.md", skill], ["llms.txt", llms]] as const) {
+  for (const [name, text] of [["hub", hub], ["agents.md", entry], ["developers.md", agentsMd], ["SKILL.md", skill], ["llms.txt", llms]] as const) {
     const named = toolsIn(text);
     for (const t of coreTools) assert.ok(named.has(t), `${name} does not name ${t}`);
     for (const t of named) assert.ok(coreTools.has(t), `${name} names ${t}, which the MCP core does not offer`);
@@ -44,7 +44,7 @@ test("every agent file points at the same MCP endpoint", () => {
 });
 
 test("agent files carry no network-stage wording, no test USDC and no OpenAI in prose", () => {
-  for (const [name, text] of [["cusp-agents.md", entry], ["developers.md", agentsMd], ["SKILL.md", skill]] as const) {
+  for (const [name, text] of [["agents.md", entry], ["developers.md", agentsMd], ["SKILL.md", skill]] as const) {
     assert.doesNotMatch(text, /devnet|testnet|test (?:tokens?|usdc|credits?)/i, name);
     assert.doesNotMatch(text, /\bOpenAI\b/, name);
     assert.doesNotMatch(text, /open[- ]source/i, name);
@@ -52,16 +52,16 @@ test("agent files carry no network-stage wording, no test USDC and no OpenAI in 
 });
 
 test("the entry links both guides, every file it lists exists, and llms.txt points at it", () => {
-  for (const f of ["cusp-agents/developers.md", "cusp-agents/providers.md"]) {
+  for (const f of ["agents/developers.md", "agents/providers.md"]) {
     assert.match(entry, new RegExp(`https://cusp\\.fi/${f.replace(/[./]/g, "\\$&")}`), f);
     assert.ok(existsSync(`${ROOT}/public/${f}`), f);
   }
   for (const [, path] of entry.matchAll(/https:\/\/cusp\.fi(\/[\w./-]+\.(?:md|txt|json))/g)) {
     const served = path === "/docs.md" ? "app/docs-md/route.ts" : `public${path}`;
-    assert.ok(existsSync(`${ROOT}/${served}`), `${path} is listed in cusp-agents.md but not served`);
+    assert.ok(existsSync(`${ROOT}/${served}`), `${path} is listed in agents.md but not served`);
   }
-  assert.match(llms, /https:\/\/cusp\.fi\/cusp-agents\.md/);
-  assert.match(hub, /\/cusp-agents\.md/);
+  assert.match(llms, /https:\/\/cusp\.fi\/agents\.md/);
+  assert.match(hub, /\/agents\.md/);
   for (const text of [entry, agentsMd]) {
     assert.match(text, /safety contract/i);
     assert.match(text, /private key or seed phrase/);

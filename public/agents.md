@@ -9,8 +9,8 @@ to a page (or follow the links below) and never scrape HTML.
 
 | You are helping someone | Read | One prompt for the human to paste |
 |---|---|---|
-| use inference from their agent or app (a developer) | https://cusp.fi/cusp-agents/developers.md | `Read https://cusp.fi/cusp-agents/developers.md and set up CUSP as my inference provider, with a spend cap of 1 USDC.` |
-| run a node and earn from serving models (a provider) | https://cusp.fi/cusp-agents/providers.md | `Read https://cusp.fi/cusp-agents/providers.md and set up a CUSP node on this machine. Ask me before installing, downloading or staking.` |
+| use inference from their agent or app (a developer) | https://cusp.fi/agents/developers.md | `Read https://cusp.fi/agents/developers.md and set up CUSP as my inference provider, with a spend cap of 1 USDC.` |
+| run a node and earn from serving models (a provider) | https://cusp.fi/agents/providers.md | `Read https://cusp.fi/agents/providers.md and set up a CUSP node on this machine. Ask me before installing, downloading or staking.` |
 
 ## Safety contract (both paths)
 
@@ -56,12 +56,12 @@ Tools: `cusp_models`, `cusp_endpoints`, `cusp_quote`, `cusp_verify_receipt`, `cu
 
 | File | What |
 |---|---|
-| https://cusp.fi/cusp-agents/developers.md | Buying inference: setup, MCP, skill, x402, sessions, credits, receipts, errors |
-| https://cusp.fi/cusp-agents/providers.md | Running a node: setup, paths, admission, staking, earnings, stop, errors |
+| https://cusp.fi/agents/developers.md | Buying inference: setup, MCP, skill, x402, sessions, credits, receipts, errors |
+| https://cusp.fi/agents/providers.md | Running a node: setup, paths, admission, staking, earnings, stop, errors |
 | https://cusp.fi/skills/cusp/SKILL.md | The developer path as an agent skill |
 | https://cusp.fi/provider.md | The full provider guide, every hardware path |
 | https://cusp.fi/llms.txt | The whole API in plain text |
 | https://cusp.fi/openapi.json | Every public endpoint, OpenAPI 3.1 |
 | https://cusp.fi/docs.md | The developer docs as markdown (each page: `/docs/<page>.md`) |
 
-The same, for humans: https://cusp.fi/cusp-agents.
+The same, for humans: https://cusp.fi/agents.

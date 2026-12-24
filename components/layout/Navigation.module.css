@@ -59,6 +59,34 @@
   flex: 1;
 }
 
+/* The agents hub: a tinted cell beside the app CTA, so it reads apart from the section links. */
+.agents {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--cusp-space-2);
+  padding: 0 var(--cusp-space-5);
+  border-left: 1px solid var(--cusp-line);
+  background: var(--cusp-signal-tint);
+  color: var(--cusp-ink);
+  font-family: var(--cusp-font-mono);
+  font-size: 13px;
+  font-weight: 500;
+  white-space: nowrap;
+  transition: background-color var(--cusp-dur-fast) var(--cusp-ease-out);
+}
+
+.agents svg {
+  color: var(--cusp-signal);
+}
+
+.agents:hover {
+  background: var(--cusp-bg-hover);
+}
+
+.agents:focus-visible {
+  outline-offset: -3px;
+}
+
 .cta {
   display: inline-flex;
   align-items: center;
@@ -152,6 +180,10 @@
 }
 
 @media (max-width: 809.98px) {
+  .agents {
+    display: none;
+  }
+
   .logo {
     padding: 0 var(--cusp-space-4);
   }

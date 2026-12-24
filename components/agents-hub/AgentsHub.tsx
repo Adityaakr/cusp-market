@@ -1,9 +1,9 @@
 /**
- * The /cusp-agents hub. Two entry cards, the safety contract every guide holds an agent to, then each section in
+ * The /agents hub. Two entry cards, the safety contract every guide holds an agent to, then each section in
  * detail: For providers (run a node; the guide and skill come from the provider lane) and For developers (buy
  * inference: MCP, skill, x402, sessions, credits, receipts). Each section has one prompt, a tab per tool, a runbook
  * where every step ends with its check, and the errors keyed by their exact text. The same content, for agents, is
- * public/cusp-agents.md and the two files it links.
+ * public/agents.md and the two files it links.
  */
 import Link from "next/link";
 import { Button } from "@/components/ui/Button";
@@ -155,7 +155,7 @@ export function AgentsHub() {
           kicker="For providers"
           title="Let your agent set up a node"
           body="It checks the machine, installs cusp-node, serves a model you already have or one that fits, and passes admission. It asks before anything installs, downloads or stakes."
-          md="/cusp-agents/providers.md"
+          md="/agents/providers.md"
           mdLabel="providers.md"
         />
         <EntryCard
@@ -163,7 +163,7 @@ export function AgentsHub() {
           kicker="For developers"
           title="Let your agent buy inference"
           body="It connects the CUSP MCP server, finds a model and its price, pays per request or from credits under your cap, and checks the signed receipt on every answer."
-          md="/cusp-agents/developers.md"
+          md="/agents/developers.md"
           mdLabel="developers.md"
         />
       </nav>
@@ -205,7 +205,7 @@ export function AgentsHub() {
             <TwoCol title="Earnings, stop and uninstall" head={["Do", "Command"]} rows={providerRun} cells={(r) => [r.does, r.command]} />
             <Errors rows={providerErrors} caption="Errors, by exact text" />
             <p className={styles.stepText}>
-              The full table, cloud GPUs and staking are in <a href="/cusp-agents/providers.md">providers.md</a>.
+              The full table, cloud GPUs and staking are in <a href="/agents/providers.md">providers.md</a>.
             </p>
           </div>
         </div>
@@ -214,7 +214,7 @@ export function AgentsHub() {
           <Button href="/app/provider" arrow>
             Open the provider console
           </Button>
-          <Button href="/cusp-agents/providers.md" variant="secondary">
+          <Button href="/agents/providers.md" variant="secondary">
             Read providers.md
           </Button>
         </div>
@@ -297,7 +297,7 @@ export function AgentsHub() {
 
       <section className={styles.section} aria-labelledby="machine-title">
         <SectionHead id="machine-title" kicker="For agents" title="Plain files and live status">
-          Start at <a href="/cusp-agents.md">/cusp-agents.md</a>. Every guide is markdown, and every docs page is too: add <code>.md</code> to its address.
+          Start at <a href="/agents.md">/agents.md</a>. Every guide is markdown, and every docs page is too: add <code>.md</code> to its address.
         </SectionHead>
         <div className={styles.split}>
           <ul className={styles.files}>

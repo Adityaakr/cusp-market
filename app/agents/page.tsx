@@ -4,8 +4,8 @@ import { PageBody, PageHeader } from "@/components/pages/PageHeader";
 
 export const metadata: Metadata = {
   title: "CUSP for agents",
-  description: "Let your agent set up a CUSP provider node, or buy inference with a signed receipt on every answer. One prompt each; for agents, start at /cusp-agents.md.",
-  alternates: { canonical: "/cusp-agents", types: { "text/markdown": "/cusp-agents.md" } },
+  description: "Let your agent set up a CUSP provider node, or buy inference with a signed receipt on every answer. One prompt each; for agents, start at /agents.md.",
+  alternates: { canonical: "/agents", types: { "text/markdown": "/agents.md" } },
 };
 
 export default function CuspAgentsPage() {

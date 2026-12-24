@@ -40,11 +40,13 @@ const nextConfig: NextConfig = {
     return [
       { source: "/:path*", has: [{ type: "host", value: "cusp-app.08quant.workers.dev" }], destination: "https://cusp.fi/:path*", statusCode: 301 },
       { source: "/:path*", has: [{ type: "host", value: "www.cusp.fi" }], destination: "https://cusp.fi/:path*", statusCode: 301 },
-      // The agents hub moved to /cusp-agents (its machine entry is /cusp-agents.md); old links keep working.
-      { source: "/agents", destination: "/cusp-agents", permanent: true },
-      { source: "/agents.md", destination: "/cusp-agents/developers.md", permanent: true },
-      { source: "/cusp-agents/developers", destination: "/cusp-agents#developers", permanent: false },
-      { source: "/cusp-agents/providers", destination: "/cusp-agents#providers", permanent: false },
+      // The agents hub is /agents, its machine entry /agents.md, the guides /agents/developers.md and
+      // /agents/providers.md. It lived at /cusp-agents for a day; those links keep working.
+      { source: "/cusp-agents", destination: "/agents", permanent: true },
+      { source: "/cusp-agents.md", destination: "/agents.md", permanent: true },
+      { source: "/cusp-agents/:file(developers|providers)\\.md", destination: "/agents/:file.md", permanent: true },
+      { source: "/cusp-agents/:section(developers|providers)", destination: "/agents#:section", permanent: true },
+      { source: "/agents/:section(developers|providers)", destination: "/agents#:section", permanent: false },
     ];
   },
   async rewrites() {

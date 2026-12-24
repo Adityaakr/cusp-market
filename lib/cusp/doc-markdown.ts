@@ -20,11 +20,11 @@ function block(b: DocBlock): string {
 }
 
 export function docMarkdown(doc: Doc): string {
-  return [`# ${doc.title}`, doc.description, ...doc.blocks.map(block), `HTML: ${MARKDOWN_SITE}/docs/${doc.slug}. All docs: ${MARKDOWN_SITE}/docs.md. For agents: ${MARKDOWN_SITE}/cusp-agents.md.`].join("\n\n") + "\n";
+  return [`# ${doc.title}`, doc.description, ...doc.blocks.map(block), `HTML: ${MARKDOWN_SITE}/docs/${doc.slug}. All docs: ${MARKDOWN_SITE}/docs.md. For agents: ${MARKDOWN_SITE}/agents.md.`].join("\n\n") + "\n";
 }
 
 export function docsIndexMarkdown(): string {
-  return [`# ${docIntro.title}`, docIntro.description, docs.map((d) => `- [${d.nav}](${MARKDOWN_SITE}/docs/${d.slug}.md): ${d.description}`).join("\n"), `For agents: ${MARKDOWN_SITE}/cusp-agents.md`].join("\n\n") + "\n";
+  return [`# ${docIntro.title}`, docIntro.description, docs.map((d) => `- [${d.nav}](${MARKDOWN_SITE}/docs/${d.slug}.md): ${d.description}`).join("\n"), `For agents: ${MARKDOWN_SITE}/agents.md`].join("\n\n") + "\n";
 }
 
 export const markdownHeaders = { "content-type": "text/markdown; charset=utf-8", "cache-control": "public, max-age=300" };
