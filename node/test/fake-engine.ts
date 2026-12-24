@@ -63,6 +63,11 @@ export class FakeEngine {
       res.end(JSON.stringify(v));
     };
     if (this.o.loading) return json(503, { error: { message: "loading model" } });
+    if (req.method === "GET" && req.url === "/metrics") {
+      res.writeHead(200, { "content-type": "text/plain; version=0.0.4" });
+      res.end(`# HELP llamacpp:requests_processing Number of requests processing.\n# TYPE llamacpp:requests_processing gauge\nllamacpp:requests_processing ${this.active}\n# TYPE llamacpp:requests_deferred gauge\nllamacpp:requests_deferred 0\nllamacpp:kv_cache_usage_ratio 0.25\n`);
+      return;
+    }
     if (req.method === "GET" && req.url === "/props") return json(200, { build_info: "b0000-fake", model_path: this.o.modelPath ?? "/models/Qwen3-8B-Q4_K_M.gguf", model_alias: name, model_ftype: "Q4_K - Medium", total_slots: this.o.slots ?? 4, default_generation_settings: { n_ctx: 8192 }, chat_template_caps: { supports_tools: true } });
     if (req.method === "GET" && req.url === "/v1/models") return json(200, { object: "list", data: [{ id: name, object: "model", owned_by: "llamacpp", meta: { n_ctx: 8192, ftype: "Q4_K - Medium" } }] });
     if (req.method !== "POST" || req.url !== "/v1/chat/completions") return json(404, { error: "not found" });

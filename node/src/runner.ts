@@ -5,6 +5,7 @@ import { makeHello, type NodeInfo, type NodeLoad, type NodeToGatewayFrame } from
 
 import { pullAdmission, summarize } from "./admission";
 import { announcedModels, connectUrl, engineUrls, type NodeConfig } from "./config";
+import { scrapeEngineStats, type EngineStats } from "./engine-stats";
 import { keepModelLoaded, probeEngine } from "./engines/adapters";
 import type { EngineKind, Fetch } from "./engines/types";
 import type { NodeHome } from "./home";
@@ -33,6 +34,8 @@ export interface RunOptions {
   loadingCheckMs?: number;
   /** Unix ms the machine or container began starting, for the cold-start time. Default: $CUSP_BOOT_AT, else now. */
   bootAt?: number;
+  /** How often to read the engine's /metrics gauges (running, waiting, KV use) for status frames; 0 disables. Default 10 s. */
+  engineStatsMs?: number;
   /** How often to fetch admission and canary results while connected; 0 disables. Default 10 minutes. */
   admissionCheckMs?: number;
   initialBackoffMs?: number;
@@ -115,13 +118,29 @@ export function runNode(o: RunOptions): RunningNode {
     pending: engineUp || server.draining ? [] : announcedModels(config),
   });
 
+  // Engine load gauges from its /metrics (engines that export them), refreshed every `statsEvery` ms.
+  const statsEvery = o.engineStatsMs ?? 10_000;
+  let engineStats: EngineStats | null = null;
+  let statsTimer: ReturnType<typeof setInterval> | null = null;
+  const scrapeStats = async () => {
+    if (!engineUp) return;
+    const next = await scrapeEngineStats(engineUrls(config.engine), o.fetch);
+    const changed = !!next && (!engineStats || next.running !== engineStats.running || next.waiting !== engineStats.waiting || Math.abs((next.kvUsage ?? 0) - (engineStats.kvUsage ?? 0)) >= 0.05);
+    engineStats = next;
+    s.engineStats = next;
+    if (changed && link.state.phase === "connected") sendStatus();
+  };
+  if (statsEvery > 0 && ["vllm", "sglang", "llama.cpp"].includes(config.engine.kind)) statsTimer = setInterval(() => void scrapeStats(), statsEvery);
+
   let lastStatusSent = 0;
   let statusTimer: ReturnType<typeof setTimeout> | null = null;
   const sendStatus = (withModels = false) => {
     const go = () => {
       statusTimer = null;
       lastStatusSent = Date.now();
-      const f: NodeToGatewayFrame = { t: "status", inflight: server.count, capacity: server.draining ? 0 : server.effectiveCapacity, ...(withModels ? { models: server.draining ? [] : info().models, load: load() } : {}) };
+      const stats = engineStats && Date.now() - engineStats.at < 3 * statsEvery ? { stats: engineStats } : {};
+      // `stats` is an unsigned extension of the status frame: the engine's own load gauges, for routing.
+      const f = { t: "status", inflight: server.count, capacity: server.draining ? 0 : server.effectiveCapacity, ...(withModels ? { models: server.draining ? [] : info().models, load: load() } : {}), ...stats } as NodeToGatewayFrame;
       link.send(f);
     };
     if (withModels) return go();
@@ -297,6 +316,7 @@ export function runNode(o: RunOptions): RunningNode {
     if (engineTimer) clearTimeout(engineTimer);
     if (admissionTimer) clearInterval(admissionTimer);
     if (statusTimer) clearTimeout(statusTimer);
+    if (statsTimer) clearInterval(statsTimer);
     dirty = true;
     s.link.phase = "stopped";
     flush();

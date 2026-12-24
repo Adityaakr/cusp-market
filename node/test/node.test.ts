@@ -360,3 +360,23 @@ test("llama.cpp timings fill the receipt's prefillMs and queueMs, and the gatewa
     await e.stop();
   }
 });
+
+test("status frames carry the engine's own load gauges (unsigned stats) from its /metrics", async () => {
+  const g = new MockGateway({ heartbeatMs: 2000 });
+  await g.start();
+  const e = new FakeEngine({ delayMs: 5 });
+  await e.start();
+  const n = runNode({ config: config(g.url, e.url, provider), receiptKey: key, home: null, initialBackoffMs: 100, engineCheckMs: 200, engineStatsMs: 100 });
+  try {
+    await g.waitConnected();
+    await until(() => g.statusFrames.some((f) => "stats" in f), 5000, "a status frame with stats");
+    const st = (g.statusFrames.find((f) => "stats" in f) as unknown as { stats: { running: number; waiting: number; kvUsage: number } }).stats;
+    assert.equal(st.waiting, 0);
+    assert.equal(st.kvUsage, 0.25);
+    assert.equal(n.state().engineStats?.kvUsage, 0.25);
+  } finally {
+    await n.stop();
+    await g.stop();
+    await e.stop();
+  }
+});

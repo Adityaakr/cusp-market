@@ -41,6 +41,8 @@ export interface RuntimeState {
   recent: ServedEvent[];
   /** Rolling serving metrics over the last requests (TTFT, gaps, decode speed, cache hits, goodput). */
   window?: WindowSummary;
+  /** The engine's own load gauges, from its /metrics. */
+  engineStats?: import("./engine-stats").EngineStats | null;
 }
 
 const zero = (): Counters => ({ requests: 0, failed: 0, promptTokens: 0, completionTokens: 0 });

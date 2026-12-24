@@ -192,6 +192,17 @@ Engines without timings leave both fields out, and their receipts hash as before
 object, for routing. A rolling window over the last 500 requests gives TTFT p50/p95, gap p95, decode speed, the
 cache-hit ratio and goodput: the share of all requests, failed ones included, that succeeded within the SLO.
 
+**Engine load gauges.** For vLLM, SGLang and llama.cpp (started with `--metrics`), the node reads the engine's own
+Prometheus `/metrics` every 10 seconds:
+
+- requests running;
+- requests waiting inside the engine;
+- KV cache in use, from 0 to 1.
+
+Status frames carry these as an unsigned `stats` object. When they change, the node sends a fresh status, so the
+gateway can steer away from a full cache or a growing queue. Ollama, LM Studio and mlx_lm export no metrics, so they
+send no stats.
+
 `status` and the local `/status` JSON show the window. For Prometheus, `start --health-port N` serves `/metrics`,
 `/healthz` and `/readyz`.
 

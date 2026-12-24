@@ -243,3 +243,23 @@ test("ttft parts: prefill from the engine's prompt_ms, queue as the rest before 
   assert.deepEqual(ttftParts(100, { prompt_ms: 191.286, predicted_per_token_ms: 50 }), { queueMs: 0, prefillMs: 100 }, "never more than the ttft");
   assert.deepEqual(ttftParts(300, { prompt_ms: 120 }), { queueMs: 180, prefillMs: 120 });
 });
+
+test("engine stats: running, waiting and KV use from vLLM, SGLang and llama.cpp /metrics", async () => {
+  const { parsePrometheus, statsFromMetrics } = await import("../src/engine-stats");
+  const vllm = [
+    "# HELP vllm:num_requests_running Number of requests in model execution batches.",
+    "# TYPE vllm:num_requests_running gauge",
+    'vllm:num_requests_running{engine="0",model_name="Qwen/Qwen3-8B"} 6.0',
+    'vllm:num_requests_running{engine="1",model_name="Qwen/Qwen3-8B"} 2.0',
+    'vllm:num_requests_waiting{engine="0",model_name="Qwen/Qwen3-8B"} 3.0',
+    'vllm:kv_cache_usage_perc{engine="0",model_name="Qwen/Qwen3-8B"} 0.8125',
+    'vllm:prompt_tokens_total{model_name="Qwen/Qwen3-8B"} 1.2e+06',
+  ].join("\n");
+  assert.equal(parsePrometheus(vllm).get("vllm:prompt_tokens_total"), 1_200_000);
+  assert.deepEqual({ ...statsFromMetrics(vllm, 1)! }, { running: 8, waiting: 3, kvUsage: 0.8125, at: 1 });
+  const sglang = 'sglang:num_running_reqs{model_name="qwen"} 4\nsglang:num_queue_reqs{model_name="qwen"} 0\nsglang:token_usage{model_name="qwen"} 0.31\n';
+  assert.deepEqual({ ...statsFromMetrics(sglang, 1)! }, { running: 4, waiting: 0, kvUsage: 0.31, at: 1 });
+  const llama = "llamacpp:requests_processing 2\nllamacpp:requests_deferred 1\n";
+  assert.deepEqual({ ...statsFromMetrics(llama, 1)! }, { running: 2, waiting: 1, kvUsage: null, at: 1 });
+  assert.equal(statsFromMetrics("# nothing here\nprocess_cpu_seconds_total 3\n"), null);
+});
