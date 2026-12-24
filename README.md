@@ -31,7 +31,7 @@ request is paid in USDC over Solana payment channels. One percent of every payme
 the model that answered, who claim it by committing a small file to the model's Hugging Face repo.
 
 > [!NOTE]
-> CUSP is in beta on Solana devnet. Payments use test USDC and starter credits, and nothing runs on mainnet. Mainnet
+> CUSP is in beta on Solana devnet. Payments use devnet USDC (CUSP USDC or Circle USDC) and free credits, and nothing runs on mainnet. Mainnet
 > waits for an external audit and the owner's decision. What the roadmap lists under Building does not run yet.
 
 ## How it works
@@ -69,7 +69,8 @@ flowchart LR
 ## Quickstart for developers
 
 Get a key: open the [playground](https://api.cusp.fi/playground) and sign in with a Solana wallet.
-New accounts get starter credits and a `cusp_sk_` key. Then point the SDK or agent you already use at CUSP (drop-in: change the base URL):
+The first few new accounts per network each day get starter credits, and anyone signed in can claim free daily credits
+on the credits page. Create a `cusp_sk_` key there. Then point the SDK or agent you already use at CUSP (drop-in: change the base URL):
 
 ```ts
 import OpenAI from "openai";

@@ -67,7 +67,7 @@ export const docs: Doc[] = [
       {
         ol: [
           `Open the [playground](${apiBase}/playground) and sign in with a Solana wallet such as Phantom.`,
-          "New accounts get starter credits, spent before anything else. Top up any time from your wallet in CUSP USDC or Circle USDC, 1:1, or claim free daily credits, on the [credits page](https://cusp.fi/app/credits).",
+          "The first few new accounts on each network every day get starter credits, spent before anything else; anyone signed in can claim 5 USDC of free credits a day while holding less than 1. Top up any time from your wallet in CUSP USDC or Circle USDC, 1:1, on the [credits page](https://cusp.fi/app/credits).",
           "The playground creates an API key that starts with `cusp_sk_`. It is shown once and stored hashed, so copy it now.",
         ],
       },
@@ -225,7 +225,7 @@ export const docs: Doc[] = [
       },
       { h: "Comparing endpoints" },
       { code: `curl ${apiBase}/v1/models/google/gemma-4-26b-a4b-it/endpoints`, lang: "sh" },
-      { p: "One row per provider endpoint, with price, quantization, context, tier, score, uptime, time to first token and tokens per second." },
+      { p: "One row per provider endpoint, with price, quantization, context, tier, score, time to first token, tokens per second and whether it can take traffic now." },
     ],
   },
   {

@@ -4,7 +4,7 @@ The TypeScript client for CUSP, the open marketplace for AI inference. One OpenA
 providers anyone can run: choose a provider, check which model served each request from its signed receipt, and pay
 per request. The contract between packages is [docs/spec.md](../docs/spec.md).
 
-The gateway runs on devnet with test tokens only: `https://api.cusp.fi` (`CUSP_API_URL`).
+The gateway runs on Solana devnet: `https://api.cusp.fi` (`CUSP_API_URL`).
 
 ## Entry points
 
@@ -36,12 +36,12 @@ const r = await cusp.chatStream(
 console.log(r.cusp?.provider, r.cusp?.tier, r.cusp?.costMicro, r.check.ok);
 ```
 
-No key yet? [`examples/signin.ts`](examples/signin.ts) signs in with a fresh Solana key (starter test credits) and
-creates one. The runnable examples:
+No key yet? [`examples/signin.ts`](examples/signin.ts) signs in with a fresh Solana key, claims the daily credit
+faucet when no starter credits came, and creates one. The runnable examples:
 
 | File | Shows |
 |---|---|
-| [`examples/signin.ts`](examples/signin.ts) | Wallet sign-in, starter credits, an API key |
+| [`examples/signin.ts`](examples/signin.ts) | Wallet sign-in, starter or faucet credits, an API key |
 | [`examples/chat.ts`](examples/chat.ts) | Streamed chat with every receipt check printed |
 | [`examples/openai.ts`](examples/openai.ts) | The OpenAI SDK with `baseURL`, then `checkChunks` on its chunks |
 | [`examples/session.ts`](examples/session.ts) | Session mode on your own channel |

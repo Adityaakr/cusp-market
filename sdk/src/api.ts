@@ -214,6 +214,16 @@ export interface SigninResult {
   session: string;
   expiresAt: number;
   balance: Balance;
+  /** Starter credits on this sign-in: granted to the first few new wallets per network per day, else limited. */
+  starter?: "granted" | "existing" | "limited";
+}
+
+/** `POST /v1/credits/faucet`: credits granted once a day to a signed-in wallet holding less than the threshold. */
+export interface FaucetResult {
+  account: string;
+  grantedMicro: string;
+  balance: Balance;
+  nextClaimAt: number;
 }
 
 export interface ApiKeyRow {
@@ -508,6 +518,11 @@ export class CuspApi {
 
   async account(): Promise<Account> {
     return this.json("GET", "/v1/account");
+  }
+
+  /** Claim the daily credit faucet (needs a session token). Refused with 409 while the wallet holds enough credits. */
+  async claimFaucet(): Promise<FaucetResult> {
+    return this.json("POST", "/v1/credits/faucet", {});
   }
 
   async usage(opts: { limit?: number; before?: number } = {}): Promise<UsageRow[]> {

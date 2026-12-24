@@ -7,7 +7,7 @@ API base: https://api.cusp.fi/v1 (standard chat-completions API; drop-in: change
 ## Call a model
 
 - `POST /v1/chat/completions` with `Authorization: Bearer cusp_sk_...`. Streaming, tools and JSON mode work as in any standard chat-completions API.
-- Get a key: open https://api.cusp.fi/playground and sign in with a Solana wallet. New accounts get starter credits and a key. Top up credits from your wallet in CUSP USDC or Circle USDC (`GET /v1/credits/deposit` for the address, then send one transfer and `POST /v1/credits/deposit` its signature), or claim free daily credits (`POST /v1/credits/faucet`).
+- Get a key: open https://api.cusp.fi/playground and sign in with a Solana wallet. The first few new accounts per network each day get starter credits; create a key once signed in. Top up credits from your wallet in CUSP USDC or Circle USDC (`GET /v1/credits/deposit` for the address, then send one transfer and `POST /v1/credits/deposit` its signature), or claim free daily credits (`POST /v1/credits/faucet`: 5 USDC a day while you hold less than 1).
 - Model ids are `author/slug`: `qwen/qwen3-8b`, `qwen/qwen3-4b`, `openai/gpt-oss-20b`, `google/gemma-4-26b-a4b-it`. `GET /v1/models` lists them with live endpoint counts, prices (USDC per 1M tokens) and tiers. A listed model can have no node online (`cusp.endpoints` is 0): the closest live model then answers (see "When a model is offline"). `cusp/auto` picks the best live model for the request.
 - Every response carries a top-level `cusp` object: `requestId`, `provider`, `model`, `manifestRoot`, `tier`, `costMicro`, `receipt` (signed by the node), `countersignature` (signed by the gateway), `requested_model`, `fallback_reason`. In a stream it is on the final usage chunk.
 
@@ -23,7 +23,7 @@ Add a `provider` object (OpenRouter's field names): `order`, `only`, `ignore`, `
 - `fallbacks: false` (or `provider.allow_fallbacks: false`): only the models you named; otherwise 503 `no_provider_available` with `error.live_models`.
 - A switch is always declared: the response `model` and the signed receipt name the model that ran; `cusp.requested_model` and `cusp.fallback_reason` (null when there was no fallback) say what was asked for and why. Billed at the answering model's price; cap it with `max_price`.
 
-`GET /v1/models/{author}/{slug}/endpoints` returns one row per provider endpoint: price, quantization, context, tier, score, uptime, time to first token, tokens per second.
+`GET /v1/models/{author}/{slug}/endpoints` returns one row per provider endpoint: price, quantization, context, tier, score, time to first token, tokens per second, and whether it is routable now.
 
 ## Check a receipt
 
