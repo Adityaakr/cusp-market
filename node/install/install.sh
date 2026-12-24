@@ -185,13 +185,12 @@ install_source() {
   say "  installing dependencies (sdk, node)"
   (cd "$src/sdk" && PATH="$npmbin:$PATH" "$NPM" ci --omit=dev --no-audit --no-fund --loglevel=error >/dev/null) || die "npm ci failed in $src/sdk"
   (cd "$src/node" && PATH="$npmbin:$PATH" "$NPM" ci --no-audit --no-fund --loglevel=error >/dev/null) || die "npm ci failed in $src/node"
-  entry="$(cd "$src/node" && "$NODE" -p 'const p=require("./package.json"); typeof p.bin==="string"?p.bin:(p.bin&&p.bin["cusp-node"])||"src/cli.ts"')"
   mkdir -p "$BIN_DIR"
   cat >"$BIN_DIR/cusp-node" <<EOF
 #!/bin/sh
 # cusp-node launcher written by the CUSP installer (source method, ref $CUSP_REF)
 export CUSP_NODE_BIN="\$0"
-exec "$NODE" "$src/node/$entry" "\$@"
+exec "$NODE" "$src/node/install/bin/run.mjs" "\$@"
 EOF
   chmod 755 "$BIN_DIR/cusp-node"
   ok "installed cusp-node from source ($CUSP_REF) into $src"
@@ -248,8 +247,8 @@ main() {
       ;;
     *) die "CUSP_INSTALL_METHOD must be binary, source or auto" ;;
   esac
-  "$BIN_DIR/cusp-node" --version >/dev/null 2>&1 || die "$BIN_DIR/cusp-node does not run; see the output above"
-  ok "cusp-node $("$BIN_DIR/cusp-node" --version 2>/dev/null | head -n1)"
+  ver="$("$BIN_DIR/cusp-node" version 2>/dev/null | head -n1)" || die "$BIN_DIR/cusp-node does not run; see the output above"
+  ok "cusp-node $ver"
   add_to_path
 
   if [ "${CUSP_NO_QUICKSTART:-0}" = 1 ]; then

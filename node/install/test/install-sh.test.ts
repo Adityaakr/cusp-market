@@ -20,7 +20,7 @@ const NAME = `cusp-node-${os}-${arch}`;
 /** A stand-in binary: prints a version, and records the quickstart arguments it was handed. */
 const FAKE = `#!/bin/sh
 case "$1" in
-  --version) echo "0.0.0-test" ;;
+  version) echo "0.0.0-test" ;;
   quickstart) shift; printf '%s\\n' "$@" > "$HOME/quickstart-args" ;;
 esac
 `;

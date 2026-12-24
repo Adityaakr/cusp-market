@@ -73,20 +73,24 @@ test("CPU-only Linux uses 60% of RAM", async () => {
 
 test("recommendations: largest launch model that fits, vLLM on NVIDIA Linux", async () => {
   const mac24 = await detectHardware(probe({ platform: "darwin", arch: "arm64", ramBytes: 24 * GiB, cmds: { sysctl: "Apple M5" } }));
-  assert.equal(recommend(mac24)?.model.id, "qwen/qwen3-8b");
-  assert.equal(recommend(mac24)?.engine, "ollama");
+  assert.deepEqual([recommend(mac24)?.model.id, recommend(mac24)?.engine], ["qwen/qwen3-8b", "ollama"]);
 
+  // 48 GB Mac: about 36 GB usable. Gemma 4 has no Ollama build in the catalogue, so gpt-oss 20B is the largest.
   const mac48 = await detectHardware(probe({ platform: "darwin", arch: "arm64", ramBytes: 48 * GiB, cmds: { sysctl: "Apple M4 Pro" } }));
-  assert.equal(recommend(mac48)?.model.id, "google/gemma-4-26b-a4b-it");
+  assert.equal(recommend(mac48)?.model.id, "openai/gpt-oss-20b");
 
+  // 8 GB Mac: about 5 GB usable, below the smallest pinned build.
   const mac8 = await detectHardware(probe({ platform: "darwin", arch: "arm64", ramBytes: 8 * GiB, cmds: { sysctl: "Apple M2" } }));
-  assert.equal(recommend(mac8)?.model.id, "qwen/qwen3-4b");
+  assert.equal(recommend(mac8), null);
 
   const rtx3090 = await detectHardware(probe({ cmds: { "nvidia-smi": "NVIDIA GeForce RTX 3090, 24576" } }));
-  assert.deepEqual([recommend(rtx3090)?.model.id, recommend(rtx3090)?.engine], ["openai/gpt-oss-20b", "vllm"]);
+  assert.deepEqual([recommend(rtx3090)?.model.id, recommend(rtx3090)?.engine], ["qwen/qwen3-8b", "vllm"]);
 
+  const h100 = await detectHardware(probe({ cmds: { "nvidia-smi": "NVIDIA H100 80GB HBM3, 81559" } }));
+  assert.deepEqual([recommend(h100)?.model.id, recommend(h100)?.engine], ["google/gemma-4-26b-a4b-it", "vllm"]);
+
+  // 15 GB is too small for a vLLM launch build; Ollama runs Qwen3 8B Q4_K_M.
   const t4 = await detectHardware(probe({ cmds: { "nvidia-smi": "Tesla T4, 15360" } }));
-  // 15 GB is too small for any vLLM launch build here; Ollama runs Qwen3 8B.
   assert.deepEqual([recommend(t4)?.model.id, recommend(t4)?.engine], ["qwen/qwen3-8b", "ollama"]);
 
   const tiny = await detectHardware(probe({ ramBytes: 4 * GiB }));
@@ -94,11 +98,31 @@ test("recommendations: largest launch model that fits, vLLM on NVIDIA Linux", as
   assert.deepEqual(fitting(tiny), []);
 });
 
-test("catalogue is ordered smallest first and lookups accept ids and tags", () => {
-  for (let i = 1; i < CATALOG.length; i++) assert.ok(CATALOG[i].needGiB >= CATALOG[i - 1].needGiB);
+test("lookups accept ids, short tags, Ollama pull names and vLLM repos", () => {
   assert.equal(findModel("qwen3:8b")?.id, "qwen/qwen3-8b");
-  assert.equal(findModel("QWEN/QWEN3-8B")?.ollama, "qwen3:8b");
-  assert.equal(findModel("openai/gpt-oss-20b")?.ollama, "gpt-oss:20b");
+  assert.equal(findModel("QWEN/QWEN3-8B")?.id, "qwen/qwen3-8b");
+  assert.equal(findModel("hf.co/Qwen/Qwen3-8B-GGUF:Q4_K_M")?.id, "qwen/qwen3-8b");
+  assert.equal(findModel("openai/gpt-oss-20b")?.ollama?.pull, "hf.co/ggml-org/gpt-oss-20b-GGUF:MXFP4");
   assert.equal(findModel("nope"), undefined);
-  for (const m of CATALOG) assert.match(m.id, /^[a-z0-9-]+\/[a-z0-9.-]+$/);
+});
+
+test("every installer build is a manifest the gateway accepts (api/src/catalog/models.ts)", async () => {
+  const { CATALOG: GATEWAY } = await import("../../../api/src/catalog/models");
+  for (const m of CATALOG) {
+    const g = GATEWAY.find((x: { id: string }) => x.id === m.id);
+    assert.ok(g, `${m.id} is in the gateway catalogue`);
+    if (m.ollama) {
+      const man = g.manifests.find((x: { root: string }) => x.root === m.ollama!.manifestRoot);
+      assert.ok(man?.file, `${m.id}: Ollama build pins a GGUF manifest`);
+      const [repo, quant] = m.ollama.pull.replace(/^hf\.co\//, "").split(":");
+      assert.equal(repo, man.repo, `${m.id}: pull repo`);
+      assert.ok(man.file.toUpperCase().includes(quant.toUpperCase()), `${m.id}: ${quant} is in ${man.file}`);
+      assert.equal(m.ollama.quantization, man.quantization);
+    }
+    if (m.vllm) {
+      const man = g.manifests.find((x: { root: string }) => x.root === m.vllm!.manifestRoot);
+      assert.ok(man && !man.file, `${m.id}: vLLM build pins a safetensors manifest`);
+      assert.deepEqual([m.vllm.repo, m.vllm.revision, m.vllm.quantization], [man.repo, man.commit, man.quantization]);
+    }
+  }
 });

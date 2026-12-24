@@ -7,7 +7,7 @@ import { test } from "node:test";
 import { backupKeys, isInstallCommand } from "../src/commands";
 import { findEngines, probeEngine, type Fetch } from "../src/engines";
 import { formatProgress, normalizeHost, pullModel } from "../src/ollama";
-import { parseJsonOut } from "../src/nodecli";
+import { base58, keypairPublicKey, parseJsonOut, readIdentity } from "../src/nodecli";
 import { launchdPlist, systemdUnit, type ServiceSpec } from "../src/service";
 
 /** A fetch that answers from a table of URL → JSON (or a function for streams). */
@@ -96,4 +96,18 @@ test("install commands and JSON output parsing", () => {
   assert.ok(!isInstallCommand("start"));
   assert.deepEqual(parseJsonOut<{ a: number }>('cusp-node 0.1.0\n{"a":1}\n'), { a: 1 });
   assert.equal(parseJsonOut("no json"), null);
+});
+
+test("base58 and the receipt key's public half, as node/src/keys.ts writes it", async () => {
+  assert.equal(base58(new Uint8Array([0, 0, 1])), "112");
+  assert.equal(base58(new Uint8Array(32)), "11111111111111111111111111111111");
+  const { ed25519 } = await import("@noble/curves/ed25519");
+  const seed = new Uint8Array(32).fill(7);
+  const pub = ed25519.getPublicKey(seed);
+  const home = mkdtempSync(join(tmpdir(), "cusp-id-"));
+  writeFileSync(join(home, "receipt-key.json"), JSON.stringify([...seed, ...pub]));
+  writeFileSync(join(home, "config.json"), JSON.stringify({ api: "https://gw", provider: "P", receiptKeyPath: join(home, "receipt-key.json"), models: [{ id: "qwen/qwen3-8b" }] }));
+  assert.equal(keypairPublicKey(join(home, "receipt-key.json")), base58(pub));
+  assert.deepEqual(readIdentity(home), { api: "https://gw", provider: "P", signer: base58(pub), models: ["qwen/qwen3-8b"], configured: true });
+  assert.equal(readIdentity(join(home, "none")).configured, false);
 });

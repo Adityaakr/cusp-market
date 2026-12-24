@@ -63,3 +63,13 @@ export async function findEngines(fetchFn: Fetch = fetch, host = "127.0.0.1"): P
   const hits = await Promise.all(CANDIDATES.map((c) => probeEngine(fetchFn, c.engine, `http://${host}:${c.port}`)));
   return hits.filter((h): h is FoundEngine => h !== null);
 }
+
+/** What kind of engine answers at a URL the operator gave: Ollama, llama-server or vLLM by their own APIs, else generic. */
+export async function identifyEngine(fetchFn: Fetch, url: string): Promise<FoundEngine | null> {
+  for (const kind of ["ollama", "llama.cpp", "vllm"] as const) {
+    const hit = await probeEngine(fetchFn, kind, url);
+    if (hit && (kind !== "vllm" || hit.version)) return hit;
+  }
+  const generic = await probeEngine(fetchFn, "openai", url);
+  return generic;
+}

@@ -2,23 +2,24 @@
  * `cusp-node quickstart`: from nothing to a connected node in one guided run.
  *
  *   1. look at the machine (RAM, GPU) and size a model to it;
- *   2. reuse a running engine, or offer to install Ollama and pull the recommended model;
- *   3. `cusp-node init` against that engine (receipt key, model mapping, manifest pin);
- *   4. offer `cusp-node register` (stake and offers on devnet), which can wait: an unregistered node already gets
- *      admission canaries, so the operator sees results before staking (docs/spec.md section 5);
+ *   2. reuse a running engine, or offer to install Ollama and pull a catalogue build that fits;
+ *   3. `cusp-node init` against that engine (receipt key, provider wallet, model to manifest mapping);
+ *   4. offer `cusp-node register` (stake and offers on devnet) when this build has it. It can wait: an unregistered
+ *      node already connects and gets admission canaries (docs/spec.md section 5);
  *   5. start the node as a login service (launchd or systemd), or in the foreground;
  *   6. ask the gateway itself whether this node's key is connected, and say what happens next.
  *
  * Every question has a default, so `--yes` (or no terminal) runs it unattended.
  */
+import { join } from "node:path";
+
+import { findEngines, identifyEngine, type Fetch, type FoundEngine } from "./engines";
 import { describeHardware, detectHardware, type Hardware } from "./hardware";
-import { findEngines, type Fetch, type FoundEngine } from "./engines";
-import { CATALOG, findModel, fitting, recommend, type CatalogModel } from "./models";
+import { findModel, fitting, recommend, smallestOllamaNeed, type CatalogModel } from "./models";
+import { cuspHome, gatewayFromEnv, nodeCli, readIdentity, type NodeCli, type NodeIdentity } from "./nodecli";
 import { formatProgress, installPlan, ollamaInstalled, ollamaUp, OLLAMA_URL, pullModel, runAttached, startOllama } from "./ollama";
-import { cuspHome, nodeCli, parseJsonOut, type NodeCli } from "./nodecli";
 import { installService, serviceKind, type ServiceKind } from "./service";
 import type { Ui } from "./ui";
-import { join } from "node:path";
 
 export interface QuickstartOptions {
   yes: boolean;
@@ -32,13 +33,13 @@ export interface QuickstartOptions {
   waitSecs: number;
 }
 
-export const QUICKSTART_HELP = `cusp-node quickstart: set up and start a CUSP provider node in one run
+export const QUICKSTART_HELP = `cusp-node quickstart: set up and start a CUSP provider node in one run (devnet)
 
 Options:
   --yes              take every default without asking (also when there is no terminal)
-  --gateway <url>    gateway to dial (default: the node's configured gateway; env CUSP_GATEWAY_URL)
+  --api <url>        gateway base URL (default: the node's built-in gateway; env CUSP_API)
   --engine <url>     use this OpenAI-compatible engine instead of detecting one
-  --model <id|tag>   CUSP model id or Ollama tag to serve (default: sized to this machine)
+  --model <id>       CUSP model id to serve, e.g. qwen/qwen3-8b (default: sized to this machine)
   --no-ollama        never offer to install Ollama
   --no-service       do not install a login service; run in the foreground
   --register         run \`cusp-node register\` without asking   (--no-register: skip it)
@@ -46,7 +47,7 @@ Options:
 `;
 
 export function parseQuickstartArgs(argv: string[], env: NodeJS.ProcessEnv = process.env): QuickstartOptions | { help: true } {
-  const o: QuickstartOptions = { yes: false, ollama: true, service: true, waitSecs: 90, gateway: env.CUSP_GATEWAY_URL || undefined };
+  const o: QuickstartOptions = { yes: false, ollama: true, service: true, waitSecs: 90, gateway: gatewayFromEnv(env) };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     const val = () => {
@@ -56,8 +57,8 @@ export function parseQuickstartArgs(argv: string[], env: NodeJS.ProcessEnv = pro
     };
     if (a === "-h" || a === "--help") return { help: true };
     else if (a === "-y" || a === "--yes") o.yes = true;
-    else if (a === "--gateway") o.gateway = val();
-    else if (a === "--engine") o.engine = val();
+    else if (a === "--api" || a === "--gateway") o.gateway = val();
+    else if (a === "--engine" || a === "--engine-url") o.engine = val();
     else if (a === "--model") o.model = val();
     else if (a === "--no-ollama") o.ollama = false;
     else if (a === "--no-service" || a === "--foreground") o.service = false;
@@ -78,13 +79,9 @@ export function httpBase(gateway: string): string {
     .replace(/\/+$/, "");
 }
 
-/** What `cusp-node status --json` reports that quickstart needs. Field names follow node/src (lane N1). */
-export interface NodeStatus {
-  signer?: string;
-  provider?: string;
-  gateway?: string;
-  connection?: string;
-  status?: string;
+/** node/src/engines/types.ts names. */
+export function engineKind(e: FoundEngine["engine"]): string {
+  return e === "openai" ? "openai-compatible" : e;
 }
 
 export interface GatewayView {
@@ -118,14 +115,18 @@ export interface QuickstartDeps {
   ui: Ui;
   fetch: Fetch;
   cli: NodeCli;
+  home: string;
   detect: () => Promise<Hardware>;
   engines: () => Promise<FoundEngine[]>;
-  /** Overridable for tests: the Ollama steps and service install. */
+  /** Identify the engine at an operator-given URL (default: probe its APIs). */
+  identify?: (url: string) => Promise<FoundEngine | null>;
+  /** Reads config.json and the receipt key after init (overridable for tests). */
+  identity?: (home: string) => NodeIdentity;
   ollama?: {
     installed: () => Promise<boolean>;
     install: (h: Hardware) => Promise<boolean>;
     start: () => Promise<boolean>;
-    pull: (tag: string) => Promise<void>;
+    pull: (name: string) => Promise<void>;
   };
   service?: { kind: () => Promise<ServiceKind>; install: (env: Record<string, string>) => Promise<{ ok: boolean; detail: string }> };
   /** Run `cusp-node start` in the foreground; resolves when it exits. */
@@ -153,18 +154,19 @@ function defaultOllama(ui: Ui, fetchFn: Fetch, home: string): NonNullable<Quicks
       return true;
     },
     start: () => startOllama(join(home, "logs"), fetchFn),
-    pull: async (tag) => {
-      let lastLine = "";
+    pull: async (name) => {
+      let lastKey = "";
       let lastAt = 0;
       await pullModel(
-        tag,
+        name,
         (p) => {
           const line = formatProgress(p);
+          const key = line.split("  ")[0];
           const now = Date.now();
           // One line per status change, and at most one progress line every 5 s, so logs stay readable.
-          if (line.split("  ")[0] !== lastLine.split("  ")[0] || now - lastAt > 5_000) {
+          if (key !== lastKey || now - lastAt > 5_000) {
             ui.say(`    ${line}`);
-            lastLine = line;
+            lastKey = key;
             lastAt = now;
           }
         },
@@ -174,19 +176,13 @@ function defaultOllama(ui: Ui, fetchFn: Fetch, home: string): NonNullable<Quicks
   };
 }
 
-/** Pick an engine model for a CUSP model on Ollama: the catalogue tag, or the first pulled tag of the same family. */
-function ollamaTagFor(m: CatalogModel, pulled: string[]): string | null {
-  const exact = pulled.find((t) => t === m.ollama || t === `${m.ollama}:latest`);
-  return exact ?? null;
-}
-
 export async function quickstart(opts: QuickstartOptions, deps: QuickstartDeps): Promise<QuickstartResult> {
-  const { ui, cli } = deps;
-  const home = cuspHome({ ...process.env, ...cli.env });
+  const { ui, cli, home } = deps;
   const ollama = deps.ollama ?? defaultOllama(ui, deps.fetch, home);
+  const identity = deps.identity ?? readIdentity;
   const res: QuickstartResult = { code: 1, connected: false };
 
-  ui.say("CUSP provider node quickstart (devnet: test USDC only, no real money)");
+  ui.say("CUSP provider node quickstart (Solana devnet: test USDC only, no real money)");
 
   ui.step("1/6 This machine");
   const hw = await deps.detect();
@@ -198,54 +194,60 @@ export async function quickstart(opts: QuickstartOptions, deps: QuickstartDeps):
   }
 
   ui.step("2/6 Inference engine");
-  let engineUrl = opts.engine;
-  let engineName = "openai";
-  let engineModel: string | undefined;
-  let cuspModel: CatalogModel | undefined = opts.model ? findModel(opts.model) : undefined;
-  if (opts.model && !cuspModel) ui.warn(`${opts.model} is not in the installer's catalogue; init will map it from the engine's model list`);
-
-  if (!engineUrl) {
+  let cuspModel: CatalogModel | undefined;
+  if (opts.model) {
+    cuspModel = findModel(opts.model);
+    if (!cuspModel) ui.warn(`${opts.model} is not in the catalogue; init will try to map the engine's models itself`);
+  }
+  let engine: FoundEngine | null = null;
+  if (opts.engine) {
+    const url = opts.engine.replace(/\/+$/, "").replace(/\/v1$/, "");
+    engine = (await (deps.identify ?? ((u: string) => identifyEngine(deps.fetch, u)))(url)) ?? null;
+    if (!engine) {
+      ui.warn(`nothing answers at ${url}/v1/models; start the engine and run quickstart again`);
+      return res;
+    }
+    ui.ok(`${engine.engine} at ${engine.url}: ${engine.models.join(", ") || "no models yet"}`);
+  } else {
     const found = (await deps.engines()).filter((e) => e.models.length > 0 || e.engine === "ollama");
     if (found.length) {
-      const choice = await ui.choose<FoundEngine | null>(
+      engine = await ui.choose<FoundEngine | null>(
         "Found a running engine. Serve from it?",
-        [...found.map((e) => ({ label: `${e.engine} at ${e.url}${e.version ? ` (v${e.version})` : ""}: ${e.models.length ? e.models.slice(0, 4).join(", ") : "no models yet"}`, value: e })), { label: "No, set up Ollama instead", value: null }],
+        [
+          ...found.map((e) => ({ label: `${e.engine} at ${e.url}${e.version ? ` (v${e.version})` : ""}: ${e.models.length ? e.models.slice(0, 4).join(", ") : "no models yet"}`, value: e })),
+          { label: "No, set up Ollama instead", value: null },
+        ],
         0,
       );
-      if (choice) {
-        engineUrl = choice.url;
-        engineName = choice.engine;
-        if (choice.engine !== "ollama") engineModel = choice.models[0];
-      }
     }
   }
-  if (engineUrl && !engineModel && engineName !== "ollama") {
-    const found = await deps.engines();
-    engineModel = found.find((e) => e.url === engineUrl)?.models[0];
-  }
 
-  if (!engineUrl || engineName === "ollama") {
+  const ollamaPath = !engine || engine.engine === "ollama";
+  if (ollamaPath) {
     const rec = recommend(hw);
     if (rec?.engine === "vllm" && !opts.model) {
       ui.ok(rec.why);
-      ui.say("    For vLLM, the Docker setup is the supported path: see docs/node/docker.md (compose.nvidia.yml).");
-      ui.say("    Quickstart continues with Ollama, which also works on this GPU.");
+      ui.say("    vLLM runs best from the Docker setup: docs/node/docker.md (compose.nvidia.yml). Quickstart continues with Ollama, which also uses this GPU.");
     }
     const options = fitting(hw, "ollama");
-    if (!options.length && !cuspModel) {
-      ui.warn(`This machine has ${Math.floor(hw.modelMemoryMiB / 1024)} GB for a model; the smallest catalogue model needs ${CATALOG[0].needGiB} GB.`);
-      ui.warn("Point quickstart at a remote engine with --engine <url>, or use a larger machine.");
+    if (cuspModel && !cuspModel.ollama) {
+      ui.warn(`${cuspModel.label} has no Ollama build in the catalogue (vLLM only); see docs/node/docker.md`);
       return res;
     }
     if (!cuspModel) {
-      const ollamaRec = [...options].reverse().find((m) => m.launch) ?? options.at(-1)!;
+      if (!options.length) {
+        ui.warn(`This machine has ${Math.floor(hw.modelMemoryMiB / 1024)} GB for a model; the smallest catalogue build needs ${smallestOllamaNeed()} GB.`);
+        ui.warn("Point quickstart at a bigger machine's engine with --engine <url>, or use a larger machine.");
+        return res;
+      }
+      const def = [...options].reverse().find((m) => m.launch) ?? options.at(-1)!;
       cuspModel = await ui.choose(
         `Model to serve (${Math.floor(hw.modelMemoryMiB / 1024)} GB available for a model)`,
-        options.map((m) => ({ label: `${m.label}  ${m.id}  ${m.downloadGiB} GB download${m.launch ? "  (served at launch)" : ""}`, value: m })),
-        options.indexOf(ollamaRec),
+        options.map((m) => ({ label: `${m.label}  ${m.id}  ${m.ollama!.quantization}, about ${m.ollama!.downloadGiB} GB${m.launch ? "  (served at launch)" : ""}`, value: m })),
+        options.indexOf(def),
       );
     }
-    if (!engineUrl) {
+    if (!engine) {
       if (!(await ollama.installed())) {
         if (!opts.ollama) {
           ui.warn("No engine found and --no-ollama was given. Start an engine (Ollama, llama-server, vLLM, LM Studio) and run quickstart again.");
@@ -256,8 +258,7 @@ export async function quickstart(opts: QuickstartOptions, deps: QuickstartDeps):
           ui.warn("No Ollama installer for this system; start an engine yourself and pass --engine <url>.");
           return res;
         }
-        const go = await ui.confirm(`Ollama is not installed. Install it with ${plan.describe}`, true);
-        if (!go || !(await ollama.install(hw))) {
+        if (!(await ui.confirm(`Ollama is not installed. Install it with ${plan.describe}`, true)) || !(await ollama.install(hw))) {
           ui.warn("Ollama was not installed. Start any OpenAI-compatible engine and run quickstart again with --engine <url>.");
           return res;
         }
@@ -267,50 +268,53 @@ export async function quickstart(opts: QuickstartOptions, deps: QuickstartDeps):
         ui.warn(`Ollama did not answer at ${OLLAMA_URL}. Check \`ollama serve\` and run quickstart again.`);
         return res;
       }
-      engineUrl = OLLAMA_URL;
-      engineName = "ollama";
       ui.ok(`Ollama is running at ${OLLAMA_URL} (v${(await ollamaUp(deps.fetch)) ?? "?"})`);
+      engine = { engine: "ollama", url: OLLAMA_URL, version: null, models: [] };
     }
+    const build = cuspModel.ollama!;
     const pulled = (await deps.engines()).find((e) => e.engine === "ollama")?.models ?? [];
-    engineModel = ollamaTagFor(cuspModel, pulled) ?? undefined;
-    if (!engineModel) {
-      const go = await ui.confirm(`Download ${cuspModel.label} (${cuspModel.ollama}, about ${cuspModel.downloadGiB} GB)?`, true);
-      if (!go) {
-        ui.warn(`Pull it later with \`ollama pull ${cuspModel.ollama}\` and run quickstart again.`);
+    if (pulled.some((t) => t.toLowerCase() === build.pull.toLowerCase() || t.toLowerCase() === `${build.pull.toLowerCase()}:latest`)) {
+      ui.ok(`${build.pull} is already pulled`);
+    } else {
+      if (!(await ui.confirm(`Download ${cuspModel.label} (${build.pull}, about ${build.downloadGiB} GB)? It is the exact build the catalogue pins.`, true))) {
+        ui.warn(`Pull it later with \`ollama pull ${build.pull}\` and run quickstart again.`);
         return res;
       }
-      ui.say(`    pulling ${cuspModel.ollama} …`);
-      await ollama.pull(cuspModel.ollama);
-      engineModel = cuspModel.ollama;
-      ui.ok(`${cuspModel.ollama} is ready`);
-    } else ui.ok(`${engineModel} is already pulled`);
+      ui.say(`    pulling ${build.pull} …`);
+      await ollama.pull(build.pull);
+      ui.ok(`${build.pull} is ready`);
+    }
+    res.engine = { engine: "ollama", url: engine.url, model: build.pull };
+  } else {
+    res.engine = { engine: engine!.engine, url: engine!.url, model: engine!.models[0] ?? "" };
   }
-  res.engine = { engine: engineName, url: engineUrl!, model: engineModel ?? "" };
 
-  ui.step("3/6 Node identity and models (cusp-node init)");
-  const initArgs = ["init", "--yes", "--engine", engineUrl!];
-  if (engineModel) initArgs.push("--engine-model", engineModel);
-  if (cuspModel) initArgs.push("--model", cuspModel.id);
-  if (opts.gateway) initArgs.push("--gateway", opts.gateway);
+  ui.step("3/6 Node keys and models (cusp-node init)");
+  const before = identity(home);
+  const initArgs = ["init", "--engine-url", res.engine.url, "--engine", engineKind(res.engine.engine as FoundEngine["engine"])];
+  if (opts.gateway) initArgs.push("--api", httpBase(opts.gateway));
+  if (!ollamaPath && cuspModel && res.engine.model) initArgs.push("--map", `${res.engine.model}=${cuspModel.id}`);
+  if (before.configured) initArgs.push("--force");
   const initCode = await cli.attached(initArgs);
   if (initCode !== 0) {
-    ui.warn(`cusp-node init exited with ${initCode}. Fix what it reported and run quickstart again; your keys in ${home} are kept.`);
+    ui.warn(`cusp-node init exited with ${initCode}. Fix what it reported and run quickstart again; keys in ${home} are kept.`);
     res.code = initCode;
     return res;
   }
-  const st = parseJsonOut<NodeStatus>((await cli.captured(["status", "--json", "--offline"], 20_000)).stdout) ?? {};
-  res.signer = st.signer;
-  res.provider = st.provider;
-  res.gateway = opts.gateway ?? st.gateway;
-  if (st.signer) ui.ok(`receipt key ${st.signer}`);
-  if (st.provider) ui.ok(`provider authority ${st.provider}`);
-  ui.ok(`keys are in ${home}: back them up (\`cusp-node backup\` or the desktop app). Losing the provider key loses its stake.`);
+  const id = identity(home);
+  res.signer = id.signer ?? undefined;
+  res.provider = id.provider ?? undefined;
+  res.gateway = opts.gateway ? httpBase(opts.gateway) : (id.api ?? undefined);
+  ui.ok(`serving ${id.models.join(", ") || "no catalogue model"}`);
+  ui.ok(`keys are in ${home}. Back them up with \`cusp-node backup\` or the desktop app: losing the provider wallet loses its stake and earnings.`);
 
   ui.step("4/6 Register on devnet (optional now)");
   ui.say("    Unregistered nodes connect and get admission canaries, so you can see results before staking.");
-  ui.say("    Registering stakes 10 test USDC and posts your prices on the CUSP devnet program; then real traffic is routed.");
-  const doRegister = opts.register ?? (await ui.confirm("Register now?", false));
-  if (doRegister) {
+  ui.say("    Registering stakes 10 test USDC and posts your prices on the CUSP devnet program; then buyers' traffic is routed.");
+  const help = (await cli.captured(["help"], 10_000)).stdout;
+  if (!/\bregister\b/.test(help)) {
+    ui.ok("this cusp-node build has no `register` yet; the node runs unregistered until it does");
+  } else if (opts.register ?? (await ui.confirm("Register now?", false))) {
     const code = await cli.attached(["register"]);
     if (code === 0) ui.ok("registered");
     else ui.warn(`cusp-node register exited with ${code}; run it again later. The node still starts unregistered.`);
@@ -319,14 +323,12 @@ export async function quickstart(opts: QuickstartOptions, deps: QuickstartDeps):
   ui.step("5/6 Start the node");
   const svc = deps.service ?? {
     kind: () => serviceKind(),
-    install: (env: Record<string, string>) =>
-      installService({ bin: cli.argv[0], prefixArgs: cli.argv.slice(1), home, logDir: join(home, "logs"), env }),
+    install: (env: Record<string, string>) => installService({ bin: cli.argv[0], prefixArgs: cli.argv.slice(1), home, logDir: join(home, "logs"), env }),
   };
   const kind = opts.service ? await svc.kind() : "none";
   let foreground = false;
   if (kind !== "none" && (await ui.confirm(`Run the node as a ${kind === "launchd" ? "login item (launchd)" : "systemd user service"} so it restarts on its own?`, true))) {
-    const env: Record<string, string> = { CUSP_HOME: home, PATH: process.env.PATH ?? "/usr/bin:/bin" };
-    if (opts.gateway) env.CUSP_GATEWAY_URL = opts.gateway;
+    const env: Record<string, string> = { CUSP_NODE_HOME: home, PATH: process.env.PATH ?? "/usr/bin:/bin" };
     const r = await svc.install(env);
     if (r.ok) {
       ui.ok(r.detail);
@@ -345,7 +347,7 @@ export async function quickstart(opts: QuickstartOptions, deps: QuickstartDeps):
 
   ui.step("6/6 Connected?");
   if (!res.signer || !res.gateway) {
-    ui.warn("cusp-node status did not report the receipt key or gateway, so quickstart cannot ask the gateway. Check `cusp-node status`.");
+    ui.warn("could not read the receipt key or gateway from the node directory, so quickstart cannot ask the gateway. Check `cusp-node status`.");
     res.code = fg ? await fg : 0;
     return res;
   }
@@ -353,7 +355,7 @@ export async function quickstart(opts: QuickstartOptions, deps: QuickstartDeps):
   res.connected = !!view?.connected;
   res.gatewayStatus = view?.status ?? null;
   if (res.connected) {
-    ui.ok(`connected to ${httpBase(res.gateway)} as ${view!.status ?? "unknown status"}`);
+    ui.ok(`connected to ${res.gateway} as ${view!.status ?? "unknown status"} (receipt key ${res.signer})`);
     for (const e of view!.endpoints ?? []) ui.say(`    ${e.model}: ${e.routable ? "routable" : `not routed yet (${e.reason ?? "pending"})`}`);
     ui.say("");
     ui.say("  Next: `cusp-node status` shows requests and earnings; docs/node/README.md explains admission, scoring and payouts.");
@@ -381,7 +383,7 @@ export async function quickstartMain(argv: string[]): Promise<number> {
   }
   const ui = terminalUi({ yes: opts.yes });
   try {
-    const r = await quickstart(opts, { ui, fetch, cli: nodeCli(), detect: () => detectHardware(), engines: () => findEngines() });
+    const r = await quickstart(opts, { ui, fetch, cli: nodeCli(), home: cuspHome(), detect: () => detectHardware(), engines: () => findEngines() });
     return r.code;
   } finally {
     ui.close();

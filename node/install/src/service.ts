@@ -170,6 +170,39 @@ export async function uninstallService(r: Run = run, kind?: ServiceKind): Promis
   return { kind: k, path: null, ok: true, detail: "no service installed" };
 }
 
+/** Start or stop an installed service without removing it (the desktop app's Start and Stop). */
+export async function startService(r: Run = run, kind?: ServiceKind): Promise<ServiceResult> {
+  const k = kind ?? (await serviceKind(r));
+  if (k === "launchd") {
+    const p = launchdPath();
+    if (!existsSync(p)) return { kind: k, path: p, ok: false, detail: "no launchd agent installed (cusp-node service install)" };
+    const domain = `gui/${userInfo().uid}`;
+    // bootstrap fails when already loaded; kickstart then (re)starts it either way.
+    await r("launchctl", ["bootstrap", domain, p]);
+    const ok = (await r("launchctl", ["kickstart", `${domain}/${LAUNCHD_LABEL}`])) !== null;
+    return { kind: k, path: p, ok, detail: ok ? "started" : "launchctl kickstart failed" };
+  }
+  if (k === "systemd-user") {
+    const ok = (await r("systemctl", ["--user", "start", SYSTEMD_UNIT])) !== null;
+    return { kind: k, path: systemdPath(), ok, detail: ok ? "started" : "systemctl --user start failed" };
+  }
+  return { kind: k, path: null, ok: false, detail: "no service manager here" };
+}
+
+export async function stopService(r: Run = run, kind?: ServiceKind): Promise<ServiceResult> {
+  const k = kind ?? (await serviceKind(r));
+  if (k === "launchd") {
+    // bootout unloads until the next login or `service start`; the plist stays, so login start-up is kept.
+    await r("launchctl", ["bootout", `gui/${userInfo().uid}/${LAUNCHD_LABEL}`]);
+    return { kind: k, path: launchdPath(), ok: true, detail: "stopped" };
+  }
+  if (k === "systemd-user") {
+    const ok = (await r("systemctl", ["--user", "stop", SYSTEMD_UNIT])) !== null;
+    return { kind: k, path: systemdPath(), ok, detail: ok ? "stopped" : "systemctl --user stop failed" };
+  }
+  return { kind: k, path: null, ok: false, detail: "no service manager here" };
+}
+
 export async function serviceStatus(r: Run = run, kind?: ServiceKind): Promise<{ kind: ServiceKind; installed: boolean; running: boolean }> {
   const k = kind ?? (await serviceKind(r));
   if (k === "launchd") {

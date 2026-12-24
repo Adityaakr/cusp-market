@@ -8,17 +8,19 @@ import { join, resolve } from "node:path";
 import { findEngines } from "./engines";
 import { describeHardware, detectHardware } from "./hardware";
 import { recommend } from "./models";
-import { cuspHome, nodeCli, parseJsonOut } from "./nodecli";
-import { gatewayView, quickstartMain, type NodeStatus } from "./quickstart";
-import { installService, serviceStatus, uninstallService } from "./service";
+import { cuspHome, gatewayFromEnv, nodeCli, readIdentity } from "./nodecli";
+import { gatewayView, quickstartMain } from "./quickstart";
+import { installService, serviceStatus, startService, stopService, uninstallService } from "./service";
+import { fitting } from "./models";
 
-export const INSTALL_COMMANDS = ["quickstart", "service", "doctor", "backup"] as const;
+export const INSTALL_COMMANDS = ["quickstart", "service", "doctor", "backup", "engines"] as const;
 export type InstallCommand = (typeof INSTALL_COMMANDS)[number];
 
 export const INSTALL_HELP = `  quickstart           set up an engine, init, optionally register, start, and wait until connected
-  service <install|uninstall|status>   run the node at login (launchd on macOS, systemd --user on Linux)
+  service <install|uninstall|start|stop|status>   run the node at login (launchd on macOS, systemd --user on Linux)
   doctor               check this machine, engines, the service and the gateway connection
   backup [--out dir]   copy the node's keys to a folder you choose (keep it offline)
+  engines [--json]     running engines and their models, and the catalogue models that fit this machine
 `;
 
 export function isInstallCommand(c: string | undefined): c is InstallCommand {
@@ -30,8 +32,7 @@ async function service(args: string[]): Promise<number> {
   const cli = nodeCli();
   const home = cuspHome();
   if (sub === "install") {
-    const env: Record<string, string> = { CUSP_HOME: home, PATH: process.env.PATH ?? "/usr/bin:/bin" };
-    if (process.env.CUSP_GATEWAY_URL) env.CUSP_GATEWAY_URL = process.env.CUSP_GATEWAY_URL;
+    const env: Record<string, string> = { CUSP_NODE_HOME: home, PATH: process.env.PATH ?? "/usr/bin:/bin" };
     const r = await installService({ bin: cli.argv[0], prefixArgs: cli.argv.slice(1), home, logDir: join(home, "logs"), env });
     console.log(r.detail);
     return r.ok ? 0 : 1;
@@ -41,12 +42,17 @@ async function service(args: string[]): Promise<number> {
     console.log(r.detail);
     return 0;
   }
+  if (sub === "start" || sub === "stop") {
+    const r = sub === "start" ? await startService() : await stopService();
+    console.log(r.detail);
+    return r.ok ? 0 : 1;
+  }
   if (sub === "status") {
     const s = await serviceStatus();
     console.log(JSON.stringify(s));
     return 0;
   }
-  console.error("usage: cusp-node service <install|uninstall|status>");
+  console.error("usage: cusp-node service <install|uninstall|start|stop|status>");
   return 2;
 }
 
@@ -96,15 +102,35 @@ async function doctor(): Promise<number> {
   line(engines.length > 0, engines.length ? `engines: ${engines.map((e) => `${e.engine}@${e.url} [${e.models.join(", ") || "no models"}]`).join("; ")}` : "no engine on the default ports (ollama 11434, llama-server 8080, vLLM 8000, SGLang 30000, LM Studio 1234)");
   const svc = await serviceStatus();
   line(svc.kind === "none" || svc.installed, `service: ${svc.kind}${svc.kind === "none" ? " (run cusp-node start yourself)" : `, installed=${svc.installed}, running=${svc.running}`}`);
-  const cli = nodeCli();
-  const st = parseJsonOut<NodeStatus>((await cli.captured(["status", "--json", "--offline"], 20_000)).stdout);
-  line(!!st?.signer, st?.signer ? `node key ${st.signer}` : "cusp-node status --json gave no receipt key (run cusp-node init)");
-  const gw = process.env.CUSP_GATEWAY_URL ?? st?.gateway;
-  if (st?.signer && gw) {
-    const v = await gatewayView(fetch, gw, st.signer);
+  const id = readIdentity(cuspHome());
+  line(id.configured && !!id.signer, id.configured ? `node ${cuspHome()}: receipt key ${id.signer}, provider ${id.provider}, models ${id.models.join(", ") || "none"}` : `no node set up in ${cuspHome()} (run cusp-node quickstart)`);
+  const gw = gatewayFromEnv() ?? id.api;
+  if (id.signer && gw) {
+    const v = await gatewayView(fetch, gw, id.signer);
     line(!!v?.connected, v ? `gateway ${gw}: connected=${v.connected} status=${v.status}` : `gateway ${gw} unreachable`);
   }
   return bad ? 1 : 0;
+}
+
+/** Machine-readable view for the desktop app's model picker. */
+async function engines(args: string[]): Promise<number> {
+  const hw = await detectHardware();
+  const found = await findEngines();
+  const rec = recommend(hw);
+  const view = {
+    hardware: { summary: describeHardware(hw), gpuClass: hw.gpuClass, modelMemoryMiB: hw.modelMemoryMiB },
+    engines: found,
+    recommended: rec ? { id: rec.model.id, engine: rec.engine, pull: rec.model.ollama?.pull ?? null, why: rec.why } : null,
+    catalog: fitting(hw).map((m) => ({ id: m.id, label: m.label, pull: m.ollama!.pull, downloadGiB: m.ollama!.downloadGiB, launch: m.launch })),
+  };
+  if (args.includes("--json")) console.log(JSON.stringify(view));
+  else {
+    console.log(view.hardware.summary);
+    for (const e of found) console.log(`${e.engine} at ${e.url}: ${e.models.join(", ") || "no models"}`);
+    if (!found.length) console.log("no engine running on the default ports");
+    if (rec) console.log(`recommended: ${rec.model.id} (${rec.why})`);
+  }
+  return 0;
 }
 
 export async function runInstallCommand(cmd: InstallCommand, args: string[]): Promise<number> {
@@ -117,5 +143,7 @@ export async function runInstallCommand(cmd: InstallCommand, args: string[]): Pr
       return doctor();
     case "backup":
       return backup(args);
+    case "engines":
+      return engines(args);
   }
 }
