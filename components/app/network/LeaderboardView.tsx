@@ -1,0 +1,118 @@
+"use client";
+
+/** Leaderboard: every provider ranked by score (reliability, passed checks, speed), with what they serve. */
+import Link from "next/link";
+import { useMemo, useState } from "react";
+import { addr, num, score } from "@/lib/cusp/format";
+import { useQuery } from "../api";
+import { Empty, ErrorNote, Input, Meter, PageHeader, Panel, Segmented, Skeleton, SourceTag, StatusTag, ui } from "../ui";
+import pages from "../pages.module.css";
+
+type Filter = "all" | "online";
+
+export function LeaderboardView() {
+  const providers = useQuery((a) => a.providers(), [], { refreshMs: 30_000 });
+  const [q, setQ] = useState("");
+  const [filter, setFilter] = useState<Filter>("all");
+
+  const rows = useMemo(() => {
+    const s = q.trim().toLowerCase();
+    return [...(providers.data ?? [])]
+      .filter((p) => (filter === "online" ? p.connected : true))
+      .filter((p) => !s || `${p.name} ${p.provider} ${p.models.join(" ")}`.toLowerCase().includes(s))
+      .sort((a, b) => Number(b.connected) - Number(a.connected) || b.score_bps - a.score_bps);
+  }, [providers.data, q, filter]);
+
+  return (
+    <>
+      <PageHeader
+        eyebrow="network"
+        title="Leaderboard"
+        tag={<SourceTag source={providers.source} />}
+        description="Every provider on the network, ranked by score: how reliably it answers, how its checks went, and how fast it is. Routing prefers higher scores within your price limit."
+      />
+      <section className={pages.section}>
+        <Panel
+          title={providers.data ? `${num(rows.length)} ${rows.length === 1 ? "provider" : "providers"}` : "Providers"}
+          actions={
+            <span style={{ display: "inline-flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+              <Input placeholder="Search name, address or model" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search providers" />
+              <Segmented
+                label="Provider filter"
+                value={filter}
+                onChange={setFilter}
+                options={[
+                  { value: "all", label: "All" },
+                  { value: "online", label: "Online now" },
+                ]}
+              />
+            </span>
+          }
+          flush
+        >
+          {providers.error ? (
+            <div style={{ padding: 16 }}>
+              <ErrorNote error={providers.error} onRetry={providers.reload} />
+            </div>
+          ) : !providers.data ? (
+            <div style={{ padding: 16, display: "grid", gap: 10 }}>
+              {[0, 1, 2].map((i) => (
+                <Skeleton key={i} h={18} />
+              ))}
+            </div>
+          ) : rows.length === 0 ? (
+            <div style={{ padding: 16 }}>
+              <Empty title={q ? `No provider matches “${q}”` : "No providers online"}>{q ? "Try a model id or part of an address." : "Switch to All to see providers that are offline right now."}</Empty>
+            </div>
+          ) : (
+            <div className={ui.tableWrap}>
+              <table className={ui.table}>
+                <thead>
+                  <tr>
+                    <th className={ui.num}>#</th>
+                    <th>Provider</th>
+                    <th>Status</th>
+                    <th>Models</th>
+                    <th className={ui.num}>Nodes</th>
+                    <th style={{ minWidth: 180 }}>Score</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {rows.map((p, i) => (
+                    <tr key={p.provider}>
+                      <td className={ui.num}>{i + 1}</td>
+                      <td>
+                        <Link className={ui.rowLink} href={`/app/providers/${p.provider}`}>
+                          <span className={ui.cellStack}>
+                            <span>{p.name}</span>
+                            <span className={ui.cellSub}>
+                              <span className={ui.mono}>{addr(p.provider, 4)}</span> · {p.operator === "cusp" ? "run by CUSP" : "independent"}
+                            </span>
+                          </span>
+                        </Link>
+                      </td>
+                      <td>
+                        <StatusTag status={p.connected ? (p.status === "active" ? "active" : "probation") : "suspended"} label={p.connected ? p.status : "offline"} />
+                      </td>
+                      <td className={ui.muted}>{p.models.length ? p.models.join(", ") : "—"}</td>
+                      <td className={ui.num}>{p.nodes}</td>
+                      <td>
+                        <span style={{ display: "grid", gridTemplateColumns: "48px minmax(0, 1fr)", gap: 10, alignItems: "center" }}>
+                          <span className={ui.mono}>{score(p.score_bps)}</span>
+                          <Meter value={p.score_bps} max={10_000} label={`Score ${score(p.score_bps)} of 100`} />
+                        </span>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </Panel>
+        <p className={pages.fine} style={{ marginTop: 12 }}>
+          Scores are out of 100. Every provider starts at 50; the verifier's scoring moves it from there.
+        </p>
+      </section>
+    </>
+  );
+}

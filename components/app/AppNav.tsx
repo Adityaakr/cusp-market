@@ -52,7 +52,7 @@ const ACCOUNT: NavLink[] = [
 ];
 
 /** Pages that exist in this build; links to the rest are left out until they land. */
-const BUILT = new Set(["/app", "/app/playground", "/app/models", "/app/settings", "/app/provider", "/app/provider/nodes", "/app/provider/earnings", "/app/keys", "/app/credits", "/app/activity"]);
+const BUILT = new Set(["/app", "/app/playground", "/app/models", "/app/settings", "/app/provider", "/app/provider/nodes", "/app/provider/earnings", "/app/keys", "/app/credits", "/app/activity", "/app/leaderboard"]);
 
 const groupsFor = (mode: Mode) =>
   [
@@ -73,7 +73,12 @@ function modeOf(pathname: string): Mode {
 
 function Crumbs({ pathname }: { pathname: string }) {
   const section = allLinks.find((l) => isActive(pathname, l));
-  const deeper = section && pathname !== section.href ? decodeURIComponent(pathname.slice(section.href.length + 1)) : null;
+  // Below a section: the rest of the path under the section's own link, or the last segment when the section
+  // matches another prefix (Leaderboard also covers /app/providers/<id>).
+  const deeper =
+    section && pathname !== section.href
+      ? decodeURIComponent(pathname.startsWith(`${section.href}/`) ? pathname.slice(section.href.length + 1) : (pathname.split("/").pop() ?? ""))
+      : null;
   return (
     <ol className={styles.crumbs} aria-label="You are here">
       <li>
