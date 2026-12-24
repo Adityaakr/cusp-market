@@ -206,7 +206,8 @@ Prometheus `/metrics` every 10 seconds:
 - requests waiting inside the engine;
 - KV cache in use, from 0 to 1.
 
-Status frames carry these as an unsigned `stats` object. When they change, the node sends a fresh status, so the
+Status frames carry these as the unsigned `StatusFrame.stats`, sent when the engine reports both counts (current
+llama.cpp builds report no KV figure, so `kvUsage` is null). When they change, the node sends a fresh status, so the
 gateway can steer away from a full cache or a growing queue. Ollama, LM Studio and mlx_lm export no metrics, so they
 send no stats.
 

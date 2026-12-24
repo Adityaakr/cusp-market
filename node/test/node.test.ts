@@ -2,6 +2,8 @@
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 
+import type { StatusFrame } from "@cusp/sdk/node-protocol";
+
 import type { NodeConfig } from "../src/config";
 import { generateKey, type KeyFile } from "../src/keys";
 import { runNode, type RunningNode } from "../src/runner";
@@ -369,8 +371,8 @@ test("status frames carry the engine's own load gauges (unsigned stats) from its
   const n = runNode({ config: config(g.url, e.url, provider), receiptKey: key, home: null, initialBackoffMs: 100, engineCheckMs: 200, engineStatsMs: 100 });
   try {
     await g.waitConnected();
-    await until(() => g.statusFrames.some((f) => "stats" in f), 5000, "a status frame with stats");
-    const st = (g.statusFrames.find((f) => "stats" in f) as unknown as { stats: { running: number; waiting: number; kvUsage: number } }).stats;
+    await until(() => g.statusFrames.some((f) => f.t === "status" && !!f.stats), 5000, "a status frame with stats");
+    const st = (g.statusFrames.find((f) => f.t === "status" && !!f.stats) as StatusFrame).stats!;
     assert.equal(st.waiting, 0);
     assert.equal(st.kvUsage, 0.25);
     assert.equal(n.state().engineStats?.kvUsage, 0.25);

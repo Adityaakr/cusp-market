@@ -1,7 +1,7 @@
 /** `cusp-node start`: wires the gateway link, the request server, vouchers and live status together. */
 import type { Server } from "node:http";
 
-import { makeHello, type NodeInfo, type NodeLoad, type NodeToGatewayFrame } from "@cusp/sdk/node-protocol";
+import { makeHello, type NodeInfo, type NodeLoad, type NodeStats, type NodeToGatewayFrame } from "@cusp/sdk/node-protocol";
 
 import { pullAdmission, summarize } from "./admission";
 import { announcedModels, connectUrl, engineUrls, type NodeConfig } from "./config";
@@ -138,9 +138,10 @@ export function runNode(o: RunOptions): RunningNode {
     const go = () => {
       statusTimer = null;
       lastStatusSent = Date.now();
-      const stats = engineStats && Date.now() - engineStats.at < 3 * statsEvery ? { stats: engineStats } : {};
-      // `stats` is an unsigned extension of the status frame: the engine's own load gauges, for routing.
-      const f = { t: "status", inflight: server.count, capacity: server.draining ? 0 : server.effectiveCapacity, ...(withModels ? { models: server.draining ? [] : info().models, load: load() } : {}), ...stats } as NodeToGatewayFrame;
+      // The engine's own load gauges (unsigned, for routing): only fresh ones, and only when it reports both counts.
+      const es = engineStats && Date.now() - engineStats.at < 3 * statsEvery && engineStats.running !== null && engineStats.waiting !== null ? engineStats : null;
+      const stats: { stats?: NodeStats } = es ? { stats: { running: es.running!, waiting: es.waiting!, kvUsage: es.kvUsage, at: es.at } } : {};
+      const f: NodeToGatewayFrame = { t: "status", inflight: server.count, capacity: server.draining ? 0 : server.effectiveCapacity, ...(withModels ? { models: server.draining ? [] : info().models, load: load() } : {}), ...stats };
       link.send(f);
     };
     if (withModels) return go();
