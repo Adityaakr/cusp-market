@@ -10,7 +10,7 @@ use anchor_spl::token::{Mint, Token, TokenAccount};
 
 use crate::{
     error::CuspError,
-    events::{AdminAccepted, AdminProposed, ConfigUpdated, PauseSet, Role, RoleSet},
+    events::{AdminAccepted, AdminProposed, ConfigUpdated, PauseSet, Role, RoleSet, UsdcMintSet},
     instructions::shared::check_usdc_mint,
     state::*,
 };
@@ -113,6 +113,36 @@ pub fn handle_init_config(ctx: Context<InitConfig>, admin: Pubkey, roles: Roles,
     pool.bump = ctx.bumps.pool;
     pool.vault_bump = ctx.bumps.pool_vault;
     emit!(ConfigUpdated { admin });
+    Ok(())
+}
+
+#[derive(Accounts)]
+pub struct SetUsdcMint<'info> {
+    #[account(mut)]
+    pub admin: Signer<'info>,
+    #[account(mut, seeds = [Config::SEED], bump = config.bump, has_one = admin @ CuspError::NotAdmin)]
+    pub config: Box<Account<'info, Config>>,
+    pub usdc_mint: Box<Account<'info, Mint>>,
+    #[account(mut, seeds = [OpenWeightsPool::SEED], bump = pool.bump)]
+    pub pool: Box<Account<'info, OpenWeightsPool>>,
+    /// The pool's vault for the new mint, at `["pool_usdc", mint]` (the first mint's vault is `["pool_usdc"]`).
+    #[account(init_if_needed, payer = admin, seeds = [OpenWeightsPool::VAULT_SEED, usdc_mint.key().as_ref()], bump, token::mint = usdc_mint, token::authority = pool, token::token_program = token_program)]
+    pub pool_vault: Box<Account<'info, TokenAccount>>,
+    pub token_program: Program<'info, Token>,
+    pub system_program: Program<'info, System>,
+}
+
+/// Switches the settlement mint, for a deployment initialized with the wrong one (a devnet test mint, say). Allowed
+/// only while the program holds nothing in the old mint: no provider stake, no model vault, no pool money.
+pub fn handle_set_usdc_mint(ctx: Context<SetUsdcMint>) -> Result<()> {
+    let c = &mut ctx.accounts.config;
+    let pool = &mut ctx.accounts.pool;
+    require!(c.providers == 0 && c.models == 0 && pool.received == 0 && pool.paid == 0, CuspError::MintInUse);
+    check_usdc_mint(&ctx.accounts.usdc_mint.key(), ctx.accounts.usdc_mint.decimals)?;
+    c.usdc_mint = ctx.accounts.usdc_mint.key();
+    pool.vault = ctx.accounts.pool_vault.key();
+    pool.vault_bump = ctx.bumps.pool_vault;
+    emit!(UsdcMintSet { mint: c.usdc_mint, pool_vault: pool.vault, by: ctx.accounts.admin.key() });
     Ok(())
 }
 

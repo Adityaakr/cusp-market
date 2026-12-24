@@ -347,7 +347,7 @@ impl Env {
         Prov { kp, rkey }
     }
 
-    // Instruction builders, one per instruction. Every instruction carries the event-CPI accounts.
+    // Instruction builders, one per instruction.
 
     pub fn ix<A: ToAccountMetas>(&self, data: Vec<u8>, accounts: A) -> Instruction {
         Instruction::new_with_bytes(cusp::id(), &data, accounts.to_account_metas(None))
@@ -371,6 +371,21 @@ impl Env {
 
     fn admin_only(&self, admin: &Pubkey) -> cusp::accounts::AdminOnly {
         cusp::accounts::AdminOnly { admin: *admin, config: self.config }
+    }
+
+    pub fn ix_set_usdc_mint(&self, admin: &Pubkey, mint: Pubkey) -> Instruction {
+        self.ix(
+            cusp::instruction::SetUsdcMint {}.data(),
+            cusp::accounts::SetUsdcMint {
+                admin: *admin,
+                config: self.config,
+                usdc_mint: mint,
+                pool: self.pool,
+                pool_vault: pda(&[b"pool_usdc", mint.as_ref()]),
+                token_program: token_program(),
+                system_program: solana_sdk_ids::system_program::ID,
+            },
+        )
     }
 
     pub fn ix_update_config(&self, admin: &Pubkey, params: ConfigParams) -> Instruction {

@@ -20,6 +20,13 @@ pub struct ConfigUpdated {
 }
 
 #[event]
+pub struct UsdcMintSet {
+    pub mint: Pubkey,
+    pub pool_vault: Pubkey,
+    pub by: Pubkey,
+}
+
+#[event]
 pub struct RoleSet {
     pub role: Role,
     pub slot: u8,

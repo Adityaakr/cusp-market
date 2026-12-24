@@ -38,7 +38,7 @@ formula, leaf bytes, Merkle roots and proofs against the vectors the verifier ge
 (`verifier/test/score-vectors.json`), and posts those proofs to the program.
 
 The release profile builds for size (`opt-level = "z"`), because program rent is paid per byte. The program is
-about 460 KB.
+about 480 KB.
 
 ## Accounts
 
@@ -48,7 +48,7 @@ A provider is identified by its **authority**, the wallet that registered it, in
 | Account | Seeds | Holds |
 |---|---|---|
 | `Config` | `"config"` | Admin, pending admin, roles (operator, three attestor slots, claim verifier, pauser), USDC mint, `fee_bps`, `dev_share_bps`, `max_royalty_bps`, `min_stake`, `unbonding_secs`, `claim_window_secs`, `unclaimed_sweep_secs`, paused, counters |
-| `OpenWeightsPool` | `"pool"`, USDC at `"pool_usdc"` | Unclaimed developer funds swept in, and what was paid out |
+| `OpenWeightsPool` | `"pool"`, USDC at `"pool_usdc"` (`"pool_usdc", mint` after `set_usdc_mint`) | Unclaimed developer funds swept in, and what was paid out |
 | `ModelEntry` | `"model", manifest_root` | Slug, Hugging Face repo and commit, weights root, licence class, quantization, base manifest, the claim |
 | `DevVault` | `"devvault", manifest_root`, USDC at `"devvault_usdc", manifest_root` | Accrued, withdrawn, swept, an accrual ring for the sweep, last funded epochs |
 | `Provider` | `"provider", authority`, stake at `"stake", authority` | Name, node manifest URI and hash, status and reason, stake, unbonding, 8004 asset, leg-2 channel |
@@ -66,6 +66,7 @@ Vaults are SPL token accounts owned by their PDA, so only the program moves thei
 | Governance | `init_config` | the program's upgrade authority | Also creates the pool. Reads the ProgramData account by hand |
 | | `update_config`, `set_role`, `propose_admin` | admin | `set_role` takes a slot (0 to 2) for attestors |
 | | `accept_admin` | the proposed admin | Two-step handover |
+| | `set_usdc_mint` | admin | Only while no provider, model or pool money exists. Opens the pool vault for the new mint |
 | | `set_paused` | admin or pauser to pause; admin to unpause | |
 | Models | `register_model` | anyone (pays rent) | Opens the model's developer vault at the same time |
 | | `correct_model` | claim verifier | Rewrites slug, repo, commit, licence, quantization or base of a squatted entry; never the root, vault or claim |
@@ -128,6 +129,7 @@ It is not part of the deployed program.
 | `unbonding_secs` | 7 days | 14 days |
 | `claim_window_secs` | 7 days | 14 days |
 | `unclaimed_sweep_secs` | 30 days | 12 months |
+| settlement mint | CUSP test USDC `2Q1KG8qHz6xvzxcLCERcSRpUUKbnTnyLZmprzfXEYNum` | Circle USDC |
 
 ## Keys
 

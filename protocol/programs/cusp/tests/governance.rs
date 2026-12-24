@@ -132,3 +132,32 @@ fn pause_semantics() {
     let ix = env.ix_register_provider(&newcomer.pubkey(), "late", "", 10 * USDC);
     env.exec(&newcomer, ix).unwrap();
 }
+
+#[test]
+fn the_settlement_mint_switches_only_while_nothing_uses_it() {
+    let mut env = Env::new();
+    let test_usdc = env.create_mint(6);
+    let stranger = env.wallet(0);
+    let ix = env.ix_set_usdc_mint(&stranger.pubkey(), test_usdc);
+    expect_err(env.exec(&stranger, ix), "NotAdmin");
+    let seven = env.create_mint(7);
+    let admin = env.admin.insecure_clone();
+    let ix = env.ix_set_usdc_mint(&admin.pubkey(), seven);
+    expect_err(env.exec(&admin, ix), "InvalidMint");
+
+    let ix = env.ix_set_usdc_mint(&admin.pubkey(), test_usdc);
+    env.exec(&admin, ix).unwrap();
+    let vault = pda(&[b"pool_usdc", test_usdc.as_ref()]);
+    assert_eq!(env.config_account().usdc_mint, test_usdc);
+    assert_eq!(env.load::<OpenWeightsPool>(&env.pool).vault, vault);
+
+    // Stake now moves in the new mint; after that the mint is locked.
+    env.usdc = test_usdc;
+    env.pool_vault = vault;
+    let p = env.provider_with_stake(10);
+    assert_eq!(env.load::<Provider>(&pda(&[b"provider", p.kp.pubkey().as_ref()])).stake, 10 * USDC);
+    let other = env.create_mint(6);
+    let ix = env.ix_set_usdc_mint(&admin.pubkey(), other);
+    expect_err(env.exec(&admin, ix), "MintInUse");
+}
+

@@ -85,6 +85,10 @@ pub mod cusp {
         instructions::config::handle_accept_admin(ctx)
     }
 
+    pub fn set_usdc_mint(ctx: Context<SetUsdcMint>) -> Result<()> {
+        instructions::config::handle_set_usdc_mint(ctx)
+    }
+
     pub fn set_paused(ctx: Context<SetPaused>, paused: bool) -> Result<()> {
         instructions::config::handle_set_paused(ctx, paused)
     }

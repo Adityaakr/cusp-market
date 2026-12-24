@@ -378,6 +378,10 @@ Mainnet will use 100 USDC, 14 days, 14 days and 12 months.
 - Pause stops everything that brings in money, identities or claims; unstaking, closing offers, removing keys,
   status changes, anchors and score posts keep working.
 - Events are Anchor log events (`emit!`), not self-CPI.
+- `set_usdc_mint` (admin) switches the settlement mint while no provider, model or pool money exists; the new pool
+  vault is `["pool_usdc", mint]` and `OpenWeightsPool.vault` points at it. Devnet settles in CUSP's test USDC
+  (`2Q1KG8qHz6xvzxcLCERcSRpUUKbnTnyLZmprzfXEYNum`, minted by the CUSP owner key); Circle's USDC stays the default
+  and the mainnet mint.
 
 ## 9. Score
 

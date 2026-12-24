@@ -18,6 +18,8 @@ pub enum CuspError {
     ZeroAmount,
     #[msg("Account does not match the expected one")]
     WrongAccount,
+    #[msg("The settlement mint can change only before any provider, model or pool money exists")]
+    MintInUse,
     #[msg("The settlement mint must have 6 decimals and match the config")]
     InvalidMint,
     #[msg("Only the program's upgrade authority can initialize the config")]
