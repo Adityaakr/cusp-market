@@ -14,7 +14,8 @@ permissions:
 
 concurrency:
   group: bench-${{ github.ref }}
-  cancel-in-progress: true
+  # On main, let the running one finish: pushes come faster than a run takes, and cancelling would leave none complete.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   unit:
