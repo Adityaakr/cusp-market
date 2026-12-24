@@ -20,7 +20,10 @@
   ],
   "d1_databases": [{ "binding": "DB", "database_name": "cusp-api", "database_id": "2ef68e81-db1b-4052-9629-b7d18bea951c", "migrations_dir": "migrations" }],
   "ai": { "binding": "AI" },
-  "ratelimits": [{ "name": "RATE_LIMITER", "namespace_id": "1001", "simple": { "limit": 120, "period": 60 } }],
+  "ratelimits": [
+    { "name": "RATE_LIMITER", "namespace_id": "1001", "simple": { "limit": 120, "period": 60 } },
+    { "name": "IP_LIMITER", "namespace_id": "1002", "simple": { "limit": 300, "period": 60 } }
+  ],
   "triggers": { "crons": ["*/5 * * * *"] },
   "vars": {
     "CLUSTER": "devnet",

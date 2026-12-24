@@ -17,6 +17,14 @@ export interface Env {
   AI?: Ai;
   /** Hex 32-byte ed25519 seed the Workers AI house node signs receipts with. Secret. */
   HOUSE_AI_KEY?: string;
+  /** Tokens a day the Workers AI house node may serve (default 300000, inside the free allowance). */
+  HOUSE_AI_DAILY_TOKENS?: string;
+  /** Per-IP limit across the API, and per-IP sign-ups (Workers rate-limit bindings). */
+  IP_LIMITER?: RateLimit;
+  /** New accounts per network (hashed IP) per day that receive starter credits (default 3). */
+  STARTER_PER_IP_PER_DAY?: string;
+  /** Spend cap per account per day, micro-USDC (default 1000000). */
+  DAILY_SPEND_CAP_MICRO?: string;
   /** Hex 32-byte ed25519 seed: countersignatures (and leg-2 vouchers until lane M splits the router key). Secret. */
   GATEWAY_KEY: string;
   /** HMAC secret for sign-in challenges and session tokens. Secret. */

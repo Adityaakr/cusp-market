@@ -36,6 +36,37 @@ app.onError((err, c) => {
   return errorResponse(new ApiError(500, "server_error", "internal", "internal error"));
 });
 
+/* ---------- limits (spec section 10: per key, per IP, daily spend cap per account) ---------- */
+
+const clientIp = (c: Context<App>) => c.req.header("cf-connecting-ip") ?? c.req.header("x-forwarded-for")?.split(",")[0]?.trim() ?? "local";
+
+/** HMAC of the client IP under the session secret: enough to count sign-ups per network without storing addresses. */
+async function ipHash(c: Context<App>): Promise<string> {
+  const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(c.env.SESSION_SECRET), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  const mac = new Uint8Array(await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(`ip:${clientIp(c)}`)));
+  return [...mac.slice(0, 16)].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+app.use("/v1/*", async (c, next) => {
+  if (c.req.method === "POST" && c.env.IP_LIMITER && !c.req.path.startsWith("/v1/admin/")) {
+    const { success } = await c.env.IP_LIMITER.limit({ key: `ip:${clientIp(c)}` });
+    if (!success) throw rateLimited();
+  }
+  await next();
+});
+
+const spendCache = new Map<string, { at: number; micro: bigint }>();
+
+/** What an account was billed in the last 24 hours (cached for 30 s per isolate). */
+async function spentToday(env: Env, account: string): Promise<bigint> {
+  const hit = spendCache.get(account);
+  if (hit && Date.now() - hit.at < 30_000) return hit.micro;
+  const row = await env.DB.prepare("SELECT COALESCE(SUM(CAST(billed_micro AS INTEGER)), 0) AS m FROM requests WHERE account = ? AND created_at > ?").bind(account, Date.now() - 86_400_000).first<{ m: number }>();
+  const v = BigInt(Math.floor(row?.m ?? 0));
+  spendCache.set(account, { at: Date.now(), micro: v });
+  return v;
+}
+
 const micro = (v: bigint | string) => (Number(v) / 1e6).toFixed(6).replace(/0+$/, "").replace(/\.$/, "");
 
 app.get("/playground", (c) => c.html(playground));
@@ -102,10 +133,19 @@ app.post("/v1/auth/verify", async (c) => {
   const r = await verifySignin(c.env.SESSION_SECRET, body);
   if (!r.ok) throw new ApiError(401, "authentication_error", "signin_failed", r.reason);
   const now = Date.now();
-  await c.env.DB.prepare("INSERT OR IGNORE INTO accounts (id, kind, created_at) VALUES (?, 'wallet', ?)").bind(r.wallet, now).run();
-  const balance = await ledger(c.env, r.wallet).grantStarter(r.wallet, c.env.STARTER_CREDIT_MICRO ?? "2000000");
+  const ip = await ipHash(c);
+  const created = await c.env.DB.prepare("INSERT OR IGNORE INTO accounts (id, kind, created_at, ip_hash) VALUES (?, 'wallet', ?, ?)").bind(r.wallet, now, ip).run();
+  const led = ledger(c.env, r.wallet);
+  let starter: "granted" | "existing" | "limited" = "existing";
+  if (created.meta.changes) {
+    // Starter credits go to the first few new wallets per network per day, so throwaway wallets cannot drain the house node.
+    const n = await c.env.DB.prepare("SELECT COUNT(*) AS n FROM accounts WHERE ip_hash = ? AND created_at > ?").bind(ip, now - 86_400_000).first<{ n: number }>();
+    starter = (n?.n ?? 0) <= Number(c.env.STARTER_PER_IP_PER_DAY ?? 3) ? "granted" : "limited";
+    if (starter === "granted") await led.grantStarter(r.wallet, c.env.STARTER_CREDIT_MICRO ?? "2000000");
+  }
+  const balance = await led.view(r.wallet);
   const s = await issueSession(c.env.SESSION_SECRET, r.wallet);
-  return c.json({ account: r.wallet, session: s.token, expiresAt: s.expiresAt, balance });
+  return c.json({ account: r.wallet, session: s.token, expiresAt: s.expiresAt, balance, starter });
 });
 
 /* ---------- keys and account ---------- */
@@ -299,6 +339,11 @@ app.post("/v1/chat/completions", async (c) => {
     const w = worstCase(prep.promptEstimate, prep.needs.maxTokens, e.price, f);
     return w > mx ? w : mx;
   }, 0n);
+  const cap = BigInt(c.env.DAILY_SPEND_CAP_MICRO ?? "1000000");
+  const spent = await spentToday(c.env, account);
+  if (spent + worst > cap) {
+    throw new ApiError(429, "rate_limit_error", "daily_spend_cap", `this account has spent ${micro(spent)} of its ${micro(cap)} test USDC daily cap; this request may cost up to ${micro(worst)}`);
+  }
   const requestId = ulid();
   const led = ledger(c.env, account);
   const held = await led.hold(account, requestId, worst.toString());
@@ -352,6 +397,15 @@ app.get("/v1/node/status", async (c) => {
   const info = (await (await stub.fetch("https://provider/info")).json()) as Record<string, unknown>;
   const { results } = await c.env.DB.prepare("SELECT * FROM endpoints WHERE signer = ?").bind(signer).all<EndpointRow>();
   return c.json({ ...info, endpoints: results.map((r) => endpointView(r, c.env)) });
+});
+
+/** Leg 2 for a provider: what CUSP owes it and the latest router-signed voucher it can settle (spec section 7). */
+app.get("/v1/node/vouchers", async (c) => {
+  const provider = c.req.query("provider") ?? "";
+  if (!isPubkey(provider)) throw badRequest("invalid_provider", "provider must be a provider authority public key");
+  const pl = c.env.PROVIDER_LEDGER.get(c.env.PROVIDER_LEDGER.idFromName(provider));
+  const [latest, owed] = await Promise.all([pl.latest(provider), pl.snapshot(provider)]);
+  return c.json({ provider, latest, ledger: owed });
 });
 
 /* ---------- network and status ---------- */
