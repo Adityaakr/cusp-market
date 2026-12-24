@@ -48,7 +48,7 @@ A share of every request funds the developers of the open model that served it.
 | Payment channels program (Solana Foundation) | `CHNLxYvVA28MJP9PrFuDXccuoGXAx7jBacfLEkahyGsX` |
 | Agent registry (8004) | `8oo4J9tBB3Hna1jRQ3rWvJjojqM5DYTDJo5cejUuJy3C` (optional mirror) |
 | Solana Attestation Service | `22zoJMtdu4tQc2PzL74ZUT7FrwgB1Udec8DdW4yw4BdG` (v1.1) |
-| CUSP program v2 | `84DvD6Dz8e9JZFkGRassg9Bh1vL6t46bmM4ACBedFscE` |
+| CUSP program v2 | `84DvD6Dz8e9JZFkGRassg9Bh1vL6t46bmM4ACBedFscE` (config `8i3Jmzrzj74S2LgVCUqUouaPbRgKqxxCQ2M8ynBNPF6R`; deploy proof in `docs/measurements/program-v2-devnet.md`) |
 
 **Units**
 - Money is in **micro-USDC** (`bigint`, 6 decimals).
