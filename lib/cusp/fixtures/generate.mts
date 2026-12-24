@@ -150,8 +150,8 @@ interface ProviderDef {
 }
 
 const PROVIDERS: ProviderDef[] = [
-  { slug: "house-mac", name: "CUSP house node · Mac", operator: "cusp", status: "active", engine: "llama.cpp", gpu: "apple-m5-24gb", stakeMicro: 10_000_000, registeredDaysAgo: 21, connected: true },
-  { slug: "house-workers", name: "CUSP reference · Workers AI", operator: "cusp", status: "active", engine: "workers-ai", gpu: "cloudflare", stakeMicro: 10_000_000, registeredDaysAgo: 21, connected: true },
+  { slug: "house-mac", name: "CUSP house node, Mac", operator: "cusp", status: "active", engine: "llama.cpp", gpu: "apple-m5-24gb", stakeMicro: 10_000_000, registeredDaysAgo: 21, connected: true },
+  { slug: "house-workers", name: "CUSP reference, Workers AI", operator: "cusp", status: "active", engine: "workers-ai", gpu: "cloudflare", stakeMicro: 10_000_000, registeredDaysAgo: 21, connected: true },
   { slug: "lattice", name: "Lattice Compute (sample)", operator: "independent", status: "active", engine: "vllm", gpu: "h100-80gb", stakeMicro: 50_000_000, registeredDaysAgo: 16, connected: true },
   { slug: "northbeam", name: "Northbeam GPU (sample)", operator: "independent", status: "active", engine: "sglang", gpu: "rtx-4090-24gb", stakeMicro: 25_000_000, registeredDaysAgo: 12, connected: true },
   { slug: "halcyon", name: "Halcyon Garage (sample)", operator: "independent", status: "probation", engine: "ollama", gpu: "rtx-3090-24gb", stakeMicro: 10_000_000, registeredDaysAgo: 3, connected: true },

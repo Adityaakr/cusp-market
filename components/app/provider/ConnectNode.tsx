@@ -61,7 +61,7 @@ export function HardwareCheck() {
             <ul className={styles.fits}>
               {q.fits.map((f) => (
                 <li key={f.id}>
-                  {f.label} <span>· {f.engine === "vllm" ? "vLLM" : "Ollama"}, {f.quantization}, needs {f.needGb} GB</span>
+                  {f.label} <span>({f.engine === "vllm" ? "vLLM" : "Ollama"}, {f.quantization}, needs {f.needGb} GB)</span>
                 </li>
               ))}
             </ul>

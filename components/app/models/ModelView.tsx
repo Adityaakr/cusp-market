@@ -146,8 +146,13 @@ export function ModelView() {
                           <span className={ui.cellStack}>
                             <span>{e.name}</span>
                             <span className={ui.cellSub}>
-                              {e.operator === "cusp" ? "Run by CUSP · " : ""}
                               {addr(e.provider, 4)}
+                              {e.operator === "cusp" ? (
+                                <>
+                                  <span className={ui.vrule} aria-hidden="true" />
+                                  run by CUSP
+                                </>
+                              ) : null}
                             </span>
                           </span>
                         </Link>
@@ -160,7 +165,7 @@ export function ModelView() {
                           <span className={ui.mono}>{e.quantization}</span>
                           <span className={ui.cellSub}>
                             {e.engine ?? "engine not reported"}
-                            {e.gpu_class ? ` · ${e.gpu_class}` : ""}
+                            {e.gpu_class ? `, ${e.gpu_class}` : ""}
                           </span>
                         </span>
                       </td>
@@ -210,7 +215,7 @@ export function ModelView() {
                   <KV
                     key={m.root}
                     rows={[
-                      ["Build", <span key="q" className={ui.mono}>{m.quantization}{m.file ? ` · ${m.file}` : ""}</span>],
+                      ["Build", <span key="q" className={ui.mono}>{m.quantization}{m.file ? `, ${m.file}` : ""}</span>],
                       ["Manifest", <span key="r" className={ui.mono} title={m.root}>{hexShort(m.root, 8)}</span>],
                       ["Commit", <a key="c" className={ui.linkish} href={`https://huggingface.co/${m.repo}/tree/${m.commit}`} target="_blank" rel="noreferrer">{m.commit.slice(0, 10)}</a>],
                     ]}

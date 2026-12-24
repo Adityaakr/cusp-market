@@ -6,7 +6,7 @@ import "@/components/app/theme.css";
 import { satoshi } from "./fonts";
 
 export const metadata: Metadata = {
-  title: { default: "CUSP app", template: "%s · CUSP app" },
+  title: { default: "CUSP app", template: "%s | CUSP app" },
   description: "Call open models through one standard chat-completions API, check every answer's signed receipt in your browser, and run a node to serve them.",
 };
 

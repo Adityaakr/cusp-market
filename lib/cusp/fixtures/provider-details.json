@@ -1,14 +1,14 @@
 {
   "FY4oF4giwSw27hja6yBNqemzai8VgseVpfb6FtGJWqub": {
     "provider": "FY4oF4giwSw27hja6yBNqemzai8VgseVpfb6FtGJWqub",
-    "name": "CUSP house node · Mac",
+    "name": "CUSP house node, Mac",
     "operator": "cusp",
     "status": "active",
     "endpoints": [
       {
         "provider": "FY4oF4giwSw27hja6yBNqemzai8VgseVpfb6FtGJWqub",
         "node": "7x4dSLydFwRFifTKG3V55bEnKw2dKnrH3b1aKfab7GH4",
-        "name": "CUSP house node · Mac",
+        "name": "CUSP house node, Mac",
         "operator": "cusp",
         "model": "qwen/qwen3-8b",
         "manifest_root": "1234edc75ddd5342b8b8ad34ab2e7fb9ccf9be34e9ccf9fddf52113681a7dbd6",
@@ -48,7 +48,7 @@
       {
         "provider": "FY4oF4giwSw27hja6yBNqemzai8VgseVpfb6FtGJWqub",
         "node": "7x4dSLydFwRFifTKG3V55bEnKw2dKnrH3b1aKfab7GH4",
-        "name": "CUSP house node · Mac",
+        "name": "CUSP house node, Mac",
         "operator": "cusp",
         "model": "qwen/qwen3-4b",
         "manifest_root": "2d4972f91e876cc47330bc22662415c8acb29fc955639f4201f84fc3f8c3e503",
@@ -380,14 +380,14 @@
   },
   "4bEzoLsyzGG3CXV3sEL5FfgXvEph2rL4sT8j2K2okxRj": {
     "provider": "4bEzoLsyzGG3CXV3sEL5FfgXvEph2rL4sT8j2K2okxRj",
-    "name": "CUSP reference · Workers AI",
+    "name": "CUSP reference, Workers AI",
     "operator": "cusp",
     "status": "active",
     "endpoints": [
       {
         "provider": "4bEzoLsyzGG3CXV3sEL5FfgXvEph2rL4sT8j2K2okxRj",
         "node": "8vEe9gyqGGLXQJknvtAmrkq8RdbmUKePtp3GP8DFaaws",
-        "name": "CUSP reference · Workers AI",
+        "name": "CUSP reference, Workers AI",
         "operator": "cusp",
         "model": "openai/gpt-oss-20b",
         "manifest_root": "8d89d09b590b50dab0b18195a95d65774de2cbf0704f0a0729e2fd36cfe1ff9f",

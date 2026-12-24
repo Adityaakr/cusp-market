@@ -1,7 +1,7 @@
 [
   {
     "provider": "FY4oF4giwSw27hja6yBNqemzai8VgseVpfb6FtGJWqub",
-    "name": "CUSP house node · Mac",
+    "name": "CUSP house node, Mac",
     "operator": "cusp",
     "status": "active",
     "nodes": 1,
@@ -14,7 +14,7 @@
   },
   {
     "provider": "4bEzoLsyzGG3CXV3sEL5FfgXvEph2rL4sT8j2K2okxRj",
-    "name": "CUSP reference · Workers AI",
+    "name": "CUSP reference, Workers AI",
     "operator": "cusp",
     "status": "active",
     "nodes": 1,
