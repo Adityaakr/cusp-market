@@ -14,6 +14,9 @@
 #   CUSP_API            gateway base URL (default: the node's built-in gateway)
 #   CUSP_ENGINE_WAIT    seconds to wait for the engine (default 1800: vLLM can take minutes to load)
 #   CUSP_NODE_HOME      node directory (default /data, a volume)
+#   CUSP_DRAIN_SECONDS  on stop, finish in-flight requests for up to this long (default 30); keep the container's
+#                       stop timeout above it (compose: stop_grace_period)
+#   CUSP_HEALTH_PORT    /metrics, /healthz and /readyz (image default 8080)
 set -eu
 
 HOME_DIR="${CUSP_NODE_HOME:-/data}"
@@ -72,7 +75,7 @@ case "$cmd" in
     shift || true
     wait_engine
     init_once
-    exec cusp-node start "$@"
+    exec cusp-node start --drain-timeout "${CUSP_DRAIN_SECONDS:-30}" "$@"
     ;;
   health) health ;;
   *) exec cusp-node "$@" ;;
