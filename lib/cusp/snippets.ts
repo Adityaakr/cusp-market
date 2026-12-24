@@ -1,5 +1,5 @@
 /**
- * Copyable code for developers and agents. The OpenAI-compatible base URL works today with any SDK or agent
+ * Copyable code for developers and agents. The standard chat-completions base URL works today with any SDK or agent
  * framework that takes one; the receipt rides on the final stream chunk as `cusp` (docs/spec.md section 4).
  */
 
@@ -83,7 +83,7 @@ export function mcpConfig({ baseUrl }: SnippetInput): string {
   );
 }
 
-/** Environment for any OpenAI-compatible tool (Claude Code proxies, LangChain, LlamaIndex, Agent Kit's OpenAI). */
+/** Environment for any chat-completions tool (Claude Code proxies, LangChain, LlamaIndex, Agent Kit). */
 export function envVars({ baseUrl }: SnippetInput): string {
   return `export OPENAI_BASE_URL="${baseUrl}/v1"
 export OPENAI_API_KEY="$${KEY}"`;

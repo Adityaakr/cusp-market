@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * Agents: connect an agent to CUSP (MCP server, Solana Agent Kit, or any OpenAI-compatible client), set the limits its
+ * Agents: connect an agent to CUSP (MCP server, Solana Agent Kit, or any chat-completions client), set the limits its
  * CUSP client enforces before each request, give it its own key, and see when each agent key was last used.
  */
 import { useMemo, useState, type FormEvent } from "react";
@@ -124,7 +124,7 @@ export function AgentsView() {
                   { value: "claude", label: "Claude Code" },
                   { value: "mcp", label: "MCP config" },
                   { value: "kit", label: "Agent Kit" },
-                  { value: "openai", label: "OpenAI SDK" },
+                  { value: "openai", label: "Python" },
                 ]}
               />
             }
@@ -132,7 +132,7 @@ export function AgentsView() {
             <div className={pages.stack}>
               <CodeBlock code={snippet.code} label={snippet.label} onCopy={(c) => copy(c, "Copied")} />
               {client === "openai" ? (
-                <p className={pages.fine}>A plain OpenAI client has no budget of its own: it stops when your credits run out. Use the MCP server or Agent Kit for a spending cap.</p>
+                <p className={pages.fine}>A plain chat-completions client has no budget of its own: it stops when your credits run out. Use the MCP server or Agent Kit for a spending cap.</p>
               ) : (
                 <p className={pages.fine}>
                   The MCP server and the Agent Kit plugin run from the{" "}

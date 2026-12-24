@@ -79,7 +79,7 @@ export function Quickstart({ model }: { model: string }) {
       </Step>
 
       <Step n={3} title="Make your first call" done={done[2]!} active={active === 2} last>
-        <p>{called ? "Your requests and their receipts are in Activity." : "Point any OpenAI-compatible client at this base URL, or paste the command below in a terminal."}</p>
+        <p>{called ? "Your requests and their receipts are in Activity." : "Point the SDK or agent you already use at this base URL, or paste the command below in a terminal."}</p>
         <div className={styles.secret}>
           <code>{base}/v1</code>
           <MiniButton onClick={() => copy(`${base}/v1`, "Base URL copied")}>Copy URL</MiniButton>

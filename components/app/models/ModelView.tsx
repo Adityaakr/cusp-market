@@ -193,7 +193,7 @@ export function ModelView() {
       {model ? (
         <section className={pages.section}>
           <div className={pages.twoColWide}>
-            <Panel title="Call it" subtitle="The same request works with any OpenAI-compatible client.">
+            <Panel title="Call it" subtitle="The same request works with the SDKs and agents you already use.">
               <Snippets input={{ baseUrl: api.baseUrl ?? BUILD_API_URL, model: model.id }} kinds={["ts", "curl", "py", "ai"]} />
             </Panel>
             <Panel title="Pinned builds" subtitle="A provider must serve one of these exact file sets. The receipt names which.">

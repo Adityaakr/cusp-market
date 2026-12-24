@@ -19,7 +19,7 @@ export function KeysView() {
         eyebrow="developer"
         title="API keys"
         tag={<SourceTag source={api.source} />}
-        description="Use a key as the Bearer token with any OpenAI-compatible SDK. Requests are billed to your credits. A key is shown once, when you create it."
+        description="Use a key as the Bearer token with the SDK or agent you already use: drop-in, change the base URL. Requests are billed to your credits. A key is shown once, when you create it."
       />
       <SignInGate title="Sign in to manage keys" body="Keys belong to your account. Sign in with your wallet to create and revoke them.">
         <KeysBody />

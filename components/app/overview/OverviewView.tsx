@@ -28,7 +28,7 @@ export function OverviewView() {
             ))}
           </>
         }
-        description="Point any OpenAI-compatible SDK or agent at CUSP. Each request goes to the provider that best fits your price, speed and reputation, and comes back with a receipt signed by the node that answered. Verify it right in your browser."
+        description="Point the SDK or agent you already use at CUSP. Each request goes to the provider that best fits your price, speed and reputation, and comes back with a receipt signed by the node that answered. Verify it right in your browser."
         actions={
           <>
             <MiniLink href="/app/playground" solid>

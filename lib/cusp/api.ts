@@ -38,7 +38,7 @@ export interface Sourced<T> {
   source: Source;
 }
 
-/** An error in the gateway's OpenAI shape: `{ error: { message, type, code } }`. */
+/** An error in the gateway's chat-completions shape: `{ error: { message, type, code } }`. */
 export class ApiError extends Error {
   readonly status: number;
   readonly code: string;
@@ -96,7 +96,7 @@ export class CuspApi {
     return this.baseUrl ? "live" : "sample";
   }
 
-  /** The OpenAI base URL a developer pastes into their SDK. */
+  /** The base URL a developer pastes into their SDK. */
   get openaiBaseUrl(): string {
     return `${this.baseUrl ?? "https://<gateway>"}/v1`;
   }

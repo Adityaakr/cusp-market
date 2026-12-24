@@ -99,7 +99,7 @@
     "created": 0,
     "owned_by": "openai",
     "name": "gpt-oss 20B",
-    "description": "OpenAI's open-weight 21B mixture-of-experts reasoning model, MXFP4. Apache-2.0.",
+    "description": "Open-weight 21B mixture-of-experts reasoning model, MXFP4. Apache-2.0.",
     "context_length": 131072,
     "cusp": {
       "licence": "apache-2.0",

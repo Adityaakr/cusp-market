@@ -110,7 +110,7 @@ const CATALOG: CatalogEntry[] = [
     id: "openai/gpt-oss-20b",
     owned_by: "openai",
     name: "gpt-oss 20B",
-    description: "OpenAI's open-weight 21B mixture-of-experts reasoning model, MXFP4. Apache-2.0.",
+    description: "Open-weight 21B mixture-of-experts reasoning model, MXFP4. Apache-2.0.",
     context_length: 131072,
     licence: "apache-2.0",
     hf_repo: "openai/gpt-oss-20b",

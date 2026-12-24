@@ -1,13 +1,13 @@
 "use client";
 
-/** Copyable code for the current gateway and model: OpenAI SDK, curl, Python, AI SDK, MCP, environment. */
+/** Copyable code for the current gateway and model: JavaScript, curl, Python, AI SDK, MCP, environment. */
 import { useState } from "react";
 import { aiSdk, curl, envVars, mcpConfig, openaiTs, python, type SnippetInput } from "@/lib/cusp/snippets";
 import { useCopy } from "../api";
 import { CodeBlock, Segmented } from "../ui";
 
 const KINDS = {
-  ts: { label: "OpenAI SDK", file: "index.ts", make: openaiTs },
+  ts: { label: "JavaScript", file: "index.ts", make: openaiTs },
   curl: { label: "curl", file: "shell", make: curl },
   py: { label: "Python", file: "main.py", make: python },
   ai: { label: "AI SDK", file: "agent.ts", make: aiSdk },

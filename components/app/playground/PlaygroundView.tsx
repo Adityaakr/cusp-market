@@ -303,7 +303,7 @@ export function PlaygroundView() {
             <p className={styles.fine}>{busy ? "Waiting for the answer to end…" : "Send a message: its receipt shows here, with what each check means."}</p>
           </Panel>
         )}
-        <Panel title="Use it in code" subtitle="OpenAI-compatible. Swap the base URL and key.">
+        <Panel title="Use it in code" subtitle="Standard chat-completions API. Drop-in: change the base URL and key.">
           <Snippets input={{ baseUrl: api.baseUrl ?? BUILD_API_URL, model: model || "qwen/qwen3-8b", provider, prompt: last?.prompt ?? SUGGESTIONS[0]! }} kinds={["ts", "curl", "py"]} />
         </Panel>
       </aside>
