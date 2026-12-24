@@ -20,6 +20,7 @@ import OpenAI from "openai";
 import { encodeBase58 } from "@cusp/sdk/base58";
 import { receiptV1Hash, seedFromSecretKey, verifyCountersignature, verifyReceiptV1, type Countersignature, type SignedReceiptV1 } from "@cusp/sdk/receipt-v1";
 
+import { signRequest } from "../../src/payments/request-auth";
 import { startSimNode } from "./node-sim";
 
 const API_DIR = join(dirname(fileURLToPath(import.meta.url)), "../..");
@@ -56,6 +57,9 @@ async function waitFor(url: string, ms: number): Promise<void> {
 }
 
 async function main(): Promise<void> {
+  // Another gateway on this port would answer instead of ours (other worktrees run the same e2e): refuse to start.
+  const taken = await fetch(`${BASE}/`).then(() => true, () => false);
+  if (taken) throw new Error(`port ${PORT} is already in use; set CUSP_E2E_PORT to a free port`);
   const persist = mkdtempSync(join(tmpdir(), "cusp-api-e2e-"));
   const gatewaySeed = Keypair.generate().secretKey.slice(0, 32);
   const house = Keypair.generate();
@@ -187,8 +191,18 @@ async function main(): Promise<void> {
     step("records and balance", { balance: acct.balance, requests: usage.data.map((r) => r.status) });
 
     // Leg 2: the house provider was credited its share of each checked response; the tamperer's fault was withheld.
-    const leg2 = (await (await fetch(`${BASE}/v1/node/vouchers?provider=${house.publicKey.toBase58()}`)).json()) as { ledger: { owedMicro: string; credits: number; withholds: number } };
-    const bad2 = (await (await fetch(`${BASE}/v1/node/vouchers?provider=${tamperer.publicKey.toBase58()}`)).json()) as { ledger: { owedMicro: string; withholds: number } };
+    // GET /v1/node/vouchers is signed with x-cusp-auth by one of the provider's receipt keys.
+    const vouchers = async (provider: Keypair, receiptKey: Keypair) => {
+      const owner = provider.publicKey.toBase58();
+      const auth = signRequest(seedFromSecretKey(receiptKey.secretKey), { method: "GET", path: "/v1/node/vouchers", owner, channel: null, body: "" });
+      return fetch(`${BASE}/v1/node/vouchers?provider=${owner}`, { headers: { "x-cusp-auth": auth } });
+    };
+    const unsigned = await fetch(`${BASE}/v1/node/vouchers?provider=${house.publicKey.toBase58()}`);
+    assert.equal(unsigned.status, 401);
+    const wrongKey = await vouchers(house, tampererNode);
+    assert.equal(wrongKey.status, 403);
+    const leg2 = (await (await vouchers(house, houseNode)).json()) as { ledger: { owedMicro: string; credits: number; withholds: number } };
+    const bad2 = (await (await vouchers(tamperer, tampererNode)).json()) as { ledger: { owedMicro: string; withholds: number } };
     assert.ok(BigInt(leg2.ledger.owedMicro) > 0n, JSON.stringify(leg2));
     assert.equal(leg2.ledger.credits, 2);
     assert.equal(bad2.ledger.owedMicro, "0");
