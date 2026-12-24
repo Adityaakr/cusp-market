@@ -1,11 +1,10 @@
 /**
- * Hero. The approved headline ("The open market / for verifiable AI inference on [Solana mark] Solana") and subline,
- * set with restraint: a normal-width headline, generous space, small supporting type. The subline links to
- * /verification, which says what each of its claims proves. Under it, the live network on a
+ * Hero. The approved headline ("The open market / for verifiable AI inference on [Solana mark] Solana") and
+ * description, set with restraint: a normal-width headline, generous space, small supporting type. How verification
+ * works is linked from the docs, not here (owner's request). Under it, the live network on a
  * millisecond scale (the photo-finish detail): the red line is the last hour's median time to first token, with each
  * live endpoint's own median marked under the scale, and four live figures. Every figure comes from the public gateway.
  */
-import Link from "next/link";
 import { Button } from "@/components/ui/Button";
 import { brand, sectionIds } from "@/lib/site";
 import { HeroChip } from "./home/HeroChip";
@@ -15,8 +14,7 @@ import styles from "./home/Hero.module.css";
 export const heroCopy = {
   /** Two lines, as the owner set them. The second has the official Solana logomark inline before the word "Solana". */
   titleLines: ["The open market", "for verifiable AI inference on", "Solana"],
-  subline: brand.subline,
-  proof: { label: "How verification works", href: "/verification" },
+  description: brand.description,
   primary: { label: "Start building", href: "/docs/quickstart" },
   secondary: { label: "Run a node", href: "/#node-setup" },
 } as const;
@@ -38,12 +36,7 @@ export function Hero() {
           </span>
         </h1>
         <div className={styles.under}>
-          <p className={styles.description}>
-            {heroCopy.subline}{" "}
-            <Link href={heroCopy.proof.href} className={styles.proof}>
-              {heroCopy.proof.label}
-            </Link>
-          </p>
+          <p className={styles.description}>{heroCopy.description}</p>
           <div className={styles.actions}>
             <Button href={heroCopy.primary.href} variant="primary" arrow>
               {heroCopy.primary.label}

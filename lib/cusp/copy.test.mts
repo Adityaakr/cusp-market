@@ -191,6 +191,14 @@ test("the headline and subline are the owner's, the same everywhere they appear"
   assert.doesNotMatch(read("lib/site.ts") + read("components/sections/Hero.tsx"), /verifiable and private/i);
 });
 
+test("the hero carries the description; how verification works is linked from the docs", () => {
+  const read = (f: string) => readFileSync(join(ROOT, f), "utf8");
+  const hero = read("components/sections/Hero.tsx");
+  assert.match(hero, /description: brand\.description/);
+  assert.doesNotMatch(hero, /href[:=] ?"\/verification"/);
+  for (const f of ["content/docs.ts", "components/pages/DocPage.tsx"]) assert.ok(read(f).includes("/verification"), f);
+});
+
 test("planned checks appear on /verification only as coming", () => {
   const src = readFileSync(join(ROOT, "components/verification/VerificationPage.tsx"), "utf8");
   const [now, later] = [src.slice(src.indexOf("const today"), src.indexOf("const coming")), src.slice(src.indexOf("const coming"))];

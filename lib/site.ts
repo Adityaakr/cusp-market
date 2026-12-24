@@ -61,8 +61,9 @@ export const brand = {
   name: "CUSP",
   /** The owner's wording. "and private" joins it only once a confidential tier runs. */
   tagline: "The open market for verifiable AI inference on Solana",
-  /** Under the headline, linked to /verification, which explains each claim and its limit. */
-  subline: "Every answer signed by its provider and anchored on Solana.",
+  /** Under the hero headline. */
+  description:
+    "CUSP is one API for open-model inference, served by an open network of providers who set their own prices. Each request is paid in USDC on Solana and recorded in a signed receipt that is anchored on chain.",
   /** Footer line: the brand line reworded so the page does not repeat the hero verbatim. */
   footerLine:
     "Open-model inference from an open network of providers, behind one API. Every answer comes with a signed receipt, and every request settles in USDC on Solana.",

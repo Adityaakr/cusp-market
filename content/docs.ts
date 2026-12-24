@@ -461,4 +461,6 @@ export const docIntro = {
   title: "CUSP docs",
   description:
     "The open market for verifiable AI inference on Solana. Call open models through one API, check the receipt on every answer, run a node or claim the models you trained.",
+  /** Under the intro on /docs and in /docs.md. */
+  checks: "[How verification works](/verification): check a real receipt in your browser, down to the root on Solana, and see what each check proves.",
 };

@@ -24,7 +24,7 @@ export function docMarkdown(doc: Doc): string {
 }
 
 export function docsIndexMarkdown(): string {
-  return [`# ${docIntro.title}`, docIntro.description, docs.map((d) => `- [${d.nav}](${MARKDOWN_SITE}/docs/${d.slug}.md): ${d.description}`).join("\n"), `For agents: ${MARKDOWN_SITE}/agents.md`].join("\n\n") + "\n";
+  return [`# ${docIntro.title}`, docIntro.description, absolute(docIntro.checks), docs.map((d) => `- [${d.nav}](${MARKDOWN_SITE}/docs/${d.slug}.md): ${d.description}`).join("\n"), `For agents: ${MARKDOWN_SITE}/agents.md`].join("\n\n") + "\n";
 }
 
 export const markdownHeaders = { "content-type": "text/markdown; charset=utf-8", "cache-control": "public, max-age=300" };

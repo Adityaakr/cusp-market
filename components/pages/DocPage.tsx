@@ -226,6 +226,9 @@ function Sidebar({ active }: { active: string | null }) {
             Overview
           </Link>
         </li>
+        <li>
+          <Link href="/verification">How verification works</Link>
+        </li>
       </ul>
       {GROUPS.map((g) => (
         <div key={g.label}>
