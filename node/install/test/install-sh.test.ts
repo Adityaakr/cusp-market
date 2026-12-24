@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { spawnSync } from "node:child_process";
 import { createHash, generateKeyPairSync, sign } from "node:crypto";
-import { existsSync, mkdtempSync, readFileSync, statSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { createServer, type Server } from "node:http";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -147,4 +147,82 @@ test("the built-in release key is used when none is given: a release signed by a
   const r = await install({ CUSP_NO_QUICKSTART: "1", CUSP_RELEASE_PUBKEY: "" });
   assert.notEqual(r.status, 0);
   assert.match(r.stderr, /signature does not match/);
+});
+
+/** A PATH with the system's tools but no openssl, and perl only when asked for. */
+function pathWithout(perl: boolean): string {
+  const dir = mkdtempSync(join(tmpdir(), "cusp-path-"));
+  for (const t of ["sh", "uname", "grep", "sysctl", "curl", "shasum", "sha256sum", "cut", "head", "dirname", "basename", "mktemp", "mkdir", "mv", "rm", "chmod", "tar", "cat", ...(perl ? ["perl"] : [])]) {
+    const found = spawnSync("sh", ["-c", `command -v ${t}`], { encoding: "utf8" }).stdout.trim();
+    if (found.startsWith("/")) symlinkSync(found, join(dir, t));
+  }
+  if (!existsSync(join(dir, "sha256sum"))) {
+    // shasum is a perl script; without perl on PATH, stand in for it with this Node.
+    rmSync(join(dir, "shasum"), { force: true });
+    writeFileSync(join(dir, "sha256sum"), `#!${process.execPath}\nconst f = process.argv[2]; console.log(require("node:crypto").createHash("sha256").update(require("node:fs").readFileSync(f)).digest("hex") + "  " + f);\n`, { mode: 0o755 });
+  }
+  return dir;
+}
+
+test("without a capable openssl, perl checks the signature: good installs, forged is refused", async () => {
+  const PATH = pathWithout(true);
+  const good = await install({ CUSP_NO_QUICKSTART: "1", PATH });
+  assert.equal(good.status, 0, good.stderr + good.stdout);
+  assert.match(good.stdout, /checksum and signature verified/);
+  sigMode = "forged";
+  try {
+    const forged = await install({ CUSP_NO_QUICKSTART: "1", PATH, CUSP_ALLOW_UNVERIFIED: "1" });
+    assert.notEqual(forged.status, 0);
+    assert.match(forged.stderr, /signature does not match/);
+    assert.ok(!existsSync(join(forged.home, ".cusp", "bin", "cusp-node")));
+  } finally {
+    sigMode = "good";
+  }
+});
+
+test("with nothing to check the signature with, it stops unless told to go on", async () => {
+  const PATH = pathWithout(false);
+  const r = await install({ CUSP_NO_QUICKSTART: "1", PATH });
+  assert.notEqual(r.status, 0);
+  assert.match(r.stderr, /cannot check the release signature/);
+  assert.ok(!existsSync(join(r.home, ".cusp", "bin", "cusp-node")));
+  const anyway = await install({ CUSP_NO_QUICKSTART: "1", PATH, CUSP_ALLOW_UNVERIFIED: "1" });
+  assert.equal(anyway.status, 0, anyway.stderr);
+  assert.match(anyway.stderr, /NOT checked/);
+});
+
+test("auto never falls back to unsigned source, and plain http is refused", async () => {
+  const gone = await install({ CUSP_NO_QUICKSTART: "1", CUSP_INSTALL_METHOD: "auto", CUSP_DOWNLOAD_BASE: base.replace("/v1", "/missing") });
+  assert.notEqual(gone.status, 0);
+  assert.match(gone.stderr, /CUSP_INSTALL_METHOD=source/);
+  const http = await install({ CUSP_NO_QUICKSTART: "1", CUSP_DOWNLOAD_BASE: "http://mirror.example/v1" });
+  assert.notEqual(http.status, 0);
+  assert.match(http.stderr, /must be an https/);
+});
+
+test("the perl check agrees with node on valid and altered signatures", () => {
+  const src = readFileSync(INSTALL, "utf8");
+  const perl = /PERL_ED25519='([^']*)'/.exec(src)![1]!;
+  const dir = mkdtempSync(join(tmpdir(), "cusp-perl-"));
+  const file = (n: string, b: Buffer | string) => (writeFileSync(join(dir, n), b), join(dir, n));
+  const run = (pem: string, sig: Buffer, msg: Buffer) => spawnSync("perl", ["-e", perl, file("k", pem), file("s", sig.toString("base64")), file("m", msg)], { encoding: "utf8" });
+  for (let i = 0; i < 6; i++) {
+    const { publicKey, privateKey } = generateKeyPairSync("ed25519");
+    const pem = publicKey.export({ type: "spki", format: "pem" }).toString();
+    const msg = Buffer.from("x".repeat(i * 97));
+    const sig = sign(null, msg, privateKey);
+    const ok = run(pem, sig, msg);
+    assert.equal(ok.status, 0, ok.stderr);
+    const bad = Buffer.from(sig);
+    bad[i * 12]! ^= 1;
+    assert.equal(run(pem, bad, msg).status, 1);
+    assert.equal(run(pem, sig, Buffer.concat([msg, Buffer.from("!")])).status, 1);
+  }
+  // S + L is the same scalar written differently: a second valid-looking signature that must not pass.
+  const { publicKey, privateKey } = generateKeyPairSync("ed25519");
+  const sig = sign(null, Buffer.from("m"), privateKey);
+  const L = (1n << 252n) + 27742317777372353535851937790883648493n;
+  let s = BigInt("0x" + Buffer.from(sig.subarray(32)).reverse().toString("hex")) + L;
+  for (let i = 32; i < 64; i++, s >>= 8n) sig[i] = Number(s & 255n);
+  assert.equal(run(publicKey.export({ type: "spki", format: "pem" }).toString(), sig, Buffer.from("m")).status, 1);
 });

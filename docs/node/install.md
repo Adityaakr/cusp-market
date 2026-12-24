@@ -12,9 +12,9 @@ POSIX `sh`.
 1. Detects the platform: macOS or Linux, x64 or arm64, and WSL. Native Windows shells are refused with a pointer
    to WSL. A Rosetta shell on Apple silicon gets the native arm64 build.
 2. Installs `cusp-node` into `~/.cusp/bin`, using one of two methods:
-   - **binary** (tried first): downloads `cusp-node-<os>-<arch>` and `SHA256SUMS` from the release location and
-     checks the checksum before installing. The binary is built with `bun build --compile`, so it needs no Node.js.
-   - **source** (the fallback): uses Node.js 22+ if you have it, or downloads the official Node.js 22 build into
+   - **binary** (the default): downloads `cusp-node-<os>-<arch>` and `SHA256SUMS` from the release location and
+     checks the release signature and the checksum before installing. The binary is built with `bun build --compile`, so it needs no Node.js.
+   - **source** (only with `CUSP_INSTALL_METHOD=source`; not signed): uses Node.js 22+ if you have it, or downloads the official Node.js 22 build into
      `~/.cusp/runtime/node` and checks it against nodejs.org's `SHASUMS256.txt`. Then it fetches this repository at
      `CUSP_REF`, installs the `sdk/` and `node/` dependencies, and writes a small `cusp-node` launcher that runs
      `node/install/bin/run.mjs`.
@@ -47,7 +47,7 @@ curl -fsSL https://cusp-app.08quant.workers.dev/install.sh | sh -s -- --yes --mo
 
 | Installer environment | Effect |
 |---|---|
-| `CUSP_INSTALL_METHOD` | `binary`, `source` or `auto` (the default: binary, then source) |
+| `CUSP_INSTALL_METHOD` | `binary`, `source` or `auto` (the default: the signed binary; source only when you ask for it) |
 | `CUSP_DOWNLOAD_BASE` | Where binaries and `SHA256SUMS` live |
 | `CUSP_VERSION` | Release tag (default `latest`) |
 | `CUSP_REPO`, `CUSP_REF` | Source repository and ref for the source method (default this repo, `main`) |
@@ -91,7 +91,7 @@ serve the node from the Windows side: start it with `OLLAMA_HOST=0.0.0.0`, then 
 
 | Symptom | Check |
 |---|---|
-| `no prebuilt binary … building from source` | Normal until binaries are published. The source method needs about 300 MB and a minute |
+| `could not download a signed … release` | The release location did not answer. Try again, or build from source with `CUSP_INSTALL_METHOD=source` (about 300 MB and a minute) |
 | `checksum mismatch` | The download was corrupted or tampered with. The installer stops and installs nothing |
 | Quickstart says the gateway does not see the node | `cusp-node doctor`, then `~/.cusp/node/logs/node.log`. Outbound WebSockets must be allowed |
 | `systemctl --user` errors on a server | Run `sudo loginctl enable-linger $USER` so user services run without a login |
@@ -121,9 +121,11 @@ match it. Signed releases also carry `SHA256SUMS.sig`, an Ed25519 signature by t
 
 - `cusp-node update` always checks it (Node's built-in crypto) and refuses unsigned or wrongly signed releases.
   This covers the daily automatic update.
-- `install.sh` checks it with `openssl` (OpenSSL 3 or later). Where `openssl` is missing, as in a bare Ubuntu or
-  Debian image, it says so and relies on HTTPS and the checksum. `CUSP_REQUIRE_SIGNATURE=1` makes the check
-  mandatory instead.
+- `cusp-node update` also checks `VERSION` against the signed `SHA256SUMS`, so a server cannot pass an old release
+  off as a new one.
+- `install.sh` checks it with OpenSSL 3, or with the `perl` that macOS and most Linux systems ship. With neither it
+  stops. `CUSP_ALLOW_UNVERIFIED=1` installs anyway, on HTTPS and the checksum alone.
+- Downloads use HTTPS only. The source method is not signed, so the installer never picks it by itself.
 - The release key's public half is pinned in `install.sh` and `node/install/src/update.ts`
   (`BUILTIN_RELEASE_PUBKEY`):
 

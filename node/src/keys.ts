@@ -1,9 +1,10 @@
 /**
  * Keys in the Solana CLI file format (a JSON array of the 64-byte secret key: seed then public key), so an operator
- * can use the same file with `solana` and with a wallet import. Files are written with mode 0600 and never logged.
+ * can use the same file with `solana` and with a wallet import. Files are written with mode 0600 and never logged; an
+ * existing file is never overwritten, and one that others can read is closed again (or reported when it cannot be).
  */
 import { ed25519 } from "@noble/curves/ed25519";
-import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 
 import { encodeBase58 } from "@cusp/sdk/base58";
@@ -26,7 +27,23 @@ export function generateKey(): KeyFile {
   return keyFromSeed(ed25519.utils.randomPrivateKey());
 }
 
+/** Take a key file away from the group and everyone else. Returns what it did or could not do, or null when it was fine. */
+export function closeKeyFile(path: string): string | null {
+  if (process.platform === "win32") return null;
+  const mode = statSync(path).mode & 0o777;
+  if (!(mode & 0o077)) return null;
+  const was = `${path} could be read by other users (mode ${mode.toString(8).padStart(4, "0")})`;
+  try {
+    chmodSync(path, 0o600);
+    return `${was}; it is 0600 now. If others use this machine, treat the key as known to them`;
+  } catch {
+    return `${was} and its mode could not be changed: run chmod 600 on it`;
+  }
+}
+
 export function readKeyFile(path: string): KeyFile {
+  const note = closeKeyFile(path);
+  if (note) process.stderr.write(`warning: ${note}\n`);
   const raw = JSON.parse(readFileSync(path, "utf8")) as unknown;
   if (!Array.isArray(raw) || raw.length !== 64 || !raw.every((b) => Number.isInteger(b) && b >= 0 && b < 256)) {
     throw new Error(`${path} is not a Solana keypair file (expected a JSON array of 64 bytes)`);
@@ -37,9 +54,10 @@ export function readKeyFile(path: string): KeyFile {
   return key;
 }
 
+/** Write a new key file. Fails if the path exists: a key that is overwritten is gone, with whatever it held. */
 export function writeKeyFile(path: string, key: KeyFile): void {
   mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
-  writeFileSync(path, JSON.stringify(Array.from(key.secretKey)), { mode: 0o600 });
+  writeFileSync(path, JSON.stringify(Array.from(key.secretKey)), { mode: 0o600, flag: "wx" });
   chmodSync(path, 0o600);
 }
 

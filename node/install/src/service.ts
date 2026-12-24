@@ -67,6 +67,8 @@ ${env}
   <integer>${stopTimeout(s)}</integer>
   <key>ProcessType</key>
   <string>Background</string>
+  <key>Umask</key>
+  <integer>63</integer>
   <key>StandardOutPath</key>
   <string>${xml(join(s.logDir, "node.log"))}</string>
   <key>StandardErrorPath</key>
@@ -100,6 +102,11 @@ KillSignal=SIGTERM
 TimeoutStopSec=${stopTimeout(s)}
 StandardOutput=append:${join(s.logDir, "node.log")}
 StandardError=append:${join(s.logDir, "node.log")}
+# The node needs no privileges: it and its children can never gain any, and its files are the operator's alone.
+NoNewPrivileges=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+UMask=0077
 
 [Install]
 WantedBy=default.target

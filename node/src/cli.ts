@@ -18,7 +18,7 @@ import { fileURLToPath } from "node:url";
 import { parseArgs, type Args } from "./args";
 import { estimateCapacity } from "./capacity";
 import { fetchCatalogue, ggufLabel, matchModels, verifyWeights, type CatalogueModel } from "./catalog";
-import { readConfig, writeConfig, type NodeConfig, type ServedModel } from "./config";
+import { readConfig, secureApi, writeConfig, type NodeConfig, type ServedModel } from "./config";
 import { probeEngine } from "./engines/adapters";
 import { DEFAULT_ENGINE_URLS, ENGINE_KINDS, type EngineKind, type EngineProbe } from "./engines/types";
 import { detectHardware, gpuClassOf, type Hardware } from "./hardware";
@@ -87,7 +87,8 @@ plan and bench options
 start options
   --drain-timeout S   On SIGINT/SIGTERM, stop taking requests and wait this long for in-flight ones (default 30);
                       a second signal stops at once
-  --health-port N     Serve /metrics (Prometheus), /healthz and /readyz on every interface (or $CUSP_HEALTH_PORT)
+  --health-port N     Serve /metrics (Prometheus), /healthz and /readyz on this machine only (or $CUSP_HEALTH_PORT);
+                      CUSP_HEALTH_HOST=0.0.0.0 lets other machines reach them
 
 register and offer options
   --price-in USDC     Price per 1M input tokens, e.g. 0.10; --price-out USDC per 1M output tokens;
@@ -151,7 +152,7 @@ function planFor(m: Pick<ServedModel, "id" | "quantization" | "file" | "kvCacheD
 
 async function cmdInit(args: Args, home: NodeHome): Promise<void> {
   if (existsSync(home.config) && !args.has("force")) throw new Error(`${home.config} exists; pass --force to redo it (keys are kept)`);
-  const api = (args.get("api") ?? DEFAULT_API).replace(/\/+$/, "");
+  const api = secureApi(args.get("api") ?? DEFAULT_API);
   const hw = detectHardware();
   say(`machine      ${hw.cpu}, ${Math.round(hw.ramGb)} GB RAM${hw.gpus.length ? `, ${hw.gpus.map((g) => `${g.name} ${Math.round(g.vramGb)} GB`).join(", ")}` : ""}`);
   say(`gpu class    ${hw.gpuClass ?? "unknown"}`);
@@ -266,7 +267,8 @@ async function cmdInit(args: Args, home: NodeHome): Promise<void> {
 
 async function cmdStart(args: Args, home: NodeHome): Promise<void> {
   const cfg = readConfig(home.config);
-  if (args.get("api")) cfg.api = args.get("api")!.replace(/\/+$/, "");
+  if (args.get("api")) cfg.api = args.get("api")!;
+  cfg.api = secureApi(cfg.api);
   const prev = readState(home.state);
   if (prev && prev.link.phase !== "stopped" && prev.pid !== process.pid && pidAlive(prev.pid)) throw new Error(`a node is already running from ${home.dir} (pid ${prev.pid})`);
   const key = readKeyFile(cfg.receiptKeyPath);

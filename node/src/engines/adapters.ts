@@ -159,6 +159,18 @@ export async function probeEngine(url: string, kind?: EngineKind, f: Fetch = fet
  * The body the engine receives: the gateway's body with the engine's model name, explicit streaming with usage, and
  * unset (null) fields dropped, because some engines reject `"stop": null` or `"tools": null`.
  */
+/**
+ * Whether every message is plain text. An image, audio or file part can carry a URL that the engine would fetch from
+ * inside the operator's network, so the node refuses them itself and does not rely on the gateway's check.
+ */
+export function textOnly(body: Record<string, unknown>): boolean {
+  if (!Array.isArray(body.messages)) return body.messages === undefined;
+  return body.messages.every((m) => {
+    const c = obj(m)?.content;
+    return c === undefined || c === null || typeof c === "string" || (Array.isArray(c) && c.every((p) => obj(p)?.type === "text" && typeof obj(p)?.text === "string"));
+  });
+}
+
 export function engineBody(body: Record<string, unknown>, engineModel: string, kind: EngineKind): Record<string, unknown> {
   const out: Record<string, unknown> = {};
   for (const [k, v] of Object.entries(body)) if (v !== null && v !== undefined) out[k] = v;

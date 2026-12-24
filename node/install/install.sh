@@ -13,7 +13,8 @@
 # then runs `cusp-node quickstart`, which may offer to install Ollama (that step asks before it runs).
 #
 # Environment:
-#   CUSP_INSTALL_METHOD  binary | source | auto (default auto: binary, falling back to source)
+#   CUSP_INSTALL_METHOD  binary | source | auto (default auto: the signed binary; source is not signed, so it
+#                        is used only when you ask for it)
 #   CUSP_DOWNLOAD_BASE   where binaries live; files are cusp-node-<os>-<arch> and SHA256SUMS
 #   CUSP_VERSION         release tag under the download base (default: latest)
 #   CUSP_REPO            source repository (default https://github.com/Adityaakr/cusp-market)
@@ -22,8 +23,8 @@
 #   CUSP_NO_QUICKSTART   set to 1 to install only
 #   CUSP_NO_MODIFY_PATH  set to 1 to leave shell startup files alone
 #   CUSP_RELEASE_PUBKEY  PEM of the Ed25519 key that signs SHA256SUMS (default: the built-in release key)
-#   CUSP_REQUIRE_SIGNATURE  set to 1 to refuse a release whose signature cannot be checked here (no openssl with
-#                        Ed25519); `cusp-node update` always checks it
+#   CUSP_ALLOW_UNVERIFIED  set to 1 to install a binary although this machine cannot check its signature (it has
+#                        neither openssl 3 nor perl); a signature that does not match is always refused
 #
 # Devnet only: CUSP runs on Solana devnet with test USDC. Nothing here touches mainnet or real money.
 
@@ -83,9 +84,15 @@ detect_platform() {
 
 # ---------- downloads ----------
 
-fetch() { # fetch URL DEST
+fetch() { # fetch URL DEST: HTTPS only, except from this machine (tests, a local mirror)
+  proto='=https'
+  case "$1" in
+    https://*) ;;
+    http://127.0.0.1:* | http://localhost:*) proto='=https,http' ;;
+    *) die "refusing to download over an insecure connection: $1" ;;
+  esac
   if has curl; then
-    curl -fsSL --proto '=https,http' --retry 3 --connect-timeout 15 -o "$2" "$1"
+    curl -fsSL --proto "$proto" --proto-redir "$proto" --retry 3 --connect-timeout 15 -o "$2" "$1"
   elif has wget; then
     wget -q -O "$2" "$1"
   else
@@ -106,25 +113,68 @@ BUILTIN_RELEASE_PUBKEY="-----BEGIN PUBLIC KEY-----
 MCowBQYDK2VwAyEAI+tKRv42UttI1le1r0clCDIGKYc/BajXfytrb2OK/Hg=
 -----END PUBLIC KEY-----"
 
+# Ed25519 verification (RFC 8032) with the perl every macOS ships, for systems whose openssl cannot do it: Apple's
+# LibreSSL has no Ed25519. It handles public data only. Exit 0: valid, 1: not valid, anything else: could not check.
+# shellcheck disable=SC2016  # perl's variables, not the shell's
+PERL_ED25519='
+use strict; use warnings; use Math::BigInt; use Digest::SHA qw(sha512); use MIME::Base64;
+sub slurp { open(my $f, "<", $_[0]) or exit 3; binmode $f; local $/; my $d = <$f>; $d }
+sub n { Math::BigInt->new($_[0]) }
+sub leint { Math::BigInt->from_hex("0x" . unpack("H*", scalar reverse $_[0])) }
+my $p = n(2)->bpow(255)->bsub(19);
+my $L = n(2)->bpow(252)->badd(n("27742317777372353535851937790883648493"));
+my $d = n(-121665)->bmul(n(121666)->bmodinv($p))->bmod($p);
+my $i = n(2)->bmodpow($p->copy->bsub(1)->brsft(2), $p);
+sub fmul { $_[0]->copy->bmul($_[1])->bmod($p) }
+sub point { my $y = leint($_[0]); my $sign = $y->copy->brsft(255); $y->bsub(n(2)->bpow(255)) if $sign->is_one;
+  return if $y >= $p; my $y2 = fmul($y, $y);
+  my $x2 = fmul($y2->copy->bsub(1), fmul($d, $y2)->badd(1)->bmodinv($p));
+  my $x = $x2->copy->bmodpow($p->copy->badd(3)->brsft(3), $p);
+  $x = fmul($x, $i) if fmul($x, $x) != $x2; return if fmul($x, $x) != $x2;
+  return if $x->is_zero && $sign->is_one;
+  $x = $p->copy->bsub($x) if $x->is_odd != $sign->is_one; [$x, $y, n(1), fmul($x, $y)] }
+sub add { my ($P, $Q) = @_;
+  my $A = fmul($P->[1]->copy->bsub($P->[0]), $Q->[1]->copy->bsub($Q->[0]));
+  my $B = fmul($P->[1]->copy->badd($P->[0]), $Q->[1]->copy->badd($Q->[0]));
+  my $C = fmul(fmul($P->[3], $Q->[3]), $d->copy->bmul(2)); my $D = fmul($P->[2], $Q->[2])->bmul(2);
+  my ($E, $F, $G, $H) = ($B->copy->bsub($A), $D->copy->bsub($C), $D->copy->badd($C), $B->copy->badd($A));
+  [fmul($E, $F), fmul($G, $H), fmul($F, $G), fmul($E, $H)] }
+sub mul { my ($k, $P) = @_; my $R = [n(0), n(1), n(1), n(0)];
+  for my $b (split //, substr($k->as_bin, 2)) { $R = add($R, $R); $R = add($R, $P) if $b } $R }
+my ($pem, $sig, $msg) = map { slurp($_) } @ARGV;
+$pem =~ s/-----[^-]*-----//g; my $der = decode_base64($pem); $sig = decode_base64($sig);
+exit 3 unless length($der) == 44 && substr($der, 0, 12) eq pack("H*", "302a300506032b6570032100");
+exit 1 unless length($sig) == 64;
+my $pk = substr($der, 12); my ($r, $s) = (substr($sig, 0, 32), leint(substr($sig, 32)));
+exit 1 if $s >= $L; my ($A, $R) = (point($pk), point($r)); exit 1 unless $A && $R;
+my $h = leint(sha512($r . $pk . $msg))->bmod($L);
+my $G = point(pack("H*", "58" . "66" x 31)); my ($X, $Y) = (mul($s, $G), add($R, mul($h, $A)));
+exit((fmul($X->[0], $Y->[2]) == fmul($Y->[0], $X->[2]) && fmul($X->[1], $Y->[2]) == fmul($Y->[1], $X->[2])) ? 0 : 1);
+'
+
 verify_signature() { # verify_signature SUMSFILE: SHA256SUMS must carry a valid signature by the release key
-  key="${CUSP_RELEASE_PUBKEY:-$BUILTIN_RELEASE_PUBKEY}"
-  if [ -z "$key" ]; then
-    [ "${CUSP_REQUIRE_SIGNATURE:-0}" = 1 ] && die "CUSP_REQUIRE_SIGNATURE=1 but no release key is configured"
-    return 0
-  fi
   dir="$(dirname "$1")"
   fetch "$CUSP_DOWNLOAD_BASE/SHA256SUMS.sig" "$dir/SHA256SUMS.sig" 2>/dev/null || die "the release has no SHA256SUMS.sig; refusing an unsigned release"
-  printf '%s\n' "$key" >"$dir/release-key.pem"
-  if has openssl && openssl pkey -pubin -in "$dir/release-key.pem" -noout 2>/dev/null; then
+  printf '%s\n' "${CUSP_RELEASE_PUBKEY:-$BUILTIN_RELEASE_PUBKEY}" >"$dir/release-key.pem"
+  # -rawin arrived in OpenSSL 3; older ones and LibreSSL cannot check a plain Ed25519 signature.
+  if has openssl && openssl pkeyutl -help 2>&1 | grep -q rawin && openssl pkey -pubin -in "$dir/release-key.pem" -noout 2>/dev/null; then
     openssl base64 -d -A -in "$dir/SHA256SUMS.sig" -out "$dir/SHA256SUMS.sig.bin" 2>/dev/null || die "SHA256SUMS.sig is not base64"
-    if openssl pkeyutl -verify -pubin -inkey "$dir/release-key.pem" -rawin -in "$1" -sigfile "$dir/SHA256SUMS.sig.bin" >/dev/null 2>&1; then
-      SIGNED=" and signature"
-      return 0
-    fi
-    die "SHA256SUMS signature does not match the release key; refusing the download"
+    openssl pkeyutl -verify -pubin -inkey "$dir/release-key.pem" -rawin -in "$1" -sigfile "$dir/SHA256SUMS.sig.bin" >/dev/null 2>&1 ||
+      die "SHA256SUMS signature does not match the release key; refusing the download"
+    SIGNED=" and signature"
+    return 0
   fi
-  [ "${CUSP_REQUIRE_SIGNATURE:-0}" = 1 ] && die "cannot check the release signature here (needs openssl with Ed25519) and CUSP_REQUIRE_SIGNATURE=1"
-  warn "no openssl with Ed25519 here: the release signature is not checked now (HTTPS and SHA-256 are); cusp-node update checks it"
+  if has perl; then
+    rc=0
+    perl -e "$PERL_ED25519" "$dir/release-key.pem" "$dir/SHA256SUMS.sig" "$1" 2>/dev/null || rc=$?
+    case "$rc" in
+      0) SIGNED=" and signature"; return 0 ;;
+      1) die "SHA256SUMS signature does not match the release key; refusing the download" ;;
+    esac
+  fi
+  [ "${CUSP_ALLOW_UNVERIFIED:-0}" = 1 ] ||
+    die "cannot check the release signature here: install openssl 3 or perl and run this again (CUSP_ALLOW_UNVERIFIED=1 skips the check)"
+  warn "the release signature was NOT checked (CUSP_ALLOW_UNVERIFIED=1); only HTTPS and SHA-256 protect this download"
 }
 
 verify_sum() { # verify_sum FILE NAME SUMSFILE
@@ -265,6 +315,10 @@ main() {
   [ "$WSL" = 1 ] && where="$where (WSL)"
   ok "platform: $where"
   has tar || die "need tar"
+  case "$CUSP_DOWNLOAD_BASE" in
+    https://* | http://127.0.0.1:* | http://localhost:*) ;;
+    *) die "CUSP_DOWNLOAD_BASE must be an https:// address: $CUSP_DOWNLOAD_BASE" ;;
+  esac
   mkdir -p "$CUSP_ROOT"
 
   step "Installing cusp-node"
@@ -272,10 +326,8 @@ main() {
     binary) install_binary || die "no $OS-$ARCH binary at $CUSP_DOWNLOAD_BASE" ;;
     source) install_source ;;
     auto)
-      if ! install_binary; then
-        say "  no prebuilt binary at $CUSP_DOWNLOAD_BASE; building from source instead"
-        install_source
-      fi
+      # Never falls back to source by itself: source is not signed, so whoever can hide a release could pick the code.
+      install_binary || die "could not download a signed $OS-$ARCH release from $CUSP_DOWNLOAD_BASE. To build from unsigned source instead, set CUSP_INSTALL_METHOD=source"
       ;;
     *) die "CUSP_INSTALL_METHOD must be binary, source or auto" ;;
   esac

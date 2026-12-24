@@ -2,8 +2,9 @@
  * `cusp-node update`: replace the installed single-file binary with the latest release, safely.
  *
  *   1. read `<base>/VERSION` ("<version> <commit>") and stop if it is not newer (unless --force or --version);
- *   2. download `SHA256SUMS`, check its Ed25519 signature (`SHA256SUMS.sig`) against the release key once one is
- *      configured, download `cusp-node-<os>-<arch>` and refuse it unless its SHA-256 matches;
+ *   2. download `SHA256SUMS`, check its Ed25519 signature (`SHA256SUMS.sig`) against the release key, check that the
+ *      `VERSION` just read is the signed one (so an old release cannot be passed off as new), download
+ *      `cusp-node-<os>-<arch>` and refuse it unless its SHA-256 matches;
  *   3. write it next to the current binary, run `<new> version` and check it reports the expected version;
  *   4. swap it in with a rename (the old one is kept as `cusp-node.old`), then restart the login service, whose stop
  *      drains in-flight requests first.
@@ -28,15 +29,24 @@ export const UPDATE_UNIT = "cusp-node-update";
 
 /**
  * PEM of the Ed25519 public key that signs each release's SHA256SUMS; install.sh carries the same key.
- * $CUSP_RELEASE_PUBKEY overrides it (for a mirror or a test release).
+ * $CUSP_RELEASE_PUBKEY replaces it (for a mirror or a test release); no setting turns the check off.
  */
 export const BUILTIN_RELEASE_PUBKEY = `-----BEGIN PUBLIC KEY-----
 MCowBQYDK2VwAyEAI+tKRv42UttI1le1r0clCDIGKYc/BajXfytrb2OK/Hg=
 -----END PUBLIC KEY-----`;
 
-export function releaseKey(env: NodeJS.ProcessEnv = process.env): string | null {
-  const k = (env.CUSP_RELEASE_PUBKEY ?? BUILTIN_RELEASE_PUBKEY).trim();
-  return k ? k : null;
+export function releaseKey(env: NodeJS.ProcessEnv = process.env): string {
+  return env.CUSP_RELEASE_PUBKEY?.trim() || BUILTIN_RELEASE_PUBKEY;
+}
+
+/** Releases come over HTTPS; plain HTTP only from this machine (tests, a local mirror). */
+export function secureBase(base: string): boolean {
+  try {
+    const u = new URL(base);
+    return u.protocol === "https:" || (u.protocol === "http:" && ["127.0.0.1", "localhost", "[::1]"].includes(u.hostname));
+  } catch {
+    return false;
+  }
 }
 
 /** Whether `sigB64` (base64 of a raw 64-byte Ed25519 signature) signs `data` under the PEM public key. */
@@ -55,6 +65,8 @@ export interface Release {
   base: string;
   version: string;
   commit: string | null;
+  /** SHA-256 of the VERSION file as served, to compare with the signed SHA256SUMS. */
+  versionSha256: string;
 }
 
 /** Where releases are downloaded from: an explicit base, $CUSP_DOWNLOAD_BASE, a pinned version, or the latest. */
@@ -109,10 +121,11 @@ async function getText(f: Fetch, url: string): Promise<string> {
 }
 
 export async function latestRelease(f: Fetch, base: string): Promise<Release> {
-  const text = (await getText(f, `${base}/VERSION`)).trim();
+  const raw = await getText(f, `${base}/VERSION`);
+  const text = raw.trim();
   const [version, commit] = text.split(/\s+/);
   if (!version || !/^v?\d+(\.\d+)*(-[\w.]+)?$/.test(version)) throw new Error(`${base}/VERSION does not hold a version: ${JSON.stringify(text.slice(0, 80))}`);
-  return { base, version: version.replace(/^v/, ""), commit: commit ?? null };
+  return { base, version: version.replace(/^v/, ""), commit: commit ?? null, versionSha256: createHash("sha256").update(raw).digest("hex") };
 }
 
 /** The binary to replace: this process when it is the compiled cusp-node, else null (installed from source). */
@@ -130,8 +143,8 @@ export interface UpdateDeps {
   arch?: string;
   /** Runs `<file> version` and returns its first line, or null if it does not run. */
   probe?: (file: string) => string | null;
-  /** Release signing key (PEM); undefined means the built-in key or $CUSP_RELEASE_PUBKEY, null means none. */
-  releaseKey?: string | null;
+  /** Release signing key (PEM); default: the built-in key or $CUSP_RELEASE_PUBKEY. */
+  releaseKey?: string;
   /** Restart the login service if it runs; returns what it did. */
   restart?: () => Promise<string | null>;
 }
@@ -158,6 +171,10 @@ function probeBinary(file: string): string | null {
 export async function selfUpdate(o: UpdateOptions, d: UpdateDeps): Promise<UpdateResult> {
   const base = releaseBase({ base: o.base, version: o.version });
   const res: UpdateResult = { code: 1, from: d.current, to: null, updated: false };
+  if (!secureBase(base)) {
+    d.say(`releases are only downloaded over https: ${base}`);
+    return res;
+  }
   let rel: Release;
   try {
     rel = await latestRelease(d.fetch, base);
@@ -192,22 +209,24 @@ export async function selfUpdate(o: UpdateOptions, d: UpdateDeps): Promise<Updat
     d.say(`could not read ${base}/SHA256SUMS: ${(e as Error).message}`);
     return res;
   }
-  const key = d.releaseKey === undefined ? releaseKey() : d.releaseKey;
-  if (key) {
-    let sig: string;
-    try {
-      sig = await getText(d.fetch, `${base}/SHA256SUMS.sig`);
-    } catch {
-      d.say(`${base} has no SHA256SUMS.sig; refusing an unsigned release`);
-      return res;
-    }
-    if (!signatureValid(Buffer.from(sums), sig, key)) {
-      d.say("SHA256SUMS is not signed by the release key; not updating");
-      return res;
-    }
-    d.say("  ✓ release signature verified");
+  let sig: string;
+  try {
+    sig = await getText(d.fetch, `${base}/SHA256SUMS.sig`);
+  } catch {
+    d.say(`${base} has no SHA256SUMS.sig; refusing an unsigned release`);
+    return res;
   }
-  expected = parseSums(sums).get(name);
+  if (!signatureValid(Buffer.from(sums), sig, d.releaseKey ?? releaseKey())) {
+    d.say("SHA256SUMS is not signed by the release key; not updating");
+    return res;
+  }
+  const signed = parseSums(sums);
+  if (signed.get("VERSION") !== rel.versionSha256) {
+    d.say(`${base}/VERSION does not match the signed SHA256SUMS; not updating`);
+    return res;
+  }
+  d.say("  ✓ release signature verified");
+  expected = signed.get(name);
   if (!expected) {
     d.say(`${base}/SHA256SUMS has no entry for ${name}; not updating`);
     return res;

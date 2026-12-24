@@ -10,6 +10,7 @@ import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { parseArgs, type Args } from "../../src/args";
+import { secureApi } from "../../src/config";
 import { generateKey, loadOrCreateKey, writeKeyFile } from "../../src/keys";
 import { CATALOG, findModel } from "../../install/src/models";
 import { cuspHome, gatewayFromEnv, readIdentity } from "../../install/src/nodecli";
@@ -176,8 +177,9 @@ async function up(d: Deps, args: Args): Promise<number> {
 
   const base = args.get("name") ?? `cusp-${model.split("/")[1]!.replace(/[^a-z0-9]+/g, "-")}-${gpu.id}`.slice(0, 38).replace(/-+$/, "");
   const names = count === 1 ? [base] : Array.from({ length: count }, (_, i) => `${base}-${i + 1}`);
+  const gateway = args.get("api") ?? gatewayFromEnv(ctx.env as NodeJS.ProcessEnv);
   const specFor = (name: string, receiptKey: string): LaunchSpec => ({
-    ...buildSpec({ name, image, provider: wallet, receiptKey, api: args.get("api") ?? gatewayFromEnv(ctx.env as NodeJS.ProcessEnv), hfToken: ctx.env.HF_TOKEN, sizing }),
+    ...buildSpec({ name, image, provider: wallet, receiptKey, api: gateway === undefined ? undefined : secureApi(gateway), hfToken: ctx.env.HF_TOKEN, sizing }),
     region: args.get("region"),
     instanceType: args.get("instance-type"),
     sshKey: args.get("ssh-key"),

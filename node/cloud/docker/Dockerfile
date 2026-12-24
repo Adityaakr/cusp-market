@@ -16,7 +16,7 @@ FROM ${ENGINE_IMAGE}
 COPY --link --from=node /usr/local/bin/cusp-node /usr/local/bin/cusp-node
 COPY --link --from=node /usr/bin/tini /usr/local/bin/tini
 COPY --link cusp-gpu-node.sh /usr/local/bin/cusp-gpu-node
-ENV CUSP_DATA=/data CUSP_HEALTH_PORT=8080
+ENV CUSP_DATA=/data CUSP_HEALTH_PORT=8080 CUSP_HEALTH_HOST=0.0.0.0
 VOLUME ["/data"]
 EXPOSE 8080
 STOPSIGNAL SIGTERM

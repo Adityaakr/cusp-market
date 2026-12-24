@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdtempSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -16,10 +16,10 @@ import { ChunkBatcher } from "../src/batcher";
 import { estimateCapacity } from "../src/capacity";
 import { autoMatch, cuspIdFromRepo, ggufLabel, matchModels } from "../src/catalog";
 import { CATALOGUE } from "./fixtures/catalogue";
-import { announcedModels, connectUrl, type ServedModel } from "../src/config";
-import { engineBody, hfFromOllamaName } from "../src/engines/adapters";
+import { announcedModels, connectUrl, secureApi, type ServedModel } from "../src/config";
+import { engineBody, hfFromOllamaName, textOnly } from "../src/engines/adapters";
 import { gpuClassOf } from "../src/hardware";
-import { generateKey, loadOrCreateKey, readKeyFile } from "../src/keys";
+import { generateKey, loadOrCreateKey, readKeyFile, writeKeyFile } from "../src/keys";
 import { signedReceipt } from "../src/receipt";
 import { utcDay, verifyVoucher, voucherPayload, VoucherStore } from "../src/vouchers";
 
@@ -262,4 +262,28 @@ test("engine stats: running, waiting and KV use from vLLM, SGLang and llama.cpp 
   const llama = "llamacpp:requests_processing 2\nllamacpp:requests_deferred 1\n";
   assert.deepEqual({ ...statsFromMetrics(llama, 1)! }, { running: 2, waiting: 1, kvUsage: null, at: 1 });
   assert.equal(statsFromMetrics("# nothing here\nprocess_cpu_seconds_total 3\n"), null);
+});
+
+test("the gateway is reached over TLS; plain http only on this machine", () => {
+  for (const ok of ["https://api.example.com", "http://127.0.0.1:8787", "http://localhost:8787/", "http://[::1]:8787", "http://host.docker.internal:8787"]) assert.equal(secureApi(ok), ok.replace(/\/$/, ""));
+  for (const bad of ["http://api.example.com", "ws://api.example.com", "http://127.0.0.1.evil.example", "http://192.168.1.4:8787", "https://user:pw@api.example.com", "file:///etc/passwd", "api.example.com"]) assert.throws(() => connectUrl(bad, "abc"), bad);
+});
+
+test("a key file others can read is closed again, and an existing key is never overwritten", { skip: process.platform === "win32" }, () => {
+  const path = join(mkdtempSync(join(tmpdir(), "cusp-key-")), "k.json");
+  const key = generateKey();
+  writeKeyFile(path, key);
+  chmodSync(path, 0o644);
+  assert.equal(readKeyFile(path).publicKey, key.publicKey);
+  assert.equal(statSync(path).mode & 0o777, 0o600);
+  assert.throws(() => writeKeyFile(path, generateKey()), /EEXIST/);
+  assert.equal(readKeyFile(path).publicKey, key.publicKey);
+});
+
+test("only text messages reach the engine: a URL in a message part could be fetched from the operator's network", () => {
+  const msg = (content: unknown) => textOnly({ messages: [{ role: "user", content }] });
+  assert.ok(msg("hi") && msg(null) && msg([{ type: "text", text: "hi" }]));
+  for (const part of [{ type: "image_url", image_url: { url: "http://169.254.169.254/" } }, { type: "input_audio", input_audio: {} }, { type: "text", text: 5 }, "x", null]) assert.ok(!msg([part]));
+  assert.ok(!msg({ type: "image_url" }));
+  assert.ok(!textOnly({ messages: "x" }));
 });

@@ -8,7 +8,7 @@ import type { Ed25519Seed } from "@cusp/sdk/receipt-v1";
 import { Assembler } from "./assemble";
 import { ChunkBatcher } from "./batcher";
 import { engineUrls, type NodeConfig, type ServedModel } from "./config";
-import { engineBody, streamChat } from "./engines/adapters";
+import { engineBody, streamChat, textOnly } from "./engines/adapters";
 import { EngineError, type EngineKind, type Fetch } from "./engines/types";
 import { requestMetrics, type RequestMetrics } from "./request-metrics";
 import { signedReceipt } from "./receipt";
@@ -103,6 +103,10 @@ export class RequestServer {
     const model = this.o.config.models.find((m) => m.id === f.body.model);
     if (!model) {
       fail(404, "model_not_served", `this node does not serve ${String(f.body.model)}`, true);
+      return Promise.resolve();
+    }
+    if (!textOnly(f.body)) {
+      fail(400, "unsupported_content", "this node serves text messages only", false);
       return Promise.resolve();
     }
     if (this.draining) {

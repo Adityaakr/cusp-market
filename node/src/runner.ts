@@ -39,7 +39,7 @@ export interface RunOptions {
   /** How often to fetch admission and canary results while connected; 0 disables. Default 10 minutes. */
   admissionCheckMs?: number;
   initialBackoffMs?: number;
-  /** Serve `/metrics`, `/healthz` and `/readyz` on every interface at this port. Default $CUSP_HEALTH_PORT, else off. */
+  /** Serve `/metrics`, `/healthz` and `/readyz` at this port. Default $CUSP_HEALTH_PORT, else off. */
   healthPort?: number;
 }
 

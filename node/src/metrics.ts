@@ -1,8 +1,8 @@
 /**
  * Prometheus metrics and probe endpoints for operators who run nodes on servers: `/metrics`, `/healthz`, `/readyz`.
  *
- * Off unless `--health-port` or $CUSP_HEALTH_PORT is set, because it listens on every interface: a cloud load balancer
- * or Prometheus has to reach it. It serves numbers and model ids only, never keys, prompts or answers.
+ * Off unless `--health-port` or $CUSP_HEALTH_PORT is set. It listens on 127.0.0.1 unless $CUSP_HEALTH_HOST names another
+ * address (the container images set 0.0.0.0, which is the container's own network), for a load balancer or Prometheus. It serves numbers and model ids only, never keys, prompts or answers.
  */
 import { createServer, type Server } from "node:http";
 
@@ -119,7 +119,7 @@ export class Metrics {
  * `/healthz` is 200 while the process runs, loading included, so a platform does not kill a node that is still loading
  * its model. `/readyz` is 200 only when the node can take requests.
  */
-export function startHealthServer(port: number, metrics: Metrics, state: () => RuntimeState, log?: (s: string) => void, host = "0.0.0.0"): Server | null {
+export function startHealthServer(port: number, metrics: Metrics, state: () => RuntimeState, log?: (s: string) => void, host = process.env.CUSP_HEALTH_HOST || "127.0.0.1"): Server | null {
   if (!port) return null;
   const server = createServer((req, res) => {
     const s = state();

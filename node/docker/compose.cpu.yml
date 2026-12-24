@@ -41,6 +41,9 @@ services:
     restart: unless-stopped
     # The node drains in-flight requests on stop (CUSP_DRAIN_SECONDS, default 30): give it time.
     stop_grace_period: 45s
+    # The node only dials out: it needs no privileges at all.
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
     environment:
       CUSP_ENGINE_URL: "http://ollama:11434"
       CUSP_ENGINE_KIND: "ollama"

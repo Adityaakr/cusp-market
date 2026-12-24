@@ -35,7 +35,7 @@ COPY --from=build /out/cusp-node /usr/local/bin/cusp-node
 COPY node/docker/entrypoint.sh /usr/local/bin/cusp-entrypoint
 # CUSP_HEALTH_PORT: the node serves /metrics (Prometheus), /healthz and /readyz here. It listens on every interface of
 # the container's network only; publish it (`-p 127.0.0.1:9464:8080`) to scrape from the host.
-ENV CUSP_NODE_HOME=/data CUSP_HEALTH_PORT=8080
+ENV CUSP_NODE_HOME=/data CUSP_HEALTH_PORT=8080 CUSP_HEALTH_HOST=0.0.0.0
 EXPOSE 8080
 STOPSIGNAL SIGTERM
 USER cusp

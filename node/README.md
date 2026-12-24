@@ -212,7 +212,7 @@ gateway can steer away from a full cache or a growing queue. Ollama, LM Studio a
 send no stats.
 
 `status` and the local `/status` JSON show the window. For Prometheus, `start --health-port N` serves `/metrics`,
-`/healthz` and `/readyz`. `/metrics` includes the window (gap p95, decode speed, cache-hit ratio, goodput) and the
+`/healthz` and `/readyz` on 127.0.0.1; set `CUSP_HEALTH_HOST=0.0.0.0` to let other machines reach them. `/metrics` includes the window (gap p95, decode speed, cache-hit ratio, goodput) and the
 engine gauges (running, waiting, KV use).
 
 ## Stopping: graceful drain

@@ -70,8 +70,28 @@ export function announcedModels(c: Pick<NodeConfig, "models">): NodeModel[] {
   return c.models.map(({ id, manifestRoot, quantization, kvCacheDtype, contextLength, maxOutput, supports }) => ({ id, manifestRoot, quantization, kvCacheDtype, contextLength, maxOutput, supports }));
 }
 
-/** `wss://host/v1/node/connect?signer=…` from an https or http API base. */
+/**
+ * The gateway must be reached over TLS: its connection carries buyers' prompts, and the node signs what arrives on it.
+ * Plain http is accepted only for a gateway on this machine (`host.docker.internal` is the same machine seen from a
+ * container). Throws otherwise, and on a URL with a user name or password in it.
+ */
+export function secureApi(api: string): string {
+  let u: URL;
+  try {
+    u = new URL(api);
+  } catch {
+    throw new Error(`the gateway address is not a URL: ${api}`);
+  }
+  if (u.username || u.password) throw new Error("the gateway address must not contain a user name or password");
+  const local = u.hostname === "localhost" || u.hostname === "[::1]" || u.hostname === "host.docker.internal" || /^127(\.\d{1,3}){3}$/.test(u.hostname);
+  const ok = u.protocol === "https:" || u.protocol === "wss:" || (local && (u.protocol === "http:" || u.protocol === "ws:"));
+  if (!ok) throw new Error(`the gateway must use https (plain http is for a gateway on this machine only): ${u.origin}`);
+  return api.replace(/\/+$/, "");
+}
+
+/** `wss://host/v1/node/connect?signer=…` from an https API base (or http, for a gateway on this machine). */
 export function connectUrl(api: string, signer: string): string {
+  secureApi(api);
   const u = new URL(api.replace(/\/+$/, "") + "/v1/node/connect");
   u.protocol = u.protocol === "https:" ? "wss:" : u.protocol === "http:" ? "ws:" : u.protocol;
   u.searchParams.set("signer", signer);
