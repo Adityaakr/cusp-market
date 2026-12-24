@@ -179,3 +179,14 @@ test("--engine <url> is identified by its own API and passed to init with its ki
   const none = deps([], { identify: async () => null });
   assert.equal((await quickstart(base({ engine: "http://127.0.0.1:1" }), none)).code, 1);
 });
+
+test("an engine that already serves a pinned build is used even when this machine is too small for it", async () => {
+  const log: string[][] = [];
+  const d = deps(log, {
+    detect: async () => ({ ...(await deps([]).detect()), modelMemoryMiB: 4 * 1024 }),
+    identify: async (u) => ({ engine: "ollama", url: u, version: "0.40.25", models: ["hf.co/Qwen/Qwen3-8B-GGUF:Q4_K_M"] }),
+  });
+  const r = await quickstart(base({ engine: "http://gpu-box:11434" }), d);
+  assert.equal(r.code, 0, d.ui.lines.join("\n"));
+  assert.deepEqual(log[0], ["init", "--engine-url", "http://gpu-box:11434", "--engine", "ollama"]);
+});

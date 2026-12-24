@@ -15,7 +15,7 @@ import { join } from "node:path";
 
 import { findEngines, identifyEngine, type Fetch, type FoundEngine } from "./engines";
 import { describeHardware, detectHardware, type Hardware } from "./hardware";
-import { findModel, fitting, recommend, smallestOllamaNeed, type CatalogModel } from "./models";
+import { CATALOG, findModel, fitting, recommend, smallestOllamaNeed, type CatalogModel } from "./models";
 import { cuspHome, gatewayFromEnv, nodeCli, readIdentity, type NodeCli, type NodeIdentity } from "./nodecli";
 import { formatProgress, installPlan, ollamaInstalled, ollamaUp, OLLAMA_URL, pullModel, runAttached, startOllama } from "./ollama";
 import { installService, serviceKind, type ServiceKind } from "./service";
@@ -126,7 +126,7 @@ export interface QuickstartDeps {
     installed: () => Promise<boolean>;
     install: (h: Hardware) => Promise<boolean>;
     start: () => Promise<boolean>;
-    pull: (name: string) => Promise<void>;
+    pull: (name: string, url?: string) => Promise<void>;
   };
   service?: { kind: () => Promise<ServiceKind>; install: (env: Record<string, string>) => Promise<{ ok: boolean; detail: string }> };
   /** Run `cusp-node start` in the foreground; resolves when it exits. */
@@ -154,7 +154,7 @@ function defaultOllama(ui: Ui, fetchFn: Fetch, home: string): NonNullable<Quicks
       return true;
     },
     start: () => startOllama(join(home, "logs"), fetchFn),
-    pull: async (name) => {
+    pull: async (name, url = OLLAMA_URL) => {
       let lastKey = "";
       let lastAt = 0;
       await pullModel(
@@ -171,6 +171,7 @@ function defaultOllama(ui: Ui, fetchFn: Fetch, home: string): NonNullable<Quicks
           }
         },
         fetchFn,
+        url,
       );
     },
   };
@@ -234,6 +235,18 @@ export async function quickstart(opts: QuickstartOptions, deps: QuickstartDeps):
       ui.warn(`${cuspModel.label} has no Ollama build in the catalogue (vLLM only); see docs/node/docker.md`);
       return res;
     }
+    // A pinned build the engine already serves is used as is: the engine may run on another machine (--engine), and
+    // an operator who pulled a build has already chosen it.
+    const present = engine ? CATALOG.filter((m) => m.ollama && engine!.models.includes(m.ollama.pull)) : [];
+    if (!cuspModel && present.length) {
+      const fits = present.filter((m) => options.includes(m));
+      const def = fits.at(-1) ?? present.at(-1)!;
+      cuspModel = await ui.choose(
+        `${engine!.engine} at ${engine!.url} already serves ${present.length === 1 ? "a pinned build" : "pinned builds"}. Model to serve`,
+        present.map((m) => ({ label: `${m.label}  ${m.id}  ${m.ollama!.quantization}${options.includes(m) || opts.engine ? "" : "  (more than this machine's memory)"}`, value: m })),
+        present.indexOf(def),
+      );
+    }
     if (!cuspModel) {
       if (!options.length) {
         ui.warn(`This machine has ${Math.floor(hw.modelMemoryMiB / 1024)} GB for a model; the smallest catalogue build needs ${smallestOllamaNeed()} GB.`);
@@ -272,7 +285,7 @@ export async function quickstart(opts: QuickstartOptions, deps: QuickstartDeps):
       engine = { engine: "ollama", url: OLLAMA_URL, version: null, models: [] };
     }
     const build = cuspModel.ollama!;
-    const pulled = (await deps.engines()).find((e) => e.engine === "ollama")?.models ?? [];
+    const pulled = engine.models.length ? engine.models : ((await deps.engines()).find((e) => e.engine === "ollama" && e.url === engine!.url)?.models ?? []);
     if (pulled.some((t) => t.toLowerCase() === build.pull.toLowerCase() || t.toLowerCase() === `${build.pull.toLowerCase()}:latest`)) {
       ui.ok(`${build.pull} is already pulled`);
     } else {
@@ -281,7 +294,7 @@ export async function quickstart(opts: QuickstartOptions, deps: QuickstartDeps):
         return res;
       }
       ui.say(`    pulling ${build.pull} …`);
-      await ollama.pull(build.pull);
+      await ollama.pull(build.pull, engine.url);
       ui.ok(`${build.pull} is ready`);
     }
     res.engine = { engine: "ollama", url: engine.url, model: build.pull };
