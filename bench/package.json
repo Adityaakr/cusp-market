@@ -6,7 +6,9 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "bench": "tsx src/cli.ts",
     "traces": "tsx scripts/make-traces.ts",
+    "ci": "tsx src/cli.ts local",
     "typecheck": "tsc --noEmit",
     "test": "tsx --test test/*.test.ts"
   },
