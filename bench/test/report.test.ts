@@ -120,6 +120,15 @@ test("latency is compared only over requests that finished in both runs", () => 
   assert.deepEqual([d.a, d.b], [100, 100]);
 });
 
+test("a p95 is judged only on enough requests; a median always", () => {
+  const slow = (n: number, ms: number) => Array.from({ length: n }, (_, i) => rec(i, { ttft: ms + (i % 7) }));
+  const clear = (n: number, name: string) => compare(runOf("a", slow(n, 100), { x: "1" }), runOf("b", slow(n, 200), { x: "2" })).deltas.find((d) => d.name === name)!.clear;
+  assert.equal(clear(24, "First token, p95"), null);
+  assert.equal(clear(24, "First token, median"), true);
+  assert.equal(clear(100, "First token, p95"), true);
+  assert.match(renderComparison(compare(runOf("a", slow(24, 100)), runOf("b", slow(24, 100)))), /too few requests/);
+});
+
 test("statistics: nearest rank, exact McNemar, repeatable bootstrap", () => {
   assert.equal(percentile([], 0.5), null);
   assert.equal(percentile(Array.from({ length: 100 }, (_, i) => i + 1), 0.95), 95);

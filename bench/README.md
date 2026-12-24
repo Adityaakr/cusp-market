@@ -31,7 +31,8 @@ Through the gateway: `--target gateway --url https://... --model qwen/qwen3-8b`,
 report says so when requests hit the limit.
 
 `compare` refuses two runs when the traffic differs, and when more than one setting changed. Comparing two runs of an
-unchanged set-up shows how much the results move by themselves; do that before trusting a small difference. Tune on
+unchanged set-up shows how much the results move by themselves; do that before trusting a small difference. A p95 is
+judged only when at least 100 requests finished in both runs. Tune on
 `hour` and `burst`, then check the final choice once on `holdout`, whose questions appear in no other trace.
 
 ## The traffic

@@ -32,7 +32,8 @@ export interface Delta {
   b: number | null;
   /** 95% interval of b - a. It excludes zero when the change is clear. */
   ci: Interval | null;
-  clear: boolean;
+  /** Null when there are too few requests to say. */
+  clear: boolean | null;
 }
 
 export type Verdict = "a" | "b" | "neither" | "unclear";
@@ -57,6 +58,12 @@ export interface CompareOptions {
   /** Report runs that differ in several settings anyway; the verdict then names no single cause. */
   allowMultiple?: boolean;
 }
+
+/**
+ * Below this many paired requests a p95 rests on a handful of them, and its interval is too narrow: two runs of an
+ * unchanged set-up on 24 requests came out "clear". Such a p95 is shown but not judged.
+ */
+export const MIN_PAIRS_P95 = 100;
 
 const LATENCIES: [string, (r: RequestRecord) => number | null][] = [
   ["First token", (r) => r.client.ttftMs],
@@ -91,7 +98,7 @@ export function compare(a: Run, b: Run, o: CompareOptions = {}): Comparison {
       const at = (idx: number[], side: 0 | 1) => percentile(idx.map((i) => pairs[i]![side]), q);
       const every = pairs.map((_, i) => i);
       const ci = bootstrap(pairs.length, (idx) => at(idx, 1)! - at(idx, 0)!);
-      deltas.push({ name: `${name}, ${label}`, a: at(every, 0), b: at(every, 1), ci, clear: !!ci && (ci.lo > 0 || ci.hi < 0) });
+      deltas.push({ name: `${name}, ${label}`, a: at(every, 0), b: at(every, 1), ci, clear: q > 0.5 && pairs.length < MIN_PAIRS_P95 ? null : !!ci && (ci.lo > 0 || ci.hi < 0) });
     }
   }
 
@@ -155,7 +162,7 @@ export function renderComparison(c: Comparison): string {
     "|---|---|---|---|---|",
     `| Requests passed | ${pct(c.passShare.a)} | ${pct(c.passShare.b)} | ${c.passShare.onlyB} gained, ${c.passShare.onlyA} lost (p = ${c.passShare.p.toFixed(3)}) | ${c.passShare.p < 0.05 ? "yes" : "no"} |`,
     ...(c.cost ? [`| Cost per 1,000 passed (${c.cost.basis}) | ${usd(c.cost.a)} | ${usd(c.cost.b)} | ${c.cost.ratio === null ? "not known" : `×${c.cost.ratio.toFixed(3)}`} (${range(c.cost.ci, (v) => `×${v.toFixed(3)}`)}) | ${c.cost.ci && (c.cost.ci.hi < 1 || c.cost.ci.lo > 1) ? "yes" : "no"} |`] : []),
-    ...c.deltas.map((d) => `| ${d.name} | ${ms(d.a)} | ${ms(d.b)} | ${d.a === null || d.b === null ? "not known" : signed(d.b - d.a)} (${range(d.ci, signed)}) | ${d.clear ? "yes" : "no"} |`),
+    ...c.deltas.map((d) => `| ${d.name} | ${ms(d.a)} | ${ms(d.b)} | ${d.a === null || d.b === null ? "not known" : signed(d.b - d.a)} (${range(d.ci, signed)}) | ${d.clear === null ? "too few requests" : d.clear ? "yes" : "no"} |`),
     "",
     "Latency covers only requests that finished in both runs. The intervals cover which requests were sampled, not how a server varies from one run to the next. To see that, compare two runs with nothing changed.",
     "",
