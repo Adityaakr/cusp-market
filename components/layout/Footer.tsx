@@ -44,7 +44,7 @@ export function Footer() {
                 <LogoMark size={48} />
                 <Wordmark size={28.5} />
               </Link>
-              <p className={`t-body-16 ${styles.brandText}`}>{brand.description}</p>
+              <p className={`t-body-16 ${styles.brandText}`}>{brand.footerLine}</p>
               <span className={styles.terminalFrame} aria-hidden="true">
                 <pre className={styles.terminal}>{terminal}</pre>
               </span>

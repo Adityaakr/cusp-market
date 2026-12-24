@@ -19,7 +19,7 @@ import { Button } from "@/components/ui/Button";
 import { Eyebrow } from "@/components/ui/Eyebrow";
 import { CircleStarIcon } from "@/components/ui/Icons";
 import { EdgeLines } from "@/components/layout/EdgeLines";
-import { sectionIds } from "@/lib/site";
+import { brand, sectionIds } from "@/lib/site";
 import { springAppearBouncy } from "@/lib/tokens";
 import { ChatCard } from "./hero/ChatCard";
 import { CloudSequence } from "./hero/CloudSequence";
@@ -32,7 +32,7 @@ export const heroCopy = {
   /** Line two ends with the official Solana logomark set inline before the word "Solana". */
   titleLines: ["The open market", "for AI inference on", "Solana"],
   description:
-    "One OpenAI-compatible API for every open model. Route each request by price, latency or reputation across an open network of providers. Every response returns a signed receipt naming the exact model, and usage settles per token in USDC on Solana.",
+    brand.description,
   primary: { label: "Start building", href: "/docs/quickstart" },
   secondary: { label: "Run a node", href: "/docs/run-a-node" },
 } as const;
