@@ -164,11 +164,14 @@ export function WalletButton({ full }: { full?: boolean }) {
                 {signingIn ? "Signing in…" : "Sign in to the gateway"}
               </button>
             ) : null}
-            <Link role="menuitem" className={styles.menuItem} href="/app/keys" onClick={() => setMenu(false)}>
-              API keys and credits
+            <Link role="menuitem" className={styles.menuItem} href="/app/credits" onClick={() => setMenu(false)}>
+              Credits
             </Link>
-            <Link role="menuitem" className={styles.menuItem} href="/app/usage" onClick={() => setMenu(false)}>
-              Usage and receipts
+            <Link role="menuitem" className={styles.menuItem} href="/app/activity" onClick={() => setMenu(false)}>
+              Activity
+            </Link>
+            <Link role="menuitem" className={styles.menuItem} href="/app/keys" onClick={() => setMenu(false)}>
+              API keys
             </Link>
             <button
               type="button"

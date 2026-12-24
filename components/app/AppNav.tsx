@@ -24,9 +24,9 @@ type Mode = "developer" | "provider";
 const DEVELOPER: NavLink[] = [
   { label: "Overview", href: "/app", match: (p) => p === "/app" },
   { label: "Playground", href: "/app/playground" },
+  { label: "Activity", href: "/app/activity", match: (p) => p.startsWith("/app/activity") || p.startsWith("/app/receipts") },
+  { label: "Credits", href: "/app/credits" },
   { label: "API keys", href: "/app/keys" },
-  { label: "Usage", href: "/app/usage" },
-  { label: "Receipts", href: "/app/receipts" },
   { label: "Agents", href: "/app/agents" },
 ];
 
@@ -51,7 +51,7 @@ const ACCOUNT: NavLink[] = [
 ];
 
 /** Pages that exist in this build; links to the rest are left out until they land. */
-const BUILT = new Set(["/app", "/app/playground", "/app/models", "/app/settings", "/app/provider", "/app/provider/nodes", "/app/provider/earnings"]);
+const BUILT = new Set(["/app", "/app/playground", "/app/models", "/app/settings", "/app/provider", "/app/provider/nodes", "/app/provider/earnings", "/app/keys", "/app/credits", "/app/activity"]);
 
 const groupsFor = (mode: Mode) =>
   [

@@ -60,9 +60,9 @@ export function parsePrice(text: string): { perM: number; read: string } | null 
 
 const ROUTES: { re: RegExp; href: string; read: string }[] = [
   { re: /admission|fail(ed)? (the )?check|why.*node.*(fail|reject|demot)/i, href: "/app/provider/nodes#admission", read: "Your node's admission results" },
-  { re: /receipts?/i, href: "/app/receipts", read: "Your receipts, checked in the browser" },
-  { re: /usage|spend|spent|bill/i, href: "/app/usage", read: "Your usage and spend" },
-  { re: /api ?keys?|new key|create (a )?key|keys/i, href: "/app/keys", read: "API keys and credits" },
+  { re: /receipts?/i, href: "/app/activity", read: "Your requests and their receipts" },
+  { re: /usage|spend|spent|bill|activity|history/i, href: "/app/activity", read: "Your requests and spend" },
+  { re: /api ?keys?|new key|create (a )?key|keys/i, href: "/app/keys", read: "API keys" },
   { re: /earn|payout|voucher|settle/i, href: "/app/provider/earnings", read: "Provider earnings and vouchers" },
   { re: /\bnodes?\b|my machines?|run a node|connect.*node|install/i, href: "/app/provider", read: "Connect and run a node" },
   { re: /leaderboard|reputation|best providers?|top providers?|scores?/i, href: "/app/leaderboard", read: "Provider leaderboard by score" },

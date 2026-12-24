@@ -175,7 +175,7 @@ test("command bar: the owner's examples", () => {
   }
   const f = parseIntent("fastest audited gpt-oss", MODELS);
   assert.ok(f.kind === "route" && f.sort === "throughput" && f.minTier === "audited");
-  assert.deepEqual(parseIntent("show my last receipts", MODELS), { kind: "go", href: "/app/receipts", read: "Your receipts, checked in the browser" });
+  assert.deepEqual(parseIntent("show my last receipts", MODELS), { kind: "go", href: "/app/activity", read: "Your requests and their receipts" });
   assert.equal((parseIntent("why did my node fail admission", MODELS) as { href: string }).href, "/app/provider/nodes#admission");
   const id = Object.keys(fx.generations)[0]!;
   assert.deepEqual(parseIntent(`check receipt ${id}`, MODELS), { kind: "receipt", id, href: `/app/receipts/${id}`, read: `Check receipt ${id} in the browser` });
