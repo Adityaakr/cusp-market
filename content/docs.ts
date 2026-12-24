@@ -4,6 +4,7 @@
  * by components/pages/DocPage.tsx.
  */
 import { apiBase } from "@/lib/site";
+import { providerDocs } from "./provider-docs";
 
 export type DocBlock =
   | { h: string }
@@ -413,93 +414,7 @@ const r = await agent.methods.cuspChat(agent, { model: "google/gemma-4-26b-a4b-i
       { note: "x402 (exact and batch settlement) and MPP sessions pay inside the HTTP request itself, with no key: call `POST /v1/chat/completions` without one and pay the 402 in CUSP USDC or Circle USDC. The reference agent `agents/examples/x402-agent.ts` does it with a spend cap and checks the receipt." },
     ],
   },
-  {
-    slug: "run-a-node",
-    nav: "Run a node",
-    title: "Run a node",
-    description: "Put a GPU or a Mac on the market with one outbound connection.",
-    blocks: [
-      {
-        p: "`cusp-node` puts the inference engine you already run on CUSP. It dials out to the gateway over one WebSocket, so you need no open port, domain or tunnel. For each request it signs a receipt with the engine's own usage numbers and keeps the vouchers you are paid with.",
-      },
-      { h: "Quick install" },
-      {
-        code: "curl -fsSL https://cusp.fi/install.sh | sh",
-        lang: "sh",
-        title: "macOS, Linux, or Windows through WSL",
-      },
-      {
-        p: "The installer puts `cusp-node` in `~/.cusp` with no sudo, then runs `cusp-node quickstart`: it detects your hardware, offers to install Ollama, pulls the largest catalogue model that fits, connects and waits until the gateway sees the node. On Linux with an NVIDIA GPU it picks vLLM. For Docker, run `sh node/docker/up.sh` from a clone; for a rented GPU, the one-container image is in `node/cloud/`. The steps below do the same by hand.",
-      },
-      { h: "1. Run an engine" },
-      { code: "llama-server -m Qwen3-8B-Q4_K_M.gguf --jinja -np 4 --port 8080", lang: "sh", title: "For example, llama.cpp" },
-      {
-        table: {
-          head: ["Engine", "Found at", "Mapped by"],
-          rows: [
-            ["llama.cpp `llama-server`", ":8080", "Weights file name"],
-            ["Ollama 0.5+", ":11434", "`hf.co/<repo>:<quant>` names, or `--map`"],
-            ["vLLM", ":8000", "Hugging Face repo"],
-            ["SGLang", ":30000", "Hugging Face repo"],
-            ["LM Studio", ":1234", "`--map`"],
-            ["MLX `mlx_lm.server`", "`--engine mlx`", "`--map <name>=hf:<repo>`"],
-          ],
-        },
-      },
-      { h: "2. Set up and serve" },
-      {
-        code: `cusp-node init --api ${apiBase}
-cusp-node start`,
-        lang: "sh",
-        title: "With cusp-node installed (or npx tsx src/cli.ts from node/ in a clone)",
-      },
-      {
-        ul: [
-          "`init` detects your machine and engine, creates a receipt key (one per machine, stored in `~/.cusp/node/`, mode 0600), sets your provider authority and maps each local model to a pinned manifest from `GET /v1/models`.",
-          "Use `--provider <pubkey>` (or later `cusp-node login --pubkey <wallet>`) to keep your authority wallet off the machine.",
-          "A model that matches no manifest is not announced, and a different quantization is a different manifest, so a Q3 file never passes as Q4.",
-          "`start` connects, announces your models and capacity, and serves requests.",
-        ],
-      },
-      { h: "3. Stake, offers and admission" },
-      {
-        code: `cusp-node register --name <your name> --price-in 0.05 --price-out 0.20
-cusp-node offer --price-in 0.05 --price-out 0.18   # re-price: a new offer version
-cusp-node offer --model qwen/qwen3-8b --close      # stop offering one model`,
-        lang: "sh",
-        title: "Example prices, in USDC per 1M tokens",
-      },
-      {
-        p: "`register` stakes 10 USDC (the program minimum, or `--stake`), registers this node's receipt key and posts an offer for each model it serves. `--price-cached` sets the cached-input price, which defaults to the input price. With a wallet linked by address (`--provider` or `cusp-node login --pubkey`), it prints the unsigned transactions for your wallet to sign and send. The gateway bills at the offer version posted on chain.",
-      },
-      {
-        p: "A node that has not registered can still connect, and gets canary prompts only. New providers start on probation for 7 days, 1,000 requests and 5 distinct buyers.",
-      },
-      { note: "Admission results for a provider (`GET /v1/node/admission`, read by `cusp-node checks`) are not on the public API yet." },
-      { h: "4. Earnings" },
-      {
-        code: `cusp-node status     # connection, receipt key, models, today's requests and earnings
-cusp-node earnings   # vouchers received from the gateway
-cusp-node settle     # settle and distribute the latest vouchers`,
-        lang: "sh",
-      },
-      { p: "Your score per model comes from reliability, canary results, time to first token and throughput over 14 days. It decides how much traffic the default routing sends you." },
-      { h: "Troubleshooting" },
-      {
-        table: {
-          head: ["Symptom", "What to do"],
-          rows: [
-            ["`init` finds no engine", "Start the engine first, or point at it: `--engine <kind> --engine-url http://127.0.0.1:<port>`"],
-            ["A model is not announced", "It matched no pinned manifest. Map it with `--map <engine-model>=<cusp-id>`; a different quantization is a different manifest"],
-            ["The node never shows as connected", "Run `cusp-node status`. The node needs outbound HTTPS (port 443) to the gateway, nothing inbound"],
-            ["Connected but no paid traffic", "Register with an offer for each model (`cusp-node register`). Routing also favours a better price and score"],
-            ["Requests fail with `model_not_loaded`", "The engine answered 404 for the model. Load it in the engine; the request moves to another node meanwhile"],
-            ["Anything else", "`cusp-node doctor` checks this machine, the engines, the background service and the gateway connection in one pass"],
-          ],
-        },
-      },
-    ],
-  },
+  ...providerDocs,
   {
     slug: "claim-a-model",
     nav: "Claim a model",

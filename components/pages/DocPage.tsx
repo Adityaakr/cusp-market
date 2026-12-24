@@ -176,7 +176,7 @@ export function DocArticle({ blocks }: { blocks: DocBlock[] }) {
 const GROUPS: { label: string; slugs: string[] }[] = [
   { label: "Get started", slugs: ["quickstart"] },
   { label: "Use the API", slugs: ["routing", "receipts", "payments", "agents"] },
-  { label: "Providers and developers", slugs: ["run-a-node", "claim-a-model"] },
+  { label: "Providers and developers", slugs: ["run-a-node", "provider-payouts", "claim-a-model"] },
 ];
 
 function searchIndex(): SearchEntry[] {
