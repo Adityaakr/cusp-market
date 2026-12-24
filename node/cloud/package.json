@@ -12,6 +12,7 @@
     "lint": "shellcheck docker/*.sh test/*.sh",
     "generate": "node --import ../../scripts/test/ts-resolve.mjs src/generate.ts",
     "test:setup": "../node_modules/.bin/tsx test/image/setup.ts",
-    "test:terraform": "sh test/terraform.sh"
+    "test:terraform": "sh test/terraform.sh",
+    "test:helm": "sh test/helm.sh"
   }
 }

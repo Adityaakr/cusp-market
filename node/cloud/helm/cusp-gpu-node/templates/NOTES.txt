@@ -1,0 +1,9 @@
+{{ .Release.Name }}: {{ .Values.model }} on {{ .Values.gpu }}.
+
+Each pod needs its receipt key in the secret {{ .Values.receiptKeys.secretName }}, named {{ include "cusp.fullname" . }}-0.json and up.
+A pod stays "not ready" while its model downloads and loads; the gateway routes nothing to it until then.
+
+  kubectl -n {{ .Release.Namespace }} get pods -l app.kubernetes.io/instance={{ .Release.Name }}
+  kubectl -n {{ .Release.Namespace }} logs {{ include "cusp.fullname" . }}-0 -f
+
+Register the receipt keys for your provider on devnet. Until then the gateway sends these nodes test prompts only.

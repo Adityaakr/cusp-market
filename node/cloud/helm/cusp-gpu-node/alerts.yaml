@@ -1,0 +1,26 @@
+groups:
+  - name: cusp-node
+    rules:
+      - alert: CuspNodeDisconnected
+        expr: cusp_node_connected == 0
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "A CUSP node has had no gateway connection for 5 minutes, so it earns nothing."
+      - alert: CuspNodeStuckLoading
+        expr: cusp_node_engine_phase{phase="loading"} == 1
+        for: 45m
+        labels:
+          severity: warning
+        annotations:
+          summary: "The model has not finished loading after 45 minutes. Check the vLLM lines in the pod's log."
+      - alert: CuspNodeFailingRequests
+        expr: |
+          sum by (pod) (rate(cusp_node_requests_total{code!~"ok|cancelled|node_busy|node_draining"}[10m]))
+            / sum by (pod) (rate(cusp_node_requests_total[10m])) > 0.05
+        for: 10m
+        labels:
+          severity: critical
+        annotations:
+          summary: "More than 5% of requests fail on this node. Failed requests earn nothing and lower its score."

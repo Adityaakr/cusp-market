@@ -1,0 +1,7 @@
+apiVersion: v2
+name: cusp-gpu-node
+description: CUSP provider nodes (vLLM and cusp-node) on a Kubernetes cluster with NVIDIA GPUs. Solana devnet.
+type: application
+version: 0.1.0
+appVersion: "0.1.0"
+home: https://github.com/Adityaakr/cusp-market

@@ -1,0 +1,101 @@
+# CUSP provider nodes on a Kubernetes cluster with NVIDIA GPUs.
+# Each replica is one node: its own GPU, its own receipt key, its own connection to the gateway.
+
+# Public key of your CUSP provider wallet. Required. Never put the wallet's private key in the cluster.
+providerWallet: ""
+
+# Secret with one receipt key file per replica, named after the pod: <fullname>-0.json, <fullname>-1.json, ...
+#   cusp-node cloud keys --count 4 --prefix <fullname> --out keys
+#   kubectl create secret generic cusp-receipt-keys --from-file=keys/
+receiptKeys:
+  secretName: cusp-receipt-keys
+
+replicaCount: 1
+
+image:
+  # The GPU image (node/cloud/docker) in a registry your cluster can pull from. Required.
+  repository: ""
+  tag: ""
+  # Pin the exact build with a digest (sha256:...); it wins over the tag.
+  digest: ""
+  pullPolicy: IfNotPresent
+imagePullSecrets: []
+
+# A catalogue model, and the GPU each replica gets (names from `cusp-node cloud gpus`). They set the context length and
+# the number of requests at once. The chart refuses a model that does not fit.
+model: qwen/qwen3-8b
+gpu: l40s
+
+# GPUs per replica. Keep 1 and raise replicaCount: separate nodes serve more requests and fail separately. Use 2, 4 or 8
+# only for a model that does not fit on one GPU; then set maxModelLen and capacity too.
+gpusPerReplica: 1
+maxModelLen: 0
+capacity: 0
+# More vLLM arguments, split on spaces.
+vllmExtraArgs: ""
+
+# Empty uses the node's built-in devnet gateway.
+gatewayUrl: ""
+
+# Existing secret with a Hugging Face token under the key `token`, only for gated models.
+huggingFaceTokenSecret: ""
+
+# Seconds to finish open requests when a pod stops.
+drainSeconds: 60
+
+# Weights, vLLM's compile cache and vouchers, one volume per replica. With it a restart loads from disk; without it
+# every start downloads the model again.
+persistence:
+  enabled: true
+  size: 100Gi
+  storageClass: ""
+
+# CPU and memory per replica. The GPUs are added from gpusPerReplica.
+resources:
+  requests:
+    cpu: "4"
+    memory: 24Gi
+  limits:
+    memory: 48Gi
+gpuResourceName: nvidia.com/gpu
+
+nodeSelector: {}
+tolerations:
+  - key: nvidia.com/gpu
+    operator: Exists
+    effect: NoSchedule
+affinity: {}
+runtimeClassName: ""
+priorityClassName: ""
+podAnnotations: {}
+
+podDisruptionBudget:
+  enabled: true
+  maxUnavailable: 1
+
+metrics:
+  # Prometheus Operator: scrape /metrics on every replica.
+  podMonitor:
+    enabled: false
+    interval: 30s
+    labels: {}
+  # Grafana's dashboard sidecar picks up ConfigMaps with this label.
+  dashboard:
+    enabled: false
+    labels:
+      grafana_dashboard: "1"
+  # Prometheus Operator alerts: disconnected, stuck loading, failing requests.
+  alerts:
+    enabled: false
+    labels: {}
+
+# Scale with the gateway's capacity plan (GET /v1/capacity) through KEDA, so nodes load before the burst arrives. The
+# plan covers the whole network, not only you, and promises no traffic. maxReplicas is your spending limit, and every
+# replica up to it needs a receipt key.
+autoscaling:
+  enabled: false
+  minReplicas: 1
+  maxReplicas: 2
+  # Your share of the network's wanted nodes: 1 follows the plan in full, 4 runs a quarter of it.
+  networkNodesPerReplica: 1
+  capacityApi: https://cusp-api.08quant.workers.dev

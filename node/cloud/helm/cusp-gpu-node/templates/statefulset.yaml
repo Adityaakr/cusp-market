@@ -1,0 +1,166 @@
+{{- $cat := .Files.Get "catalogue.json" | fromJson }}
+{{- $build := get $cat.builds .Values.model }}
+{{- if not $build }}{{ fail (printf "model %s has no pinned vLLM build; choose one of: %s" .Values.model (keys $cat.builds | sortAlpha | join ", ")) }}{{ end }}
+{{- if not (hasKey $cat.machines .Values.gpu) }}{{ fail (printf "gpu %s is unknown; choose one of: %s" .Values.gpu (keys $cat.machines | sortAlpha | join ", ")) }}{{ end }}
+{{- $size := get (get $cat.sizes .Values.model) .Values.gpu }}
+{{- $context := int .Values.maxModelLen }}
+{{- $capacity := int .Values.capacity }}
+{{- if and (eq (int .Values.gpusPerReplica) 1) $size }}
+{{- $context = $context | default (int $size.max_model_len) }}
+{{- $capacity = $capacity | default (int $size.capacity) }}
+{{- end }}
+{{- if or (not $context) (not $capacity) }}{{ fail (printf "%s does not fit on one %s, or gpusPerReplica is above 1: pick a larger gpu, or set gpusPerReplica, maxModelLen and capacity" .Values.model .Values.gpu) }}{{ end }}
+{{- if not (has (int .Values.gpusPerReplica) (list 1 2 4 8)) }}{{ fail "gpusPerReplica must be 1, 2, 4 or 8" }}{{ end }}
+{{- if not (regexMatch "^[1-9A-HJ-NP-Za-km-z]{32,44}$" .Values.providerWallet) }}{{ fail "set providerWallet to your provider wallet's public key" }}{{ end }}
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: {{ include "cusp.fullname" . }}
+  labels: {{- include "cusp.labels" . | nindent 4 }}
+spec:
+  {{- if not .Values.autoscaling.enabled }}
+  replicas: {{ .Values.replicaCount }}
+  {{- end }}
+  serviceName: {{ include "cusp.fullname" . }}
+  # Nodes do not depend on each other, so start them together.
+  podManagementPolicy: Parallel
+  selector:
+    matchLabels: {{- include "cusp.selector" . | nindent 6 }}
+  template:
+    metadata:
+      labels: {{- include "cusp.labels" . | nindent 8 }}
+      {{- with .Values.podAnnotations }}
+      annotations: {{- toYaml . | nindent 8 }}
+      {{- end }}
+    spec:
+      automountServiceAccountToken: false
+      terminationGracePeriodSeconds: {{ add .Values.drainSeconds 30 }}
+      securityContext:
+        seccompProfile:
+          type: RuntimeDefault
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets: {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.runtimeClassName }}
+      runtimeClassName: {{ . }}
+      {{- end }}
+      {{- with .Values.priorityClassName }}
+      priorityClassName: {{ . }}
+      {{- end }}
+      {{- with .Values.nodeSelector }}
+      nodeSelector: {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.tolerations }}
+      tolerations: {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.affinity }}
+      affinity: {{- toYaml . | nindent 8 }}
+      {{- end }}
+      containers:
+        - name: node
+          image: {{ include "cusp.image" . }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: [ALL]
+          env:
+            - name: POD_NAME
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.name
+            - name: CUSP_PROVIDER
+              value: {{ .Values.providerWallet | quote }}
+            - name: CUSP_RECEIPT_KEY_FILE
+              value: /etc/cusp/receipt-key.json
+            - name: VLLM_MODEL
+              value: {{ $build.repo | quote }}
+            - name: VLLM_REVISION
+              value: {{ $build.revision | quote }}
+            - name: VLLM_MAX_MODEL_LEN
+              value: {{ $context | quote }}
+            - name: VLLM_GPU_MEMORY_UTILIZATION
+              value: "0.90"
+            - name: VLLM_TENSOR_PARALLEL
+              value: {{ .Values.gpusPerReplica | quote }}
+            {{- with $build.tool_parser }}
+            - name: VLLM_TOOL_PARSER
+              value: {{ . | quote }}
+            {{- end }}
+            {{- with .Values.vllmExtraArgs }}
+            - name: VLLM_EXTRA_ARGS
+              value: {{ . | quote }}
+            {{- end }}
+            - name: CUSP_CAPACITY
+              value: {{ $capacity | quote }}
+            - name: CUSP_DRAIN_SECONDS
+              value: {{ .Values.drainSeconds | quote }}
+            {{- with .Values.gatewayUrl }}
+            - name: CUSP_API
+              value: {{ . | quote }}
+            {{- end }}
+            {{- with .Values.huggingFaceTokenSecret }}
+            - name: HF_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: {{ . }}
+                  key: token
+            {{- end }}
+          ports:
+            - name: health
+              containerPort: 8080
+          # Alive while the model loads, however long that takes; ready once it can serve.
+          livenessProbe:
+            httpGet: { path: /healthz, port: health }
+            initialDelaySeconds: 60
+            periodSeconds: 20
+            timeoutSeconds: 5
+            failureThreshold: 6
+          readinessProbe:
+            httpGet: { path: /readyz, port: health }
+            periodSeconds: 10
+            timeoutSeconds: 5
+          resources:
+            requests: {{- toYaml (merge (dict .Values.gpuResourceName (int .Values.gpusPerReplica)) (.Values.resources.requests | default dict)) | nindent 14 }}
+            limits: {{- toYaml (merge (dict .Values.gpuResourceName (int .Values.gpusPerReplica)) (.Values.resources.limits | default dict)) | nindent 14 }}
+          volumeMounts:
+            - name: data
+              mountPath: /data
+            - name: shm
+              mountPath: /dev/shm
+            # Only this pod's own key.
+            - name: receipt-keys
+              mountPath: /etc/cusp/receipt-key.json
+              subPathExpr: $(POD_NAME).json
+              readOnly: true
+      volumes:
+        - name: receipt-keys
+          secret:
+            secretName: {{ .Values.receiptKeys.secretName }}
+            defaultMode: 0400
+        # vLLM's GPU workers talk through shared memory.
+        - name: shm
+          emptyDir:
+            medium: Memory
+            sizeLimit: {{ mul 8 (int .Values.gpusPerReplica) }}Gi
+        {{- if not .Values.persistence.enabled }}
+        - name: data
+          emptyDir:
+            sizeLimit: {{ .Values.persistence.size }}
+        {{- end }}
+  {{- if .Values.persistence.enabled }}
+  persistentVolumeClaimRetentionPolicy:
+    whenDeleted: Retain
+    whenScaled: Retain
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+      spec:
+        accessModes: [ReadWriteOnce]
+        {{- with .Values.persistence.storageClass }}
+        storageClassName: {{ . }}
+        {{- end }}
+        resources:
+          requests:
+            storage: {{ .Values.persistence.size }}
+  {{- end }}

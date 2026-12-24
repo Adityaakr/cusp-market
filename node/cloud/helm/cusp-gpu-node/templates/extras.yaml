@@ -1,0 +1,92 @@
+{{- /* The headless service a StatefulSet needs for its pod names. No traffic comes in through it. */ -}}
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "cusp.fullname" . }}
+  labels: {{- include "cusp.labels" . | nindent 4 }}
+spec:
+  clusterIP: None
+  publishNotReadyAddresses: true
+  selector: {{- include "cusp.selector" . | nindent 4 }}
+  ports:
+    - name: health
+      port: 8080
+      targetPort: health
+{{- if .Values.podDisruptionBudget.enabled }}
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: {{ include "cusp.fullname" . }}
+  labels: {{- include "cusp.labels" . | nindent 4 }}
+spec:
+  maxUnavailable: {{ .Values.podDisruptionBudget.maxUnavailable }}
+  selector:
+    matchLabels: {{- include "cusp.selector" . | nindent 6 }}
+{{- end }}
+{{- if .Values.metrics.podMonitor.enabled }}
+---
+apiVersion: monitoring.coreos.com/v1
+kind: PodMonitor
+metadata:
+  name: {{ include "cusp.fullname" . }}
+  labels: {{- merge (include "cusp.labels" . | fromYaml) .Values.metrics.podMonitor.labels | toYaml | nindent 4 }}
+spec:
+  selector:
+    matchLabels: {{- include "cusp.selector" . | nindent 6 }}
+  podMetricsEndpoints:
+    - port: health
+      path: /metrics
+      interval: {{ .Values.metrics.podMonitor.interval }}
+{{- end }}
+{{- if .Values.metrics.dashboard.enabled }}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "cusp.fullname" . }}-dashboard
+  labels: {{- merge (include "cusp.labels" . | fromYaml) .Values.metrics.dashboard.labels | toYaml | nindent 4 }}
+data:
+  cusp-node.json: {{ .Files.Get "dashboard.json" | toJson }}
+{{- end }}
+{{- if .Values.metrics.alerts.enabled }}
+---
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: {{ include "cusp.fullname" . }}
+  labels: {{- merge (include "cusp.labels" . | fromYaml) .Values.metrics.alerts.labels | toYaml | nindent 4 }}
+spec: {{- .Files.Get "alerts.yaml" | nindent 2 }}
+{{- end }}
+{{- if .Values.autoscaling.enabled }}
+{{- if gt (int .Values.autoscaling.minReplicas) (int .Values.autoscaling.maxReplicas) }}{{ fail "autoscaling.minReplicas is above maxReplicas" }}{{ end }}
+---
+apiVersion: keda.sh/v1alpha1
+kind: ScaledObject
+metadata:
+  name: {{ include "cusp.fullname" . }}
+  labels: {{- include "cusp.labels" . | nindent 4 }}
+spec:
+  scaleTargetRef:
+    kind: StatefulSet
+    name: {{ include "cusp.fullname" . }}
+  minReplicaCount: {{ .Values.autoscaling.minReplicas }}
+  maxReplicaCount: {{ .Values.autoscaling.maxReplicas }}
+  pollingInterval: 60
+  # If the plan cannot be read, stay as large as the minimum instead of guessing.
+  fallback:
+    failureThreshold: 5
+    replicas: {{ .Values.autoscaling.minReplicas }}
+  advanced:
+    horizontalPodAutoscalerConfig:
+      behavior:
+        scaleDown:
+          stabilizationWindowSeconds: 900
+  triggers:
+    - type: metrics-api
+      metricType: AverageValue
+      metadata:
+        url: {{ printf "%s/v1/capacity/%s" (trimSuffix "/" .Values.autoscaling.capacityApi) .Values.model | quote }}
+        valueLocation: desired_nodes
+        targetValue: {{ .Values.autoscaling.networkNodesPerReplica | quote }}
+{{- end }}
