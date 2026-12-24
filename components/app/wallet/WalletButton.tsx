@@ -106,27 +106,21 @@ export function WalletButton({ full }: { full?: boolean }) {
           </span>
         </button>
       ) : signer ? (
-        // Wallet connected, gateway session not yet: one clear next step, and the wallet chip to switch or disconnect.
-        <span className={styles.pending}>
-          <button type="button" className={styles.chip} onClick={() => setMenu((v) => !v)} aria-expanded={menu} aria-haspopup="menu" title={signer.publicKey}>
-            {wallet?.adapter.icon ? <img src={wallet.adapter.icon} alt="" width={16} height={16} /> : null}
-            {addr(signer.publicKey)}
-          </button>
-          <button type="button" className={styles.connect} onClick={() => void signIn()} disabled={signingIn}>
-            <span className={styles.roll}>
-              <span className={styles.track}>
-                <span>{signingIn ? "Check your wallet…" : "Sign in"}</span>
-                <span aria-hidden="true">{signingIn ? "Check your wallet…" : "Sign in"}</span>
-              </span>
+        // Wallet connected, gateway session not yet: one step, Sign in. The address shows once signed in.
+        <button type="button" className={styles.connect} onClick={() => void signIn()} disabled={signingIn} title={`Sign in as ${signer.publicKey}`}>
+          <span className={styles.roll}>
+            <span className={styles.track}>
+              <span>{signingIn ? "Check your wallet…" : "Sign in"}</span>
+              <span aria-hidden="true">{signingIn ? "Check your wallet…" : "Sign in"}</span>
             </span>
-          </button>
-        </span>
+          </span>
+        </button>
       ) : (
         <button type="button" className={styles.connect} onClick={() => setModal(true)} disabled={connecting}>
           <span className={styles.roll}>
             <span className={styles.track}>
-              <span>{connecting ? "Connecting…" : "Sign in"}</span>
-              <span aria-hidden="true">{connecting ? "Connecting…" : "Sign in"}</span>
+              <span>{connecting ? "Connecting…" : "Connect wallet"}</span>
+              <span aria-hidden="true">{connecting ? "Connecting…" : "Connect wallet"}</span>
             </span>
           </span>
         </button>

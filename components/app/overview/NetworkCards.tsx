@@ -4,11 +4,12 @@
  * Network stat cards from the gateway's own counters. Figures are never sample numbers: with sample data, or when
  * a counter is not reported, a card says so instead of showing a number.
  */
+import Link from "next/link";
 import { useEffect, useState } from "react";
 import { REPO_URL } from "@/lib/cusp/config";
 import { num, tokens } from "@/lib/cusp/format";
 import { useQuery } from "../api";
-import { Stat, StatGrid } from "../ui";
+import { Stat, StatGrid, ui } from "../ui";
 
 const plural = (n: number | null, word: string) => (n == null ? `— ${word}s` : `${num(n)} ${word}${n === 1 ? "" : "s"}`);
 
@@ -46,9 +47,20 @@ export function NetworkCards() {
       <Stat label="Requests, 24h" value={stats.error ? "—" : (missing ?? (live ? num(live.last_24h.requests) : null))} hint={hint(live?.last_24h.requests != null, live ? `${num(live.last_24h.ok)} answered · ${plural(live.last_24h.accounts, "account")}` : "")} />
       <Stat label="Active providers" value={stats.error ? "—" : (missing ?? (live ? num(live.live.providers) : null))} hint={hint(live?.live.providers != null, live ? `${plural(live.live.nodes, "node")} connected · ${plural(live.live.endpoints, "endpoint")}` : "")} />
       <Stat
-        label="Latest node release"
-        value={release === undefined ? null : release === "error" ? "—" : release === null ? "None yet" : release.tag}
-        hint={release === "error" ? "GitHub did not answer" : release === null ? "Install from source with the one-line installer" : release ? new Date(release.at).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }) : undefined}
+        label="Node software"
+        value={release === undefined ? null : release && release !== "error" ? release.tag : "v0.1.0"}
+        hint={
+          release && release !== "error" ? (
+            `Released ${new Date(release.at).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}`
+          ) : (
+            <>
+              Packaged release coming soon.{" "}
+              <Link className={ui.linkish} href="/app/provider">
+                Run a node from source
+              </Link>
+            </>
+          )
+        }
       />
     </StatGrid>
   );

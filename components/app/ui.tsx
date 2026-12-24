@@ -9,7 +9,6 @@ import { animate, motion, useMotionValue, useReducedMotion, useTransform } from 
 import Link from "next/link";
 import { useEffect, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes } from "react";
 import { Badge, type BadgeTone } from "@/components/ui/Badge";
-import { Eyebrow } from "@/components/ui/Eyebrow";
 import type { Source } from "@/lib/cusp/api";
 import { tierHref, tierInfo } from "@/lib/cusp/tiers";
 import styles from "./ui.module.css";
@@ -42,11 +41,12 @@ export function PageHeader({
       transition={{ duration: 0.32, ease: [0.23, 1, 0.32, 1] }}
     >
       <div className={styles.pageHeaderText}>
-        <div className={styles.eyebrowRow}>
-          <Eyebrow>{eyebrow}</Eyebrow>
+        <div className={styles.titleRow}>
+          <h1 className={styles.pageTitle} data-section={eyebrow}>
+            {title}
+          </h1>
           {tag}
         </div>
-        <h1 className={styles.pageTitle}>{title}</h1>
         {description ? <p className={styles.pageDescription}>{description}</p> : null}
       </div>
       {actions ? <div className={styles.pageActions}>{actions}</div> : null}

@@ -1,6 +1,8 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
+  // The app's sidebar footer sits bottom-left; keep the dev indicator out of its way.
+  devIndicators: { position: "bottom-right" },
   reactStrictMode: true,
   // The CUSP SDK ships TypeScript source (sdk/src) and is linked as a local package.
   transpilePackages: ["@cusp/sdk"],

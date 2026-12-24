@@ -347,36 +347,3 @@
   height: 1px;
   background: var(--color-border);
 }
-
-/* Wallet connected, not yet signed in to the gateway. */
-.pending {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  height: 36px;
-  padding: 0 10px;
-  border: 0;
-  border-radius: 8px;
-  background: var(--surface);
-  box-shadow: 0 0 0 1px var(--line-strong);
-  font-family: var(--font-mono);
-  font-size: 12px;
-  color: var(--ink-2);
-  cursor: pointer;
-}
-
-.chip img {
-  border-radius: 4px;
-}
-
-@media (max-width: 809.98px) {
-  .chip {
-    display: none;
-  }
-}

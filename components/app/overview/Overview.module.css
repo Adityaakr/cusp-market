@@ -1,23 +1,162 @@
-.steps {
+/* Quickstart stepper: numbered circles joined by a line; the active step is lifted, done steps turn green. */
+.stepper {
   display: flex;
   flex-direction: column;
-  gap: 10px;
   margin: 0;
-  padding-left: 20px;
-  font-size: var(--fs-app-body);
-  line-height: 1.5;
+  padding: 0;
+  list-style: none;
+}
+
+.step {
+  position: relative;
+  display: grid;
+  grid-template-columns: 40px minmax(0, 1fr);
+  gap: 16px;
+  padding-bottom: 24px;
+}
+
+.step::before {
+  content: "";
+  position: absolute;
+  top: 44px;
+  bottom: 4px;
+  left: 19px;
+  width: 2px;
+  border-radius: 1px;
+  background: var(--line);
+}
+
+.stepLast {
+  padding-bottom: 0;
+}
+
+.stepLast::before {
+  display: none;
+}
+
+.stepDone::before {
+  background: var(--pos);
+  opacity: 0.5;
+}
+
+.stepDot {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: var(--surface-sunken);
+  box-shadow: inset 0 0 0 1px var(--line-strong);
+  font-family: var(--font-mono);
+  font-size: 15px;
+  color: var(--ink-2);
+  transition: background var(--dur-hover) ease, box-shadow var(--dur-hover) ease, color var(--dur-hover) ease;
+}
+
+.stepActive .stepDot {
+  background: var(--color-black);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--color-black) 10%, transparent);
+  color: var(--color-white);
+}
+
+.stepDone .stepDot {
+  background: var(--pos);
+  box-shadow: 0 0 0 4px var(--pos-tint);
+  color: var(--color-white);
+}
+
+.stepBody {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  padding: 8px 0 0;
+}
+
+.stepActive .stepBody {
+  margin-top: -8px;
+  padding: 16px;
+  border-radius: var(--radius-md);
+  background: var(--surface-sunken);
+}
+
+.stepBody > p {
+  max-width: 60ch;
+  font-size: var(--fs-app-small);
+  line-height: 1.55;
   color: var(--ink-2);
 }
 
-.steps b {
+.stepTitle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: var(--fs-app-panel);
   font-weight: 500;
   color: var(--ink);
 }
 
-.base {
-  display: inline-flex;
+.stepDoneTag {
+  padding: 1px 8px;
+  border-radius: var(--radius-xs);
+  background: var(--pos-tint);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 400;
+  color: var(--pos);
+}
+
+.stepActions {
+  display: flex;
   align-items: center;
   gap: 8px;
   flex-wrap: wrap;
-  vertical-align: middle;
+  margin-top: 4px;
+}
+
+.secret {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 100%;
+  padding: 6px 6px 6px 12px;
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  box-shadow: 0 0 0 1px var(--line-strong);
+}
+
+.secret code {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: var(--ink);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.stepNote {
+  margin-top: 16px;
+  font-size: var(--fs-app-caption);
+  color: var(--ink-3);
+}
+
+.tiers {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.tiers li {
+  display: grid;
+  grid-template-columns: 132px minmax(0, 1fr);
+  gap: 12px;
+  align-items: baseline;
+  font-size: var(--fs-app-small);
+  line-height: 1.45;
+  color: var(--ink-2);
 }

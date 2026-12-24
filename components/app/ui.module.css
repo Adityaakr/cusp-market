@@ -1123,3 +1123,10 @@ th.num {
   color: var(--neg);
   font-size: var(--fs-app-small);
 }
+
+.titleRow {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}

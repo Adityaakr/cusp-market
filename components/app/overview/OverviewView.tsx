@@ -2,21 +2,17 @@
 
 /** Developer home: the network at a glance, the three steps to a first call, code to paste, and the models. */
 import Link from "next/link";
-import { BUILD_API_URL } from "@/lib/cusp/config";
 import { contextLen, perM } from "@/lib/cusp/format";
-import { sortTiers } from "@/lib/cusp/tiers";
-import { useApi, useCopy, useQuery } from "../api";
-import { ErrorNote, KV, MiniButton, MiniLink, PageHeader, Panel, Skeleton, SourceTag, TierTag, ui } from "../ui";
+import { TIERS, sortTiers } from "@/lib/cusp/tiers";
+import { useQuery } from "../api";
+import { ErrorNote, KV, MiniLink, PageHeader, Panel, Skeleton, SourceTag, TierTag, ui } from "../ui";
 import pages from "../pages.module.css";
 import styles from "./Overview.module.css";
 import { NetworkCards } from "./NetworkCards";
-import { Snippets } from "./Snippets";
+import { Quickstart } from "./Quickstart";
 
 export function OverviewView() {
-  const { api, session } = useApi();
-  const copy = useCopy();
   const models = useQuery((a) => a.models(), []);
-  const base = `${api.baseUrl ?? BUILD_API_URL}/v1`;
   const first = models.data?.find((m) => m.cusp.endpoints > 0) ?? models.data?.[0];
 
   return (
@@ -41,29 +37,8 @@ export function OverviewView() {
 
       <section className={pages.section}>
         <div className={pages.twoColWide}>
-          <Panel title="Quickstart" subtitle="Three steps to a first call. Each answer carries its signed receipt on the final stream chunk.">
-            <div className={pages.stack}>
-              <ol className={styles.steps}>
-                <li>
-                  <b>Sign in.</b> {session ? "Done: this browser holds a gateway session." : "Connect a Solana wallet and sign one message. New accounts get starter credits."}
-                </li>
-                <li>
-                  <b>Create a key</b> on the{" "}
-                  <Link className={ui.linkish} href="/app/keys">
-                    API keys
-                  </Link>{" "}
-                  page. It is shown once.
-                </li>
-                <li>
-                  <b>Point your client at</b>{" "}
-                  <span className={styles.base}>
-                    <code className={ui.mono}>{base}</code>
-                    <MiniButton onClick={() => copy(base, "Base URL copied")}>Copy</MiniButton>
-                  </span>
-                </li>
-              </ol>
-              {first ? <Snippets input={{ baseUrl: api.baseUrl ?? BUILD_API_URL, model: first.id }} /> : <Skeleton h={180} />}
-            </div>
+          <Panel title="Quickstart" subtitle="Three steps from nothing to a first answer with a receipt.">
+            <Quickstart model={first?.id ?? "qwen/qwen3-8b"} />
           </Panel>
 
           <div className={pages.col}>
@@ -76,8 +51,15 @@ export function OverviewView() {
                 ]}
               />
             </Panel>
-            <Panel title="What a receipt proves" subtitle="Every answer is signed. Some are checked further. Each tier says what it does not prove.">
-              <MiniLink href="/app/models#tiers">The five tiers</MiniLink>
+            <Panel title="What a receipt proves" subtitle="Every answer is signed. Some are checked further." actions={<MiniLink href="/app/models#tiers">Details</MiniLink>}>
+              <ul className={styles.tiers}>
+                {TIERS.map((t) => (
+                  <li key={t.tier}>
+                    <TierTag tier={t.tier} />
+                    <span>{t.proves}</span>
+                  </li>
+                ))}
+              </ul>
             </Panel>
           </div>
         </div>
