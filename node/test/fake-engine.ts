@@ -21,6 +21,8 @@ export interface FakeEngineOptions {
   contentionMs?: number;
   modelName?: string;
   modelPath?: string;
+  /** Add llama.cpp's `timings` object to the usage chunk. */
+  timings?: { prompt_ms: number; predicted_per_token_ms: number };
 }
 
 export interface FakeRequest {
@@ -108,7 +110,7 @@ export class FakeEngine {
     }
     const completion = tools ? 12 : words.length + 1;
     send({ ...base, choices: [{ index: 0, delta: {}, finish_reason: tools ? "tool_calls" : words.length >= maxTokens ? "length" : "stop" }] });
-    if (!this.o.noUsage) send({ ...base, choices: [], usage: { prompt_tokens: 10 + last.length, completion_tokens: completion, total_tokens: 10 + last.length + completion, prompt_tokens_details: { cached_tokens: 3 } } });
+    if (!this.o.noUsage) send({ ...base, choices: [], usage: { prompt_tokens: 10 + last.length, completion_tokens: completion, total_tokens: 10 + last.length + completion, prompt_tokens_details: { cached_tokens: 3 } }, ...(this.o.timings ? { timings: { prompt_n: 10 + last.length, ...this.o.timings, predicted_n: completion } } : {}) });
     res.write("data: [DONE]\n\n");
     rec.finished = true;
     res.end();

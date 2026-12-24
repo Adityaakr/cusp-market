@@ -5,6 +5,16 @@
  */
 import type { AssembledResponse } from "@cusp/sdk/receipt-v1";
 
+/** llama.cpp's per-request timings, on its last chunk (`timings`). Other engines send none. */
+export interface EngineTimings {
+  prompt_n?: number;
+  prompt_ms?: number;
+  predicted_n?: number;
+  predicted_ms?: number;
+  predicted_per_token_ms?: number;
+  cache_n?: number;
+}
+
 export interface ChunkUsage {
   prompt_tokens?: number;
   completion_tokens?: number;
@@ -27,13 +37,15 @@ export class Assembler {
   private tools = new Map<number, ToolCallAcc>();
   finishReason: string | null = null;
   usage: ChunkUsage | null = null;
+  timings: EngineTimings | null = null;
   chunks = 0;
 
   /** Feed one parsed chunk. Returns true when it carried visible output (content, reasoning or a tool call). */
   push(chunk: unknown): boolean {
     this.chunks++;
-    const c = chunk as { choices?: { delta?: Record<string, unknown>; finish_reason?: string | null }[]; usage?: ChunkUsage | null };
+    const c = chunk as { choices?: { delta?: Record<string, unknown>; finish_reason?: string | null }[]; usage?: ChunkUsage | null; timings?: EngineTimings | null };
     if (c.usage) this.usage = c.usage;
+    if (c.timings && typeof c.timings === "object") this.timings = c.timings;
     let output = false;
     for (const ch of c.choices ?? []) {
       const d = ch.delta ?? {};

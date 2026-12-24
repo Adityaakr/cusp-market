@@ -173,6 +173,7 @@ export class RequestServer {
         body: f.body,
         response: asm.assembled(),
         usage: asm.usage,
+        timings: asm.timings,
         ttftMs: ttft ?? latencyMs,
         latencyMs,
         servedAt: Date.now(),

@@ -84,6 +84,7 @@ test("streamed requests come back as batched chunks with a receipt the gateway a
   assert.equal(rc.gpuClass, "test-gpu");
   assert.equal(rc.finishReason, "stop");
   assert.ok(rc.latencyMs >= rc.ttftMs);
+  assert.equal("queueMs" in rc || "prefillMs" in rc, false, "no engine timings, no ttft parts in the receipt");
   const sent = engine.requests.at(-1)!.body;
   assert.equal(sent.model, "qwen3-8b", "the engine gets its own model name");
   assert.equal(sent.seed, 1234);
@@ -336,5 +337,26 @@ test("replicas: requests go to the least busy engine; a dead replica is routed a
     await n.stop();
     await g.stop();
     await a.stop();
+  }
+});
+
+test("llama.cpp timings fill the receipt's prefillMs and queueMs, and the gateway accepts the signature", async () => {
+  const g = new MockGateway({ heartbeatMs: 2000 });
+  await g.start();
+  const e = new FakeEngine({ delayMs: 5, timings: { prompt_ms: 0.4, predicted_per_token_ms: 0.2 } });
+  await e.start();
+  const n = runNode({ config: config(g.url, e.url, provider), receiptKey: key, home: null, initialBackoffMs: 100, engineCheckMs: 0 });
+  try {
+    await g.waitConnected();
+    const r = await g.request({ messages: [{ role: "user", content: "one two three" }] });
+    assert.ok(r.check?.ok, JSON.stringify(r.check?.checks.filter((c) => !c.ok)));
+    const rc = r.receipt!.receipt;
+    assert.equal(rc.prefillMs, 0, "prompt_ms rounded");
+    assert.equal(typeof rc.queueMs, "number");
+    assert.ok(rc.queueMs! + rc.prefillMs! <= rc.ttftMs);
+  } finally {
+    await n.stop();
+    await g.stop();
+    await e.stop();
   }
 });

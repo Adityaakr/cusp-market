@@ -182,7 +182,13 @@ speculative variant of the launch line, and the break-even acceptance rate comes
 - decode tokens per second;
 - prompt tokens split into prefix-cache hits and prefill.
 
-TTFT and cache hits are in the signed receipt. The other numbers ride on the `done` frame as an unsigned `metrics`
+TTFT and cache hits are in the signed receipt. When the engine reports its own timings (llama.cpp's `timings`), the
+receipt also splits TTFT into two optional parts:
+
+- `prefillMs`: the engine's prompt time.
+- `queueMs`: what is left before the first decode step, which is waiting for a slot plus the local hop.
+
+Engines without timings leave both fields out, and their receipts hash as before. The other numbers ride on the `done` frame as an unsigned `metrics`
 object, for routing. A rolling window over the last 500 requests gives TTFT p50/p95, gap p95, decode speed, the
 cache-hit ratio and goodput: the share of all requests, failed ones included, that succeeded within the SLO.
 

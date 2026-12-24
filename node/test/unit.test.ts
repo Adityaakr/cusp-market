@@ -234,3 +234,12 @@ test("offer terms: prices in micro-USDC per 1M tokens, capability flags, quantiz
   assert.equal(t.contextLength, 32768);
   assert.throws(() => offerTerms(m, { priceIn: 1n, priceOut: 1n, priceCached: 2n }), /cached-token price/);
 });
+
+test("ttft parts: prefill from the engine's prompt_ms, queue as the rest before the first decode step, absent without timings", async () => {
+  const { ttftParts } = await import("../src/receipt");
+  assert.deepEqual(ttftParts(900, null), {});
+  assert.deepEqual(ttftParts(900, { predicted_ms: 10 }), {});
+  assert.deepEqual(ttftParts(900, { prompt_ms: 191.286, predicted_per_token_ms: 50.002 }), { queueMs: 659, prefillMs: 191 });
+  assert.deepEqual(ttftParts(100, { prompt_ms: 191.286, predicted_per_token_ms: 50 }), { queueMs: 0, prefillMs: 100 }, "never more than the ttft");
+  assert.deepEqual(ttftParts(300, { prompt_ms: 120 }), { queueMs: 180, prefillMs: 120 });
+});

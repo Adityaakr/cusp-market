@@ -1,7 +1,7 @@
 /** Build and sign the receipt for one served request (docs/spec.md section 4). */
 import { randomNonceHex, requestHashV1, responseHashV1, signReceiptV1, type AssembledResponse, type Ed25519Seed, type HashedRequest, type ReceiptV1, type SignedReceiptV1 } from "@cusp/sdk/receipt-v1";
 
-import type { ChunkUsage } from "./assemble";
+import type { ChunkUsage, EngineTimings } from "./assemble";
 import type { ServedModel } from "./config";
 
 export interface ReceiptInput {
@@ -18,8 +18,26 @@ export interface ReceiptInput {
   usage: ChunkUsage;
   ttftMs: number;
   latencyMs: number;
+  /** The engine's timings, when it reports them (llama.cpp): fill `prefillMs` and `queueMs`. */
+  timings?: EngineTimings | null;
   servedAt: number;
   offerVersion: number;
+}
+
+const finite = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v) && v >= 0;
+
+/**
+ * The parts of time to first token, from the engine's own timings (docs/spec.md section 4, optional fields):
+ * - `prefillMs`: the engine's prompt-processing time (llama.cpp `prompt_ms`);
+ * - `queueMs`: the rest of the time to first token before decoding started, so time to first token minus prefill minus
+ *   one decode step (`predicted_per_token_ms`). It holds waiting for an engine slot plus the local hop to the engine.
+ * Both are left out when the engine reports no timings, so such receipts hash as before.
+ */
+export function ttftParts(ttftMs: number, t: EngineTimings | null | undefined): { queueMs?: number; prefillMs?: number } {
+  if (!t || !finite(t.prompt_ms)) return {};
+  const prefillMs = Math.round(Math.min(t.prompt_ms, ttftMs));
+  const step = finite(t.predicted_per_token_ms) ? t.predicted_per_token_ms : 0;
+  return { queueMs: Math.max(0, Math.round(ttftMs - t.prompt_ms - step)), prefillMs };
 }
 
 const numOrNull = (v: unknown): number | null => (typeof v === "number" && Number.isFinite(v) ? v : null);
@@ -57,6 +75,7 @@ export function buildReceipt(i: ReceiptInput): ReceiptV1 {
     finishReason: i.response.finish_reason,
     ttftMs: Math.max(0, Math.round(i.ttftMs)),
     latencyMs: Math.max(0, Math.round(i.latencyMs)),
+    ...ttftParts(Math.max(0, Math.round(i.ttftMs)), i.timings),
     servedAt: i.servedAt,
     offerVersion: i.offerVersion,
     nonce: randomNonceHex(),
