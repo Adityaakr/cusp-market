@@ -1,0 +1,201 @@
+/**
+ * The provider registry on chain (docs/spec.md section 5, "Gateway checks on hello"; section 8): an outside provider's
+ * status, receipt keys and prices come from its `Provider`, `ReceiptKey` and `Offer` accounts on the CUSP program.
+ * The gateway reads them with `getProgramAccounts` (the whole registry from the cron, one authority when an unknown
+ * provider says hello) into D1 `chain_providers`; the node connection reads that table. House providers keep coming
+ * from HOUSE_PROVIDERS. Accounts are decoded here from the program's Borsh layouts, without Anchor.
+ */
+import { encodeBase58 } from "@cusp/sdk/base58";
+import type { ProviderStatus } from "@cusp/sdk/node-protocol";
+
+import { acceptedManifest, CATALOG } from "../catalog/models";
+import { findProgramAddress, fromBase64, JsonRpc, pubkeyBytes } from "../payments/solana";
+
+export const CUSP_V2_PROGRAM = "84DvD6Dz8e9JZFkGRassg9Bh1vL6t46bmM4ACBedFscE";
+
+// Anchor account discriminators (sdk/src/program/idl/cusp.json).
+const DISC = {
+  provider: Uint8Array.of(164, 180, 71, 17, 75, 216, 80, 195),
+  receiptKey: Uint8Array.of(226, 151, 40, 13, 221, 247, 64, 237),
+  offer: Uint8Array.of(215, 88, 60, 71, 170, 162, 73, 229),
+};
+const CHAIN_STATUS = ["registered", "probation", "active", "suspended", "exiting"] as const;
+export type ChainStatus = (typeof CHAIN_STATUS)[number];
+
+export interface ChainOffer {
+  priceIn: string;
+  priceOut: string;
+  priceCached: string;
+  version: number;
+  manifestRoot: string;
+}
+
+export interface ChainProvider {
+  provider: string;
+  name: string;
+  status: ChainStatus;
+  stakeMicro: string;
+  signers: string[];
+  offers: Record<string, ChainOffer>;
+}
+
+class Reader {
+  private o = 8;
+  private readonly v: DataView;
+  constructor(private readonly b: Uint8Array) {
+    this.v = new DataView(b.buffer, b.byteOffset, b.byteLength);
+  }
+  pubkey(): string {
+    return encodeBase58(this.bytes(32));
+  }
+  bytes(n: number): Uint8Array {
+    if (this.o + n > this.b.length) throw new Error("account data too short");
+    const out = this.b.subarray(this.o, this.o + n);
+    this.o += n;
+    return out;
+  }
+  u8(): number {
+    return this.bytes(1)[0]!;
+  }
+  u32(): number {
+    const n = this.v.getUint32(this.o, true);
+    this.o += 4;
+    return n;
+  }
+  u64(): bigint {
+    const n = this.v.getBigUint64(this.o, true);
+    this.o += 8;
+    return n;
+  }
+  str(): string {
+    return new TextDecoder().decode(this.bytes(this.u32()));
+  }
+}
+
+const hex = (b: Uint8Array) => Array.from(b, (x) => x.toString(16).padStart(2, "0")).join("");
+
+export function decodeProvider(data: Uint8Array): { authority: string; name: string; status: ChainStatus; stakeMicro: string } {
+  const r = new Reader(data);
+  const authority = r.pubkey();
+  const name = r.str();
+  r.str(); // manifest_uri
+  r.bytes(32); // manifest_hash
+  const status = CHAIN_STATUS[r.u8()];
+  if (!status) throw new Error("unknown provider status");
+  r.bytes(32); // status_reason
+  r.bytes(8); // status_at
+  r.bytes(32); // stake_vault
+  return { authority, name, status, stakeMicro: r.u64().toString() };
+}
+
+export function decodeReceiptKey(data: Uint8Array): { provider: string; key: string } {
+  const r = new Reader(data);
+  return { provider: r.pubkey(), key: r.pubkey() };
+}
+
+export function decodeOffer(data: Uint8Array): { provider: string; manifestRoot: string; priceIn: bigint; priceOut: bigint; priceCached: bigint; quantization: string; version: number; active: boolean } {
+  const r = new Reader(data);
+  const provider = r.pubkey();
+  const manifestRoot = hex(r.bytes(32));
+  const priceIn = r.u64();
+  const priceOut = r.u64();
+  const priceCached = r.u64();
+  r.u32(); // context_length
+  r.u32(); // max_output
+  const quantization = r.str();
+  r.u32(); // flags
+  const version = r.u32();
+  const active = r.u8() === 1;
+  return { provider, manifestRoot, priceIn, priceOut, priceCached, quantization, version, active };
+}
+
+/** The catalogue model a manifest root belongs to, if CUSP accepts that manifest. */
+function modelOfRoot(root: string): string | undefined {
+  return CATALOG.find((m) => acceptedManifest(m, root))?.id;
+}
+
+async function accounts(rpc: JsonRpc, programId: string, disc: Uint8Array, authority?: string): Promise<Uint8Array[]> {
+  const filters: unknown[] = [{ memcmp: { offset: 0, bytes: encodeBase58(disc) } }];
+  if (authority) filters.push({ memcmp: { offset: 8, bytes: authority } });
+  const rows = await rpc.call<{ pubkey: string; account: { data: [string, string] } }[]>("getProgramAccounts", [programId, { encoding: "base64", commitment: rpc.commitment, filters }]);
+  return rows.map((x) => fromBase64(x.account.data[0]));
+}
+
+/** Read the registry (or one authority's part of it) from chain. Accounts that do not decode are skipped. */
+export async function readRegistry(rpc: JsonRpc, programId: string, authority?: string): Promise<ChainProvider[]> {
+  const [provs, keys, offers] = await Promise.all([accounts(rpc, programId, DISC.provider, authority), accounts(rpc, programId, DISC.receiptKey, authority), accounts(rpc, programId, DISC.offer, authority)]);
+  const out = new Map<string, ChainProvider>();
+  for (const d of provs) {
+    try {
+      const p = decodeProvider(d);
+      out.set(p.authority, { provider: p.authority, name: p.name, status: p.status, stakeMicro: p.stakeMicro, signers: [], offers: {} });
+    } catch {
+      /* not a provider account this layout knows */
+    }
+  }
+  for (const d of keys) {
+    try {
+      const k = decodeReceiptKey(d);
+      out.get(k.provider)?.signers.push(k.key);
+    } catch {
+      /* skip */
+    }
+  }
+  for (const d of offers) {
+    try {
+      const o = decodeOffer(d);
+      const model = modelOfRoot(o.manifestRoot);
+      const p = out.get(o.provider);
+      if (!p || !o.active || !model) continue;
+      const prev = p.offers[model];
+      if (!prev || o.version > prev.version) p.offers[model] = { priceIn: o.priceIn.toString(), priceOut: o.priceOut.toString(), priceCached: o.priceCached.toString(), version: o.version, manifestRoot: o.manifestRoot };
+    } catch {
+      /* skip */
+    }
+  }
+  return [...out.values()];
+}
+
+/** Write what was read; a full sync also drops providers no longer on chain. */
+export async function storeRegistry(db: D1Database, providers: ChainProvider[], full: boolean, now = Date.now()): Promise<number> {
+  const stmts = providers.map((p) =>
+    db
+      .prepare("INSERT OR REPLACE INTO chain_providers (provider, name, status, stake_micro, signers, offers, synced_at) VALUES (?, ?, ?, ?, ?, ?, ?)")
+      .bind(p.provider, p.name, p.status, p.stakeMicro, JSON.stringify(p.signers), JSON.stringify(p.offers), now),
+  );
+  if (full) stmts.push(db.prepare("DELETE FROM chain_providers WHERE synced_at < ?").bind(now));
+  if (stmts.length) await db.batch(stmts);
+  return providers.length;
+}
+
+/**
+ * How the gateway treats a provider registered on chain. A new registration routes on probation (spec section 10:
+ * G = 0.5 and a daily spend cap until probation ends); suspended and exiting providers are not routed.
+ */
+export function gatewayStatus(s: ChainStatus): ProviderStatus {
+  if (s === "active") return "active";
+  if (s === "registered" || s === "probation") return "probation";
+  return "suspended";
+}
+
+export async function chainProvider(db: D1Database, provider: string): Promise<ChainProvider | null> {
+  const row = await db.prepare("SELECT provider, name, status, stake_micro, signers, offers FROM chain_providers WHERE provider = ?").bind(provider).first<{ provider: string; name: string; status: ChainStatus; stake_micro: string; signers: string; offers: string }>();
+  if (!row) return null;
+  return { provider: row.provider, name: row.name, status: row.status, stakeMicro: row.stake_micro, signers: JSON.parse(row.signers) as string[], offers: JSON.parse(row.offers) as Record<string, ChainOffer> };
+}
+
+interface RegistryEnv {
+  DB: D1Database;
+  SOLANA_RPC_URL?: string;
+  CUSP_PROGRAM_ID?: string;
+}
+
+/** Sync the whole registry (the cron), or one authority (an unknown provider's hello). Null without an RPC. */
+export async function syncRegistry(env: RegistryEnv, authority?: string, rpc?: JsonRpc): Promise<number | null> {
+  if (!env.SOLANA_RPC_URL && !rpc) return null;
+  const r = rpc ?? new JsonRpc(env.SOLANA_RPC_URL!, { retries: 2 });
+  const programId = env.CUSP_PROGRAM_ID ?? CUSP_V2_PROGRAM;
+  // One account read first: a hello from a key with no Provider account costs no program-wide scan.
+  if (authority && !(await r.getAccountInfo(findProgramAddress([new TextEncoder().encode("provider"), pubkeyBytes(authority)], programId)[0]))) return 0;
+  return storeRegistry(env.DB, await readRegistry(r, programId, authority), !authority);
+}

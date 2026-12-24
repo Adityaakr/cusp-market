@@ -25,6 +25,7 @@ import { randomU32, ulid } from "./ids";
 import { registerVerifierRoutes } from "./verifier/routes";
 import { registerNetworkRoutes } from "./network";
 import { DAY_MS, faucetConfig, faucetDecision } from "./faucet";
+import { syncRegistry } from "./chain/registry";
 import { doorConfigured, frontDoor, paymentEngine } from "./payments/gateway";
 import { RpcError } from "./payments/solana";
 import { isFrontDoorRequest } from "./payments/front-door";
@@ -674,6 +675,14 @@ app.get("/v1/status", async (c) => {
 
 /* ---------- admin (devnet test credits) ---------- */
 
+/** Sync the provider registry from chain now (the cron does it every 5 minutes). */
+app.post("/v1/admin/chain/sync", async (c) => {
+  await requireAdmin(c);
+  const n = await syncRegistry(c.env as Env & { SOLANA_RPC_URL?: string; CUSP_PROGRAM_ID?: string });
+  if (n === null) throw new ApiError(503, "server_error", "chain_unavailable", "no Solana RPC is configured");
+  return c.json({ providers: n });
+});
+
 /** Hourly receipts anchors: the latest, and each hour's leaf file (its sha256 is the anchor's leaves_hash). */
 app.get("/v1/anchors", async (c) => {
   const { results } = await c.env.DB.prepare("SELECT kind, epoch, root, count, uri, leaves_hash, signature, posted_at FROM anchors WHERE count > 0 ORDER BY epoch DESC LIMIT 48").all();
@@ -739,6 +748,8 @@ export default {
     await env.DB.prepare("UPDATE endpoints SET connected = 0 WHERE connected = 1 AND last_seen < ?").bind(Date.now() - 15 * 60_000).run();
     // The built-in house node has no socket to keep its rows fresh; refresh them here.
     await publishHouse(env);
+    // Providers registered on the program: status, receipt keys and offers (a node's next hello or status picks them up).
+    await syncRegistry(env as Env & { SOLANA_RPC_URL?: string; CUSP_PROGRAM_ID?: string }).catch((e: unknown) => console.log(`chain registry: ${String(e)}`));
     await updateCapacity(env);
     await env.DB.prepare("DELETE FROM prefix_routes WHERE at < ?").bind(Date.now() - 6 * PREFIX_TTL_MS).run();
     // Anchor the hours that have ended (kind Receipts, signed by the program's operator).

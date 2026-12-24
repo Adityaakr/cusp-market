@@ -10,6 +10,7 @@ import { DurableObject } from "cloudflare:workers";
 import { verifyHello, parseFrame, type DoneFrame, type ErrorFrame, type GatewayToNodeFrame, type HelloFrame, type NodeInfo, type NodeLoad, type NodeModel, type NodeToGatewayFrame, type ProviderStatus, type RequestFrame } from "@cusp/sdk/node-protocol";
 import { countersign, publicKeyOf, randomNonceHex, receiptV1Hash, requestHashV1, responseHashV1, signReceiptV1, verifyReceiptV1, type Countersignature, type HashedRequest, type ReceiptV1, type SignedReceiptV1 } from "@cusp/sdk/receipt-v1";
 
+import { chainProvider, gatewayStatus, syncRegistry } from "../chain/registry";
 import { acceptedManifest, findModel } from "../catalog/models";
 import { StreamAssembler } from "../chat/assemble";
 import { fees as feesOf, hexSeed, houseProviders, type Env } from "../env";
@@ -175,6 +176,8 @@ function deferred<T>(): { resolve: (v: T) => void; promise: Promise<T> } {
   return { resolve, promise };
 }
 
+type Registration = { status: ProviderStatus; name: string; operator: "cusp" | "independent"; offers: Record<string, { priceIn: string; priceOut: string; priceCached: string; version: number; manifestRoot?: string }> };
+
 export class ProviderConnection extends DurableObject<Env> {
   private pending = new Map<string, Pending>();
   private stats = { ttft: [] as number[], tps: [] as number[], lastFlush: 0 };
@@ -223,7 +226,7 @@ export class ProviderConnection extends DurableObject<Env> {
   private info(): Record<string, unknown> {
     const l = this.link();
     const a = this.socket()?.deserializeAttachment() as Attachment | undefined;
-    return { connected: !!l, builtin: !!l && !a, provider: l?.provider ?? null, signer: l?.signer ?? null, status: a?.status ?? (l ? this.registration(l.provider, l.signer).status : null), inflight: this.pending.size, node: l?.node ?? null };
+    return { connected: !!l, builtin: !!l && !a, provider: l?.provider ?? null, signer: l?.signer ?? null, status: a?.status ?? (l ? this.houseRegistration(l.provider, l.signer)?.status ?? "unregistered" : null), inflight: this.pending.size, node: l?.node ?? null };
   }
 
   private async publishBuiltin(): Promise<Response> {
@@ -399,7 +402,7 @@ export class ProviderConnection extends DurableObject<Env> {
     if (!(await useNonceIn(doStorage(this.ctx.storage), "hello:", h.nonce, now, NONCE_TTL_MS))) return ws.close(4003, "hello replayed");
     const node = cleanNodeInfo(h.node);
 
-    const reg = this.registration(h.provider, h.signer);
+    const reg = await this.registration(h.provider, h.signer, true);
     // One live connection per node key: a new hello replaces the old socket.
     for (const other of this.ctx.getWebSockets()) if (other !== ws) other.close(4000, "replaced by a newer connection");
     const sessionId = crypto.randomUUID();
@@ -412,9 +415,25 @@ export class ProviderConnection extends DurableObject<Env> {
   }
 
   /** Who this node is, until the program's Provider and ReceiptKey accounts are synced: house providers from config, everyone else unregistered. */
-  private registration(provider: string, signer: string): { status: ProviderStatus; name: string; operator: "cusp" | "independent"; offers: Record<string, { priceIn: string; priceOut: string; priceCached: string; version: number }> } {
+  private houseRegistration(provider: string, signer: string): Registration | null {
     const house = houseProviders(this.env).find((p) => p.provider === provider && p.signers.includes(signer));
-    if (house) return { status: house.status, name: house.name, operator: house.operator, offers: house.offers };
+    return house ? { status: house.status, name: house.name, operator: house.operator, offers: house.offers } : null;
+  }
+
+  /**
+   * Who this node is: a house provider (HOUSE_PROVIDERS), else a provider registered on chain whose receipt keys include
+   * this signer (D1 `chain_providers`, synced from the program; at hello an unknown provider is looked up on chain
+   * first, so a node can start right after `cusp-node register`), else unregistered.
+   */
+  private async registration(provider: string, signer: string, lookup = false): Promise<Registration> {
+    const house = this.houseRegistration(provider, signer);
+    if (house) return house;
+    let chain = await chainProvider(this.env.DB, provider);
+    if (lookup && !chain?.signers.includes(signer)) {
+      const synced = await syncRegistry(this.env as Env & { SOLANA_RPC_URL?: string; CUSP_PROGRAM_ID?: string }, provider).catch((e: unknown) => (console.log(`chain lookup ${provider}: ${String(e)}`), null));
+      if (synced) chain = await chainProvider(this.env.DB, provider);
+    }
+    if (chain?.signers.includes(signer)) return { status: gatewayStatus(chain.status), name: chain.name || `provider ${provider.slice(0, 6)}`, operator: "independent", offers: chain.offers };
     return { status: "unregistered", name: `node ${signer.slice(0, 6)}`, operator: "independent", offers: {} };
   }
 
@@ -424,7 +443,7 @@ export class ProviderConnection extends DurableObject<Env> {
    * listed as such, for the capacity plan and the 503's Retry-After, and are never routable.
    */
   private async publish(a: { provider: string; signer: string; node: NodeInfo }): Promise<void> {
-    const reg = this.registration(a.provider, a.signer);
+    const reg = await this.registration(a.provider, a.signer);
     const now = Date.now();
     const load: NodeLoad | undefined = a.node.load;
     const phase = load?.phase ?? "ready";
@@ -434,7 +453,9 @@ export class ProviderConnection extends DurableObject<Env> {
     for (const m of listed) {
       const cat = findModel(m.id);
       const manifest = cat ? acceptedManifest(cat, m.manifestRoot) : undefined;
-      const offer = cat ? reg.offers[cat.id] : undefined;
+      const offered = cat ? reg.offers[cat.id] : undefined;
+      // A chain offer prices one manifest; a house offer covers the model.
+      const offer = offered && (!offered.manifestRoot || offered.manifestRoot === m.manifestRoot) ? offered : undefined;
       let reason: string | null = null;
       if (!cat) reason = "model not in the catalogue";
       else if (!manifest) reason = "manifest root not accepted for this model";
