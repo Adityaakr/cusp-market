@@ -518,3 +518,15 @@
 .brand .logo > span {
   color: var(--brand-ink) !important;
 }
+
+@media (max-width: 1199.98px) {
+  /* Phone and tablet: the brand block sits flush with the left edge, as tall as the bar. */
+  .topBrand {
+    align-self: stretch;
+    margin-left: calc(-1 * var(--gutter));
+  }
+
+  .topBrand .brand {
+    height: 100%;
+  }
+}

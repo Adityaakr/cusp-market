@@ -1166,3 +1166,10 @@ th.num {
   background: color-mix(in oklch, var(--color-red) 18%, transparent);
   color: var(--color-red);
 }
+
+/* Two columns on phones: an odd last stat takes the full row instead of leaving a gap. */
+@media (max-width: 809.98px) {
+  .statGrid > .stat:last-child:nth-child(odd) {
+    grid-column: 1 / -1;
+  }
+}
