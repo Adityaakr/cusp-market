@@ -8,7 +8,7 @@
 import { useState } from "react";
 import { useCatalogue } from "@/components/developers/model-choice";
 import { RulesEditor } from "@/components/developers/RulesEditor";
-import { Button } from "@/components/ui/Button";
+import button from "@/components/ui/Button.module.css";
 import { CodeWindow } from "@/components/ui/code/CodeWindow";
 import type { ApiModel, KeyRules } from "@/lib/cusp/api-types";
 import { perM } from "@/lib/cusp/format";
@@ -92,9 +92,10 @@ export function RulesBuilder() {
         </div>
         <CodeWindow samples={rulesSamples(rules)} title="Take the rules with you" lineNumbers={false} />
         <div className={styles.actions}>
-          <Button href={rulesHref(rules)} arrow>
-            Create a key with these rules
-          </Button>
+          {/* A plain anchor: the app has its own root layout, and Next's Link drops the fragment on the way there. */}
+          <a className={`${button.button} ${button.primary}`} href={rulesHref(rules)}>
+            <span className={button.label}>Create a key with these rules</span>
+          </a>
           {edited ? (
             <button type="button" className={styles.reset} onClick={() => setEdited(null)}>
               Start over
