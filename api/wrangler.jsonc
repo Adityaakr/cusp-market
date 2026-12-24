@@ -29,6 +29,8 @@
     "CLUSTER": "devnet",
     "FEE_BPS": "200",
     "DEV_SHARE_BPS": "100",
-    "STARTER_CREDIT_MICRO": "2000000"
+    "STARTER_CREDIT_MICRO": "2000000",
+    // CUSP's devnet test USDC (classic SPL Token, 6 decimals): the leg-2 settlement and stake mint.
+    "LEG2_MINT": "2Q1KG8qHz6xvzxcLCERcSRpUUKbnTnyLZmprzfXEYNum"
   }
 }

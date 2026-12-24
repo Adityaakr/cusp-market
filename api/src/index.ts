@@ -403,8 +403,8 @@ app.get("/v1/node/status", async (c) => {
 });
 
 /** Leg 2 for a provider: what CUSP owes it and the latest router-signed voucher it can settle (spec section 7). */
-/** Circle's devnet USDC: the default leg-2 mint until LEG2_MINT says otherwise. */
-const DEFAULT_LEG2_MINT = "4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU";
+/** CUSP's devnet test USDC (docs/provider-journey.md): the leg-2 mint unless LEG2_MINT says otherwise. */
+const DEFAULT_LEG2_MINT = "2Q1KG8qHz6xvzxcLCERcSRpUUKbnTnyLZmprzfXEYNum";
 
 /** A provider's latest leg-2 voucher and ledger, signed for with x-cusp-auth by one of its receipt keys (lane M's handler). */
 app.get("/v1/node/vouchers", (c) => {

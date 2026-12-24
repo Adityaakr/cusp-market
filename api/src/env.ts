@@ -19,7 +19,7 @@ export interface Env {
   HOUSE_AI_KEY?: string;
   /** Tokens a day the Workers AI house node may serve (default 300000, inside the free allowance). */
   HOUSE_AI_DAILY_TOKENS?: string;
-  /** Leg-2 settlement mint (default: Circle's devnet USDC). */
+  /** Leg-2 settlement mint (default: CUSP's devnet test USDC). */
   LEG2_MINT?: string;
   /** Owner of the payment-channels treasury account that receives distribute remainders (default: the operator key). */
   TREASURY_OWNER?: string;
