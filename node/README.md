@@ -226,6 +226,10 @@ Hugging Face manifest, which must hash to the catalogue's root.
 If the node holds only a `login --pubkey` wallet, both commands print base64 transactions, already signed by the
 receipt key where needed, for the wallet to sign. Both check that the RPC is devnet before sending anything.
 
+`test/live/e2e-devnet.ts` continues from there on devnet: it opens a leg-2 channel to the provider in the program's test
+USDC, serves paid requests through a gateway stand-in that checks each receipt and signs vouchers at the on-chain
+offer prices, then runs `cusp-node settle --cluster devnet` and `cusp-node withdraw`.
+
 `test/live/register-devnet.ts` is the devnet proof. It funds a throwaway authority, sets up a node against a fake
 engine mapped to the program's test model entry, registers and re-prices through the CLI, and reads the accounts back.
 
