@@ -456,10 +456,14 @@ app.get("/v1/node/connect", async (c) => {
 app.get("/v1/node/status", async (c) => {
   const signer = c.req.query("signer") ?? "";
   if (!isPubkey(signer)) throw badRequest("invalid_signer", "signer must be a receipt key");
+  const { results } = await c.env.DB.prepare("SELECT * FROM endpoints WHERE signer = ?").bind(signer).all<EndpointRow>();
+  const endpoints = results.map((r) => endpointView(r, c.env));
+  // The built-in Workers AI house node has no socket: it is connected while its endpoints are.
+  const builtin = builtinNode(c.env, signer);
+  if (builtin) return c.json({ connected: results.some((r) => r.connected === 1), builtin: "workers-ai", provider: builtin.provider, signer, node: builtin.node, endpoints });
   const stub = c.env.PROVIDERS.get(c.env.PROVIDERS.idFromName(signer));
   const info = (await (await stub.fetch("https://provider/info")).json()) as Record<string, unknown>;
-  const { results } = await c.env.DB.prepare("SELECT * FROM endpoints WHERE signer = ?").bind(signer).all<EndpointRow>();
-  return c.json({ ...info, endpoints: results.map((r) => endpointView(r, c.env)) });
+  return c.json({ ...info, endpoints });
 });
 
 /** Leg 2 for a provider: what CUSP owes it and the latest router-signed voucher it can settle (spec section 7). */
