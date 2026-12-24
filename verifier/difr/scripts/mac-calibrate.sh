@@ -11,6 +11,7 @@
 #   TOKENIZER_ROOT  a catalogued manifest whose pinned tokenizer and template render prompts (default MANIFEST_ROOT;
 #                   a GGUF build resolves to its base model by itself)
 #
+# Items already collected in OUT_DIR (NAME.items.json) are reused, so challengers can be added to a finished run.
 # Refuses to start while any other model process runs (llama-server, ollama, mlx, a DiFR reference), and stops every
 # process it started on exit, error or interrupt.
 set -euo pipefail
@@ -53,6 +54,10 @@ wait_up() {
 }
 
 collect() { # file name n
+  if [ -s "$out/$2.items.json" ]; then
+    echo "reusing $out/$2.items.json"
+    return 0
+  fi
   guard
   llama-server -m "$1" --port "$port" --jinja --reasoning-format none -c 4096 -np 1 -ngl 99 >"$out/$2.server.log" 2>&1 &
   pid=$!

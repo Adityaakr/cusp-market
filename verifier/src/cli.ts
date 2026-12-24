@@ -17,6 +17,8 @@
  *                           or --honest-items FILE [--challenger NAME=items:FILE ...]   items from difr-collect
  *   cusp-verifier anchor-scores --keypair FILE [--epoch E] [--rpc URL] [--uri U] [--leaf-file OUT] [--no-post]
  *                           anchor the day's score root (attestor) and post_score every leaf; devnet by default
+ *   cusp-verifier fund-dev-vaults --operator-key FILE --usage FILE [--rpc URL] [--uri U]
+ *                           operator: anchor a usage report's root and fund each model's developer vault
  *   cusp-verifier difr-collect --deployment URL@MODEL --manifest ROOT --n N --out FILE [--temperatures 0,0.7]
  *                           [--seedless] [--max-tokens 128]   one deployment at a time (one model process per machine)
  *
@@ -40,9 +42,11 @@ import { ModelRegistry, readCatalogue } from "./models";
 import { Store } from "./store";
 import { Verifier, type EndpointInfo } from "./verifier";
 import { cryptoRandom } from "./canary/prompts";
-import { Connection, Keypair } from "@solana/web3.js";
+import { Connection, Keypair, PublicKey } from "@solana/web3.js";
 
 import { anchorScores, scoreLeafFile } from "./chain/anchor";
+import { fundFromUsage } from "./chain/fund";
+import { pdas } from "./chain/program";
 import { calibrateClass, calibrateFromItems, collect, type Deployment } from "./difr/calibrate";
 import { HttpDifrScorer, type ScoreItem } from "./difr/scorer";
 import { checkClaim } from "./claims/claim";
@@ -304,6 +308,18 @@ async function main() {
     const attestor = Keypair.fromSecretKey(Uint8Array.from(JSON.parse(readFileSync(need(f, "keypair"), "utf8")) as number[]));
     const result = await anchorScores(new Connection(rpc, "confirmed"), attestor, day, { uri: one(f, "uri", `cusp:scores:${epoch}`)!, post: !("no-post" in f), log: (s) => console.log(s) });
     console.log(JSON.stringify(result, null, 2));
+    return;
+  }
+  if (cmd === "fund-dev-vaults") {
+    const usage = JSON.parse(readFileSync(need(f, "usage"), "utf8")) as Parameters<typeof fundFromUsage>[2];
+    const c = new Connection(one(f, "rpc", "https://api.devnet.solana.com")!, "confirmed");
+    const cfg = await c.getAccountInfo(pdas.config(), "confirmed");
+    if (!cfg) throw new Error("program config not found on this cluster");
+    // Config: discriminator, then admin, pending admin, operator, 3 attestors, claim verifier, pauser, usdc_mint.
+    const usdcMint = new PublicKey(cfg.data.subarray(8 + 32 * 8, 8 + 32 * 9));
+    const operator = Keypair.fromSecretKey(Uint8Array.from(JSON.parse(readFileSync(need(f, "operator-key"), "utf8")) as number[]));
+    const r = await fundFromUsage(c, operator, usage, { uri: one(f, "uri", `cusp:usage:${usage.epoch}`)!, usdcMint, log: (s) => console.log(s) });
+    console.log(JSON.stringify(r, null, 2));
     return;
   }
   if (cmd === "score") {

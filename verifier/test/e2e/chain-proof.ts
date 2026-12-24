@@ -23,7 +23,6 @@ import { fileURLToPath } from "node:url";
 import { createAssociatedTokenAccountIdempotent, createMint, getAccount, mintTo } from "@solana/spl-token";
 import { Connection, Keypair, LAMPORTS_PER_SOL, PublicKey, sendAndConfirmTransaction, Transaction, type TransactionInstruction } from "@solana/web3.js";
 
-import { gitBlobId, HubClient } from "@cusp/gateway/src/registry/hub";
 import { publicKeyOf } from "@cusp/sdk/receipt-v1";
 
 import { GatewayClient } from "../../src/api/client";
@@ -35,6 +34,7 @@ import { dayEpoch } from "../../src/leaves";
 import { Store } from "../../src/store";
 import { Verifier } from "../../src/verifier";
 import { providerCost } from "../../src/pricing";
+import { claimFixture } from "../support/claim-fixture";
 import { STUB_MANIFEST, STUB_MODEL, STUB_WORDS, stubTokenizer } from "../support/stub";
 import { keyFor, OFFER, startTestGateway } from "../support/test-gateway";
 
@@ -129,16 +129,7 @@ async function main() {
     // ---- V4: a model with cusp.json evidence, attested, finalized; its vault funded from a usage root; withdrawn.
     const manifestRoot = devnetKeys ? sha(`cusp v4 proof model ${Date.now()}`) : STUB_MANIFEST;
     const repo = "cusp-test/stub-8b";
-    const weights = [{ path: "model.safetensors", sha256: sha("stub weights"), size: 1 }];
-    const claimJson = JSON.stringify({ schema: "cusp.claim/1", payout: developer.publicKey.toBase58(), royalty_bps: 0 });
-    const commit = "ab".repeat(20);
-    const hub = new HubClient(((url: string) => {
-      const u = new URL(url).pathname;
-      if (u === `/api/models/${repo}/revision/main`) return Promise.resolve(Response.json({ id: repo, sha: commit }));
-      if (u === `/api/models/${repo}/tree/${commit}`) return Promise.resolve(Response.json([{ type: "file", path: "cusp.json", oid: gitBlobId(new TextEncoder().encode(claimJson)), size: claimJson.length }, { type: "file", path: weights[0]!.path, oid: "00", size: 1, lfs: { oid: weights[0]!.sha256, size: 1 } }]));
-      if (u === `/${repo}/resolve/${commit}/cusp.json`) return Promise.resolve(new Response(claimJson));
-      return Promise.resolve(new Response("", { status: 404 }));
-    }) as never, "https://hub.invalid");
+    const { hub, commit, weights } = claimFixture({ repo, payout: developer.publicKey.toBase58() });
     const claim = await checkClaim(hub, { manifestRoot, hfRepo: repo }, { repo, manifestRoot, weights }, { maxRoyaltyBps: 1000 });
     assert.ok(claim.ok);
     const reg = await send(c, verifierKey, [registerModelIx({ payer: verifierKey.publicKey, usdcMint, args: { manifestRoot, slug: "cusp-test/stub-8b", hfRepo: repo, hfCommit: commit, weightsRoot: sha("weights root"), licenceClass: 0, quantization: "int4", baseManifest: null } })]);
