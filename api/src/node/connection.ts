@@ -18,6 +18,10 @@ import { builtinNode, normalizeEvent, sseEvents, upstreamBody, WORKERS_AI_MODELS
 import { buyerCost, estimatePromptTokens, providerCost, type OfferPrice } from "../pricing";
 import { LOAD_SLOWDOWN } from "../routing/expected";
 import { offerTerms } from "../verifier/routes";
+import { doStorage } from "../payments/ledger";
+import { useNonceIn } from "../payments/storage";
+import { isPubkey } from "../auth/tokens";
+import { buyerChunk, buyerUsage, cleanError, cleanLoad, cleanNodeInfo, isChunk, payableShare, plausibleUsage, relayLimit } from "./untrusted";
 
 const HELLO_TIMEOUT_MS = 5_000;
 const HEARTBEAT_MS = 20_000;
@@ -33,6 +37,8 @@ const MIN_PREFILL_SAMPLE = 128;
 const MIN_DECODE_SAMPLE = 8;
 /** Longest a fan-out follower waits for its leader's prefill on this node before going ahead anyway. */
 const FANOUT_WAIT_MS = 4_000;
+/** Sockets on one node key that have connected but not said hello yet. */
+const MAX_AWAITING_HELLO = 8;
 
 export interface Attachment {
   phase: "await-hello" | "ready";
@@ -108,6 +114,8 @@ interface Pending {
   /** Resolves once the first frame (chunks, done or error) arrives, so the Worker can still fail over before any byte. */
   first: { resolve: (f: "chunks" | "done" | "error") => void; promise: Promise<"chunks" | "done" | "error"> };
   writer: WritableStreamDefaultWriter<Uint8Array> | null;
+  /** Chunk bytes received from the node so far (relayLimit). */
+  relayed: number;
   usageChunk: Record<string, unknown> | null;
   finished: Promise<FinishResult>;
   finish: (r: FinishResult) => void;
@@ -169,7 +177,6 @@ function deferred<T>(): { resolve: (v: T) => void; promise: Promise<T> } {
 
 export class ProviderConnection extends DurableObject<Env> {
   private pending = new Map<string, Pending>();
-  private nonces = new Map<string, number>();
   private stats = { ttft: [] as number[], tps: [] as number[], lastFlush: 0 };
   /** Router inputs (routing/expected.ts): moving averages of the gateway's own measurements. */
   private perf = { prefillTps: null as number | null, gapMs: null as number | null, stallP95Ms: null as number | null, lastWrite: 0, timer: null as ReturnType<typeof setTimeout> | null };
@@ -306,6 +313,8 @@ export class ProviderConnection extends DurableObject<Env> {
   private acceptNode(request: Request, url: URL): Response {
     if (request.headers.get("Upgrade")?.toLowerCase() !== "websocket") return new Response("expected a WebSocket upgrade", { status: 426 });
     const signer = url.searchParams.get("signer") ?? "";
+    const waiting = this.ctx.getWebSockets().filter((ws) => (ws.deserializeAttachment() as Attachment | null)?.phase === "await-hello").length;
+    if (waiting >= MAX_AWAITING_HELLO) return new Response("too many connections waiting for a hello", { status: 429 });
     const pair = new WebSocketPair();
     const [client, server] = [pair[0], pair[1]];
     this.ctx.acceptWebSocket(server);
@@ -354,7 +363,7 @@ export class ProviderConnection extends DurableObject<Env> {
           this.schedulePerfWrite();
         }
         if (f.models) {
-          const node = { ...a.node!, models: f.models, capacity: f.capacity, load: f.load };
+          const node = { ...cleanNodeInfo({ ...a.node!, models: f.models, capacity: f.capacity }), load: cleanLoad(f.load) };
           ws.serializeAttachment({ ...a, node });
           if (a.provider && a.signer) await this.publish({ provider: a.provider, signer: a.signer, node });
         }
@@ -382,21 +391,22 @@ export class ProviderConnection extends DurableObject<Env> {
 
   private async onHello(ws: WebSocket, a: Attachment, h: HelloFrame): Promise<void> {
     const check = verifyHello(h);
+    if (check.ok && !isPubkey(h.provider)) return ws.close(4003, "hello malformed");
     if (!check.ok) return ws.close(4003, `hello ${check.reason}`);
     if (a.expectSigner && a.expectSigner !== h.signer) return ws.close(4003, "hello signer does not match the connect URL");
     const now = Date.now();
-    for (const [n, t] of this.nonces) if (now - t > NONCE_TTL_MS) this.nonces.delete(n);
-    if (this.nonces.has(h.nonce)) return ws.close(4003, "hello replayed");
-    this.nonces.set(h.nonce, now);
+    // In storage, not memory: the object hibernates between frames and would forget them.
+    if (!(await useNonceIn(doStorage(this.ctx.storage), "hello:", h.nonce, now, NONCE_TTL_MS))) return ws.close(4003, "hello replayed");
+    const node = cleanNodeInfo(h.node);
 
     const reg = this.registration(h.provider, h.signer);
     // One live connection per node key: a new hello replaces the old socket.
     for (const other of this.ctx.getWebSockets()) if (other !== ws) other.close(4000, "replaced by a newer connection");
     const sessionId = crypto.randomUUID();
-    const next: Attachment = { ...a, phase: "ready", provider: h.provider, signer: h.signer, status: reg.status, name: reg.name, operator: reg.operator, node: h.node, sessionId };
+    const next: Attachment = { ...a, phase: "ready", provider: h.provider, signer: h.signer, status: reg.status, name: reg.name, operator: reg.operator, node, sessionId };
     ws.serializeAttachment(next);
     this.send(ws, { t: "welcome", sessionId, status: reg.status, heartbeatMs: HEARTBEAT_MS, gateway: publicKeyOf(hexSeed(this.env.GATEWAY_KEY)) });
-    await this.publish({ provider: h.provider, signer: h.signer, node: h.node });
+    await this.publish({ provider: h.provider, signer: h.signer, node });
   }
 
   /** Who this node is, until the program's Provider and ReceiptKey accounts are synced: house providers from config, everyone else unregistered. */
@@ -502,6 +512,7 @@ export class ProviderConnection extends DurableObject<Env> {
       startedAt: Date.now(),
       first,
       writer: null,
+      relayed: 0,
       usageChunk: null,
       finished: fin.promise,
       finish: fin.resolve,
@@ -521,11 +532,12 @@ export class ProviderConnection extends DurableObject<Env> {
     const firstKind = await first.promise;
     if (firstKind === "error" && p.assembler.chunks === 0) {
       const e = p.error!;
-      return new Response(JSON.stringify({ error: { message: e.message, type: "provider_error", code: e.code } }), { status: e.status >= 400 ? e.status : 502, headers: { "content-type": "application/json", ...(e.retryable ? { "x-cusp-retryable": "1" } : {}) } });
+      return new Response(JSON.stringify({ error: { message: e.message, type: "provider_error", code: e.code } }), { status: e.status, headers: { "content-type": "application/json", ...(e.retryable ? { "x-cusp-retryable": "1" } : {}) } });
     }
 
     if (!input.clientStream) {
       const r = await p.finished;
+      if (!r.meta) return Response.json({ error: { message: "the gateway could not finish this request", type: "server_error", code: "internal" } }, { status: 500 });
       const id = `chatcmpl-${input.requestId}`;
       const body = { ...p.assembler.completion(id, input.model, input.created), cusp: r.meta };
       return Response.json(body, { headers: this.metaHeaders(r.meta) });
@@ -571,28 +583,31 @@ export class ProviderConnection extends DurableObject<Env> {
 
   private onChunks(id: string, data: string[]): void {
     const p = this.pending.get(id);
-    if (!p) return;
+    if (!p || !Array.isArray(data)) return;
     let tokens = false;
+    const as = { id: `chatcmpl-${id}`, model: p.input.model, created: p.input.created };
     for (const raw of data) {
-      let chunk: Record<string, unknown>;
+      if (typeof raw !== "string") continue;
+      p.relayed += raw.length;
+      if (p.relayed > relayLimit(p.input.hashed.max_tokens)) {
+        this.link()?.send({ t: "cancel", id });
+        return this.onError({ t: "error", id, status: 502, code: "output_too_large", message: "the provider node sent far more than max_tokens allows", retryable: false });
+      }
+      let chunk: unknown;
       try {
-        chunk = JSON.parse(raw) as Record<string, unknown>;
+        chunk = JSON.parse(raw);
       } catch {
         continue;
       }
+      if (!isChunk(chunk)) continue;
       p.assembler.push(chunk);
       if (!tokens && carriesTokens(chunk)) tokens = true;
-      chunk.id = `chatcmpl-${id}`;
-      chunk.model = p.input.model;
-      chunk.object = "chat.completion.chunk";
-      chunk.created = p.input.created;
-      const choices = chunk.choices as unknown[] | undefined;
+      const choices = chunk.choices as unknown[] | null | undefined;
       if (chunk.usage && (!choices || choices.length === 0)) {
-        p.usageChunk = chunk;
+        p.usageChunk = { ...buyerChunk(chunk, as), usage: buyerUsage(chunk.usage) };
         continue;
       }
-      delete chunk.usage;
-      this.emit(p, sse(chunk));
+      this.emit(p, sse(buyerChunk(chunk, as)));
     }
     if (tokens) {
       const now = Date.now();
@@ -603,9 +618,10 @@ export class ProviderConnection extends DurableObject<Env> {
     p.first.resolve("chunks");
   }
 
-  private onError(f: ErrorFrame): void {
-    const p = this.pending.get(f.id);
+  private onError(raw: ErrorFrame): void {
+    const p = this.pending.get(raw.id);
     if (!p) return;
+    const f = cleanError(raw);
     p.error = f;
     p.first.resolve("error");
     void this.finalize(p, null, f);
@@ -618,11 +634,29 @@ export class ProviderConnection extends DurableObject<Env> {
     void this.finalize(p, f.receipt, null);
   }
 
-  /** Check the receipt against what was relayed, bill, countersign, record, then close the stream. */
+  /** Settle the request. Whatever goes wrong inside, the buyer's hold is released and the answer ends. */
   private async finalize(p: Pending, receipt: SignedReceiptV1 | null, error: ErrorFrame | null): Promise<void> {
     if (!this.pending.has(p.input.requestId)) return;
     this.pending.delete(p.input.requestId);
     clearTimeout(p.timer);
+    try {
+      await this.settle(p, receipt, error);
+    } catch (e) {
+      console.error("finalize", p.input.requestId, String(e));
+      // A no-op when the capture went through before the failure.
+      if (p.input.hold) await this.env.LEDGER.get(this.env.LEDGER.idFromName(p.input.ledgerName ?? p.input.account)).release(p.input.hold).catch(() => undefined);
+      if (p.input.clientStream && !p.ended) {
+        this.emit(p, sse({ error: { message: "the gateway could not finish this request", type: "server_error", code: "internal" } }));
+        this.emit(p, sse("[DONE]"));
+        p.ended = true;
+        if (p.writer) await p.writer.close().catch(() => undefined);
+      }
+      p.finish({ ok: false, meta: null, error: { t: "error", id: p.input.requestId, status: 500, code: "internal", message: "the gateway could not finish this request", retryable: false } });
+    }
+  }
+
+  /** Check the receipt against what was relayed, bill, countersign, record, then close the stream. */
+  private async settle(p: Pending, receipt: SignedReceiptV1 | null, error: ErrorFrame | null): Promise<void> {
     const a = this.link();
     const input = p.input;
     const ledger = this.env.LEDGER.get(this.env.LEDGER.idFromName(input.ledgerName ?? input.account));
@@ -649,6 +683,8 @@ export class ProviderConnection extends DurableObject<Env> {
       });
       checks = v.checks;
       const r = receipt.receipt;
+      const plausible = plausibleUsage(r);
+      checks.push({ name: "usage is plausible", ok: plausible });
       const usageMatches = !usage || ((usage.prompt_tokens ?? r.promptTokens) === r.promptTokens && (usage.completion_tokens ?? r.completionTokens) === r.completionTokens);
       checks.push({ name: "usage matches stream", ok: usageMatches });
       checks.push({ name: "offer version", ok: r.offerVersion === input.offer.version, detail: String(r.offerVersion) });
@@ -657,7 +693,6 @@ export class ProviderConnection extends DurableObject<Env> {
         const price: OfferPrice = { priceIn: BigInt(input.offer.priceIn), priceOut: BigInt(input.offer.priceOut), priceCached: BigInt(input.offer.priceCached) };
         const u = { promptTokens: r.promptTokens, completionTokens: r.completionTokens, cachedTokens: r.cachedTokens };
         const cost = buyerCost(u, price, feesOf(this.env));
-        providerShare = providerCost(u, price);
         let cap: { billedMicro: string; channel?: string | null; cumulativeMicro: string | null };
         if (input.billing === "external" || !input.hold) {
           const ceiling = BigInt(input.ceilingMicro ?? cost.total.toString());
@@ -666,6 +701,7 @@ export class ProviderConnection extends DurableObject<Env> {
           cap = await ledger.capture(input.hold, cost.total.toString());
         }
         billed = BigInt(cap.billedMicro);
+          providerShare = payableShare(cost.provider, cost.total, billed);
         countersig = countersign(hexSeed(this.env.GATEWAY_KEY), { requestId: input.requestId, receiptHash: receiptV1Hash(r), billedMicro: cap.billedMicro, payer: input.account, channel: cap.channel ?? null, cumulativeMicro: cap.cumulativeMicro });
         status = "ok";
         this.recordStats(r.ttftMs, r.completionTokens, r.latencyMs - r.ttftMs);
@@ -674,7 +710,7 @@ export class ProviderConnection extends DurableObject<Env> {
       } else {
         await release();
         status = ok ? "empty" : "receipt_fault";
-        if (!ok && a) {
+        if (!ok && a && plausible) {
           const price: OfferPrice = { priceIn: BigInt(input.offer.priceIn), priceOut: BigInt(input.offer.priceOut), priceCached: BigInt(input.offer.priceCached) };
           const claimed = providerCost({ promptTokens: r.promptTokens, completionTokens: r.completionTokens, cachedTokens: r.cachedTokens }, price);
           this.ctx.waitUntil(this.leg2(a.provider, "withhold", input.requestId, claimed, checks.filter((c) => !c.ok).map((c) => c.name).join(", ")));
