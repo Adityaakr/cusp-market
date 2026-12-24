@@ -16,19 +16,20 @@
  *
  * Local: CUSP_V2_SO and CUSP_SF_SO as in journey-localnet.ts. Devnet: the wallet is funded by the provider faucet and
  * the buyer by the credit faucet (one claim a day per network), its offers are closed at the end, any other cluster is
- * refused. CUSP_LIVE_KEYS=<folder> keeps the throwaway wallets there.
+ * refused. CUSP_LIVE_KEYS=<folder> keeps the throwaway wallets there. CUSP_LIVE_WALLET=<keypair file> uses a wallet that
+ * already holds 10 CUSP USDC and some SOL, instead of the faucet.
  */
 import assert from "node:assert/strict";
 import { spawn, type ChildProcess } from "node:child_process";
 import { createHash } from "node:crypto";
-import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { delimiter, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { ed25519 } from "@noble/curves/ed25519";
-import { createAssociatedTokenAccountIdempotent, createMint, mintTo } from "@solana/spl-token";
-import { Connection, Keypair, LAMPORTS_PER_SOL, PublicKey, sendAndConfirmTransaction, Transaction, TransactionInstruction } from "@solana/web3.js";
+import { createAssociatedTokenAccountIdempotent, createMint, createTransferInstruction, getAssociatedTokenAddressSync, mintTo } from "@solana/spl-token";
+import { Connection, Keypair, LAMPORTS_PER_SOL, PublicKey, sendAndConfirmTransaction, SystemProgram, Transaction, TransactionInstruction } from "@solana/web3.js";
 
 import { encodeBase58 } from "@cusp/sdk/base58";
 import { PAYMENT_CHANNELS_MAINNET_SO_SHA256, PAYMENT_CHANNELS_MAINNET_TREASURY_OWNER } from "@cusp/sdk/payment-channels";
@@ -100,7 +101,9 @@ async function main(): Promise<void> {
   const bin = join(HOME, ".cusp", "bin", "cusp-node");
   mkdirSync(dirname(bin), { recursive: true });
   const conn = new Connection(RPC, "confirmed");
-  const [wallet, buyer] = [Keypair.generate(), Keypair.generate()];
+  const funded = DEVNET ? process.env.CUSP_LIVE_WALLET : undefined;
+  const wallet = funded ? Keypair.fromSecretKey(Uint8Array.from(JSON.parse(readFileSync(funded, "utf8")) as number[])) : Keypair.generate();
+  const buyer = Keypair.generate();
   const me = wallet.publicKey.toBase58();
   if (DEVNET) {
     assert.equal(await conn.getGenesisHash(), DEVNET_GENESIS, "devnet only");
@@ -110,12 +113,13 @@ async function main(): Promise<void> {
     }
   }
 
-  // The handle is new each run, so a devnet name is never taken by an earlier one.
-  const handle = `e2e-${me.slice(0, 6).toLowerCase()}`;
+  // Both are new each run: a handle stays with the wallet that took it, and a fresh node has not linked that wallet yet.
+  const run = Date.now();
+  const handle = `e2e-${me.slice(0, 6).toLowerCase()}-${run.toString(36).slice(-5)}`;
   const model = (file: string, name: string) => {
     const path = join(HOME, file);
-    writeFileSync(path, Buffer.concat([gguf({ "general.architecture": "llama", "general.name": name, "llama.context_length": 8192, "general.file_type": 15 }), Buffer.from(`${me} ${name}`)]));
-    return { path, sha: createHash("sha256").update(Buffer.concat([gguf({ "general.architecture": "llama", "general.name": name, "llama.context_length": 8192, "general.file_type": 15 }), Buffer.from(`${me} ${name}`)])).digest("hex") };
+    writeFileSync(path, Buffer.concat([gguf({ "general.architecture": "llama", "general.name": name, "llama.context_length": 8192, "general.file_type": 15 }), Buffer.from(`${me} ${name} ${run}`)]));
+    return { path, sha: createHash("sha256").update(Buffer.concat([gguf({ "general.architecture": "llama", "general.name": name, "llama.context_length": 8192, "general.file_type": 15 }), Buffer.from(`${me} ${name} ${run}`)])).digest("hex") };
   };
   const tale = model("tiny-tale-1b.Q4_K_M.gguf", "Tiny Tale 1B");
   const verse = model("tiny-verse-1b.Q4_K_M.gguf", "Tiny Verse 1B");
@@ -216,7 +220,7 @@ async function main(): Promise<void> {
     if (DEVNET) {
       const session = await signIn(wallet);
       await until("the gateway sees the node", 30, async () => (await get<{ nodes: unknown[] }>(`/v1/providers/${me}/onboarding`)).nodes.length > 0);
-      await post(`/v1/providers/${me}/fund`, {}, session);
+      if (!funded) await post(`/v1/providers/${me}/fund`, {}, session);
       await until("funds arrive", 60, async () => (await conn.getBalance(wallet.publicKey)) > 0);
       await sleep(3000);
     }
@@ -245,6 +249,17 @@ async function main(): Promise<void> {
     const bs = await signIn(buyer);
     const claim = await call("/v1/credits/faucet", {}, bs);
     const { key } = await post<{ key: string }>("/v1/keys", { name: "publish-e2e" }, bs);
+    if (funded && !claim.ok) {
+      // The faucet is used up for this network: the wallet hands the buyer 0.2 CUSP USDC, and the buyer deposits it.
+      const to = (await get<{ mints: { mint: string; name: string; tokenAccount: string }[] }>("/v1/credits/deposit")).mints[0]!;
+      const mint = new PublicKey(to.mint);
+      const ata = await createAssociatedTokenAccountIdempotent(conn, wallet, mint, buyer.publicKey, { commitment: "confirmed" });
+      const send = (payer: Keypair, ...ixs: TransactionInstruction[]) => sendAndConfirmTransaction(conn, new Transaction({ feePayer: payer.publicKey }).add(...ixs), [payer], { commitment: "confirmed" });
+      await send(wallet, SystemProgram.transfer({ fromPubkey: wallet.publicKey, toPubkey: buyer.publicKey, lamports: 2_000_000 }), createTransferInstruction(getAssociatedTokenAddressSync(mint, wallet.publicKey), ata, wallet.publicKey, 200_000n));
+      const signature = await send(buyer, createTransferInstruction(ata, new PublicKey(to.tokenAccount), buyer.publicKey, 200_000n));
+      await until("the deposit is credited", 45, async () => (await call("/v1/credits/deposit", { signature }, key)).ok);
+      step("the buyer deposits 0.2 CUSP USDC", { signature });
+    }
     type Answer = { model: string; choices: { message: { content: string } }[]; cusp: { receipt: SignedReceiptV1; costMicro: string; provider: string; tier: string } };
     const chat = (m: string) => call("/v1/chat/completions", { model: m, max_tokens: 32, messages: [{ role: "user", content: "tell me a tiny tale" }] }, key);
     const r = await chat(ID);
@@ -297,7 +312,7 @@ async function main(): Promise<void> {
   } finally {
     if (DEVNET && registered) {
       const c = await cli("offer", "--close", "--json").catch(() => null);
-      if (c?.code === 0) await sign(c.out).then(() => console.log("offers closed"), (e) => console.error(`closing the offers: ${String(e)}`));
+      if (c?.code === 0) await sign(c.out).then(sync).then(() => console.log("offers closed"), (e) => console.error(`closing the offers: ${String(e)}`));
     }
     if (OUT) writeFileSync(OUT, `${JSON.stringify(result, null, 2)}\n`);
     for (const c of children.reverse()) kill(c, "SIGTERM");
