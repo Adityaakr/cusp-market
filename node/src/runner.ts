@@ -124,6 +124,8 @@ export function runNode(o: RunOptions): RunningNode {
       const was = s.link.phase;
       s.link = { phase: ls.phase, status: ls.welcome?.status ?? null, sessionId: ls.welcome?.sessionId ?? null, gateway: ls.welcome?.gateway ?? null, connectedAt: ls.connectedAt, connects: ls.connects, lastClose: ls.lastClose, nextAttemptAt: ls.nextAttemptAt };
       dirty = true;
+      // Phase changes reach state.json at once, so `status` never shows a stale link.
+      if (ls.phase !== was) flush();
       if (ls.phase === "connected" && was !== "connected") {
         log(`connected to ${config.api} as ${receiptKey.publicKey} (provider ${config.provider}); gateway says ${ls.welcome?.status}`);
         if (ls.welcome?.status === "unregistered") log("this provider is not registered on chain yet: the gateway routes it canaries only. Run `cusp-node register` when ready.");
