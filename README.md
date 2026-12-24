@@ -11,12 +11,28 @@ the marketplace above. The contract between the packages is [`docs/spec.md`](doc
 is still here (auctions, blocks, resale) is being removed package by package. Nothing runs on mainnet. Mainnet waits
 for an external audit and the owner's decision.
 
+## Try it (devnet, test credits only)
+
+The gateway is live at https://cusp-api.08quant.workers.dev. Open the
+[playground](https://cusp-api.08quant.workers.dev/playground), sign in with a Solana wallet for starter test credits,
+and send a request: the answer comes back with the serving node's signed receipt, which the page re-checks in your
+browser. From code, point any OpenAI SDK at `https://cusp-api.08quant.workers.dev/v1` with a `cusp_sk_` key. Live
+models today come from the CUSP-operated Workers AI node (spec section 12); outside nodes join by dialling in.
+
+```bash
+curl https://cusp-api.08quant.workers.dev/v1/models
+curl https://cusp-api.08quant.workers.dev/v1/status
+```
+
+The whole stack also runs on one machine: `npm --prefix api run dev:stack` starts the gateway under `wrangler dev`,
+two simulated nodes and a signed-in test key, and prints a playground link.
+
 ## Repository layout
 
 | Path | What it is |
 | --- | --- |
 | `docs/spec.md` | The v2 specification: receipts, the node protocol, the public API, payments, the program, the score |
-| `api/` | Gateway on Cloudflare Workers: OpenAI-compatible API, routing, node connections, receipts, payments (in progress) |
+| `api/` | Gateway on Cloudflare Workers: OpenAI-compatible API, routing, node connections, receipts, payments, playground (live on devnet) |
 | `node/` | `@cusp/node`: the provider node and the `cusp-node` CLI anyone can run (in progress) |
 | `verifier/` | Admission, canaries, recounts, sampled re-execution, score and anchoring (in progress) |
 | `protocol/` | Anchor workspace: the CUSP program (being rewritten for v2) and its LiteSVM tests |
@@ -71,7 +87,7 @@ npm run typecheck  # tsc --noEmit
 ```
 
 The site and app are hosted on Cloudflare Workers (free plan) at https://cusp-app.08quant.workers.dev, deployed with
-`npm run deploy:cf`. The older Vercel deployment (https://cusp-app-eight.vercel.app) stays up but gets no new
+`scripts/deploy-site.sh`; the gateway is the `cusp-api` Worker. The older Vercel deployment (https://cusp-app-eight.vercel.app) stays up but gets no new
 releases. See `docs/deploy.md`.
 
 ## The CUSP app (`/app`)
