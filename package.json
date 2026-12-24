@@ -4,8 +4,10 @@
   "license": "Apache-2.0",
   "private": true,
   "scripts": {
+    "predev": "node scripts/sync-install.mjs",
     "dev": "next dev",
     "dev:chain": "bash scripts/dev-chain.sh",
+    "prebuild": "node scripts/sync-install.mjs",
     "build": "next build",
     "start": "next start",
     "build:cf": "opennextjs-cloudflare build",

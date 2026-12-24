@@ -14,6 +14,7 @@ SITE_URL="${CUSP_SITE_URL:-https://cusp-app.08quant.workers.dev}"
 FREE_LIMIT_KIB=3072
 
 echo "gateway: $NEXT_PUBLIC_CUSP_API_URL"
+node scripts/sync-install.mjs
 npx opennextjs-cloudflare build
 
 out="$(mktemp -d)"
@@ -28,7 +29,7 @@ fi
 
 npx opennextjs-cloudflare deploy
 
-for path in / /app /docs; do
+for path in / /app /docs /install.sh; do
   code="$(curl -s -o /dev/null -w '%{http_code}' "$SITE_URL$path")"
   echo "$code $SITE_URL$path"
 done
