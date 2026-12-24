@@ -30,15 +30,36 @@ export type LiveEndpoint = {
 
 export type LiveModel = { id: string; name: string; licence: string; context: number; endpoints: number };
 
+/** The traffic window shown: the last hour, widened to 24 hours and then 7 days while the shorter one had no requests. */
+export type Traffic = { window: "1h" | "24h" | "7d"; label: string; n: number; ok: number };
+
+/**
+ * Time to first token for the ruler and the stat tiles. From the traffic window when the gateway reports one (the
+ * last hour's figure is an average), otherwise the median of the online endpoints' own medians over their recent
+ * requests. Null when there is no measurement at all.
+ */
+export type FirstToken = { ms: number; kind: "average" | "median"; label: string; short: string };
+
 export type Live = {
   state: "loading" | "ready" | "error";
   status: string;
   lastHour: { n: number; ok: number; ttftMs: number | null };
+  /** Null when no window up to 7 days had a request. */
+  traffic: Traffic | null;
+  firstToken: FirstToken | null;
   models: LiveModel[];
   endpoints: LiveEndpoint[];
 };
 
-const empty: Live = { state: "loading", status: "", lastHour: { n: 0, ok: 0, ttftMs: null }, models: [], endpoints: [] };
+const empty: Live = {
+  state: "loading",
+  status: "",
+  lastHour: { n: 0, ok: 0, ttftMs: null },
+  traffic: null,
+  firstToken: null,
+  models: [],
+  endpoints: [],
+};
 
 const num = (v: unknown): number | null => {
   const n = typeof v === "string" ? Number(v) : typeof v === "number" ? v : NaN;
@@ -80,10 +101,21 @@ type RawEndpoint = {
   connected?: boolean;
 };
 
+/** A window in /v1/network/stats. `ttft_ms` / `ttft_p50_ms` are read when the gateway reports them. */
+type RawWindow = { requests?: number; ok?: number | null; ttft_ms?: number | null; ttft_p50_ms?: number | null };
+
+const median = (xs: number[]) => {
+  const s = [...xs].sort((a, b) => a - b);
+  if (!s.length) return null;
+  const m = Math.floor(s.length / 2);
+  return s.length % 2 ? s[m]! : (s[m - 1]! + s[m]!) / 2;
+};
+
 async function load(): Promise<Live> {
-  const [status, models] = await Promise.all([
-    json<{ status: string; last_hour?: { n: number; ok: number; ttft_ms?: number } }>("/v1/status"),
+  const [status, models, stats] = await Promise.all([
+    json<{ status: string; last_hour?: { n: number; ok: number | null; ttft_ms?: number | null } }>("/v1/status"),
     json<{ data: RawModel[] }>("/v1/models"),
+    json<{ last_24h?: RawWindow; last_7d?: RawWindow }>("/v1/network/stats").catch(() => null),
   ]);
   const rows: LiveModel[] = models.data.filter((m) => !m.cusp?.auto).map((m) => ({
     id: m.id,
@@ -117,13 +149,31 @@ async function load(): Promise<Live> {
     })),
   );
   const t = status.last_hour?.ttft_ms;
-  return {
-    state: "ready",
-    status: status.status,
-    lastHour: { n: status.last_hour?.n ?? 0, ok: status.last_hour?.ok ?? 0, ttftMs: t ? Math.round(t) : null },
-    models: rows,
-    endpoints,
-  };
+  const lastHour = { n: status.last_hour?.n ?? 0, ok: status.last_hour?.ok ?? 0, ttftMs: t ? Math.round(t) : null };
+
+  // Widen the window while the shorter one had no traffic. No numbers are made up: a window is shown only as reported.
+  const windows: { w: Traffic["window"]; label: string; raw: RawWindow | undefined }[] = [
+    { w: "1h", label: "last hour", raw: { requests: lastHour.n, ok: lastHour.ok, ttft_ms: lastHour.ttftMs } },
+    { w: "24h", label: "last 24 hours", raw: stats?.last_24h },
+    { w: "7d", label: "last 7 days", raw: stats?.last_7d },
+  ];
+  const hit = windows.find((x) => (x.raw?.requests ?? 0) > 0);
+  const traffic: Traffic | null = hit ? { window: hit.w, label: hit.label, n: hit.raw!.requests ?? 0, ok: hit.raw!.ok ?? 0 } : null;
+
+  let firstToken: FirstToken | null = null;
+  const p50 = hit?.raw?.ttft_p50_ms;
+  const avg = hit?.raw?.ttft_ms;
+  if (hit && p50) firstToken = { ms: Math.round(p50), kind: "median", label: hit.label, short: hit.w };
+  else if (hit && avg) firstToken = { ms: Math.round(avg), kind: "average", label: hit.label, short: hit.w };
+  else {
+    // One value per node: a node serving two models reports the same median for both.
+    const perNode = new Map<string, number>();
+    for (const e of endpoints) if (e.connected && e.ttftMs !== null) perNode.set(e.node || e.provider, e.ttftMs);
+    const m = median([...perNode.values()]);
+    if (m !== null) firstToken = { ms: Math.round(m), kind: "median", label: "online endpoints, recent requests", short: "recent" };
+  }
+
+  return { state: "ready", status: status.status, lastHour, traffic, firstToken, models: rows, endpoints };
 }
 
 let pending: Promise<Live> | null = null;

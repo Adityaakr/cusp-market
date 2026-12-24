@@ -47,8 +47,12 @@ export function ChangeOneLine() {
   const ready = live.state === "ready";
   const stats = [
     { label: "Models live", unit: "", value: ready ? String(live.models.filter((m) => m.endpoints > 0).length) : pending },
-    { label: "Median first token, 1h", value: ready && live.lastHour.ttftMs !== null ? String(live.lastHour.ttftMs) : pending, unit: "ms" },
-    { label: "Signed receipts, 1h", unit: "", value: ready ? live.lastHour.ok.toLocaleString("en-US") : pending },
+    {
+      label: `${live.firstToken?.kind === "average" ? "Avg." : "Median"} first token, ${live.firstToken?.short ?? "1h"}`,
+      value: ready && live.firstToken ? String(live.firstToken.ms) : pending,
+      unit: "ms",
+    },
+    { label: `Signed receipts, ${live.traffic?.window ?? "7d"}`, unit: "", value: ready && live.traffic ? live.traffic.ok.toLocaleString("en-US") : pending },
   ];
 
   const rows: { k: string; v: string; live?: boolean }[] = [
