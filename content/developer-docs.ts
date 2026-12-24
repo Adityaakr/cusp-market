@@ -87,6 +87,9 @@ export const developerDocs: Doc[] = [
       { code: `curl -s ${v1}/account -H "Authorization: Bearer $CUSP_API_KEY"`, lang: "sh", title: "Balance", live: true },
       { code: `curl -s "${v1}/account/usage?limit=5" -H "Authorization: Bearer $CUSP_API_KEY"`, lang: "sh", title: "Latest requests", live: true },
       { p: "`/v1/account/usage` lists requests newest first. `limit` goes up to 200; pass the last row's `created_at` as `before` for the next page." },
+      { h: "Payment channel" },
+      { p: "Pay from your own wallet through a Solana payment channel instead of credits. `POST /v1/account/channel/open` with `depositMicro` returns an unsigned transaction: your wallet signs and sends it, then the same call with `{ channel }` attaches the channel to your account. Without `signer` CUSP signs a voucher for exactly what each request cost, so the deposit is at most 5 USDC; with `signer` (your session key) you sign the vouchers yourself. `/topup` returns another transaction to sign; `/close` has CUSP settle what was billed and return the rest of the deposit to your wallet. CUSP never sees your wallet's key." },
+      { code: `curl -s -X POST ${v1}/account/channel/open -H "Authorization: Bearer $CUSP_API_KEY" -H "content-type: application/json" -d '{"depositMicro":"2000000"}'`, lang: "sh", title: "Open a channel (sign the transaction it returns)" },
       { h: "Keys, credits and status" },
       {
         table: {

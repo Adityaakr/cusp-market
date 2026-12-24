@@ -74,7 +74,7 @@ export function i64le(n: bigint): Uint8Array {
   return b;
 }
 
-function compactU16(n: number): Uint8Array {
+export function compactU16(n: number): Uint8Array {
   const out: number[] = [];
   let v = n;
   for (;;) {

@@ -39,6 +39,7 @@ import { isFrontDoorRequest } from "./payments/front-door";
 import { CHANNEL_HEADER, isSessionRequest, sessionRequest } from "./payments/session-mode";
 import type { Hold, HoldResult } from "./payments/types";
 import { anchorDeps, anchorFor, anchorReceipts, leafFile } from "./anchor/receipts";
+import { buildOpen, buildRequestClose, buildTopUp, channelConfig, ChannelRequestError, readOwnChannel } from "./account-channels";
 import { checkFeePayers, feePayerStatus, type FeeEnv } from "./fee-payers";
 import type { CuspMeta, ServeInput } from "./node/connection";
 import playground from "./playground/playground.html";
@@ -402,6 +403,74 @@ app.post("/v1/account/payout", async (c) => {
   await c.env.DB.prepare("INSERT INTO provider_payout (provider, mint, updated_at) VALUES (?, ?, ?) ON CONFLICT(provider) DO UPDATE SET mint = excluded.mint, updated_at = excluded.updated_at").bind(account, body.data.mint, Date.now()).run();
   return c.json({ ...view, mint: body.data.mint });
 });
+
+/* ---------- the account's leg-1 payment channel (account-channels.ts) ---------- */
+
+const channelErrorType = { 400: "invalid_request_error", 404: "not_found_error", 409: "invalid_request_error", 503: "server_error" } as const;
+
+/** Run a channel route: leg-1 payments configured, the body read, and ChannelRequestError as the API's error shape. */
+async function channelRoute(c: Context<App>, run: (a: { account: string; body: Record<string, unknown>; cfg: NonNullable<ReturnType<typeof channelConfig>>; rpc: JsonRpc }) => Promise<Response>): Promise<Response> {
+  const { account } = await authenticate(c);
+  const cfg = channelConfig(c.env);
+  if (!cfg) throw new ApiError(503, "server_error", "channels_unavailable", "payment channels are not enabled on this gateway");
+  const raw = (await c.req.json().catch(() => ({}))) as unknown;
+  const body = raw && typeof raw === "object" && !Array.isArray(raw) ? (raw as Record<string, unknown>) : {};
+  try {
+    return await run({ account, body, cfg, rpc: new JsonRpc((c.env as { SOLANA_RPC_URL?: string }).SOLANA_RPC_URL!) });
+  } catch (e) {
+    if (e instanceof ChannelRequestError) throw new ApiError(e.status, channelErrorType[e.status], e.code, e.message);
+    throw e;
+  }
+}
+
+/** The account's attached channel, when the body names none. */
+async function ownChannelOf(env: Env, account: string, body: Record<string, unknown>): Promise<string> {
+  if (typeof body.channel === "string" && body.channel) return body.channel;
+  const view = await ledger(env, account).view(account);
+  const ch = (view as { channel?: { address: string } | null }).channel;
+  if (!ch) throw new ApiError(404, "not_found_error", "no_channel", "this account has no channel attached: open one, or name it with channel");
+  return ch.address;
+}
+
+/**
+ * Open: without `channel`, an unsigned `open` for the wallet (operator mode, or session mode with `signer`). With
+ * `channel`, attach that channel (operator mode) or check it (session mode) once it is on chain; again after a top-up
+ * to refresh the deposit.
+ */
+app.post("/v1/account/channel/open", (c) =>
+  channelRoute(c, async ({ account, body, cfg, rpc }) => {
+    if (body.channel === undefined) return c.json(await buildOpen(cfg, rpc, account, body));
+    const { info, mode } = await readOwnChannel(cfg, rpc, account, String(body.channel));
+    if (mode === "session") return c.json({ channel: info.address, mode, attached: false, depositMicro: info.depositMicro, detail: "session-mode channel admitted: send requests with x-cusp-channel, x-cusp-voucher and x-cusp-auth" });
+    const r = await ledger(c.env, account).attachChannel(account, info);
+    if (!r.ok) throw new ApiError(409, "invalid_request_error", "channel_refused", r.reason);
+    return c.json({ channel: info.address, mode, attached: true, depositMicro: info.depositMicro, settledMicro: info.settledMicro, balance: await ledger(c.env, account).view(account) });
+  }),
+);
+
+/** Top-up: an unsigned `top_up` for the wallet; then POST open { channel } refreshes the deposit. */
+app.post("/v1/account/channel/topup", (c) => channelRoute(c, async ({ account, body, cfg, rpc }) => c.json(await buildTopUp(cfg, rpc, account, await ownChannelOf(c.env, account, body), body.amountMicro))));
+
+/**
+ * Close: CUSP settles what was billed and closes the channel now (`settle_and_seal`, then `distribute`, which returns
+ * the rest of the deposit to the wallet). A channel CUSP does not track gets the wallet's own `request_close` instead.
+ */
+app.post("/v1/account/channel/close", (c) =>
+  channelRoute(c, async ({ account, body, cfg, rpc }) => {
+    const channel = await ownChannelOf(c.env, account, body);
+    const acct = await rpc.getAccountInfo(channel);
+    if (!acct) throw new ApiError(404, "not_found_error", "channel_not_found", `channel ${channel} is not on chain`);
+    const { decodeChannel } = await import("./payments/channels");
+    const ch = decodeChannel(acct.data);
+    if (ch.payer !== account) throw new ApiError(409, "invalid_request_error", "not_your_channel", "this channel was opened by another wallet");
+    const ops = (c.env as { PAYMENTS_OPS?: DurableObjectNamespace }).PAYMENTS_OPS;
+    const stub = ops ? (ops.get(ops.idFromName("ops")) as unknown as { closeChannel(ch: string): Promise<{ ok: true; events: unknown[] } | { ok: false; reason: string }> }) : null;
+    const r = stub ? await stub.closeChannel(channel) : { ok: false as const, reason: "settlement is not configured" };
+    if (r.ok) return c.json({ channel, closed: true, by: "cusp", events: r.events });
+    if (/not tracked/.test(r.reason)) return c.json({ channel, closed: false, by: "wallet", detail: "CUSP does not track this channel: sign this request_close, then seal and withdraw after the grace period", ...(await buildRequestClose(cfg, rpc, account, channel)) });
+    throw new ApiError(409, "invalid_request_error", "close_failed", r.reason);
+  }),
+);
 
 /* ---------- catalogue ---------- */
 

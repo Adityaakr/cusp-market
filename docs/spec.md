@@ -547,8 +547,18 @@ the authority; the mirror is for 8004 readers (`gateway/src/agent-registry/score
 - `GET|POST /v1/account/payout`: a provider authority's leg-2 payout mint. `GET` returns
   `{ provider, isProvider, mint, default, mints: [{ mint, name }] }`; `POST { mint }` (wallet session only, not an API
   key) sets it for a registered provider (404 `not_a_provider` otherwise, 400 `invalid_mint` for a mint not accepted).
-- `POST /v1/account/channel/open` and `POST /v1/account/channel/topup`: return unsigned transactions for the wallet.
-- `POST /v1/account/channel/close`.
+- `POST /v1/account/channel/open { depositMicro, signer?, mint? }`: the unsigned leg-1 `open` (section 7) for the wallet
+  to sign and send: payer, rent payer and fee payer the wallet, payee the lifecycle key, splits `[{ vault, 10000 }]`, grace
+  3600 s, `authorized_signer` the operator key (operator mode, deposit at most `OPERATOR_DEPOSIT_CAP_MICRO`, default 5
+  USDC) or `signer` (session mode). Returns `{ transaction, signers, channel, mode, mint, depositMicro, signer, payee,
+  gracePeriodSecs, lastValidBlockHeight }`. `POST /v1/account/channel/open { channel }`, once it is on chain, checks it
+  against leg-1 admission and attaches it to the account (operator mode) or reports it admitted (session mode, used
+  with `x-cusp-channel`); again after a top-up to refresh the deposit. 404 `channel_not_found`, 409 `not_your_channel`
+  or `channel_refused`, 400 `deposit_over_cap`, `invalid_mint`.
+- `POST /v1/account/channel/topup { amountMicro, channel? }`: the unsigned `top_up` of the account's channel.
+- `POST /v1/account/channel/close { channel? }`: CUSP's settler runs `settle_and_seal` with the best voucher, then
+  `distribute` (the rest of the deposit returns to the wallet), now. A channel the settler does not track gets the
+  wallet's own unsigned `request_close` instead (`by: "wallet"`).
 
 **Provider setup** (session of the provider's own wallet, 403 `not_your_provider` otherwise)
 - `POST /v1/providers/{authority}/nodes/{signer}/cosign { message }`: returns the node's `{ signature }` (section 5), or

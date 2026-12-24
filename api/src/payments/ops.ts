@@ -145,6 +145,18 @@ export class PaymentsOps extends DurableObject<OpsEnv> {
     await this.wake(this.intervalMs());
   }
 
+  /** A buyer's cooperative close, now; the settlement it makes is recorded like a pass's. */
+  async closeChannel(channel: string): Promise<{ ok: true; events: unknown[] } | { ok: false; reason: string }> {
+    try {
+      const events = await this.core.closeChannel(channel);
+      if (!events) return { ok: false, reason: "leg-1 settlement is not configured on this gateway" };
+      await recordSettlements((this.env as { DB?: D1Database }).DB, { at: Date.now(), dryRun: false, leg2: [], leg1: events, providers: [], channels: 0 }).catch(() => undefined);
+      return { ok: true, events };
+    } catch (e) {
+      return { ok: false, reason: e instanceof Error ? e.message : String(e) };
+    }
+  }
+
   /** Keep the pass's transactions for GET /v1/network/ledger (D1 `settlements`); a failure never stops payments. */
   private async record(report: OpsReport): Promise<OpsReport> {
     await recordSettlements((this.env as { DB?: D1Database }).DB, report).catch((e: unknown) => console.error("record settlements", String(e)));

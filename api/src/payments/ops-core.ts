@@ -56,6 +56,15 @@ export class OpsCore {
     await this.parts.leg1.settler.track(channel, session, splits);
   }
 
+  /**
+   * A buyer's cooperative close (`POST /v1/account/channel/close`): `settle_and_seal` with the best voucher, then
+   * `distribute`, now. Null when leg 1 is not configured; throws when the channel is not tracked or not open.
+   */
+  async closeChannel(channel: string): Promise<SettlerEvent[] | null> {
+    if (!this.parts.leg1) return null;
+    return this.parts.leg1.settler.closeNow(channel, this.parts.leg1.source);
+  }
+
   async providers(): Promise<string[]> {
     return [...(await this.store.list({ prefix: PROV })).keys()].map((k) => k.slice(PROV.length));
   }

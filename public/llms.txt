@@ -48,7 +48,7 @@ Named verifiers run these checks off chain. Solana stores the evidence and moves
 - Cost = usage × provider price × (1 + 2% CUSP fee + 1% model developer + optional royalty 0–10%). Failed or empty completions cost nothing.
 - Modes: `credits` (starter credits), `operator` (API key against a payment-channel deposit), `session` (your own session key signs cumulative vouchers after checking each receipt; headers `x-cusp-auth`, `x-cusp-channel`, `x-cusp-voucher`). Pay per request with no key: x402 (exact and batch settlement) and MPP sessions on `POST /v1/chat/completions`; the 402 offers each accepted mint.
 - Accepted mints: CUSP USDC `2Q1KG8qHz6xvzxcLCERcSRpUUKbnTnyLZmprzfXEYNum` and Circle USDC `4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU`, 6 decimals, 1:1 USD. Balances are kept in USD, whichever you pay in.
-- Payment channels: the Solana Foundation payment channels program. Providers are paid per response with cumulative vouchers they settle themselves. A provider chooses its payout mint with `POST /v1/account/payout`.
+- Payment channels: the Solana Foundation payment channels program. Providers are paid per response with cumulative vouchers they settle themselves. A provider chooses its payout mint with `POST /v1/account/payout`. A buyer can pay from its own wallet through a channel: `POST /v1/account/channel/open {depositMicro}` returns an unsigned transaction to sign and send, then `{channel}` attaches it; `/v1/account/channel/topup {amountMicro}` and `/v1/account/channel/close` (CUSP settles and returns the rest). CUSP never holds the wallet's key.
 
 ## Other endpoints
 

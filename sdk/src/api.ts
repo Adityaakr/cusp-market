@@ -283,8 +283,42 @@ export interface Status {
 
 /** An unsigned transaction for the wallet to sign (channel open, top-up, close). */
 export interface UnsignedTransaction {
-  /** Base64 of the serialized transaction. */
+  /** Base64 of the serialized legacy transaction, signature slots empty: pass it to the wallet's `signTransaction`. */
   transaction: string;
+  /** Who must sign: the wallet, which is also the fee payer. */
+  signers?: string[];
+  lastValidBlockHeight?: number;
+  [extra: string]: unknown;
+}
+
+/** `POST /v1/account/channel/open` without `channel`: the `open` to sign, and the channel it creates. */
+export interface ChannelOpenTx extends UnsignedTransaction {
+  channel: string;
+  /** operator: CUSP's key signs a voucher per request (deposit capped). session: the `signer` you gave signs. */
+  mode: "operator" | "session";
+  mint: string;
+  depositMicro: string;
+  signer: string;
+  payee: string;
+  gracePeriodSecs: number;
+}
+
+/** `POST /v1/account/channel/open { channel }`: the channel attached (operator mode) or admitted (session mode). */
+export interface ChannelAttached {
+  channel: string;
+  mode: "operator" | "session";
+  attached: boolean;
+  depositMicro: string;
+  settledMicro?: string;
+  [extra: string]: unknown;
+}
+
+/** `POST /v1/account/channel/close`: closed by CUSP now, or a `request_close` for the wallet to sign. */
+export interface ChannelClose {
+  channel: string;
+  closed: boolean;
+  by: "cusp" | "wallet";
+  transaction?: string;
   [extra: string]: unknown;
 }
 
@@ -533,16 +567,27 @@ export class CuspApi {
     return (await this.json<{ data: UsageRow[] }>("GET", `/v1/account/usage${qs ? `?${qs}` : ""}`)).data;
   }
 
-  /** Unsigned transaction opening the account's leg-1 payment channel (section 7), for the wallet to sign. */
-  async openChannel(body: { depositMicro: string; signer?: string; [k: string]: unknown }): Promise<UnsignedTransaction> {
+  /**
+   * The unsigned `open` of the account's leg-1 payment channel (spec section 7), for the wallet to sign and send.
+   * Without `signer` it is operator mode (CUSP signs a voucher per request; deposit at most 5 USDC); with `signer`
+   * (your session key) it is session mode. Then call `confirmChannel(channel)`.
+   */
+  async openChannel(body: { depositMicro: string; signer?: string; mint?: string }): Promise<ChannelOpenTx> {
     return this.json("POST", "/v1/account/channel/open", body);
   }
 
-  async topUpChannel(body: { amountMicro: string; [k: string]: unknown }): Promise<UnsignedTransaction> {
+  /** Once the open (or a top-up) is on chain: attach the channel to the account, or refresh its deposit. */
+  async confirmChannel(channel: string): Promise<ChannelAttached> {
+    return this.json("POST", "/v1/account/channel/open", { channel });
+  }
+
+  /** The unsigned `top_up` of the account's channel (or `channel`), for the wallet to sign; then `confirmChannel`. */
+  async topUpChannel(body: { amountMicro: string; channel?: string }): Promise<UnsignedTransaction & { channel: string; depositMicro: string }> {
     return this.json("POST", "/v1/account/channel/topup", body);
   }
 
-  async closeChannel(body: Record<string, unknown> = {}): Promise<unknown> {
+  /** CUSP settles what was billed and closes the channel now, returning the rest of the deposit to the wallet. */
+  async closeChannel(body: { channel?: string } = {}): Promise<ChannelClose> {
     return this.json("POST", "/v1/account/channel/close", body);
   }
 
