@@ -7,18 +7,20 @@
  */
 import { Hono, type Context } from "hono";
 import { cors } from "hono/cors";
+import { z } from "zod";
 
-import { isPubkey, issueSession, looksLikeApiKey, makeChallenge, newApiKey, readSession, sha256Hex, signinOrigin, verifySignin } from "./auth/tokens";
+import { isPubkey, issueSession, looksLikeApiKey, makeChallenge, newApiKey, readSession, sha256Hex, signinOrigin, SIGNIN_TTL_SECS, verifySignin } from "./auth/tokens";
 import { loadingEta, planView, readPlans, recordShed, updateCapacity } from "./capacity/service";
 import { CATALOG, findModel } from "./catalog/models";
 import { prepareChat, MAX_BODY_BYTES } from "./chat/prepare";
-import { allEndpoints, liveEndpoints, toEndpoint, STALE_MS, type EndpointRow } from "./directory/endpoints";
+import { allEndpoints, liveEndpoints, toEndpoint, withoutImpostors, STALE_MS, type EndpointRow } from "./directory/endpoints";
 import { publicKeyOf } from "@cusp/sdk/receipt-v1";
 
 import { fees as feesOf, hexSeed, houseProviders, type Env } from "./env";
 import { builtinNode } from "./house/workers-ai";
 import { handleNodeVouchers, nodeVouchersDeps } from "./payments/node-vouchers";
 import { ApiError, badRequest, errorResponse, noProvider, notFound, paymentRequired, rateLimited, unauthorized } from "./errors";
+import { allowedOrigin, API_CSP, bearerIs, BoundedCache, clientNetwork, playgroundPage, readBody, readJson, SECURITY_HEADERS } from "./http";
 import { randomU32, ulid } from "./ids";
 import { registerVerifierRoutes } from "./verifier/routes";
 import { frontDoor, paymentEngine } from "./payments/gateway";
@@ -40,7 +42,24 @@ type App = { Bindings: Env; Variables: { account: string; keyHash: string | null
 
 const app = new Hono<App>();
 
-app.use("*", cors({ origin: "*", allowHeaders: ["authorization", "content-type", "x-cusp-auth", "x-cusp-channel", "x-cusp-voucher", "x-payment"], exposeHeaders: ["cusp-request-id", "cusp-provider", "cusp-model", "cusp-manifest-root", "cusp-tier", "cusp-cost-micro"] }));
+// Public routes answer any page; account routes only CUSP's own (http.ts allowedOrigin).
+app.use("*", async (c, next) => {
+  const origin = allowedOrigin(c.req.path, c.req.header("origin"), c.env.SIGNIN_ORIGINS);
+  return cors({
+    origin: () => origin,
+    allowMethods: ["GET", "HEAD", "POST", "DELETE"],
+    allowHeaders: ["authorization", "content-type", "x-cusp-auth", "x-cusp-channel", "x-cusp-session", "x-cusp-voucher", "x-payment"],
+    exposeHeaders: ["cusp-request-id", "cusp-provider", "cusp-model", "cusp-manifest-root", "cusp-tier", "cusp-cost-micro"],
+    maxAge: 600,
+  })(c, next);
+});
+
+app.use("*", async (c, next) => {
+  await next();
+  if (c.res.status === 101) return; // a node's WebSocket upgrade: its response cannot be rebuilt
+  for (const [k, v] of Object.entries(SECURITY_HEADERS)) c.header(k, v);
+  if (!c.res.headers.has("content-security-policy")) c.header("content-security-policy", API_CSP);
+});
 
 app.onError((err, c) => {
   if (err instanceof ApiError) return errorResponse(err, typeof err.extra.retry_after_s === "number" ? { "retry-after": String(err.extra.retry_after_s) } : {});
@@ -50,9 +69,10 @@ app.onError((err, c) => {
 
 /* ---------- limits (spec section 10: per key, per IP, daily spend cap per account) ---------- */
 
-const clientIp = (c: Context<App>) => c.req.header("cf-connecting-ip") ?? c.req.header("x-forwarded-for")?.split(",")[0]?.trim() ?? "local";
+/** Cloudflare sets `cf-connecting-ip` on every request and a client cannot; it is only missing in local development. */
+const clientIp = (c: Context<App>) => clientNetwork(c.req.header("cf-connecting-ip") ?? "local");
 
-/** HMAC of the client IP under the session secret: enough to count sign-ups per network without storing addresses. */
+/** HMAC of the client's network under the session secret: enough to count sign-ups per network without storing addresses. */
 async function ipHash(c: Context<App>): Promise<string> {
   const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(c.env.SESSION_SECRET), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
   const mac = new Uint8Array(await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(`ip:${clientIp(c)}`)));
@@ -60,32 +80,26 @@ async function ipHash(c: Context<App>): Promise<string> {
 }
 
 app.use("/v1/*", async (c, next) => {
-  if (c.req.method === "POST" && c.env.IP_LIMITER && !c.req.path.startsWith("/v1/admin/")) {
-    const { success } = await c.env.IP_LIMITER.limit({ key: `ip:${clientIp(c)}` });
-    if (!success) throw rateLimited();
-  }
+  // A node connection creates an object, so it counts like a write.
+  const reads = (c.req.method === "GET" || c.req.method === "HEAD") && c.req.path !== "/v1/node/connect";
+  const limiter = c.req.method === "OPTIONS" ? undefined : reads ? c.env.READ_LIMITER : c.env.IP_LIMITER;
+  if (limiter && !(await limiter.limit({ key: `ip:${clientIp(c)}` })).success) throw rateLimited();
   await next();
 });
 
-const spendCache = new Map<string, { at: number; micro: bigint }>();
-
-/** What an account was billed in the last 24 hours (cached for 30 s per isolate). */
-async function spentToday(env: Env, account: string): Promise<bigint> {
-  const hit = spendCache.get(account);
-  if (hit && Date.now() - hit.at < 30_000) return hit.micro;
-  const row = await env.DB.prepare("SELECT COALESCE(SUM(CAST(billed_micro AS INTEGER)), 0) AS m FROM requests WHERE account = ? AND created_at > ?").bind(account, Date.now() - 86_400_000).first<{ m: number }>();
-  const v = BigInt(Math.floor(row?.m ?? 0));
-  spendCache.set(account, { at: Date.now(), micro: v });
-  return v;
-}
-
 const micro = (v: bigint | string) => (Number(v) / 1e6).toFixed(6).replace(/0+$/, "").replace(/\.$/, "");
 
-app.get("/playground", (c) => c.html(playground));
+const servePlayground = (c: Context<App>) => {
+  const page = playgroundPage(playground);
+  c.header("content-security-policy", page.csp);
+  return c.html(page.html);
+};
+
+app.get("/playground", servePlayground);
 
 app.get("/", (c) =>
   (c.req.header("accept") ?? "").includes("text/html")
-    ? c.html(playground)
+    ? servePlayground(c)
     : c.json({
     name: "CUSP gateway",
     cluster: c.env.CLUSTER ?? "devnet",
@@ -98,54 +112,79 @@ app.get("/", (c) =>
 
 /* ---------- auth ---------- */
 
-const keyCache = new Map<string, { account: string | null; at: number }>();
+interface KeyRow {
+  account: string;
+  /** The key's own daily cap, micro-USDC. */
+  cap: string | null;
+}
+/** Keys seen by this isolate; null for one that does not exist. A key revoked elsewhere stops working within the lifetime. */
+const keyCache = new BoundedCache<KeyRow | null>(10_000);
+const KEY_CACHE_MS = 30_000;
 
-async function authenticate(c: Context<App>): Promise<{ account: string; keyHash: string | null }> {
+/** A session's account, unless the wallet has signed out since the session was issued. */
+async function sessionAccount(c: Context<App>, token: string): Promise<string | null> {
+  const s = await readSession(c.env.SESSION_SECRET, token);
+  if (!s) return null;
+  const row = await c.env.DB.prepare("SELECT sessions_from FROM accounts WHERE id = ?").bind(s.sub).first<{ sessions_from: number | null }>();
+  return row?.sessions_from && s.iat < row.sessions_from ? null : s.sub;
+}
+
+const bearer = (c: Context<App>) => {
   const h = c.req.header("authorization") ?? "";
-  const token = h.startsWith("Bearer ") ? h.slice(7).trim() : "";
+  return h.startsWith("Bearer ") ? h.slice(7).trim() : "";
+};
+
+async function authenticate(c: Context<App>): Promise<{ account: string; keyHash: string | null; keyCap: string | null }> {
+  const token = bearer(c);
   if (!token) throw unauthorized();
   if (token.startsWith("v1.")) {
-    const s = await readSession(c.env.SESSION_SECRET, token);
-    if (!s) throw unauthorized("session expired or invalid; sign in again");
-    return { account: s.sub, keyHash: null };
+    const account = await sessionAccount(c, token);
+    if (!account) throw unauthorized("session expired or invalid; sign in again");
+    return { account, keyHash: null, keyCap: null };
   }
   if (!looksLikeApiKey(token)) throw unauthorized();
   const hash = await sha256Hex(token);
-  const now = Date.now();
-  const hit = keyCache.get(hash);
-  let account = hit && now - hit.at < 60_000 ? hit.account : undefined;
-  if (account === undefined) {
-    const row = await c.env.DB.prepare("SELECT account FROM api_keys WHERE hash = ? AND revoked_at IS NULL").bind(hash).first<{ account: string }>();
-    account = row?.account ?? null;
-    keyCache.set(hash, { account, at: now });
+  let row = keyCache.get(hash);
+  if (row === undefined) {
+    const r = await c.env.DB.prepare("SELECT account, daily_cap_micro FROM api_keys WHERE hash = ? AND revoked_at IS NULL").bind(hash).first<{ account: string; daily_cap_micro: string | null }>();
+    row = r ? { account: r.account, cap: r.daily_cap_micro } : null;
+    keyCache.set(hash, row, KEY_CACHE_MS);
   }
-  if (!account) throw unauthorized();
-  return { account, keyHash: hash };
+  if (!row) throw unauthorized();
+  return { account: row.account, keyHash: hash, keyCap: row.cap };
 }
 
 async function session(c: Context<App>): Promise<string> {
-  const h = c.req.header("authorization") ?? "";
-  const s = h.startsWith("Bearer v1.") ? await readSession(c.env.SESSION_SECRET, h.slice(7).trim()) : null;
-  if (!s) throw unauthorized("sign in with your wallet first (POST /v1/auth/challenge, /v1/auth/verify)");
-  return s.sub;
+  const token = bearer(c);
+  const account = token.startsWith("v1.") ? await sessionAccount(c, token) : null;
+  if (!account) throw unauthorized("sign in with your wallet first (POST /v1/auth/challenge, /v1/auth/verify)");
+  return account;
+}
+
+async function requireAdmin(c: Context<App>): Promise<void> {
+  if (!(await bearerIs(c.req.header("authorization"), c.env.ADMIN_TOKEN))) throw unauthorized("admin only");
 }
 
 function ledger(env: Env, account: string) {
   return env.LEDGER.get(env.LEDGER.idFromName(account));
 }
 
+const walletSchema = z.string("wallet must be a Solana public key").refine(isPubkey, "wallet must be a Solana public key");
+const verifySchema = z.object({ message: z.string().max(2000), token: z.string().max(200), signature: z.string().max(200) });
+
 app.post("/v1/auth/challenge", async (c) => {
-  const body = (await c.req.json().catch(() => ({}))) as { wallet?: unknown };
-  if (!isPubkey(body.wallet)) throw badRequest("invalid_wallet", "wallet must be a Solana public key");
+  const body = await readJson(c.req.raw, z.object({ wallet: walletSchema }), "invalid_wallet");
   const origin = signinOrigin(c.req.header("origin"), c.env.SIGNIN_ORIGINS, c.env.SIGNIN_DOMAIN ?? new URL(c.req.url).host);
   return c.json(await makeChallenge(c.env.SESSION_SECRET, body.wallet, origin, c.env.CLUSTER));
 });
 
 app.post("/v1/auth/verify", async (c) => {
-  const body = (await c.req.json().catch(() => ({}))) as Record<string, unknown>;
+  const body = await readJson(c.req.raw, verifySchema);
   const r = await verifySignin(c.env.SESSION_SECRET, body);
   if (!r.ok) throw new ApiError(401, "authentication_error", "signin_failed", r.reason);
   const now = Date.now();
+  const first = await c.env.DB.prepare("INSERT OR IGNORE INTO signin_nonces (id, at) VALUES (?, ?)").bind(r.id, now).run();
+  if (!first.meta.changes) throw new ApiError(401, "authentication_error", "signin_failed", "this challenge was already used; ask for a new one");
   const ip = await ipHash(c);
   const created = await c.env.DB.prepare("INSERT OR IGNORE INTO accounts (id, kind, created_at, ip_hash) VALUES (?, 'wallet', ?, ?)").bind(r.wallet, now, ip).run();
   const led = ledger(c.env, r.wallet);
@@ -161,24 +200,38 @@ app.post("/v1/auth/verify", async (c) => {
   return c.json({ account: r.wallet, session: s.token, expiresAt: s.expiresAt, balance, starter });
 });
 
+/** Sign out everywhere: every session of this wallet issued before now stops working. API keys are not touched. */
+app.post("/v1/auth/signout", async (c) => {
+  const account = await session(c);
+  await c.env.DB.prepare("UPDATE accounts SET sessions_from = ? WHERE id = ?").bind(Date.now(), account).run();
+  return c.json({ signed_out: account });
+});
+
 /* ---------- keys and account ---------- */
+
+const keySchema = z.object({
+  name: z.string().trim().max(1024).nullish(),
+  /** What this key may spend per UTC day, micro-USDC. */
+  daily_cap_micro: z.string().regex(/^[0-9]{1,12}$/, "must be micro-USDC as a string of digits").nullish(),
+});
 
 app.get("/v1/keys", async (c) => {
   const account = await session(c);
-  const { results } = await c.env.DB.prepare("SELECT prefix, name, created_at, revoked_at, last_used_at FROM api_keys WHERE account = ? ORDER BY created_at DESC").bind(account).all();
+  const { results } = await c.env.DB.prepare("SELECT prefix, name, daily_cap_micro, created_at, revoked_at, last_used_at FROM api_keys WHERE account = ? ORDER BY created_at DESC").bind(account).all();
   return c.json({ data: results });
 });
 
 app.post("/v1/keys", async (c) => {
   const account = await session(c);
-  const body = (await c.req.json().catch(() => ({}))) as { name?: unknown };
-  const name = typeof body.name === "string" && body.name.trim() ? body.name.trim().slice(0, 64) : "default";
+  const body = await readJson(c.req.raw, keySchema);
+  const name = body.name?.slice(0, 64) || "default";
+  const cap = body.daily_cap_micro ?? null;
   const count = await c.env.DB.prepare("SELECT COUNT(*) AS n FROM api_keys WHERE account = ? AND revoked_at IS NULL").bind(account).first<{ n: number }>();
   if ((count?.n ?? 0) >= 20) throw badRequest("too_many_keys", "revoke a key before creating more than 20");
   const key = newApiKey();
   const prefix = key.slice(0, 14);
-  await c.env.DB.prepare("INSERT INTO api_keys (hash, account, name, prefix, created_at) VALUES (?, ?, ?, ?, ?)").bind(await sha256Hex(key), account, name, prefix, Date.now()).run();
-  return c.json({ key, prefix, name, note: "Shown once. Store it now." }, 201);
+  await c.env.DB.prepare("INSERT INTO api_keys (hash, account, name, prefix, daily_cap_micro, created_at) VALUES (?, ?, ?, ?, ?, ?)").bind(await sha256Hex(key), account, name, prefix, cap, Date.now()).run();
+  return c.json({ key, prefix, name, daily_cap_micro: cap, note: "Shown once. Store it now." }, 201);
 });
 
 app.delete("/v1/keys/:prefix", async (c) => {
@@ -196,8 +249,10 @@ app.get("/v1/account", async (c) => {
 
 app.get("/v1/account/usage", async (c) => {
   const { account } = await authenticate(c);
-  const limit = Math.min(200, Number(c.req.query("limit") ?? 50));
-  const before = Number(c.req.query("before") ?? Date.now() + 1);
+  // SQLite reads a negative LIMIT as no limit at all.
+  const page = z.object({ limit: z.coerce.number().int().min(1).transform((n) => Math.min(200, n)).default(50), before: z.coerce.number().int().min(0).optional() }).safeParse({ limit: c.req.query("limit"), before: c.req.query("before") });
+  if (!page.success) throw badRequest("invalid_parameter", "limit and before must be whole numbers");
+  const { limit, before = Date.now() + 1 } = page.data;
   const { results } = await c.env.DB.prepare(
     "SELECT id, provider, model, status, billed_micro, prompt_tokens, completion_tokens, cached_tokens, ttft_ms, latency_ms, tier, receipt_hash, error, created_at FROM requests WHERE account = ? AND created_at < ? ORDER BY created_at DESC LIMIT ?",
   )
@@ -281,7 +336,7 @@ app.get("/v1/providers", async (c) => {
   const rows = await allEndpoints(c.env.DB, { includeOffline: true });
   const by = new Map<string, EndpointRow[]>();
   for (const r of rows) by.set(r.provider, [...(by.get(r.provider) ?? []), r]);
-  const data = [...by.entries()].map(([provider, rs]) => ({
+  const data = [...by.entries()].map(([provider, all]) => [provider, withoutImpostors(all)] as const).map(([provider, rs]) => ({
     provider,
     name: rs[0]!.name,
     operator: rs[0]!.operator,
@@ -296,7 +351,7 @@ app.get("/v1/providers", async (c) => {
 
 app.get("/v1/providers/:provider", async (c) => {
   const provider = c.req.param("provider");
-  const rows = await allEndpoints(c.env.DB, { provider, includeOffline: true });
+  const rows = withoutImpostors(await allEndpoints(c.env.DB, { provider, includeOffline: true }));
   if (!rows.length) throw notFound("provider_not_found", "no such provider");
   const day = Date.now() - 86_400_000;
   const stats = await c.env.DB.prepare("SELECT COUNT(*) AS requests, SUM(CASE WHEN status = 'ok' THEN 1 ELSE 0 END) AS ok, SUM(CAST(provider_micro AS INTEGER)) AS earned_micro, SUM(completion_tokens) AS completion_tokens FROM requests WHERE provider = ? AND created_at > ?").bind(provider, day).first();
@@ -374,14 +429,10 @@ app.post("/v1/chat/completions", async (c) => {
   if (mode === "door" && !door) throw unauthorized("send an API key (Authorization: Bearer cusp_sk_...); pay-per-request is not enabled on this gateway");
   const auth = mode === "account" ? await authenticate(c) : null;
   const channel = mode === "session" ? (headers.get(CHANNEL_HEADER) ?? "") : null;
-  if (c.env.RATE_LIMITER) {
-    const { success } = await c.env.RATE_LIMITER.limit({ key: auth ? (auth.keyHash ?? auth.account) : channel ? `chan:${channel}` : `door:${clientIp(c)}` });
-    if (!success) throw rateLimited();
-  }
-  const len = Number(c.req.header("content-length") ?? 0);
-  if (len > MAX_BODY_BYTES) throw badRequest("body_too_large", "request body is over 1 MB");
-  const text = await c.req.text();
-  if (text.length > MAX_BODY_BYTES) throw badRequest("body_too_large", "request body is over 1 MB");
+  // Session mode is limited by network until its signature is checked: the channel in the header is only a claim.
+  if (c.env.RATE_LIMITER && !(await c.env.RATE_LIMITER.limit({ key: auth ? (auth.keyHash ?? auth.account) : `door:${clientIp(c)}` })).success) throw rateLimited();
+  if (auth && c.env.ACCOUNT_LIMITER && !(await c.env.ACCOUNT_LIMITER.limit({ key: `acct:${auth.account}` })).success) throw rateLimited("rate limit exceeded for this account, over all its keys");
+  const text = await readBody(c.req.raw, MAX_BODY_BYTES);
   let raw: Record<string, unknown>;
   try {
     raw = JSON.parse(text) as Record<string, unknown>;
@@ -390,7 +441,7 @@ app.post("/v1/chat/completions", async (c) => {
   }
   if (!raw || typeof raw !== "object" || typeof raw.model !== "string") throw badRequest("missing_model", "model is required");
   const model = findModel(raw.model);
-  if (!model) throw notFound("model_not_found", `unknown model ${raw.model}; see GET /v1/models`);
+  if (!model) throw notFound("model_not_found", `unknown model ${raw.model.slice(0, 100)}; see GET /v1/models`);
   const prep = prepareChat(raw, model, randomU32());
   if (mode === "door" && prep.clientStream) throw badRequest("stream_unavailable", "pay-per-request answers are not streamed: send stream: false, or use an API key or a session channel to stream");
   // Who the request is for: prefix/session affinity is scoped to it.
@@ -446,7 +497,15 @@ app.post("/v1/chat/completions", async (c) => {
         c.executionCtx.waitUntil(prefixRecord(c.env, model.id, keys, e.signer));
       }
       const stub = c.env.PROVIDERS.get(c.env.PROVIDERS.idFromName(e.signer));
-      const res = await stub.fetch(`https://provider/serve?signer=${e.signer}`, { method: "POST", body: JSON.stringify(input), headers: { "content-type": "application/json" } });
+      let res: Response;
+      try {
+        res = await stub.fetch(`https://provider/serve?signer=${e.signer}`, { method: "POST", body: JSON.stringify(input), headers: { "content-type": "application/json" } });
+      } catch (err) {
+        // The node's object failed: try the next node.
+        console.error("serve", pay.requestId, String(err));
+        last = null;
+        continue;
+      }
       if (res.status >= 500 && res.headers.get("x-cusp-retryable") === "1") {
         last = res;
         continue;
@@ -480,16 +539,12 @@ app.post("/v1/chat/completions", async (c) => {
     throw noProvider("no provider answered");
   }
 
-  const { account, keyHash } = auth!;
-  const cap = BigInt(c.env.DAILY_SPEND_CAP_MICRO ?? "1000000");
-  const spent = await spentToday(c.env, account);
-  if (spent + worst > cap) {
-    throw new ApiError(429, "rate_limit_error", "daily_spend_cap", `this account has spent ${micro(spent)} of its ${micro(cap)} USDC daily cap; this request may cost up to ${micro(worst)}`);
-  }
+  const { account, keyHash, keyCap } = auth!;
   const requestId = ulid();
   const led = ledger(c.env, account);
-  const held = await led.hold(account, requestId, worst.toString());
+  const held = await led.hold(account, requestId, worst.toString(), { caps: { dailyMicro: c.env.DAILY_SPEND_CAP_MICRO ?? "1000000", ...(keyHash ? { key: keyHash.slice(0, 16), keyDailyMicro: keyCap } : {}) } });
   if (!held.ok) {
+    if (held.code === "daily_cap" || held.code === "key_cap") throw new ApiError(429, "rate_limit_error", held.code === "key_cap" ? "key_spend_cap" : "daily_spend_cap", `${held.reason}; the cap resets at 00:00 UTC`);
     throw paymentRequired(`this request may cost up to ${micro(worst)} USDC; ${micro(held.availableMicro)} is available. Add credits: open a payment channel from the app (Credits), or pay per request with no key (x402)`, { needed_micro: held.neededMicro, available_micro: held.availableMicro, top_up: "https://cusp-app.08quant.workers.dev/app/credits" });
   }
   const res = await dispatch({ requestId, account, keyHash, hold: held.hold });
@@ -531,7 +586,8 @@ app.get("/v1/node/vouchers", (c) => {
   const env = c.env;
   const isProviderSigner = async (provider: string, signer: string) =>
     houseProviders(env).some((h) => h.provider === provider && h.signers.includes(signer)) ||
-    (await env.DB.prepare("SELECT 1 FROM endpoints WHERE provider = ? AND signer = ? LIMIT 1").bind(provider, signer).first()) !== null;
+    // Anyone can dial in and claim to be this provider; only rows the gateway matched to a registration count.
+    (await env.DB.prepare("SELECT 1 FROM endpoints WHERE provider = ? AND signer = ? AND status != 'unregistered' LIMIT 1").bind(provider, signer).first()) !== null;
   const treasuryOwner = env.TREASURY_OWNER ?? publicKeyOf(hexSeed(env.OPERATOR_KEY ?? env.GATEWAY_KEY));
   return handleNodeVouchers(c.req.raw, nodeVouchersDeps(env.PROVIDER_LEDGER, isProviderSigner, { mint: env.LEG2_MINT ?? DEFAULT_LEG2_MINT, treasuryOwner, cluster: env.CLUSTER ?? "devnet" }));
 });
@@ -593,8 +649,8 @@ app.get("/v1/anchors/receipts/:file", async (c) => {
   return c.body(leafFile(Number(m[1]), JSON.parse(row.leaves) as string[]), 200, { "content-type": "application/json", "cache-control": "public, max-age=86400, immutable" });
 });
 app.post("/v1/admin/anchors/run", async (c) => {
-  if (!c.env.ADMIN_TOKEN || c.req.header("authorization") !== `Bearer ${c.env.ADMIN_TOKEN}`) throw unauthorized("admin only");
-  const body = (await c.req.json().catch(() => ({}))) as { now?: unknown };
+  await requireAdmin(c);
+  const body = await readJson(c.req.raw, z.object({ now: z.unknown() }).partial());
   const deps = anchorDeps(c.env, c.env.PUBLIC_API_URL ?? new URL(c.req.url).origin);
   return c.json({ data: await anchorReceipts({ ...deps, now: typeof body.now === "number" ? body.now : undefined }) });
 });
@@ -606,28 +662,27 @@ const opsStub = (env: Env) => {
   return ns ? (ns.get(ns.idFromName("ops")) as unknown as OpsRpc) : null;
 };
 app.get("/v1/admin/payments", async (c) => {
-  if (!c.env.ADMIN_TOKEN || c.req.header("authorization") !== `Bearer ${c.env.ADMIN_TOKEN}`) throw unauthorized("admin only");
+  await requireAdmin(c);
   const ops = opsStub(c.env);
   if (!ops) throw notFound("payments_ops_unbound", "the settlement loop is not bound");
   return c.json(await ops.status());
 });
 app.post("/v1/admin/payments/run", async (c) => {
-  if (!c.env.ADMIN_TOKEN || c.req.header("authorization") !== `Bearer ${c.env.ADMIN_TOKEN}`) throw unauthorized("admin only");
+  await requireAdmin(c);
   const ops = opsStub(c.env);
   if (!ops) throw notFound("payments_ops_unbound", "the settlement loop is not bound");
   return c.json(await ops.runNow());
 });
 
 app.post("/v1/admin/credits", async (c) => {
-  if (!c.env.ADMIN_TOKEN || c.req.header("authorization") !== `Bearer ${c.env.ADMIN_TOKEN}`) throw unauthorized("admin only");
-  const body = (await c.req.json()) as { account?: unknown; micro?: unknown };
-  if (!isPubkey(body.account) || typeof body.micro !== "string" || !/^[0-9]{1,12}$/.test(body.micro)) throw badRequest("invalid", "account and micro (string) required");
+  await requireAdmin(c);
+  const body = await readJson(c.req.raw, z.object({ account: walletSchema, micro: z.string().regex(/^[1-9][0-9]{0,11}$/, "must be micro-USDC as a string of digits") }), "invalid");
   return c.json(await ledger(c.env, body.account).addCredits(body.account, body.micro));
 });
 
 /** Publish the built-in Workers AI house node's endpoints now (the cron does it every 5 minutes). */
 app.post("/v1/admin/house/publish", async (c) => {
-  if (!c.env.ADMIN_TOKEN || c.req.header("authorization") !== `Bearer ${c.env.ADMIN_TOKEN}`) throw unauthorized("admin only");
+  await requireAdmin(c);
   return publishHouse(c.env);
 });
 
@@ -652,6 +707,6 @@ export default {
     const anchored = await anchorReceipts(anchorDeps(env, env.PUBLIC_API_URL ?? "https://cusp-api.08quant.workers.dev")).catch((e: unknown) => [{ error: String(e) }]);
     for (const a of anchored) if ("error" in a && a.error) console.log(`anchor: ${JSON.stringify(a)}`);
     // The verifier's feed bodies live 7 days; its nonces only need to outlast the 120 s clock skew.
-    await env.DB.batch([env.DB.prepare("DELETE FROM request_bodies WHERE created_at < ?").bind(Date.now() - 7 * 86_400_000), env.DB.prepare("DELETE FROM verifier_nonces WHERE at < ?").bind(Date.now() - 600_000)]);
+    await env.DB.batch([env.DB.prepare("DELETE FROM request_bodies WHERE created_at < ?").bind(Date.now() - 7 * 86_400_000), env.DB.prepare("DELETE FROM verifier_nonces WHERE at < ?").bind(Date.now() - 600_000), env.DB.prepare("DELETE FROM signin_nonces WHERE at < ?").bind(Date.now() - 2 * SIGNIN_TTL_SECS * 1000)]);
   },
 } satisfies ExportedHandler<Env>;

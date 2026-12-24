@@ -13,6 +13,10 @@ export interface Env {
   OPERATOR_DEPOSIT_CAP_MICRO?: string;
   LEG2_MAX_DEPOSIT_MICRO?: string;
   RATE_LIMITER?: RateLimit;
+  /** Per account across all its keys, so more keys do not mean more requests. */
+  ACCOUNT_LIMITER?: RateLimit;
+  /** Per network for GET requests: each one costs a database read. */
+  READ_LIMITER?: RateLimit;
   /** Workers AI, for the CUSP-operated reference adapter (src/house/workers-ai.ts). */
   AI?: Ai;
   /** Hex 32-byte ed25519 seed the Workers AI house node signs receipts with. Secret. */

@@ -124,6 +124,46 @@ async function main(): Promise<void> {
     assert.match(keyRes.key, /^cusp_sk_/);
     step("sign-in and key", { credits: signin.balance.creditsMicro });
 
+    // Security: replayed sign-in, sign-out, bounded bodies, CORS and headers, on the real runtime.
+    const authed = (token: string, path: string, init: RequestInit = {}) => fetch(`${BASE}${path}`, { ...init, headers: { authorization: `Bearer ${token}`, ...(init.headers as Record<string, string>) } });
+    const replayed = await fetch(`${BASE}/v1/auth/verify`, { method: "POST", body: JSON.stringify({ ...ch, signature }) });
+    assert.equal(replayed.status, 401, "a used challenge opens no second session");
+    const chunks = (n: number) => new ReadableStream<Uint8Array>({ pull: (c) => (n-- > 0 ? c.enqueue(new Uint8Array(65_536).fill(32)) : c.close()) });
+    const big = await fetch(`${BASE}/v1/auth/verify`, { method: "POST", body: chunks(20), duplex: "half" } as RequestInit);
+    assert.equal(big.status, 413, "a chunked body is bounded too");
+    const evil = await fetch(`${BASE}/v1/keys`, { method: "OPTIONS", headers: { origin: "https://evil.example", "access-control-request-method": "POST" } });
+    assert.equal(evil.headers.get("access-control-allow-origin"), null);
+    const own = await fetch(`${BASE}/v1/keys`, { method: "OPTIONS", headers: { origin: "http://localhost:3000", "access-control-request-method": "DELETE" } });
+    assert.equal(own.headers.get("access-control-allow-origin"), "http://localhost:3000");
+    const anyPage = await fetch(`${BASE}/v1/models`, { headers: { origin: "https://any.example" } });
+    assert.equal(anyPage.headers.get("access-control-allow-origin"), "*");
+    assert.equal(anyPage.headers.get("x-content-type-options"), "nosniff");
+    assert.match(anyPage.headers.get("content-security-policy") ?? "", /default-src 'none'/);
+    const page = await fetch(`${BASE}/playground`);
+    const pageNonce = /<script nonce="([^"]+)">/.exec(await page.text())?.[1];
+    assert.ok(pageNonce && page.headers.get("content-security-policy")?.includes(`'nonce-${pageNonce}'`));
+    assert.equal((await authed(signin.session, "/v1/account/usage?limit=-1")).status, 400);
+    assert.equal((await authed(signin.session, "/v1/account/usage?limit=x")).status, 400);
+    assert.equal((await authed("e2e-admi", "/v1/admin/credits", { method: "POST", body: "{}" })).status, 401);
+    assert.equal((await authed("e2e-admin", "/v1/admin/credits", { method: "POST", body: "not json" })).status, 400);
+    // Sign-out ends the session everywhere; a new sign-in works.
+    const throwaway = Keypair.generate();
+    const signIn = async () => {
+      const x = (await (await fetch(`${BASE}/v1/auth/challenge`, { method: "POST", body: JSON.stringify({ wallet: throwaway.publicKey.toBase58() }) })).json()) as { message: string; token: string };
+      const g = encodeBase58(ed25519.sign(new TextEncoder().encode(x.message), throwaway.secretKey.slice(0, 32)));
+      return ((await (await fetch(`${BASE}/v1/auth/verify`, { method: "POST", headers: { "cf-connecting-ip": "2001:db8::1" }, body: JSON.stringify({ ...x, signature: g }) })).json()) as { session: string }).session;
+    };
+    const s1 = await signIn();
+    // A key with its own cap refuses a request that could pass it, before any node is asked.
+    const cappedKey = (await (await authed(s1, "/v1/keys", { method: "POST", body: JSON.stringify({ name: "capped", daily_cap_micro: "1" }) })).json()) as { key: string; daily_cap_micro: string };
+    assert.equal(cappedKey.daily_cap_micro, "1");
+    const over = await authed(cappedKey.key, "/v1/chat/completions", { method: "POST", body: JSON.stringify({ model: "qwen/qwen3-8b", max_tokens: 100, messages: [{ role: "user", content: "hi" }] }) });
+    assert.deepEqual([over.status, ((await over.json()) as { error: { code: string } }).error.code], [429, "key_spend_cap"]);
+    assert.equal((await authed(s1, "/v1/auth/signout", { method: "POST" })).status, 200);
+    assert.equal((await authed(s1, "/v1/keys")).status, 401);
+    assert.equal((await authed(await signIn(), "/v1/keys")).status, 200);
+    step("security: replay, sign-out, body limits, CORS, headers, key caps", true);
+
     // Starter credits go to the first 3 new wallets per network per day; the 4th signs in with none.
     const signinOnce = async () => {
       const w = Keypair.generate();
@@ -244,18 +284,22 @@ async function main(): Promise<void> {
     const adm = (await (await fetch(`${BASE}/v1/node/admission?provider=${house.publicKey.toBase58()}`)).json()) as { reports: { passed: boolean; model: string }[] };
     assert.equal(adm.reports.length, 1);
     assert.equal(adm.reports[0]!.passed, true);
-    // A recount that disallowed usage: the buyer gets it back, the provider's next voucher is held back by it.
+    // A recount that disallowed usage: the buyer gets it back, the provider's next voucher is held back by it. Never more
+    // than the request moved, and once per request, so a stolen verifier key cannot mint credits.
     const before = (await (await fetch(`${BASE}/v1/account`, { headers: { authorization: `Bearer ${keyRes.key}` } })).json()) as { balance: { creditsMicro: string } };
-    const credit = { kind: "credit", id: `cr-${okRec.requestId}`, at: Date.now(), requestId: okRec.requestId, buyer: "x", provider: house.publicKey.toBase58(), buyerMicro: "7", providerMicro: "5", reason: "usage_over_report", disallowed: { prompt: 0, completion: 1 } };
+    const credit = { kind: "credit", id: `cr-${okRec.requestId}`, at: Date.now(), requestId: okRec.requestId, buyer: "x", provider: house.publicKey.toBase58(), buyerMicro: "999999", providerMicro: "999999", reason: "usage_over_report", disallowed: { prompt: 0, completion: 1 } };
     assert.deepEqual(await (await vcall("POST", "/v1/verifier/reports", JSON.stringify({ items: [credit] }))).json(), { accepted: 1, applied: 1 });
+    assert.deepEqual(await (await vcall("POST", "/v1/verifier/reports", JSON.stringify({ items: [{ ...credit, id: `cr2-${okRec.requestId}` }] }))).json(), { accepted: 1, applied: 0 }, "one correction per request");
+    const moved = (await (await fetch(`${BASE}/v1/account/usage`, { headers: { authorization: `Bearer ${keyRes.key}` } })).json()) as { data: { id: string; billed_micro: string }[] };
+    const billedMicro = BigInt(moved.data.find((r) => r.id === okRec.requestId)!.billed_micro);
     const after = (await (await fetch(`${BASE}/v1/account`, { headers: { authorization: `Bearer ${keyRes.key}` } })).json()) as { balance: { creditsMicro: string } };
-    assert.equal(BigInt(after.balance.creditsMicro) - BigInt(before.balance.creditsMicro), 7n);
+    assert.equal(BigInt(after.balance.creditsMicro) - BigInt(before.balance.creditsMicro), billedMicro);
     type Activity = { nodes: { node: string; connected: boolean; models: string[]; phase: string }[]; hours: { requests: number }[]; errors: unknown[]; earnings: { week_micro: string; withheld_micro: string } };
     const act = (await (await fetch(`${BASE}/v1/providers/${house.publicKey.toBase58()}/activity`)).json()) as Activity;
     assert.equal(act.hours.length, 24);
     assert.ok(act.nodes.some((n) => n.node === houseNode.publicKey.toBase58() && n.connected), JSON.stringify(act.nodes));
     assert.ok(act.hours.reduce((a, h) => a + h.requests, 0) >= 2 && BigInt(act.earnings.week_micro) > 0n, JSON.stringify(act.earnings));
-    assert.equal(act.earnings.withheld_micro, "5");
+    assert.ok(BigInt(act.earnings.withheld_micro) > 0n && BigInt(act.earnings.withheld_micro) <= billedMicro, act.earnings.withheld_micro);
     step("verifier feed, reports, admission and activity", { feed: feed.records.length, admission: adm.reports[0]!.passed, activity: { nodes: act.nodes.length, earnings: act.earnings.week_micro } });
 
     // Hourly receipts anchor: run as if two hours later; with no operator key here the root is recorded, not posted.

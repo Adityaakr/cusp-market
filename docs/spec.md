@@ -464,7 +464,9 @@ the authority; the mirror is for 8004 readers (`gateway/src/agent-registry/score
 
 **Accounts**
 - `POST /v1/auth/challenge` and `POST /v1/auth/verify`: sign-in with a Solana wallet, which returns a session token.
-- `GET|POST|DELETE /v1/keys`: API keys, shown once and stored hashed.
+  Each challenge works once. `POST /v1/auth/signout` ends every session of the wallet; API keys keep working.
+- `GET|POST|DELETE /v1/keys`: API keys, shown once and stored hashed. `POST` takes an optional `daily_cap_micro`
+  (micro-USDC as a string): what that key may spend per UTC day, within the account's own cap.
 - `GET /v1/account`: credits, channel, spend and limits.
 - `GET /v1/account/usage`: per request, with receipts.
 - `POST /v1/account/channel/open` and `POST /v1/account/channel/topup`: return unsigned transactions for the wallet.
@@ -479,8 +481,13 @@ the authority; the mirror is for 8004 readers (`gateway/src/agent-registry/score
 balance (with x402 and MPP challenges when the client asked for them), 404 unknown model, 429 rate limit, 503 no
 provider available.
 
-**Limits.** Every key and IP gets a rate limit, and every account a daily spend cap. Requests are capped at 1 MB and
-`max_tokens` at the offer's `max_output`.
+**Limits.** Every key, account and network (an IPv4 address or an IPv6 /64) gets a rate limit, and every account a
+daily spend cap that counts requests still running (429 `daily_spend_cap`, or `key_spend_cap` for a key's own cap).
+Requests are capped at 1 MB (413 `body_too_large`) and `max_tokens` at the offer's `max_output`. Message content is
+text only: a part with a URL would make the engine fetch it from inside the provider's network.
+
+**Browsers.** Inference and public reads answer any origin. `/v1/auth`, `/v1/keys` and `/v1/account` answer only the
+origins in `SIGNIN_ORIGINS` and localhost; `/v1/admin` and `/v1/verifier` answer none.
 
 ## 11. Directory and data (D1)
 

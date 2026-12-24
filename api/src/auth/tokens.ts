@@ -2,7 +2,8 @@
  * Wallet sign-in and API keys.
  *
  * Sign-in is stateless: the challenge carries an HMAC of its own message, the wallet signs the message (Solana
- * `signMessage`), and verify checks both, then issues a session token (`v1.<payload>.<hmac>`). API keys are random
+ * `signMessage`), and verify checks both, then issues a session token (`v1.<payload>.<hmac>`). The caller uses up each
+ * challenge once (`signin_nonces`) and refuses sessions older than the account's last sign-out. API keys are random
  * (`cusp_sk_…`), shown once and stored as their SHA-256.
  */
 import { decodeBase58, encodeBase58 } from "@cusp/sdk/base58";
@@ -91,7 +92,8 @@ export function signinOrigin(originHeader: string | null | undefined, allowed: s
   return /^https?:\/\//.test(fallbackHost) ? fallbackHost : `https://${fallbackHost}`;
 }
 
-export type SigninCheck = { ok: true; wallet: string } | { ok: false; reason: string };
+/** `id` names the challenge: the caller must accept each one once. */
+export type SigninCheck = { ok: true; wallet: string; id: string } | { ok: false; reason: string };
 
 export async function verifySignin(secret: string, input: { message?: unknown; token?: unknown; signature?: unknown }, now = Math.floor(Date.now() / 1000)): Promise<SigninCheck> {
   const { message, token, signature } = input;
@@ -119,16 +121,18 @@ export async function verifySignin(secret: string, input: { message?: unknown; t
     }
   }
   if (!verifyDetached(wallet, enc.encode(message), sigHex)) return { ok: false, reason: "signature does not match the wallet" };
-  return { ok: true, wallet };
+  return { ok: true, wallet, id: await sha256Hex(message) };
 }
 
 export interface Session {
   sub: string;
   exp: number;
+  /** Issued at, unix ms: compared with the account's last sign-out. */
+  iat: number;
 }
 
-export async function issueSession(secret: string, sub: string, now = Math.floor(Date.now() / 1000)): Promise<{ token: string; expiresAt: number }> {
-  const payload = b64url(enc.encode(JSON.stringify({ sub, exp: now + SESSION_TTL_SECS })));
+export async function issueSession(secret: string, sub: string, now = Math.floor(Date.now() / 1000), iat = Date.now()): Promise<{ token: string; expiresAt: number }> {
+  const payload = b64url(enc.encode(JSON.stringify({ sub, exp: now + SESSION_TTL_SECS, iat })));
   const mac = b64url(await hmac(secret, `session\n${payload}`));
   return { token: `v1.${payload}.${mac}`, expiresAt: now + SESSION_TTL_SECS };
 }
@@ -145,8 +149,10 @@ export async function readSession(secret: string, token: string, now = Math.floo
   }
   if (!timingSafeEqual(expect, got)) return null;
   try {
-    const s = JSON.parse(new TextDecoder().decode(unb64url(payload))) as Session;
-    return typeof s.sub === "string" && s.exp > now ? s : null;
+    const s = JSON.parse(new TextDecoder().decode(unb64url(payload))) as Partial<Session>;
+    if (typeof s.sub !== "string" || typeof s.exp !== "number" || s.exp <= now) return null;
+    // Tokens from before `iat` was added: their age follows from the expiry.
+    return { sub: s.sub, exp: s.exp, iat: s.iat ?? (s.exp - SESSION_TTL_SECS) * 1000 };
   } catch {
     return null;
   }

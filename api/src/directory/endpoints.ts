@@ -110,3 +110,12 @@ export async function allEndpoints(db: D1Database, opts: { model?: string; provi
   const { results } = await db.prepare(sql).bind(...args).all<EndpointRow>();
   return results;
 }
+
+/**
+ * A provider's rows without nodes that only claim to belong to it. An unregistered node can name any provider in its
+ * hello, so once a provider has a registered node, unregistered rows under its address are dropped.
+ */
+export function withoutImpostors<T extends { status: unknown }>(rows: T[]): T[] {
+  const registered = rows.filter((r) => r.status !== "unregistered");
+  return registered.length ? registered : rows;
+}

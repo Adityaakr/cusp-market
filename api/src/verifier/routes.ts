@@ -14,12 +14,16 @@
 import type { Hono } from "hono";
 import { sha256Hex, verifyDetached } from "@cusp/sdk/receipt-v1";
 import { fees as feesOf, type Env } from "../env";
+import { withoutImpostors } from "../directory/endpoints";
 import { ApiError, badRequest, notFound } from "../errors";
+import { readBody } from "../http";
 import type { LedgerSnapshot } from "../payments/provider-ledger";
 
 export const VERIFIER_AUTH_DOMAIN = "cusp.verifier.v1";
 export const VERIFIER_AUTH_MAX_SKEW_SECS = 120;
 const FEED_MAX = 200;
+/** 500 reports, some with proofs. */
+const REPORTS_MAX_BYTES = 8_000_000;
 const enc = new TextEncoder();
 
 export function verifierAuthMessage(method: string, pathWithQuery: string, ts: number, nonce: string, body: string): Uint8Array {
@@ -101,6 +105,12 @@ interface AccountLedgerStub {
 const providerLedger = (env: Env, provider: string) => env.PROVIDER_LEDGER.get(env.PROVIDER_LEDGER.idFromName(provider)) as unknown as ProviderLedgerStub;
 const accountLedger = (env: Env, account: string) => env.LEDGER.get(env.LEDGER.idFromName(account)) as unknown as AccountLedgerStub;
 
+/** A reported correction, at most what the request actually moved. */
+export function creditable(reported: unknown, moved: string): string {
+  if (typeof reported !== "string" || !/^[0-9]{1,12}$/.test(reported)) return "0";
+  return BigInt(reported) < BigInt(moved) ? BigInt(reported).toString() : BigInt(moved).toString();
+}
+
 const DAY = 86_400_000;
 const HOUR = 3_600_000;
 const microSum = (v: unknown) => String(BigInt(Math.round(Number(v ?? 0))));
@@ -142,7 +152,7 @@ export function registerVerifierRoutes<E extends { Bindings: Env }>(app: Hono<E>
   });
 
   app.post("/v1/verifier/reports", async (c) => {
-    const raw = await c.req.text();
+    const raw = await readBody(c.req.raw, REPORTS_MAX_BYTES);
     await requireVerifier(c.env, c.req.raw, raw);
     const body = json<{ items?: unknown }>(raw, {});
     if (!Array.isArray(body.items) || body.items.length > 500) throw badRequest("invalid", "items (an array of at most 500 reports) required");
@@ -159,10 +169,13 @@ export function registerVerifierRoutes<E extends { Bindings: Env }>(app: Hono<E>
       accepted++;
       // A recount that disallowed usage: give the buyer the difference back and hold it from the provider's next voucher.
       if (it.kind === "credit" && typeof it.requestId === "string") {
-        const req = await c.env.DB.prepare("SELECT account, provider FROM requests WHERE id = ?").bind(it.requestId).first<{ account: string; provider: string | null }>();
-        const buyerMicro = typeof it.buyerMicro === "string" && /^[0-9]{1,12}$/.test(it.buyerMicro) ? it.buyerMicro : "0";
-        const providerMicro = typeof it.providerMicro === "string" && /^[0-9]{1,12}$/.test(it.providerMicro) ? it.providerMicro : "0";
-        if (req) {
+        const req = await c.env.DB.prepare("SELECT account, provider, billed_micro, provider_micro FROM requests WHERE id = ?").bind(it.requestId).first<{ account: string; provider: string | null; billed_micro: string; provider_micro: string }>();
+        // One correction per request, whatever the report ids say, and never more than the request moved: a verifier key
+        // must not be able to mint credits.
+        const once = req ? await c.env.DB.prepare("INSERT OR IGNORE INTO verifier_reports (id, kind, at, provider, model, manifest_root, body, received_at) VALUES (?, 'credit-applied', ?, ?, NULL, NULL, '{}', ?)").bind(`credit-applied:${it.requestId}`, it.at, req.provider, now).run() : null;
+        if (req && once?.meta.changes) {
+          const buyerMicro = creditable(it.buyerMicro, req.billed_micro);
+          const providerMicro = creditable(it.providerMicro, req.provider_micro);
           if (buyerMicro !== "0") await accountLedger(c.env, req.account).addCredits(req.account, buyerMicro);
           // Recorded under its own key (the request itself was credited). Lane M: the ledger does not yet subtract it
           // from the next leg-2 voucher; until then it is bookkeeping only.
@@ -193,7 +206,7 @@ export function registerVerifierRoutes<E extends { Bindings: Env }>(app: Hono<E>
     const db = c.env.DB;
     const now = Date.now();
     const [eps, hours, errors, days, sums] = await Promise.all([
-      db.prepare("SELECT signer, model, connected, last_seen, engine, gpu_class, inflight, capacity, phase FROM endpoints WHERE provider = ? ORDER BY signer, model").bind(provider).all<Record<string, unknown>>(),
+      db.prepare("SELECT signer, model, status, connected, last_seen, engine, gpu_class, inflight, capacity, phase FROM endpoints WHERE provider = ? ORDER BY signer, model").bind(provider).all<Record<string, unknown>>(),
       db
         .prepare(
           `SELECT CAST(created_at / ${HOUR} AS INTEGER) * ${HOUR} AS hour, COUNT(*) AS requests, SUM(CASE WHEN status = 'ok' THEN 1 ELSE 0 END) AS ok,
@@ -221,7 +234,7 @@ export function registerVerifierRoutes<E extends { Bindings: Env }>(app: Hono<E>
     if (!eps.results.length && !hours.results.length) throw notFound("provider_not_found", "no such provider");
 
     const nodes = new Map<string, { node: string; version: null; connected: boolean; last_seen: number; engine: string | null; gpu_class: string | null; models: string[]; in_flight: number; capacity: number; phase: string }>();
-    for (const e of eps.results) {
+    for (const e of withoutImpostors(eps.results as { status: unknown; [k: string]: unknown }[])) {
       const signer = e.signer as string;
       const live = e.connected === 1 && now - (e.last_seen as number) < 120_000;
       const n = nodes.get(signer) ?? { node: signer, version: null, connected: live, last_seen: e.last_seen as number, engine: (e.engine as string) ?? null, gpu_class: (e.gpu_class as string) ?? null, models: [], in_flight: 0, capacity: 0, phase: "offline" };

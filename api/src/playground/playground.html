@@ -167,7 +167,7 @@ keyInput.addEventListener("change", () => { localStorage.setItem("cusp.key", key
 
 const usdc = (micro) => (Number(micro) / 1e6).toFixed(6).replace(/0+$/, "").replace(/\.$/, "") || "0";
 const price = (v) => Number(v).toFixed(3);
-const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 
 async function api(path, init = {}) {
   const headers = { "content-type": "application/json", ...(init.headers || {}) };

@@ -161,7 +161,13 @@ test("wallet sign-in: challenge, signature, session; tampering fails", async () 
   assert.equal(signinOrigin("https://evil.test", "https://app.test", "api.test"), "https://api.test");
   assert.equal(signinOrigin(undefined, "https://app.test", "api.test"), "https://api.test");
   const sig = encodeBase58(ed25519.sign(new TextEncoder().encode(ch.message), kp.secretKey.slice(0, 32)));
-  assert.deepEqual(await verifySignin("secret", { message: ch.message, token: ch.token, signature: sig }), { ok: true, wallet });
+  const good = await verifySignin("secret", { message: ch.message, token: ch.token, signature: sig });
+  assert.ok(good.ok);
+  assert.equal(good.wallet, wallet);
+  // Any encoding of the same signature is the same challenge, so the caller can accept it once.
+  const hex = [...ed25519.sign(new TextEncoder().encode(ch.message), kp.secretKey.slice(0, 32))].map((b) => b.toString(16).padStart(2, "0")).join("");
+  const again = await verifySignin("secret", { message: ch.message, token: ch.token, signature: hex });
+  assert.ok(again.ok && again.id === good.id);
   assert.equal((await verifySignin("other", { message: ch.message, token: ch.token, signature: sig })).ok, false);
   assert.equal((await verifySignin("secret", { message: ch.message.replace("Chain ID: devnet", "Chain ID: mainnet"), token: ch.token, signature: sig })).ok, false);
   const other = Keypair.generate();
