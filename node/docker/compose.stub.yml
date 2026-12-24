@@ -1,0 +1,40 @@
+# CUSP node against a stub engine: for CI, tests and machines that must not run a model. The stub speaks Ollama's
+# API and serves the pinned Qwen3 8B Q4_K_M name (node/install/test/stub-engine.mjs), so the node inits, connects and
+# serves deterministic replies exactly as it would with Ollama.
+#
+#   CUSP_API=http://host.docker.internal:8787 docker compose -f node/docker/compose.stub.yml up -d --build
+#   docker compose -f node/docker/compose.stub.yml ps        # cusp-node turns healthy once connected
+name: cusp-node-stub
+
+services:
+  stub-engine:
+    image: node:22-bookworm-slim
+    command: ["node", "/stub/stub-engine.mjs", "--host", "0.0.0.0", "--port", "11434"]
+    volumes:
+      - ../install/test/stub-engine.mjs:/stub/stub-engine.mjs:ro
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:11434/api/version').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  cusp-node:
+    image: ${CUSP_NODE_IMAGE:-cusp-node:local}
+    build:
+      context: ../..
+      dockerfile: node/docker/Dockerfile
+    restart: unless-stopped
+    environment:
+      CUSP_ENGINE_URL: "http://stub-engine:11434"
+      CUSP_ENGINE_KIND: "ollama"
+      CUSP_API: "${CUSP_API:-}"
+    volumes:
+      - cusp-node:/data
+    depends_on:
+      stub-engine:
+        condition: service_healthy
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+
+volumes:
+  cusp-node:

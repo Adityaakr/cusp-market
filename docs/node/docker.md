@@ -79,3 +79,14 @@ docker build -f node/docker/Dockerfile -t cusp-node:local .     # from the repos
 ```
 
 No CUSP image is published to a registry yet. The compose files build it locally.
+
+## Stub engine (CI and testing)
+
+`compose.stub.yml` runs the same image against a stub engine that speaks Ollama's API and serves the pinned Qwen3 8B
+Q4_K_M name (`node/install/test/stub-engine.mjs`). The node inits, connects and serves deterministic replies with
+no model and no GPU, which is what CI and local tests use:
+
+```sh
+CUSP_API=http://host.docker.internal:8787 docker compose -f node/docker/compose.stub.yml up -d --build
+docker compose -f node/docker/compose.stub.yml ps    # cusp-node turns healthy once the gateway link is connected
+```
