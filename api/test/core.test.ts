@@ -93,6 +93,9 @@ test("default order favours cheap, high-score endpoints but keeps others", () =>
 test("prepareChat forwards only hashed fields, assigns a seed, rejects bad input", () => {
   const m = findModel("qwen/qwen3-8b")!;
   const p = prepareChat({ model: "qwen3-8b", messages: [{ role: "user", content: "hi" }], stream: true, presence_penalty: 1, provider: { sort: "price" } }, m, 42);
+  // No max_tokens: the default, flagged so routing clamps it per endpoint; a set one is not flagged.
+  assert.equal(p.needs.maxTokensDefault, true);
+  assert.equal(prepareChat({ model: "qwen3-8b", messages: [{ role: "user", content: "hi" }], max_tokens: 64 }, m, 1).needs.maxTokensDefault, false);
   assert.equal(p.hashed.seed, 42);
   assert.equal(p.hashed.max_tokens, m.defaultMaxTokens);
   assert.equal(p.clientStream, true);

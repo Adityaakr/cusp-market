@@ -67,7 +67,7 @@ export function prepareChat(raw: unknown, model: CatalogModel, seed: number): Pr
     hashed,
     clientStream: b.stream === true,
     prefs,
-    needs: { tools: Array.isArray(tools) && tools.length > 0, json, contextNeeded: promptEstimate + maxTokens, maxTokens, maxTokensDefault: maxTokensIn === undefined },
+    needs: { tools: Array.isArray(tools) && tools.length > 0, json, contextNeeded: promptEstimate + maxTokens, maxTokens, maxTokensDefault: maxTokensIn == null },
     promptEstimate,
   };
 }
