@@ -17,7 +17,9 @@
     "@cusp/gateway": "file:../gateway",
     "@cusp/sdk": "file:../sdk",
     "@noble/curves": "^1.9.8",
-    "@noble/hashes": "^1.8.2"
+    "@noble/hashes": "^1.8.2",
+    "@solana/spl-token": "^0.4.15",
+    "@solana/web3.js": "^1.99.0"
   },
   "devDependencies": {
     "@types/node": "^22.20.8",

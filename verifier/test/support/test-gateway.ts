@@ -56,7 +56,8 @@ export interface TestGateway {
   close(): Promise<void>;
 }
 
-export async function startTestGateway(o: { providers: SimProvider[]; tokenizer: PinnedTokenizer; verifierKeys: string[]; gatewayKey?: Ed25519Seed }): Promise<TestGateway> {
+export async function startTestGateway(o: { providers: SimProvider[]; tokenizer: PinnedTokenizer; verifierKeys: string[]; gatewayKey?: Ed25519Seed; offer?: OfferTerms }): Promise<TestGateway> {
+  const offer = o.offer ?? OFFER;
   const gatewayKey = o.gatewayKey ?? seedOf("test gateway");
   const keys = new Map<string, string>();
   const feed: FeedRecord[] = [];
@@ -114,14 +115,14 @@ export async function startTestGateway(o: { providers: SimProvider[]; tokenizer:
       ttftMs: 40, latencyMs: 40 + 20 * usage.completion, servedAt: Date.now(), offerVersion: 1, nonce: randomNonceHex(),
     };
     const signed = signReceiptV1(p.nodeKey, receipt);
-    const price = { priceIn: BigInt(OFFER.priceIn), priceOut: BigInt(OFFER.priceOut), priceCached: BigInt(OFFER.priceCached) };
+    const price = { priceIn: BigInt(offer.priceIn), priceOut: BigInt(offer.priceOut), priceCached: BigInt(offer.priceCached) };
     const u = { promptTokens: receipt.promptTokens, completionTokens: receipt.completionTokens, cachedTokens: 0 };
-    const cost = buyerCost(u, price, OFFER).total;
+    const cost = buyerCost(u, price, offer).total;
     const cs = countersign(gatewayKey, { requestId, receiptHash: receiptV1Hash(receipt), billedMicro: cost.toString(), payer: account, channel: null, cumulativeMicro: null });
     const cusp = { requestId, provider: p.provider, model: STUB_MODEL, manifestRoot: p.manifestRoot, tier: "signed", costMicro: cost.toString(), receipt: signed, countersignature: cs };
     feed.push({
       cursor: String(seq).padStart(12, "0"), requestId, ts: Date.now(), buyer: createHash("sha256").update(account).digest("hex"), provider: p.provider, signer: receipt.signer, model: STUB_MODEL, manifestRoot: p.manifestRoot,
-      status: "ok", errorStatus: null, belowCapacity: null, billedMicro: cost.toString(), offer: OFFER,
+      status: "ok", errorStatus: null, belowCapacity: null, billedMicro: cost.toString(), offer,
       request: { messages: b.messages, tools: hashed.tools, tool_choice: hashed.tool_choice, response_format: hashed.response_format, max_tokens: maxTokens, temperature: hashed.temperature, top_p: null, top_k: null, seed: hashed.seed, stop: null },
       response: assembled, receipt: signed, countersignature: cs,
     });
