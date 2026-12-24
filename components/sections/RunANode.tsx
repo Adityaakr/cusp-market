@@ -1,87 +1,22 @@
 /**
- * Run a node (the CUSP section the template does not have, placed right after Integrations):
- * how anyone becomes a provider without a listing process (docs/spec.md sections 5, 8, 9 and 12).
- * Built from two native template patterns: one Examples card (cusp-node, with a mockup) over a
- * Features-style card grid for the steps after it.
- *
- * Status rule: "Available" works against the public API and program today; "Building" is being built now;
- * "Planned" is not started. Nothing here is on mainnet.
+ * Run a node: the provider's case on the home page, short. What it earns (live prices), where a node can run, the path
+ * from connected to paid, and three ways to start. /providers has the full version and shares every component here
+ * (components/providers); "Start serving" opens the setup dialog.
  */
+import Link from "next/link";
 import { Appear } from "@/components/ui/Appear";
-import { CornerBrackets } from "@/components/ui/Card";
 import { Section } from "@/components/ui/Section";
 import { SectionHeader } from "@/components/ui/SectionHeader";
+import { EarningsCalc } from "@/components/providers/EarningsCalc";
+import { Hardware } from "@/components/providers/Hardware";
+import { LiveTotals } from "@/components/providers/LiveMarket";
+import { NodePath } from "@/components/providers/NodePath";
+import { SetupWays } from "@/components/providers/SetupWays";
 import { sectionIds } from "@/lib/site";
-import { AgentSetup } from "./node/AgentSetup";
 import { NodeSetup } from "./node/NodeSetup";
-import { NodeMock, mockupSize } from "./product/mockups/Mockups";
-import { PixelIcon, pixelTone, type PixelIconName } from "./product/PixelIcon";
-import { ScaleToFit } from "./product/ScaleToFit";
 import { SectionFrame, sectionFrameInner } from "./product/SectionFrame";
-import { ShowcaseCard } from "./product/ShowcaseCard";
-import cardStyles from "./product/ShowcaseCard.module.css";
 import examplesStyles from "./product/Examples.module.css";
-import styles from "./product/OpenMarketplace.module.css";
-
-type Status = "Available" | "Building" | "Planned";
-
-function StatusPill({ status }: { status: Status }) {
-  return (
-    <span className={cardStyles.status}>
-      {status}
-    </span>
-  );
-}
-
-const steps: {
-  icon: PixelIconName;
-  color: string;
-  title: string;
-  body: string;
-  note: string;
-  status: Status;
-}[] = [
-  {
-    icon: 4,
-    color: pixelTone.green,
-    title: "Stake and prices on chain",
-    body: "One transaction registers your provider with a stake and its receipt keys. One more posts each model’s price per 1M input, output and cached tokens. The gateway bills at the posted version.",
-    note: "Prices sent by the node itself are ignored. The chain is the price list.",
-    status: "Available",
-  },
-  {
-    icon: 1,
-    color: pixelTone.violet,
-    title: "Automated admission",
-    body: "Health, model list, streaming, tool calls, canaries against the reference band, token-count parity and a throughput run. Pass and you start on probation. Fail and the reasons are public.",
-    note: "An unregistered node can see its admission results before it stakes.",
-    status: "Building",
-  },
-  {
-    icon: 2,
-    color: pixelTone.blue,
-    title: "Probation, then full routing",
-    body: "New providers route at half score, with spend capped at 20 times their stake per day, until 7 days, 1,000 organic requests and 5 distinct buyers have passed.",
-    note: "CUSP’s own house nodes yield share to outside providers at equal score and price.",
-    status: "Building",
-  },
-  {
-    icon: 3,
-    color: pixelTone.yellow,
-    title: "Paid after every response",
-    body: "When a response passes the receipt checks, the gateway signs your next cumulative voucher on a payment channel it funds. Settle whenever you like: settling is permissionless.",
-    note: "If the gateway stops signing, you stop serving: your exposure is about one request.",
-    status: "Building",
-  },
-  {
-    icon: 2,
-    color: pixelTone.violet,
-    title: "A reputation that travels",
-    body: "Your daily score is a leaf under a root posted on chain, so anyone can check it without trusting CUSP’s website, and it can be mirrored to the Solana Agent Registry.",
-    note: "The registry mirror is optional and comes after the score roots.",
-    status: "Planned",
-  },
-];
+import styles from "./node/RunANode.module.css";
 
 export function RunANode() {
   return (
@@ -98,56 +33,43 @@ export function RunANode() {
           }
           description={
             <>
-              One command puts a GPU or a Mac on the market.
-              <br className={examplesStyles.br} /> Admission is a published rule set, not a person.
+              Put a Mac or a GPU to work on open models.
+              <br className={examplesStyles.br} /> You set the price per token, and you keep all of it.
             </>
           }
         />
         <NodeSetup />
-        <AgentSetup />
 
-        <ul className={cardStyles.list}>
-          <ShowcaseCard
-            icon={3}
-            iconColor={pixelTone.blue}
-            title="cusp-node"
-            body="Run cusp-node in front of vLLM, SGLang, llama.cpp, Ollama or MLX. It makes a receipt key, pins your model’s manifest from Hugging Face and dials out to the gateway, so you need no domain, tunnel or open port."
-            tags={["macOS", "Linux", "Docker", "Cloud GPU"]}
-            caption="Dials out, no open port"
-            status={<StatusPill status="Available" />}
-            imageLabel="cusp-node connected to the CUSP gateway over an outbound WebSocket, serving three models with on-chain offers, with admission checks and per-response earnings."
-            image={
-              <ScaleToFit
-                width={mockupSize.example.width}
-                height={mockupSize.example.height}
-                fit="width"
-                align="bottom"
-                max={1.1}
-              >
-                <NodeMock />
-              </ScaleToFit>
-            }
-          />
-        </ul>
-
-        <ul className={styles.grid}>
-          {steps.map((item, i) => (
-            <Appear key={item.title} as="li" y={40} delay={(i % 3) * 0.1} className={styles.cell}>
-              <CornerBrackets />
-              <article className={styles.card}>
-                <div className={styles.iconRow}>
-                  <PixelIcon name={item.icon} size={32} color={item.color} />
-                  <StatusPill status={item.status} />
-                </div>
-                <div className={styles.copy}>
-                  <h3 className="t-title-24">{item.title}</h3>
-                  <p className={`t-body-15 ${styles.body}`}>{item.body}</p>
-                  <p className="t-body-12">{item.note}</p>
-                </div>
-              </article>
-            </Appear>
-          ))}
-        </ul>
+        <div className={styles.stack}>
+          <Appear y={40} className={styles.block}>
+            <h3 className="t-title-24">What you earn</h3>
+            <EarningsCalc />
+          </Appear>
+          <div className={styles.block}>
+            <h3 className="t-title-24">Where it runs</h3>
+            <Hardware />
+          </div>
+          <div className={styles.block}>
+            <h3 className="t-title-24">From connected to paid</h3>
+            <NodePath />
+          </div>
+          <div className={styles.block}>
+            <h3 className="t-title-24">Three ways to start</h3>
+            <SetupWays />
+          </div>
+          <div className={styles.block}>
+            <div className={styles.row}>
+              <h3 className="t-title-24">The network now</h3>
+              <Link href="/providers" className={styles.more}>
+                Everything for providers
+                <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                  <path d="M3 8h9.5M8.5 4l4 4-4 4" stroke="currentColor" strokeWidth="1.5" />
+                </svg>
+              </Link>
+            </div>
+            <LiveTotals />
+          </div>
+        </div>
       </div>
     </Section>
   );

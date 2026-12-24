@@ -1,0 +1,117 @@
+.ways {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  text-align: left;
+}
+
+/* Rows line up across the three cards: title, text, box, note, link. */
+.way {
+  display: grid;
+  grid-template-rows: subgrid;
+  grid-row: span 5;
+  gap: 14px;
+  min-width: 0;
+  padding: 28px 24px 22px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  background: var(--color-white);
+}
+
+.title {
+  font-size: 20px;
+  font-weight: 600;
+  letter-spacing: -0.025em;
+}
+
+.body {
+  font-size: 15px;
+  line-height: 1.5;
+  color: var(--color-text-secondary);
+  text-wrap: pretty;
+}
+
+.after {
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--color-text-secondary);
+}
+
+.app {
+  display: grid;
+  grid-row: span 2;
+  grid-auto-rows: 1fr;
+  margin: 0;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  background: var(--color-main-grey);
+}
+
+.app div {
+  display: grid;
+  grid-template-columns: 84px minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
+  padding: 11px 14px;
+}
+
+.app div + div {
+  border-top: 1px solid var(--color-border);
+}
+
+.app dt {
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.app dd {
+  margin: 0;
+  font-size: 13px;
+  color: var(--color-text-secondary);
+}
+
+.link {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  align-self: end;
+  font-size: 15px;
+  font-weight: 500;
+}
+
+.link svg {
+  transition: transform 0.15s ease-out;
+}
+
+.link:hover {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+.link:hover svg {
+  transform: translateX(3px);
+}
+
+@media (max-width: 1099.98px) {
+  .ways {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .way {
+    grid-template-rows: none;
+    grid-row: auto;
+  }
+  .app {
+    grid-row: auto;
+  }
+}
+
+@media (max-width: 559.98px) {
+  .way {
+    padding: 22px 18px 14px;
+  }
+}

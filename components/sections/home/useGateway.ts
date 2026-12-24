@@ -16,7 +16,8 @@ export type LiveEndpoint = {
   /** What the buyer pays per 1M tokens: the provider's price plus 3%. */
   priceIn: number | null;
   priceOut: number | null;
-  /** The provider's own price per 1M output tokens. */
+  /** The provider's own price per 1M input and output tokens. */
+  providerIn: number | null;
   providerOut: number | null;
   quantization: string;
   engine: string;
@@ -26,6 +27,8 @@ export type LiveEndpoint = {
   tps: number | null;
   scoreBps: number | null;
   connected: boolean;
+  /** Taking buyers' traffic now: registered, admitted and online. */
+  routable: boolean;
 };
 
 export type LiveModel = { id: string; name: string; licence: string; context: number; endpoints: number };
@@ -99,7 +102,7 @@ type RawEndpoint = {
   name?: string;
   node?: string;
   tier?: string;
-  pricing?: { prompt?: string; completion?: string; provider_completion?: string };
+  pricing?: { prompt?: string; completion?: string; provider_prompt?: string; provider_completion?: string } | null;
   provider?: string;
   quantization?: string;
   engine?: string;
@@ -108,6 +111,7 @@ type RawEndpoint = {
   tps_p50?: number;
   score_bps?: number;
   connected?: boolean;
+  routable?: boolean;
 };
 
 type RawStats = {
@@ -151,6 +155,7 @@ async function load(): Promise<Live> {
       tier: e.tier ?? "signed",
       priceIn: num(e.pricing?.prompt),
       priceOut: num(e.pricing?.completion),
+      providerIn: num(e.pricing?.provider_prompt),
       providerOut: num(e.pricing?.provider_completion),
       quantization: e.quantization ?? "",
       engine: e.engine ?? "",
@@ -160,6 +165,7 @@ async function load(): Promise<Live> {
       tps: num(e.tps_p50),
       scoreBps: num(e.score_bps),
       connected: Boolean(e.connected),
+      routable: Boolean(e.routable),
     })),
   );
   const a = stats?.all_time;

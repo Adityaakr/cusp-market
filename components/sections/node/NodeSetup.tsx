@@ -578,7 +578,6 @@ export function NodeSetup() {
                       role="status"
                       aria-live="polite"
                     >
-                      <span className={styles.dot} aria-hidden="true" />
                       {chip.text}
                     </p>
                   ) : null}

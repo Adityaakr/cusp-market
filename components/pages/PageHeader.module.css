@@ -44,7 +44,8 @@
 }
 
 .body {
-  max-width: var(--cusp-container);
+  /* The content column lines up with the header's. */
+  max-width: calc(var(--cusp-container) + 2 * var(--cusp-margin));
   margin-inline: auto;
   padding: var(--cusp-space-16) var(--cusp-margin) var(--cusp-section-y);
 }

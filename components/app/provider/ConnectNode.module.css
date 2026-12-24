@@ -1,0 +1,76 @@
+.signIn {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px 32px;
+}
+
+.signInText {
+  flex: 1 1 320px;
+  max-width: 56ch;
+}
+
+.signInText h2 {
+  font-size: var(--fs-app-panel);
+  font-weight: 600;
+}
+
+.signInText p {
+  margin-top: 4px;
+  font-size: var(--fs-app-small);
+  line-height: 1.5;
+  color: var(--ink-2);
+  text-wrap: pretty;
+}
+
+.signInActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+
+.lookup {
+  width: 340px;
+  max-width: 100%;
+}
+
+.lookup form {
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+}
+
+.setup {
+  margin-top: 40px;
+}
+
+.setupHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 24px;
+  margin-bottom: 16px;
+}
+
+.setupHead h2 {
+  font-size: var(--fs-app-section);
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+
+.setupTools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+
+@media (max-width: 559.98px) {
+  .signInActions,
+  .lookup {
+    width: 100%;
+  }
+}

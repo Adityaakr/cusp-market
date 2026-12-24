@@ -1,0 +1,348 @@
+/* Controls on the left, a paper slip with the arithmetic on the right. The --prov-* values are set by /providers;
+   the fallbacks are the home page's. */
+.calc {
+  display: grid;
+  grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+  width: 100%;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  background: var(--color-white);
+  text-align: left;
+  overflow: hidden;
+}
+
+.controls {
+  display: grid;
+  align-content: start;
+  gap: 28px;
+  min-width: 0;
+  padding: 32px;
+}
+
+.models {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.models legend,
+.moneyLabel,
+.fieldHead label {
+  padding: 0;
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--color-black);
+}
+
+.modelRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.model {
+  position: relative;
+  cursor: pointer;
+}
+
+.model input {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.model span {
+  display: flex;
+  align-items: center;
+  height: 40px;
+  padding: 0 14px;
+  border: 1px solid var(--prov-control, var(--color-border-strong));
+  border-radius: var(--radius-xs);
+  font-size: 14px;
+  color: var(--color-text-secondary);
+  white-space: nowrap;
+}
+
+.model:hover span {
+  border-color: var(--color-black);
+  color: var(--color-black);
+}
+
+.model input:checked + span {
+  border-color: var(--color-black);
+  background: var(--color-black);
+  color: var(--color-white);
+}
+
+.model input:focus-visible + span {
+  outline: 2px solid var(--color-black);
+  outline-offset: 2px;
+}
+
+.pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 20px;
+}
+
+.field {
+  display: grid;
+  align-content: start;
+  gap: 8px;
+  min-width: 0;
+}
+
+.fieldHead {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.figure {
+  font-family: var(--font-mono);
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0;
+}
+
+.money {
+  display: flex;
+  align-items: center;
+  height: 44px;
+  border: 1px solid var(--color-text-muted);
+  border-radius: var(--radius-xs);
+  background: var(--color-main-grey);
+}
+
+.money:hover {
+  border-color: var(--color-black);
+}
+
+.money:focus-within {
+  outline: 2px solid var(--color-black);
+  outline-offset: 1px;
+}
+
+.money input {
+  flex: 1;
+  width: 100%;
+  min-width: 0;
+  height: 100%;
+  padding: 0 0 0 14px;
+  border: 0;
+  outline: 0;
+  background: none;
+  font-family: var(--font-mono);
+  font-size: 16px;
+  letter-spacing: 0;
+}
+
+.money input::placeholder {
+  color: var(--color-text-secondary);
+}
+
+.money span {
+  flex: none;
+  padding: 0 12px;
+  font-size: 12.5px;
+  color: var(--color-text-secondary);
+}
+
+.source {
+  min-height: 2.9em;
+  margin-top: 10px;
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--color-text-secondary);
+}
+
+.reset {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--color-black);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+
+/* The range: a ruled track, ink up to the thumb, a square thumb like the site's marks. */
+.range {
+  width: 100%;
+  height: 32px;
+  margin: 0;
+  background: none;
+  -webkit-appearance: none;
+  appearance: none;
+  cursor: pointer;
+}
+
+.range::-webkit-slider-runnable-track {
+  height: 4px;
+  background: linear-gradient(to right, var(--color-black) var(--at), var(--prov-control, var(--color-border-strong)) var(--at));
+}
+
+.range::-moz-range-track {
+  height: 4px;
+  background: linear-gradient(to right, var(--color-black) var(--at), var(--prov-control, var(--color-border-strong)) var(--at));
+}
+
+.range::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 14px;
+  height: 24px;
+  margin-top: -10px;
+  border: 2px solid var(--color-white);
+  border-radius: var(--radius-xs);
+  background: var(--color-black);
+  box-shadow: 0 0 0 1px var(--color-black);
+}
+
+.range::-moz-range-thumb {
+  width: 10px;
+  height: 20px;
+  border: 2px solid var(--color-white);
+  border-radius: var(--radius-xs);
+  background: var(--color-black);
+  box-shadow: 0 0 0 1px var(--color-black);
+}
+
+.range:focus-visible {
+  outline: 2px solid var(--color-black);
+  outline-offset: 2px;
+}
+
+/* ---- the slip ---- */
+.slip {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding: 32px;
+  border-left: 1px solid var(--color-border);
+  background: var(--color-bg-alt);
+}
+
+.slipTitle {
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.lines {
+  display: grid;
+  margin: 14px 0 0;
+}
+
+.lines > div {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 11px 0;
+  border-top: 1px solid var(--prov-rule, var(--color-border-strong));
+}
+
+.lines dt {
+  min-width: 0;
+  font-size: 14px;
+  color: var(--color-text-secondary);
+}
+
+.lines dt span {
+  margin-left: 6px;
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+  letter-spacing: 0;
+}
+
+.lines dd {
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0;
+  color: var(--color-black);
+}
+
+.lines .sum {
+  border-top: 1.5px solid var(--color-black);
+}
+
+.lines .sum dt,
+.lines .sum dd {
+  font-weight: 500;
+  color: var(--color-black);
+}
+
+.total {
+  display: grid;
+  gap: 6px;
+  margin-top: auto;
+  padding-top: 28px;
+}
+
+.total span {
+  font-size: 14px;
+  color: var(--color-text-secondary);
+}
+
+.total b {
+  font-family: var(--font-display);
+  font-size: clamp(34px, 4vw, 48px);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.04em;
+  line-height: 1;
+  overflow-wrap: anywhere;
+}
+
+.total small {
+  font-size: 16px;
+  font-weight: 500;
+  letter-spacing: -0.01em;
+  color: var(--color-text-secondary);
+}
+
+.note {
+  margin-top: 18px;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--color-text-secondary);
+  text-wrap: pretty;
+}
+
+@media (max-width: 999.98px) {
+  .calc {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .slip {
+    border-top: 1px solid var(--color-border);
+    border-left: 0;
+  }
+}
+
+@media (max-width: 559.98px) {
+  .controls,
+  .slip {
+    padding: 22px 18px;
+  }
+  .controls {
+    gap: 24px;
+  }
+  .pair {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 18px;
+  }
+  .model {
+    flex: 1 1 40%;
+  }
+  .model span {
+    height: 44px;
+    justify-content: center;
+    padding: 0 8px;
+  }
+}

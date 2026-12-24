@@ -40,7 +40,7 @@ export const repoUrl = "https://github.com/Adityaakr/cusp-market";
 export const primaryNav: NavLink[] = [
   { label: "How it works", href: `/#${sectionIds.howItWorks}` },
   { label: "Agents", href: `/#${sectionIds.agents}` },
-  { label: "Providers", href: `/#${sectionIds.node}` },
+  { label: "Providers", href: "/providers" },
   { label: "Docs", href: "/docs" },
   { label: "Pricing", href: `/#${sectionIds.pricing}` },
   { label: "Status", href: "/status" },
@@ -84,7 +84,8 @@ export const footerColumns: { label: string; links: NavLink[] }[] = [
   {
     label: "providers",
     links: [
-      { label: "Run a node", href: "/docs/run-a-node" },
+      { label: "Run a node", href: "/providers" },
+      { label: "Setup guide", href: "/docs/run-a-node" },
       { label: "Claim a model", href: "/docs/claim-a-model" },
       { label: "Pricing", href: `/#${sectionIds.pricing}` },
       { label: "Verification", href: `/#${sectionIds.verification}` },

@@ -1,0 +1,64 @@
+.box {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  background: var(--color-main-grey);
+}
+
+.bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 40px;
+  padding: 0 6px 0 14px;
+  border-bottom: 1px solid var(--color-border);
+  font-size: 13px;
+  color: var(--color-text-secondary);
+}
+
+.copy {
+  position: relative;
+  min-width: 62px;
+  height: 28px;
+  padding: 0 10px;
+  border: 1px solid var(--prov-control, var(--color-border-strong));
+  border-radius: var(--radius-xs);
+  background: var(--color-white);
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--color-black);
+  cursor: pointer;
+}
+
+/* 44px touch target around a small button */
+.copy::after {
+  content: "";
+  position: absolute;
+  inset: -8px -6px;
+}
+
+.copy:hover {
+  border-color: var(--color-black);
+}
+
+.copy[data-copied] {
+  border-color: var(--color-black);
+  background: var(--color-black);
+  color: var(--color-white);
+}
+
+.code {
+  flex: 1;
+  margin: 0;
+  padding: 14px;
+  font-family: var(--font-mono);
+  font-size: 13px;
+  line-height: 1.6;
+  letter-spacing: 0;
+  color: var(--color-black);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}

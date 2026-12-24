@@ -4,6 +4,6 @@ import { siteUrl } from "@/lib/site";
 
 /** Public pages of the site and docs. The /app product is left out: it is a signed-in tool, not content. */
 export default function sitemap(): MetadataRoute.Sitemap {
-  const pages = ["", "/agents", "/docs", ...docs.map((d) => `/docs/${d.slug}`), "/status", "/privacy-policy", "/terms-of-service"];
+  const pages = ["", "/providers", "/agents", "/docs", ...docs.map((d) => `/docs/${d.slug}`), "/status", "/privacy-policy", "/terms-of-service"];
   return pages.map((p) => ({ url: `${siteUrl}${p}` }));
 }

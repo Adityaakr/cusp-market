@@ -1,0 +1,132 @@
+/* Five steps on one ink rule; on a phone the rule runs down the left. */
+.path {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  text-align: left;
+}
+
+.step {
+  position: relative;
+  min-width: 0;
+  padding: 0 24px 0 0;
+}
+
+.title {
+  position: relative;
+  display: grid;
+  gap: 18px;
+  font-size: 17px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+
+.num {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: var(--radius-xs);
+  background: var(--color-black);
+  font-family: var(--font-mono);
+  font-size: 13px;
+  font-weight: 500;
+  letter-spacing: 0;
+  color: var(--color-white);
+}
+
+.step::before {
+  content: "";
+  position: absolute;
+  top: 14px;
+  left: 0;
+  right: 0;
+  height: 1.5px;
+  background: var(--color-black);
+}
+
+.step:last-child::before {
+  right: auto;
+  width: 30px;
+}
+
+.figure {
+  margin-top: 14px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--prov-rule, var(--color-border-strong));
+  font-size: 13px;
+  color: var(--color-text-secondary);
+}
+
+.figure b {
+  margin-right: 2px;
+  font-family: var(--font-display);
+  font-size: 32px;
+  font-weight: 600;
+  letter-spacing: -0.04em;
+  line-height: 1;
+  color: var(--color-black);
+}
+
+.body {
+  margin-top: 14px;
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--color-text-secondary);
+  text-wrap: pretty;
+}
+
+@media (max-width: 1099.98px) {
+  .path {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .step {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    column-gap: 16px;
+    padding: 0 0 28px 48px;
+  }
+  .step::before {
+    top: 0;
+    bottom: 0;
+    left: 14px;
+    right: auto;
+    width: 1.5px;
+    height: auto;
+  }
+  .step:last-child {
+    padding-bottom: 0;
+  }
+  .step:last-child::before {
+    bottom: auto;
+    width: 1.5px;
+    height: 30px;
+  }
+  .title {
+    align-items: center;
+    min-height: 30px;
+  }
+  .num {
+    position: absolute;
+    top: 0;
+    left: -48px;
+  }
+  .figure {
+    margin: 0;
+    padding: 0;
+    border: 0;
+    text-align: right;
+  }
+  .figure b {
+    font-size: 22px;
+  }
+  .body {
+    grid-column: 1 / -1;
+    margin-top: 6px;
+  }
+}

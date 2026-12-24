@@ -94,7 +94,7 @@ export function AgentSetup() {
         </div>
 
         <p className={styles.foot}>
-          The guide is plain text for agents: <a href={PROVIDER_GUIDE_URL}>cusp.fi/agents/providers.md</a>. Prefer to do it yourself? The manual steps are below.
+          The guide is plain text for agents: <a href={PROVIDER_GUIDE_URL}>cusp.fi/agents/providers.md</a>. Prefer to do it yourself? Switch to One command above.
         </p>
       </div>
     </Panel>

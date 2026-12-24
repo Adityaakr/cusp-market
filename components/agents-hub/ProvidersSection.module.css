@@ -1,0 +1,177 @@
+.head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  justify-content: space-between;
+  gap: var(--cusp-space-6);
+}
+
+.block {
+  display: grid;
+  align-content: start;
+  gap: var(--cusp-space-4);
+  min-width: 0;
+}
+
+/* ---- the run sheet: step, command, proof ---- */
+.sheet {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  background: var(--cusp-bg-raised);
+  box-shadow: var(--cusp-elev-1);
+}
+
+.row {
+  display: grid;
+  grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.35fr) minmax(0, 1.1fr);
+  gap: var(--cusp-space-8);
+  min-width: 0;
+  padding: var(--cusp-space-5) var(--cusp-space-6);
+}
+
+.row + .row {
+  border-top: 1px solid var(--cusp-line);
+}
+
+.step {
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr);
+  gap: var(--cusp-space-3);
+  align-items: start;
+}
+
+.num {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  background: var(--cusp-bg-inverse);
+  font-family: var(--cusp-font-mono);
+  font-size: 12px;
+  letter-spacing: 0;
+  color: var(--cusp-ink-inverse);
+}
+
+.name {
+  font-size: var(--cusp-fs-body);
+  font-weight: 600;
+  line-height: 24px;
+}
+
+.asks {
+  display: block;
+  margin-top: 2px;
+  font-size: var(--cusp-fs-caption);
+  font-weight: 500;
+  color: var(--cusp-signal);
+}
+
+.command {
+  margin: 0;
+  min-width: 0;
+  font-family: var(--cusp-font-mono);
+  font-size: var(--cusp-fs-caption);
+  line-height: 24px;
+  letter-spacing: 0;
+  color: var(--cusp-ink);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.check {
+  min-width: 0;
+  font-size: var(--cusp-fs-body-sm);
+  line-height: 1.55;
+  color: var(--cusp-ink-2);
+  overflow-wrap: anywhere;
+}
+
+.check b {
+  display: block;
+  font-weight: 400;
+  line-height: 24px;
+  color: var(--cusp-ink-3);
+}
+
+/* ---- reference pairs ---- */
+.two {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--cusp-space-8);
+}
+
+.pairs {
+  margin: 0;
+  background: var(--cusp-bg-raised);
+  box-shadow: var(--cusp-elev-1);
+}
+
+.pairs > div {
+  display: grid;
+  gap: var(--cusp-space-1);
+  padding: var(--cusp-space-3) var(--cusp-space-5);
+}
+
+.pairs > div + div {
+  border-top: 1px solid var(--cusp-line);
+}
+
+.pairs dt {
+  font-size: var(--cusp-fs-body-sm);
+  color: var(--cusp-ink-2);
+}
+
+.pairs dd {
+  margin: 0;
+  font-family: var(--cusp-font-mono);
+  font-size: var(--cusp-fs-caption);
+  line-height: 1.6;
+  letter-spacing: 0;
+  overflow-wrap: anywhere;
+}
+
+.errors > div {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--cusp-space-8);
+}
+
+.errors .errorText {
+  font-family: var(--cusp-font-mono);
+  font-size: var(--cusp-fs-caption);
+  line-height: 1.6;
+  letter-spacing: 0;
+  color: var(--cusp-ink);
+  overflow-wrap: anywhere;
+}
+
+.errors .fix {
+  font-family: inherit;
+  font-size: var(--cusp-fs-body-sm);
+  color: var(--cusp-ink-2);
+}
+
+@media (max-width: 1099.98px) {
+  .row {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--cusp-space-3);
+  }
+  .command {
+    padding: var(--cusp-space-2) var(--cusp-space-3);
+    background: var(--cusp-bg-sunken);
+    line-height: 1.6;
+  }
+}
+
+@media (max-width: 809.98px) {
+  .two,
+  .errors > div {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .errors > div {
+    gap: var(--cusp-space-1);
+  }
+  .row {
+    padding: var(--cusp-space-5) var(--cusp-space-4);
+  }
+}

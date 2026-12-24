@@ -19,12 +19,6 @@ import {
   mcpUrl,
   needsLabel,
   payModes,
-  providerErrors,
-  providerPaths,
-  providerRun,
-  providerSamples,
-  providersLine,
-  providerSteps,
   safety,
   statusEndpoints,
   tools,
@@ -32,6 +26,7 @@ import {
   type AgentStep,
   type ErrorRow,
 } from "./hub";
+import { ProvidersSection } from "./ProvidersSection";
 import styles from "./AgentsHub.module.css";
 
 function EntryCard({ id, kicker, title, body, md, mdLabel }: { id: string; kicker: string; title: string; body: string; md: string; mdLabel: string }) {
@@ -185,40 +180,7 @@ export function AgentsHub() {
         </ul>
       </section>
 
-      <section id="providers" className={styles.section} aria-labelledby="providers-title">
-        <SectionHead id="providers-title" kicker="For providers" title="Set up a node with your agent">
-          One prompt, and your agent follows the provider guide: every command non-interactive, each with <code>--json</code> and documented exit codes, and safe to run again.
-        </SectionHead>
-
-        <div className={styles.lead}>
-          <CopyLine label="prompt" line={providersLine} />
-          <CodeWindow samples={providerSamples} title="Start the setup" lineNumbers={false} />
-        </div>
-
-        <div className={styles.split}>
-          <div className={styles.block}>
-            <h3 className={styles.blockTitle}>What the agent runs</h3>
-            <Runbook steps={providerSteps} label="Provider setup steps" />
-          </div>
-          <div className={styles.stack}>
-            <TwoCol title="Pick the source" head={["Machine", "Flag"]} rows={providerPaths} cells={(r) => [r.machine, r.flag]} />
-            <TwoCol title="Earnings, stop and uninstall" head={["Do", "Command"]} rows={providerRun} cells={(r) => [r.does, r.command]} />
-            <Errors rows={providerErrors} caption="Errors, by exact text" />
-            <p className={styles.stepText}>
-              The full table, cloud GPUs and staking are in <a href="/agents/providers.md">providers.md</a>.
-            </p>
-          </div>
-        </div>
-
-        <div className={styles.actions}>
-          <Button href="/app/provider" arrow>
-            Open the provider console
-          </Button>
-          <Button href="/agents/providers.md" variant="secondary">
-            Read providers.md
-          </Button>
-        </div>
-      </section>
+      <ProvidersSection />
 
       <section id="developers" className={styles.section} aria-labelledby="developers-title">
         <SectionHead id="developers-title" kicker="For developers" title="Buy inference from your agent">

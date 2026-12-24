@@ -364,19 +364,8 @@
   font-size: 13px;
 }
 
-.dot {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: currentColor;
-}
-
 .ok {
   color: rgb(24, 128, 66);
-}
-
-.ok .dot {
-  animation: pulse 1.6s ease-in-out infinite;
 }
 
 .wait {
@@ -387,11 +376,6 @@
   color: rgb(200, 48, 48);
 }
 
-@keyframes pulse {
-  50% {
-    opacity: 0.35;
-  }
-}
 
 .foot {
   display: flex;
