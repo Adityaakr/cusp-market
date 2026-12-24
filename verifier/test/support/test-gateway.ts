@@ -14,6 +14,9 @@ import type { AddressInfo } from "node:net";
 import { countersign, publicKeyOf, randomNonceHex, receiptV1Hash, requestHashV1, responseHashV1, signReceiptV1, type Ed25519Seed, type ReceiptV1 } from "@cusp/sdk/receipt-v1";
 import type { PinnedTokenizer } from "@cusp/gateway/src/metering/tokenizer";
 
+import { PublicKey, Transaction } from "@solana/web3.js";
+
+import { pdas } from "../../src/chain/program";
 import { verifyVerifierRequest, VERIFIER_AUTH_HEADER, type FeedRecord, type OfferTerms, type Report } from "../../src/api/contract";
 import { buyerCost } from "../../src/pricing";
 import { STUB_MODEL, stubGenerate, stubUsage, type Variant } from "./stub";
@@ -28,6 +31,18 @@ export interface SimProvider {
   /** Test hook: sign a response hash for other text than was relayed. */
   tamperResponse?: boolean;
   capacity?: number;
+  /** Off the gateway while true. */
+  offline?: boolean;
+}
+
+/** A provider as the program holds it, for the loop's tests. */
+export interface SimStanding {
+  status: string;
+  statusAt: number;
+  organicRequests: number;
+  distinctBuyers: number;
+  /** Reason hash of the last status change. */
+  reason?: string;
 }
 
 export const OFFER: OfferTerms = { priceIn: "50000", priceOut: "150000", priceCached: "25000", version: 1, feeBps: 200, devShareBps: 100, royaltyBps: 0 };
@@ -53,6 +68,9 @@ export interface TestGateway {
   keys: Map<string, string>;
   feed: FeedRecord[];
   reports: Map<string, Report>;
+  chain: Map<string, SimStanding>;
+  /** Answer every completion with this HTTP status, as the gateway does when a buyer has no credits. */
+  refuse: { status: number | null };
   close(): Promise<void>;
 }
 
@@ -62,13 +80,18 @@ export async function startTestGateway(o: { providers: SimProvider[]; tokenizer:
   const keys = new Map<string, string>();
   const feed: FeedRecord[] = [];
   const reports = new Map<string, Report>();
+  const chain = new Map<string, SimStanding>(o.providers.map((p) => [p.provider, { status: "registered", statusAt: Date.now(), organicRequests: 0, distinctBuyers: 0 }]));
+  const refuse: { status: number | null } = { status: null };
   let seq = 0;
 
   const server = createServer(async (req, res) => {
     const url = new URL(req.url ?? "/", "http://x");
     const raw = await body(req);
     try {
-      if (req.method === "GET" && url.pathname === "/v1/node/status") return json(res, 200, { connected: o.providers.some((p) => publicKeyOf(p.nodeKey) === url.searchParams.get("signer")) });
+      if (req.method === "GET" && url.pathname === "/v1/node/status") return json(res, 200, { connected: o.providers.some((p) => !p.offline && publicKeyOf(p.nodeKey) === url.searchParams.get("signer")) });
+      if (req.method === "GET" && url.pathname === "/v1/models") return json(res, 200, { data: [{ id: STUB_MODEL, cusp: { manifests: [{ root: o.tokenizer.manifestRoot }] } }] });
+      if (req.method === "GET" && url.pathname === `/v1/models/${STUB_MODEL}/endpoints`)
+        return json(res, 200, { model: STUB_MODEL, data: o.providers.map((p) => ({ provider: p.provider, node: publicKeyOf(p.nodeKey), model: STUB_MODEL, manifest_root: p.manifestRoot, supports: {}, status: chain.get(p.provider)!.status === "active" ? "active" : "probation", routable: true, connected: !p.offline, capacity: p.capacity ?? 2, pricing: { provider_prompt: "0.05", provider_completion: "0.15", cached: "0.025" } })) });
       if (url.pathname.startsWith("/v1/verifier/")) {
         const auth = verifyVerifierRequest(req.headers[VERIFIER_AUTH_HEADER] as string | undefined, req.method ?? "GET", url.pathname + url.search, raw, o.verifierKeys);
         if (!auth.ok) return json(res, 401, { error: { message: auth.reason, type: "authentication_error", code: "verifier_auth" } });
@@ -77,6 +100,16 @@ export async function startTestGateway(o: { providers: SimProvider[]; tokenizer:
           const limit = Number(url.searchParams.get("limit") ?? 500);
           const recs = feed.filter((r) => r.cursor > after).slice(0, limit);
           return json(res, 200, { records: recs, next: recs.length ? recs[recs.length - 1]!.cursor : after });
+        }
+        const standing = /^\/v1\/verifier\/providers\/(.+)$/.exec(url.pathname);
+        if (req.method === "GET" && standing) return json(res, 200, { provider: standing[1], ...chain.get(standing[1]!)!, blockhash: "11111111111111111111111111111111" });
+        if (req.method === "POST" && url.pathname === "/v1/verifier/status") {
+          const { provider, tx } = JSON.parse(raw) as { provider: string; tx: string };
+          const [ix, ...rest] = Transaction.from(Buffer.from(tx, "base64")).instructions;
+          const status = ["registered", "probation", "active", "suspended"][ix!.data[8]!]!;
+          if (rest.length || !ix!.keys[2]!.pubkey.equals(pdas.provider(new PublicKey(provider)))) return json(res, 400, { error: { message: "wrong transaction" } });
+          chain.set(provider, { ...chain.get(provider)!, status, statusAt: Date.now(), reason: ix!.data.subarray(9).toString("hex") });
+          return json(res, 200, { signature: "sig", status });
         }
         if (req.method === "POST" && url.pathname === "/v1/verifier/reports") {
           const { items } = JSON.parse(raw) as { items: Report[] };
@@ -93,6 +126,7 @@ export async function startTestGateway(o: { providers: SimProvider[]; tokenizer:
   });
 
   function chat(req: IncomingMessage, res: ServerResponse, raw: string) {
+    if (refuse.status) return json(res, refuse.status, { error: { message: "add credits", type: "payment_required", code: "insufficient_balance" } });
     const token = (req.headers.authorization ?? "").replace(/^Bearer /, "");
     const account = keys.get(token);
     if (!account) return json(res, 401, { error: { message: "bad key", type: "authentication_error", code: "invalid_api_key" } });
@@ -144,7 +178,7 @@ export async function startTestGateway(o: { providers: SimProvider[]; tokenizer:
 
   await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
   const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
-  return { url, server, keys, feed, reports, close: () => new Promise((r) => server.close(() => r())) };
+  return { url, server, keys, feed, reports, chain, refuse, close: () => new Promise((r) => server.close(() => r())) };
 }
 
 /** A reference engine: the honest stub behind a plain OpenAI-compatible endpoint. */

@@ -20,8 +20,15 @@ import { compareOutputs, DEFAULT_BAND, type BandPolicy, type Output } from "./ba
 import { CANARY_MAX_TOKENS, CANARY_POOL, cryptoRandom, pick, type CanaryPrompt } from "./prompts";
 
 export interface ReferenceSource {
-  /** The reference deployment's temperature-0 output for this request. */
-  output(manifestRoot: string, prompt: CanaryPrompt, maxTokens: number): Promise<Output>;
+  /** The reference's temperature-0 output for this request; several when the weights can be served in several honest ways. */
+  output(manifestRoot: string, prompt: CanaryPrompt, maxTokens: number): Promise<Output | Output[]>;
+}
+
+/** The verifier's own account or key was refused (no credits, rate limit): it says nothing about the provider. */
+export class BuyerError extends Error {}
+
+export function assertBought(r: Pick<ChatResult, "ok" | "httpStatus" | "error">): void {
+  if (!r.ok && [401, 402, 403, 429].includes(r.httpStatus)) throw new BuyerError(`the verifier could not buy a request: HTTP ${r.httpStatus} ${r.error?.code ?? ""} ${r.error?.message ?? ""}`.trim());
 }
 
 /** A reference reached over the OpenAI API, cached in the store by (manifest, prompt, length). */
@@ -74,6 +81,8 @@ export async function runCanary(ctx: CanaryContext, endpoint: EndpointRef, purpo
   const at = (ctx.now ?? Date.now)();
   const [result, ref] = await Promise.all([ctx.gateway.chat(pick(ctx.keys, rand), body), ctx.reference.output(endpoint.manifestRoot, prompt, maxTokens)]);
 
+  assertBought(result);
+
   const checks: Check[] = [];
   checks.push({ name: "response", ok: result.ok, detail: result.ok ? undefined : `HTTP ${result.httpStatus} ${result.error?.code ?? ""} ${result.error?.message ?? ""}`.trim() });
   const signed = result.cusp?.receipt ?? null;
@@ -92,7 +101,7 @@ export async function runCanary(ctx: CanaryContext, endpoint: EndpointRef, purpo
     for (const c of v.checks) checks.push({ name: `receipt ${c.name}`, ok: c.ok, detail: c.detail });
     checks.push({ name: "manifest listed for model", ok: ctx.listedManifests(endpoint.model).includes(r.manifestRoot), detail: r.manifestRoot });
     checks.push({ name: "response hash of what arrived", ok: responseHashV1(result.assembled) === r.responseHash });
-    const cmp = compareOutputs(ctx.tokenizer, ref, result.assembled);
+    const cmp = (Array.isArray(ref) ? ref : [ref]).map((o) => compareOutputs(ctx.tokenizer, o, result.assembled)).reduce((a, b) => (b.prefixShare > a.prefixShare ? b : a));
     prefixShare = cmp.prefixShare;
     checks.push({ name: "reference band", ok: cmp.prefixShare >= band.minPrefixShare, detail: `prefix ${cmp.matched}/${cmp.refTokens} tokens (${cmp.prefixShare.toFixed(3)})${cmp.exact ? ", exact" : ""}` });
     rc = recount(ctx.tokenizer, {

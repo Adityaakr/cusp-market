@@ -10,6 +10,7 @@ import type { PinnedTokenizer } from "@cusp/gateway/src/metering/tokenizer";
 import type { GatewayClient } from "./api/client";
 import type { EndpointRef, FeedRecord, OfferTerms, Report, Tier } from "./api/contract";
 import { decideBand, DEFAULT_BAND, type BandDecision, type BandPolicy } from "./canary/band";
+import { CANARY_POOL, pick, type CanaryPrompt } from "./canary/prompts";
 import { runCanary, type CanaryRun, type ReferenceSource } from "./canary/runner";
 import { decideDifr, deploymentKey, DEFAULT_DIFR_POLICY, summarize, type DifrDecision, type DifrPolicy } from "./difr/stats";
 import { DEFAULT_SAMPLE_RATE, epochSecret, inSample, secretCommitment } from "./difr/sample";
@@ -41,6 +42,8 @@ export interface VerifierOptions {
   /** Pinned tokenizer for a manifest, or undefined when none is pinned. */
   tokenizer: (manifestRoot: string) => Promise<PinnedTokenizer> | undefined;
   listedManifests: (model: string) => string[];
+  /** Prompts the reference can answer; the whole pool by default. */
+  prompts?: (manifestRoot: string) => CanaryPrompt[];
   band?: BandPolicy;
   usagePolicy?: UsagePolicy;
   now?: () => number;
@@ -132,10 +135,15 @@ export class Verifier {
     return t;
   }
 
+  /** A prompt drawn at random from those the reference can answer. */
+  prompt(manifestRoot: string): CanaryPrompt {
+    return pick(this.o.prompts?.(manifestRoot) ?? CANARY_POOL, this.o.rand);
+  }
+
   /** Buy one canary against an endpoint and book everything it shows. */
   async canary(ep: EndpointInfo, purpose: "admission" | "audit" = "audit", opts: Parameters<typeof runCanary>[3] = {}): Promise<CanaryRun> {
     const tok = await this.tokenizerFor(ep.manifestRoot);
-    const run = await runCanary({ gateway: this.o.gateway, keys: this.o.keys, reference: this.o.reference, tokenizer: tok, listedManifests: this.o.listedManifests, offer: ep.offer, store: this.store, band: this.band, rand: this.o.rand, now: this.o.now }, ep, purpose, opts);
+    const run = await runCanary({ gateway: this.o.gateway, keys: this.o.keys, reference: this.o.reference, tokenizer: tok, listedManifests: this.o.listedManifests, offer: ep.offer, store: this.store, band: this.band, rand: this.o.rand, now: this.o.now }, ep, purpose, { ...opts, prompt: opts.prompt ?? this.prompt(ep.manifestRoot) });
     const r = run.result;
     if (run.recount && r.cusp) this.bookRecount(r.cusp.requestId, ep, run.recount, "verifier", r.cusp.receipt?.receipt.completionTokens ?? null);
     this.store.addOutcome(run.row.requestId, {

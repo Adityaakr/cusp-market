@@ -1,10 +1,8 @@
 /**
- * The verifier's own state, in one SQLite file (node:sqlite): canaries it bought, recounts, cached reference outputs,
+ * The verifier's own state, in one SQLite database (a node:sqlite file, or a Durable Object's storage in the Worker): canaries it bought, recounts, cached reference outputs,
  * the outcomes the score reads, reports waiting to be posted, and the feed cursor. Nothing here is authoritative for
  * anyone else: the api holds the directory, and the chain holds the anchored roots.
  */
-import { DatabaseSync } from "node:sqlite";
-
 import type { Report } from "./api/contract";
 import type { Calibration, MarginSummary } from "./difr/stats";
 import type { Outcome } from "./score/window";
@@ -78,12 +76,26 @@ const reviveOutcome = (s: string): Outcome => {
   return { ...o, spentMicro: BigInt(o.spentMicro) };
 };
 
-export class Store {
-  readonly db: DatabaseSync;
+/** The part of node:sqlite's `DatabaseSync` used here. */
+export interface SqlDb {
+  exec(sql: string): void;
+  prepare(sql: string): { get(...args: SqlValue[]): unknown; all(...args: SqlValue[]): unknown[]; run(...args: SqlValue[]): unknown };
+}
+export type SqlValue = string | number | null;
 
-  constructor(path = ":memory:") {
-    this.db = new DatabaseSync(path);
-    this.db.exec("PRAGMA journal_mode = WAL;");
+/** Opened by name at run time: the Workers runtime has no node:sqlite to import. */
+function openFile(path: string): SqlDb {
+  const { DatabaseSync } = process.getBuiltinModule("node:sqlite");
+  const db = new DatabaseSync(path);
+  db.exec("PRAGMA journal_mode = WAL;");
+  return db as unknown as SqlDb;
+}
+
+export class Store {
+  readonly db: SqlDb;
+
+  constructor(db: string | SqlDb = ":memory:") {
+    this.db = typeof db === "string" ? openFile(db) : db;
     this.db.exec(SCHEMA);
   }
 

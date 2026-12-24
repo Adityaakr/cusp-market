@@ -1,7 +1,8 @@
 # cusp-verifier
 
-The CUSP verifier runs off the Worker, on a small always-on machine (plus a rented GPU for re-execution later). It
-decides each endpoint's verification tier and score, and posts the evidence on devnet. The contract is
+The CUSP verifier decides each endpoint's verification tier and score, and posts the evidence on devnet. Admission and
+canaries run on a schedule in a Worker of their own (`worker/`). The feed recount, scores and re-execution run from the
+command line on a machine (`src/cli.ts`). The contract is
 `docs/spec.md` sections 6 and 9.
 
 | Part | Where | What it does |
@@ -10,6 +11,7 @@ decides each endpoint's verification tier and score, and posts the evidence on d
 | Admission | `src/admission/` | The published rule set a new endpoint must pass, including K2-Vendor-Verifier-style tool checks |
 | Canaries | `src/canary/` | Traffic-shaped prompts bought with ordinary API keys, the reference band, the binomial decision |
 | Recount | `src/recount/` | Pinned-tokenizer recount through `meter()`, credit notes with the gateway's rounding |
+| Schedule | `src/loop.ts`, `worker/` | Admission for every connected endpoint, retries, canaries, and the provider's status on chain |
 | Service | `src/verifier.ts`, `src/store.ts` | Bookkeeping, per-endpoint verdicts (tier, flags, incidents), feed ingestion, report posting |
 | Re-execution | `src/difr/`, `difr/` | Secret 2% sample with commit-and-reveal, the Token-DiFR re-scoring service (Python, vLLM), calibration per deployment class, the z-test |
 | Claims and usage | `src/claims/` | `cusp.json` claim evidence for `attest_model_claim`; the daily usage root of developer shares for `fund_dev_vaults` |
@@ -45,6 +47,21 @@ npx tsx src/cli.ts run --api https://<api> --keys keys.json --verifier-key verif
 `--reference` points at CUSP's own deployment of the pinned weights, on the same engine and hardware class as the
 providers it judges (E2: cross-hardware drift is the largest honest error). One-shot commands: `admission`,
 `canary`, `verdicts`, `score` (see `src/cli.ts`).
+
+### The Worker
+
+`cusp-verifier` wakes every 5 minutes, checks new endpoints against stored reference answers, and reports to `cusp-api`
+over a service binding. `GET /` on it shows the reference sets and each endpoint's admission.
+
+```
+npx tsx scripts/build-references.ts    # once per manifest, against an engine serving the pinned weights
+npx wrangler deploy                    # after cusp-api
+npx wrangler secret put VERIFIER_KEY   # 32-byte seed as hex: in cusp-api's VERIFIER_KEYS, and an attestor on chain
+npx wrangler secret put BUYER_KEYS     # JSON array of the buyer accounts' API keys
+npx tsx scripts/put-references.ts --worker https://<worker> --key verifier.json --file references.json
+```
+
+Keep reference files out of the repo: a node that had them could replay them.
 
 ## Develop
 

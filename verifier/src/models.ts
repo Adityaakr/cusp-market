@@ -9,7 +9,7 @@ import { createRequire } from "node:module";
 
 import { HubClient } from "@cusp/gateway/src/registry/hub";
 import type { ModelManifest } from "@cusp/gateway/src/registry/manifest";
-import { loadPinnedTokenizer, type PinnedTokenizer } from "@cusp/gateway/src/metering/tokenizer";
+import { loadPinnedTokenizer, type FileCache, type PinnedTokenizer } from "@cusp/gateway/src/metering/tokenizer";
 
 export interface CatalogueEntry {
   slug: string;
@@ -29,8 +29,10 @@ export class ModelRegistry {
 
   constructor(
     entries: CatalogueEntry[],
-    private readonly cacheDir: string,
+    private readonly cache: string | FileCache,
     private readonly hub: HubClient = new HubClient(),
+    /** Keep every tokenizer loaded; off where memory is short and the caller keeps the one it uses. */
+    private readonly keep = true,
   ) {
     for (const e of entries) this.byRoot.set(e.manifest.manifestRoot, e.manifest);
   }
@@ -56,7 +58,8 @@ export class ModelRegistry {
     if (!tm) return undefined;
     let t = this.tokenizers.get(tm.manifestRoot);
     if (!t) {
-      t = loadPinnedTokenizer(this.hub, tm, this.cacheDir);
+      t = loadPinnedTokenizer(this.hub, tm, this.cache);
+      if (!this.keep) return t;
       this.tokenizers.set(tm.manifestRoot, t);
       t.catch(() => this.tokenizers.delete(tm.manifestRoot));
     }

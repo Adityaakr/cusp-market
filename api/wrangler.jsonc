@@ -38,7 +38,9 @@
     "SIGNIN_ORIGINS": "https://cusp.fi,https://www.cusp.fi,https://cusp-app.08quant.workers.dev",
     "PUBLIC_API_URL": "https://api.cusp.fi",
     // Public keys allowed on /v1/verifier/* (the CUSP-run verifier; comma-separated).
-    "VERIFIER_KEYS": "65bKVE1XLKDmovuDmktJCa6HGxeK5Fs6CeBdHpc7fLTx",
+    "VERIFIER_KEYS": "65bKVE1XLKDmovuDmktJCa6HGxeK5Fs6CeBdHpc7fLTx,7DLryc5PSPoNpYweiYpeYVXfHnWqJEKY6URW9z18GBCt",
+    // The accounts it buys canaries from: left out of the organic traffic that ends a provider's probation.
+    "VERIFIER_ACCOUNTS": "8Xk6jfjZRAnw1txVJZpbPjv8LiMThYu2iwpMFpoeEYmw",
     // GET /v1/models also lists cusp/auto (the site's model count leaves it out).
     "LIST_AUTO_MODEL": "1",
     "FEE_BPS": "200",

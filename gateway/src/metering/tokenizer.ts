@@ -68,8 +68,8 @@ export class PinnedTokenizer {
       if (!manifest.chatTemplate || manifest.chatTemplate.path !== files.chatTemplatePath) throw new PinMismatchError(`${files.chatTemplatePath} is not the manifest's chat template`);
       const got = sha256(files.chatTemplate);
       if (got !== manifest.chatTemplate.sha256) throw new PinMismatchError(`${files.chatTemplatePath}: sha256 ${got} does not match the pinned ${manifest.chatTemplate.sha256}`);
-      templateText = Buffer.from(files.chatTemplate).toString("utf8");
-      if (files.chatTemplatePath.endsWith(".json")) templateText = (JSON.parse(templateText) as { chat_template: string }).chat_template;
+      const text = Buffer.from(files.chatTemplate).toString("utf8");
+      templateText = files.chatTemplatePath.endsWith(".json") ? (JSON.parse(text) as { chat_template: string }).chat_template : text;
     } else if (typeof config.chat_template === "string") {
       templateText = config.chat_template;
     } else if (Array.isArray(config.chat_template)) {
@@ -114,11 +114,22 @@ export class PinnedTokenizer {
   }
 }
 
+/** Where downloaded tokenizer files are kept, by SHA-256. What it returns is verified again. */
+export interface FileCache {
+  get(sha256: string): Uint8Array | null;
+  put(sha256: string, bytes: Uint8Array): void;
+}
+
+function dirCache(dir: string): FileCache {
+  mkdirSync(dir, { recursive: true });
+  return { get: (h) => (existsSync(join(dir, h)) ? new Uint8Array(readFileSync(join(dir, h))) : null), put: (h, b) => writeFileSync(join(dir, h), b) };
+}
+
 /**
  * Fetch a model's tokenizer files at its pinned commit through the Hub client, verify every byte against the
- * manifest, cache them under `cacheDir/<sha256>`, and build the tokenizer. A cache hit is re-verified.
+ * manifest, cache them (a directory, or any FileCache) by SHA-256, and build the tokenizer. A cache hit is re-verified.
  */
-export async function loadPinnedTokenizer(hub: HubClient, manifest: ModelManifest, cacheDir: string): Promise<PinnedTokenizer> {
+export async function loadPinnedTokenizer(hub: HubClient, manifest: ModelManifest, cacheAt: string | FileCache): Promise<PinnedTokenizer> {
   const pick = (name: string) => {
     const all = manifest.tokenizer.filter((t) => t.path === name || t.path.endsWith(`/${name}`));
     // Prefer the top-level file; fall back to a tokenizer folder (Qwen4's tokenizer-compat/).
@@ -129,16 +140,13 @@ export async function loadPinnedTokenizer(hub: HubClient, manifest: ModelManifes
   const dir = tj.path.includes("/") ? tj.path.slice(0, tj.path.lastIndexOf("/") + 1) : "";
   const tc = manifest.tokenizer.find((t) => t.path === `${dir}tokenizer_config.json`) ?? pick("tokenizer_config.json");
   if (!tc) throw new Error(`${manifest.repo} pins no tokenizer_config.json`);
-  mkdirSync(cacheDir, { recursive: true });
+  const cache = typeof cacheAt === "string" ? dirCache(cacheAt) : cacheAt;
   const get = async (f: PinnedFile) => {
-    const file = join(cacheDir, f.sha256);
-    if (existsSync(file)) {
-      const b = new Uint8Array(readFileSync(file));
-      if (sha256(b) === f.sha256) return b;
-    }
+    const kept = cache.get(f.sha256);
+    if (kept && sha256(kept) === f.sha256) return kept;
     const b = await hub.file(manifest.repo, manifest.commit, f.path);
     if (sha256(b) !== f.sha256) throw new PinMismatchError(`${manifest.repo}@${manifest.commit} ${f.path}: downloaded bytes do not match the pin`);
-    writeFileSync(file, b);
+    cache.put(f.sha256, b);
     return b;
   };
   const files: PinnedFiles = { tokenizerJsonPath: tj.path, tokenizerJson: await get(tj), tokenizerConfigPath: tc.path, tokenizerConfig: await get(tc) };

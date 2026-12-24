@@ -4,6 +4,8 @@
  *
  *   GET  /v1/verifier/feed?after=&limit=   requests to recount and score, oldest first (x-cusp-verifier)
  *   POST /v1/verifier/reports              { items: Report[] }, idempotent by item id (x-cusp-verifier)
+ *   GET  /v1/verifier/providers/:provider  the provider on chain now, its organic traffic, a blockhash (x-cusp-verifier)
+ *   POST /v1/verifier/status               { provider, tx }: relay a signed set_provider_status (x-cusp-verifier)
  *   GET  /v1/node/admission?provider=      latest admission report per model and manifest (public)
  *   GET  /v1/providers/:provider/activity  nodes, last 24 h, recent errors and earnings (public)
  *
@@ -18,6 +20,11 @@ import { nodesOf, type EndpointRow } from "../directory/endpoints";
 import { earningsOf, errorsOf, totalsOf } from "../live";
 import { ApiError, badRequest, notFound } from "../errors";
 import { readBody } from "../http";
+import { decodeProvider, providerAddress, syncRegistry, type RegistryEnv } from "../chain/registry";
+import { isPubkey } from "../auth/tokens";
+import { TIERS } from "../routing/route";
+import { fromBase64, JsonRpc } from "../payments/solana";
+import { checkStatusTx } from "./status-tx";
 import type { LedgerSnapshot } from "../payments/provider-ledger";
 
 export const VERIFIER_AUTH_DOMAIN = "cusp.verifier.v1";
@@ -113,6 +120,40 @@ export function creditable(reported: unknown, moved: string): string {
   return BigInt(reported) < BigInt(moved) ? BigInt(reported).toString() : BigInt(moved).toString();
 }
 
+/**
+ * An endpoint report sets the tier and, when it carries one, the score of the provider's rows for that manifest. House
+ * endpoints attested by their upstream keep that tier. Returns the rows changed; a report older than one already applied
+ * changes nothing.
+ */
+export async function applyEndpointReport(db: D1Database, it: Record<string, unknown>, sub: { provider: string | null; model: string | null; manifestRoot: string | null }): Promise<number> {
+  if (!sub.provider || !sub.model || !sub.manifestRoot || !(TIERS as readonly unknown[]).includes(it.tier) || it.tier === "upstream-attested") return 0;
+  const score = typeof it.scoreBps === "number" && Number.isInteger(it.scoreBps) && it.scoreBps >= 0 && it.scoreBps <= 10_000 ? it.scoreBps : null;
+  const r = await db
+    .prepare(
+      `UPDATE endpoints SET tier = ?1, score_bps = COALESCE(?2, score_bps) WHERE provider = ?3 AND model = ?4 AND manifest_root = ?5 AND tier != 'upstream-attested'
+          AND NOT EXISTS (SELECT 1 FROM verifier_reports WHERE kind = 'endpoint' AND provider = ?3 AND model = ?4 AND manifest_root = ?5 AND at > ?6)`,
+    )
+    .bind(it.tier as string, score, sub.provider, sub.model, sub.manifestRoot, it.at as number)
+    .run();
+  return r.meta.changes ? 1 : 0;
+}
+
+/** A buyer counts toward the end of probation from this much spent with the provider (verifier/src/score/window.ts DUST_MICRO). */
+const BUYER_MIN_MICRO = 100_000;
+
+/** Requests from buyers other than the verifier's own accounts and the provider, and how many buyers spent enough to count. */
+export async function organicTraffic(db: D1Database, provider: string, verifierAccounts: string[]): Promise<{ organicRequests: number; distinctBuyers: number }> {
+  const skip = [provider, ...verifierAccounts];
+  const r = await db
+    .prepare(
+      `SELECT COALESCE(SUM(n), 0) AS requests, COALESCE(SUM(CASE WHEN spent >= ${BUYER_MIN_MICRO} THEN 1 ELSE 0 END), 0) AS buyers
+         FROM (SELECT COUNT(*) AS n, SUM(CAST(billed_micro AS INTEGER)) AS spent FROM requests WHERE provider = ? AND account NOT IN (${skip.map(() => "?").join(", ")}) GROUP BY account)`,
+    )
+    .bind(provider, ...skip)
+    .first<{ requests: number; buyers: number }>();
+  return { organicRequests: r?.requests ?? 0, distinctBuyers: r?.buyers ?? 0 };
+}
+
 const DAY = 86_400_000;
 const HOUR = 3_600_000;
 const microSum = (v: unknown) => String(BigInt(Math.round(Number(v ?? 0))));
@@ -169,6 +210,7 @@ export function registerVerifierRoutes<E extends { Bindings: Env }>(app: Hono<E>
         .run();
       if (!ins.meta.changes) continue;
       accepted++;
+      if (it.kind === "endpoint") applied += await applyEndpointReport(c.env.DB, it, sub);
       // A recount that disallowed usage: give the buyer the difference back and hold it from the provider's next voucher.
       if (it.kind === "credit" && typeof it.requestId === "string") {
         const req = await c.env.DB.prepare("SELECT account, provider, billed_micro, provider_micro FROM requests WHERE id = ?").bind(it.requestId).first<{ account: string; provider: string | null; billed_micro: string; provider_micro: string }>();
@@ -188,13 +230,58 @@ export function registerVerifierRoutes<E extends { Bindings: Env }>(app: Hono<E>
     return c.json({ accepted, applied });
   });
 
+  const chain = (env: Env) => {
+    const e = env as Env & RegistryEnv;
+    if (!e.SOLANA_RPC_URL) throw new ApiError(503, "server_error", "chain_unavailable", "this gateway cannot read the chain right now");
+    return { env: e, rpc: new JsonRpc(e.SOLANA_RPC_URL, { retries: 2 }) };
+  };
+
+  app.get("/v1/verifier/providers/:provider", async (c) => {
+    await requireVerifier(c.env, c.req.raw, "");
+    const provider = c.req.param("provider");
+    if (!isPubkey(provider)) throw badRequest("invalid_provider", "provider must be a wallet address");
+    const { env, rpc } = chain(c.env);
+    const [account, { blockhash }, traffic] = await Promise.all([
+      rpc.getAccountInfo(providerAddress(provider, env.CUSP_PROGRAM_ID)),
+      rpc.getLatestBlockhash(),
+      organicTraffic(env.DB, provider, (env.VERIFIER_ACCOUNTS ?? "").split(",").map((s) => s.trim()).filter(Boolean)),
+    ]);
+    if (!account) throw notFound("provider_not_found", "no such provider on chain");
+    const p = decodeProvider(account.data);
+    return c.json({ provider, status: p.status, statusAt: p.statusAt, ...traffic, blockhash }, 200, { "cache-control": "no-store" });
+  });
+
+  // The verifier signs, the gateway only relays: it holds the RPC endpoint, and refuses anything but one
+  // set_provider_status to Probation or Active, so this route can never suspend a provider or move money.
+  app.post("/v1/verifier/status", async (c) => {
+    const raw = await readBody(c.req.raw, 10_000);
+    await requireVerifier(c.env, c.req.raw, raw);
+    const body = json<{ provider?: unknown; tx?: unknown }>(raw, {});
+    if (typeof body.provider !== "string" || !isPubkey(body.provider) || typeof body.tx !== "string") throw badRequest("invalid", "provider and tx (base64) required");
+    const { env, rpc } = chain(c.env);
+    let wire: Uint8Array;
+    let status: string;
+    try {
+      wire = fromBase64(body.tx);
+      status = checkStatusTx(wire, body.provider, env.CUSP_PROGRAM_ID);
+    } catch (e) {
+      throw badRequest("invalid_transaction", (e as Error).message);
+    }
+    const signature = await rpc.sendTransaction(wire);
+    await rpc.confirm(signature, 30_000);
+    // Read it back now, so the dashboard does not wait for the next cron.
+    await syncRegistry(env, body.provider, rpc).catch((e: unknown) => console.log(`status ${body.provider as string}: ${String(e)}`));
+    return c.json({ signature, status });
+  });
+
   app.get("/v1/node/admission", async (c) => {
     const provider = c.req.query("provider") ?? "";
     if (!provider) throw badRequest("invalid", "provider is required");
     const { results } = await c.env.DB.prepare(
       `SELECT body FROM verifier_reports v
         WHERE kind = 'admission' AND provider = ?
-          AND at = (SELECT MAX(at) FROM verifier_reports w WHERE w.kind = 'admission' AND w.provider = v.provider AND w.model IS v.model AND w.manifest_root IS v.manifest_root)
+          AND at = (SELECT MAX(at) FROM verifier_reports w WHERE w.kind = 'admission' AND w.provider = v.provider AND w.model IS v.model AND w.manifest_root IS v.manifest_root
+                       AND json_extract(w.body, '$.signer') IS json_extract(v.body, '$.signer'))
         ORDER BY model`,
     )
       .bind(provider)

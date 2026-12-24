@@ -85,6 +85,29 @@ test("recount: a Qwen3-style template with thinking off bills the empty thinking
   assert.ok(plain.recountable && plain.counted.prompt === 20, "a template without the switch is unchanged");
 });
 
+test("recount: /no_think on an engine that thinks bills the empty block it generated, once, and nothing more", () => {
+  // Measured on a live Ollama node (Qwen3-8B, 2026-12-25): 94 completion tokens billed for an 89-token answer that
+  // stopped by itself, i.e. the answer, the 4-token empty block the engine strips, and the end token.
+  const qwenLike = {
+    hasChatTemplate: true,
+    templateText: "{%- if enable_thinking is defined and enable_thinking is false %}<think>\n\n</think>\n\n{%- endif %}",
+    promptIds: (_m: unknown, extra: Record<string, unknown> = {}) => new Array(23 + (extra.enable_thinking === false ? 4 : 0)).fill(1),
+    count: (text: string) => (text.startsWith("<think>\n\n</think>\n\n") ? 4 : 0) + text.replace("<think>\n\n</think>\n\n", "").split(" ").filter(Boolean).length,
+  } as unknown as Parameters<typeof recount>[0];
+  const answer = { content: new Array(89).fill("word").join(" "), reasoning: null, tool_calls: null, finish_reason: "stop" };
+  const run = (content: string, prompt: number, completion: number, response: Parameters<typeof recount>[1]["response"] = answer) => {
+    const r = recount(qwenLike, { requestId: "n", request: { messages: [{ role: "user", content }] }, response, reported: { prompt, completion, cached: 0 }, billedMicro: 10n, offer: OFFER });
+    assert.ok(r.recountable);
+    return r;
+  };
+  assert.ok(run("hi\n\n/no_think", 23, 94).usageOk, "the block the engine generated is its usage");
+  assert.ok(run("hi\n\n/no_think", 23, 94, { ...answer, reasoning: "" }).usageOk, "an engine may send empty reasoning instead of none");
+  assert.ok(!run("hi\n\n/no_think", 23, 95).usageOk, "one token more is over");
+  assert.ok(!run("hi", 23, 94).usageOk, "without the switch nothing is allowed for");
+  assert.ok(!run("hi\n\n/no_think", 27, 94).usageOk, "a block already counted in the prompt is not counted again");
+  assert.equal(run("hi\n\n/no_think", 23, 90).counted.completion, 89, "an engine that does not bill it is counted as it is");
+});
+
 test("recount: honest usage passes; usage padded by 3% is cut back and the excess credited", () => {
   const messages = [{ role: "user", content: "the world is good" }];
   const out = stubGenerate("honest", messages, 256);

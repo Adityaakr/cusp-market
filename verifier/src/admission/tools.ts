@@ -53,6 +53,12 @@ export const TOOLS = [
   fn("create_event", "Create a calendar event.", { type: "object", properties: { title: { type: "string" }, date: { type: "string" }, attendees: { type: "array", items: { type: "string" } } }, required: ["title", "date"] }),
 ];
 
+/**
+ * Room for a model that thinks before it calls: Qwen3-8B on Ollama spends up to 443 tokens on these cases, and with 256
+ * two of the five that need a tool were cut off while thinking.
+ */
+export const TOOL_MAX_TOKENS = 1024;
+
 export interface ToolCase {
   id: string;
   /** Whether a careful model should call a tool. */

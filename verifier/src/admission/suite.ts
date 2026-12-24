@@ -16,16 +16,19 @@ import { withFixes } from "../operator";
 import type { GatewayClient, ChatResult } from "../api/client";
 import type { Check, Report } from "../api/contract";
 import { decideBand, DEFAULT_BAND } from "../canary/band";
-import { CANARY_POOL, cryptoRandom, pick } from "../canary/prompts";
+import { pick } from "../canary/prompts";
+import { assertBought } from "../canary/runner";
 import { percentile } from "../score/window";
 import { reportId, ref, type EndpointInfo, type Verifier } from "../verifier";
-import { judgeCase, judgeToolSuite, TOOL_CASES, TOOLS, type CaseResult } from "./tools";
+import { judgeCase, judgeToolSuite, TOOL_CASES, TOOL_MAX_TOKENS, TOOLS, type CaseResult } from "./tools";
 
 export interface AdmissionOptions {
   /** Canaries for the band check. */
   canaries?: number;
   /** The reference deployment, for tool-call agreement; skipped when absent. */
   referenceChat?: (body: Record<string, unknown>) => Promise<ChatResult>;
+  /** Stored tool-call results of the reference, one list per honest way of serving the weights; used instead of `referenceChat`. */
+  referenceTools?: CaseResult[][];
   /** Liveness: GET /v1/node/status?signer= on the gateway. */
   health?: (signer: string) => Promise<boolean>;
   alpha?: number;
@@ -83,16 +86,20 @@ export async function runAdmission(v: Verifier, gateway: GatewayClient, keys: st
     const cand: CaseResult[] = [];
     const refr: CaseResult[] = [];
     for (const c of TOOL_CASES) {
-      const body = { model: ep.model, messages: c.messages, tools: TOOLS, tool_choice: "auto", temperature: 0, max_tokens: 256, stream: true };
-      cand.push(judgeCase(c, await gateway.chat(key(), { ...body, provider: only })));
-      if (o.referenceChat) refr.push(judgeCase(c, await o.referenceChat(body)));
+      const body = { model: ep.model, messages: c.messages, tools: TOOLS, tool_choice: "auto", temperature: 0, max_tokens: TOOL_MAX_TOKENS, stream: true };
+      const r = await gateway.chat(key(), { ...body, provider: only });
+      assertBought(r);
+      cand.push(judgeCase(c, r));
+      if (!o.referenceTools && o.referenceChat) refr.push(judgeCase(c, await o.referenceChat(body)));
     }
-    const suite = judgeToolSuite(cand, o.referenceChat ? refr : null);
-    for (const c of suite.checks) checks.push({ ...c, name: `tools: ${c.name}` });
+    const refs = o.referenceTools?.length ? o.referenceTools : [o.referenceChat ? refr : null];
+    const suites = refs.map((r) => judgeToolSuite(cand, r));
+    for (const c of (suites.find((s) => s.checks.every((x) => x.ok)) ?? suites[0]!).checks) checks.push({ ...c, name: `tools: ${c.name}` });
   }
 
   if (ep.supports.json) {
-    const r = await gateway.chat(key(), { model: ep.model, messages: [{ role: "user", content: "Return a JSON object with keys city and country for the capital of Japan." }], response_format: { type: "json_object" }, temperature: 0, max_tokens: 200, provider: only });
+    const r = await gateway.chat(key(), { model: ep.model, messages: [{ role: "user", content: "Return a JSON object with keys city and country for the capital of Japan." }], response_format: { type: "json_object" }, temperature: 0, max_tokens: TOOL_MAX_TOKENS, provider: only });
+    assertBought(r);
     let ok = false;
     try {
       const j = JSON.parse((r.assembled.content ?? "").trim());
@@ -104,7 +111,7 @@ export async function runAdmission(v: Verifier, gateway: GatewayClient, keys: st
   }
 
   const conc = Math.max(1, Math.min(4, ep.capacity));
-  const burst = await Promise.all(Array.from({ length: conc }, () => v.canary(ep, "admission", { prompt: pick(CANARY_POOL, cryptoRandom), maxTokens: 96 })));
+  const burst = await Promise.all(Array.from({ length: conc }, () => v.canary(ep, "admission", { maxTokens: 96 })));
   const answered = burst.filter((b) => b.row.ok).length;
   const ttft = burst.map((b) => b.row.ttftMs).filter((x): x is number => x !== null);
   const tps = burst.map((b) => b.row.tps).filter((x): x is number => x !== null);

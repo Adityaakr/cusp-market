@@ -1,0 +1,20 @@
+// cusp-verifier: provider admission and canaries on a schedule (worker/index.ts, docs/spec.md section 6). Devnet.
+// Secrets (never in this file): VERIFIER_KEY, BUYER_KEYS. Deploy cusp-api first: this binds to it.
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "cusp-verifier",
+  "main": "worker/index.ts",
+  "compatibility_date": "2026-12-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "workers_dev": true,
+  "observability": { "enabled": true },
+  "durable_objects": { "bindings": [{ "name": "RUNNER", "class_name": "VerifierRunner" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["VerifierRunner"] }],
+  "services": [{ "binding": "API", "service": "cusp-api" }],
+  "triggers": { "crons": ["*/5 * * * *"] },
+  "vars": {
+    "API_URL": "https://api.cusp.fi",
+    // Canaries a day for each admitted endpoint, at random times.
+    "AUDITS_PER_DAY": "6"
+  }
+}

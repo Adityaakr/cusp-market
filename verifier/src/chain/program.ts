@@ -46,6 +46,7 @@ const pda = (seeds: (Buffer | Uint8Array)[], program = CUSP_PROGRAM_V2) => Publi
 
 export const pdas = {
   config: (p = CUSP_PROGRAM_V2) => pda([Buffer.from("config")], p),
+  provider: (authority: PublicKey, p = CUSP_PROGRAM_V2) => pda([Buffer.from("provider"), authority.toBytes()], p),
   pool: (p = CUSP_PROGRAM_V2) => pda([Buffer.from("pool")], p),
   poolVault: (p = CUSP_PROGRAM_V2) => pda([Buffer.from("pool_usdc")], p),
   model: (root: string, p = CUSP_PROGRAM_V2) => pda([Buffer.from("model"), hex32(root)], p),
@@ -85,6 +86,14 @@ export function initConfigIx(o: { authority: PublicKey; admin: PublicKey; operat
 export function setRoleIx(o: { admin: PublicKey; role: number; slot: number; key: PublicKey; program?: PublicKey }) {
   const p = o.program ?? CUSP_PROGRAM_V2;
   return new TransactionInstruction({ programId: p, keys: [meta(o.admin, true, false), meta(pdas.config(p), false, true)], data: new W().u8(o.role).u8(o.slot).key(o.key).done("set_role") });
+}
+
+/** Provider statuses an attestor can set. The verifier uses Probation and Active only; it never suspends. */
+export const ProviderStatus = { Probation: 1, Active: 2 } as const;
+
+export function setProviderStatusIx(o: { attestor: PublicKey; provider: PublicKey; status: (typeof ProviderStatus)[keyof typeof ProviderStatus]; reasonHash: string; program?: PublicKey }) {
+  const p = o.program ?? CUSP_PROGRAM_V2;
+  return new TransactionInstruction({ programId: p, keys: [meta(o.attestor, true, false), meta(pdas.config(p), false, false), meta(pdas.provider(o.provider, p), false, true)], data: new W().u8(o.status).bytes(hex32(o.reasonHash), 32).done("set_provider_status") });
 }
 
 export function anchorEpochIx(o: { poster: PublicKey; kind: number; epoch: number; root: string; leavesHash: string; uri: string; count: number; program?: PublicKey }) {

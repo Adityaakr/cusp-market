@@ -636,7 +636,8 @@ app.get("/v1/models/:author/:slug/endpoints", async (c) => {
 });
 
 app.get("/v1/providers", async (c) => {
-  const rows = await allEndpoints(c.env.DB, { includeOffline: true });
+  const [rows, onChain] = await Promise.all([allEndpoints(c.env.DB, { includeOffline: true }), c.env.DB.prepare("SELECT provider, status FROM chain_providers").all<{ provider: string; status: string }>()]);
+  const chainStatus = new Map(onChain.results.map((r) => [r.provider, r.status]));
   const by = new Map<string, EndpointRow[]>();
   for (const r of rows) by.set(r.provider, [...(by.get(r.provider) ?? []), r]);
   const data = [...by.entries()].map(([provider, all]) => [provider, withoutImpostors(all)] as const).map(([provider, rs]) => ({
@@ -644,6 +645,7 @@ app.get("/v1/providers", async (c) => {
     name: rs[0]!.name,
     operator: rs[0]!.operator,
     status: rs[0]!.status,
+    chain_status: chainStatus.get(provider) ?? null,
     nodes: new Set(rs.map((r) => r.signer)).size,
     models: [...new Set(rs.map((r) => r.model))],
     connected: rs.some((r) => r.connected && Date.now() - r.last_seen < STALE_MS),
@@ -660,8 +662,8 @@ app.get("/v1/providers/:provider", async (c) => {
   const sum = (k: "requests" | "ok" | "earned" | "completion_tokens") => hours.reduce((n, h) => n + h[k], 0);
   const stats = { requests: sum("requests"), ok: sum("ok"), earned_micro: sum("earned"), completion_tokens: sum("completion_tokens") };
   // Stake as last read from chain (chain sync); null for a provider the sync has not seen.
-  const chain = await c.env.DB.prepare("SELECT stake_micro, stake_mint FROM chain_providers WHERE provider = ?").bind(provider).first<{ stake_micro: string; stake_mint: string | null }>();
-  return c.json({ provider, name: rows[0]!.name, operator: rows[0]!.operator, status: rows[0]!.status, stake_micro: chain?.stake_micro ?? null, stake_mint: chain?.stake_mint ?? null, stake_mint_name: chain?.stake_mint ? mintName(chain.stake_mint) : null, endpoints: rows.map((r) => endpointView(r, c.env)), last_24h: stats });
+  const chain = await c.env.DB.prepare("SELECT status, stake_micro, stake_mint FROM chain_providers WHERE provider = ?").bind(provider).first<{ status: string; stake_micro: string; stake_mint: string | null }>();
+  return c.json({ provider, name: rows[0]!.name, operator: rows[0]!.operator, status: rows[0]!.status, chain_status: chain?.status ?? null, stake_micro: chain?.stake_micro ?? null, stake_mint: chain?.stake_mint ?? null, stake_mint_name: chain?.stake_mint ? mintName(chain.stake_mint) : null, endpoints: rows.map((r) => endpointView(r, c.env)), last_24h: stats });
 });
 
 app.get("/v1/generation", async (c) => {

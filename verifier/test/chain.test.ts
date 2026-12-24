@@ -4,7 +4,7 @@ import { test } from "node:test";
 import { Keypair } from "@solana/web3.js";
 
 import { decodeAnchor, decodeStats, scoreLeafFile } from "../src/chain/anchor";
-import { anchorEpochIx, AnchorKind, discriminator, postScoreIx } from "../src/chain/program";
+import { anchorEpochIx, AnchorKind, discriminator, pdas, postScoreIx, ProviderStatus, setProviderStatusIx } from "../src/chain/program";
 
 test("program v2 encoding: discriminators match the IDL; anchor and post_score data are laid out as Borsh", () => {
   // From sdk/src/program/idl/cusp.json.
@@ -22,6 +22,15 @@ test("program v2 encoding: discriminators match the IDL; anchor and post_score d
   assert.equal(p.data.length, 8 + 8 + 32 + 32 + 10 + 4 + 4 + 64);
   assert.equal(p.data.readUInt16LE(8 + 8 + 64), 9576);
   assert.equal(p.data.readUInt32LE(8 + 8 + 64 + 10 + 4), 2);
+});
+
+test("set_provider_status: the IDL's discriminator and accounts, status then reason", () => {
+  const [attestor, provider] = [Keypair.generate().publicKey, Keypair.generate().publicKey];
+  const ix = setProviderStatusIx({ attestor, provider, status: ProviderStatus.Probation, reasonHash: "ab".repeat(32) });
+  assert.deepEqual([...ix.data.subarray(0, 8)], [55, 181, 28, 62, 63, 65, 48, 141]);
+  assert.equal(ix.data.length, 41);
+  assert.equal(ix.data[8], 1);
+  assert.deepEqual(ix.keys.map((k) => [k.pubkey.toBase58(), k.isSigner, k.isWritable]), [[attestor.toBase58(), true, false], [pdas.config().toBase58(), false, false], [pdas.provider(provider).toBase58(), false, true]]);
 });
 
 test("score leaf file: canonical, independent of leaf order; account decoders read the program layout", () => {

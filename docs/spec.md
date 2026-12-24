@@ -243,6 +243,18 @@ section 8.
   token parity, tool calls (schema accuracy and trigger agreement with the reference, after Moonshot's K2 Vendor
   Verifier), JSON mode, and the declared capacity in flight.
 
+**Admission on a schedule** (`verifier/src/loop.ts`, run by the `cusp-verifier` Worker, `verifier/worker/`):
+- Every 5 minutes the verifier looks at the endpoints connected to the gateway. It runs admission once per provider,
+  node key and manifest, for manifests it holds reference answers for. Other manifests wait until theirs are made.
+- The references are greedy answers generated once from the pinned weights, with thinking on and off. A canary is
+  judged against the nearer of the two. They are kept private, because a node could replay them.
+- A failed admission is reported and tried again after 1 hour, doubling up to 24 hours, or as soon as the node has
+  been offline and returns. A run the verifier could not buy (HTTP 401, 402, 403, 429) or finish is not reported.
+- When every connected model of a Registered provider has passed, the verifier, an attestor of the program, signs
+  `set_provider_status` to Probation. `reason_hash` is the sha256 of the passing report's JSON.
+- It signs the move to Active when section 9's probation rule is met and no endpoint is flagged. It never suspends.
+- An admitted endpoint then gets about 6 canaries a day at random times, ten times as many while it is suspect.
+
 **Re-execution** (`verifier/src/difr/`, `verifier/difr/`):
 - The sample is secret but checkable. Day `e`'s secret is `HMAC-SHA256(master, "cusp.difr.sample.v1" ‖ e u64 LE)`.
   A request is in the sample when the first 53 bits of `HMAC-SHA256(secret, requestId)`, read as a fraction, are
@@ -289,6 +301,12 @@ accepts keys in `VERIFIER_KEYS`, at most 120 s of skew, and each nonce once.
 |---|---|---|
 | `GET /v1/verifier/feed?after=&limit=` | `{ records: FeedRecord[], next }` | Oldest first. A record has the request id, time, `buyer` (sha256 of the account), provider, signer, model, manifest, status (`ok`, `empty`, `error`, `timeout`, `rate_limited`, `receipt_fault`), `belowCapacity` for failures, billed micro-USDC, offer terms with fee bps, the hashed request fields, the assembled response, the receipt and the countersignature |
 | `POST /v1/verifier/reports` | `{ items: Report[] }` → `{ accepted }` | Idempotent by item `id`. Kinds: `admission` (served by `GET /v1/node/admission`), `sample` (publish the commitment, and later the secret, on the status page), `usage` (the day's usage root and leaves, for `anchor_epoch` kind Usage and `fund_dev_vaults`), `score` (one leaf of the day's tree with its proof and gate: the leaderboard, and `GET /v1/scores/{epoch}/{hash}.json` for the 8004 mirror), `credit` (give `buyerMicro` back to the buyer and hold `providerMicro` back from the next leg-2 voucher), `endpoint` (tier, coverage, flags, score: write to `endpoints`), `incident`, `audit` (per request, served in `/v1/generation`'s `audit`) |
+
+| `GET /v1/verifier/providers/:provider` | `{ provider, status, statusAt, organicRequests, distinctBuyers, blockhash }` | Status read from the chain now. Traffic leaves out the provider itself and the accounts in `VERIFIER_ACCOUNTS`; a buyer counts from 100,000 micro-USDC spent |
+| `POST /v1/verifier/status` | `{ provider, tx }` → `{ signature, status }` | Relays a signed transaction holding exactly one `set_provider_status` for that provider, to Probation or Active, and nothing else |
+
+`chain_status` in `GET /v1/providers`, `/v1/providers/:provider` and `/v1/providers/:provider/live` is the status on
+chain. `status` there says `probation` for Registered and Probation alike, because both are routed the same way.
 
 Every failed check in an admission report carries `fix`, the operator's next step. An endpoint report carries
 `fixes` for each flag. The node (`cusp-node status`) and the provider dashboard show both as they are

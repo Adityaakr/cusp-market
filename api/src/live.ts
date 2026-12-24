@@ -148,6 +148,7 @@ export function registerLiveRoutes<E extends { Bindings: Env }>(app: Hono<E>): v
       rev,
       registered: !!chain,
       status: nodes[0]?.status ?? (chain ? (chain.status as string) : null),
+      chain_status: (chain?.status as string | undefined) ?? null,
       nodes,
       last_request_at: (last?.created_at as number | undefined) ?? null,
       admission_at: (admission?.at as number | undefined) ?? null,

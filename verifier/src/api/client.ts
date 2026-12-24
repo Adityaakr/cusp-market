@@ -36,14 +36,28 @@ export interface ChatResult {
   tps: number | null;
 }
 
-export async function chatCompletion(url: string, headers: Record<string, string>, body: Record<string, unknown>, timeoutMs = 300_000): Promise<ChatResult> {
+export type Fetcher = (url: string, init?: RequestInit) => Promise<Response>;
+
+/** What `GET /v1/verifier/providers/:provider` says: the provider on chain now, and its organic traffic so far. */
+export interface ProviderStanding {
+  provider: string;
+  status: "registered" | "probation" | "active" | "suspended" | "exiting";
+  /** When the current status was set, unix ms. */
+  statusAt: number;
+  organicRequests: number;
+  /** Buyers above the dust line, without the verifier's own accounts and the provider itself. */
+  distinctBuyers: number;
+  blockhash: string;
+}
+
+export async function chatCompletion(url: string, headers: Record<string, string>, body: Record<string, unknown>, timeoutMs = 300_000, fetcher: Fetcher = fetch): Promise<ChatResult> {
   const started = Date.now();
   const asm = new Assembler();
   const stream = body.stream === true;
   const ac = new AbortController();
   const timer = setTimeout(() => ac.abort(), timeoutMs);
   try {
-    const res = await fetch(url, { method: "POST", headers: { "content-type": "application/json", ...headers }, body: JSON.stringify(stream ? { ...body, stream_options: { include_usage: true } } : body), signal: ac.signal });
+    const res = await fetcher(url, { method: "POST", headers: { "content-type": "application/json", ...headers }, body: JSON.stringify(stream ? { ...body, stream_options: { include_usage: true } } : body), signal: ac.signal });
     const hdrs: Record<string, string> = {};
     res.headers.forEach((v, k) => (hdrs[k] = v));
     if (!res.ok || !res.body) {
@@ -86,6 +100,8 @@ export class GatewayClient {
   constructor(
     readonly baseUrl: string,
     private readonly verifierKey?: Ed25519Seed,
+    /** How requests are sent: a Worker's service binding, or the global fetch. */
+    private readonly fetcher: Fetcher = (url, init) => fetch(url, init),
   ) {}
 
   private url(path: string) {
@@ -94,11 +110,11 @@ export class GatewayClient {
 
   /** A request bought like any buyer's, with an ordinary API key. */
   chat(apiKey: string, body: Record<string, unknown>, timeoutMs?: number): Promise<ChatResult> {
-    return chatCompletion(this.url("/v1/chat/completions"), { authorization: `Bearer ${apiKey}` }, body, timeoutMs);
+    return chatCompletion(this.url("/v1/chat/completions"), { authorization: `Bearer ${apiKey}` }, body, timeoutMs, this.fetcher);
   }
 
   async getJson<T>(path: string): Promise<T> {
-    const r = await fetch(this.url(path));
+    const r = await this.fetcher(this.url(path));
     if (!r.ok) throw new Error(`GET ${path}: HTTP ${r.status} ${(await r.text()).slice(0, 200)}`);
     return (await r.json()) as T;
   }
@@ -110,7 +126,7 @@ export class GatewayClient {
 
   async feed(after: string, limit = 500): Promise<FeedPage> {
     const p = `/v1/verifier/feed?after=${encodeURIComponent(after)}&limit=${limit}`;
-    const r = await fetch(this.url(p), { headers: this.signed("GET", p) });
+    const r = await this.fetcher(this.url(p), { headers: this.signed("GET", p) });
     if (!r.ok) throw new Error(`feed: HTTP ${r.status} ${(await r.text()).slice(0, 200)}`);
     return (await r.json()) as FeedPage;
   }
@@ -118,9 +134,25 @@ export class GatewayClient {
   async postReports(items: Report[]): Promise<{ accepted: number }> {
     const p = "/v1/verifier/reports";
     const body = JSON.stringify({ items });
-    const r = await fetch(this.url(p), { method: "POST", headers: this.signed("POST", p, body), body });
+    const r = await this.fetcher(this.url(p), { method: "POST", headers: this.signed("POST", p, body), body });
     if (!r.ok) throw new Error(`reports: HTTP ${r.status} ${(await r.text()).slice(0, 200)}`);
     return (await r.json()) as { accepted: number };
+  }
+
+  async standing(provider: string): Promise<ProviderStanding> {
+    const p = `/v1/verifier/providers/${provider}`;
+    const r = await this.fetcher(this.url(p), { headers: this.signed("GET", p) });
+    if (!r.ok) throw new Error(`standing: HTTP ${r.status} ${(await r.text()).slice(0, 200)}`);
+    return (await r.json()) as ProviderStanding;
+  }
+
+  /** Send a signed `set_provider_status` transaction through the gateway, which confirms it and re-reads the provider. */
+  async sendStatus(provider: string, txBase64: string): Promise<{ signature: string; status: string }> {
+    const p = "/v1/verifier/status";
+    const body = JSON.stringify({ provider, tx: txBase64 });
+    const r = await this.fetcher(this.url(p), { method: "POST", headers: this.signed("POST", p, body), body });
+    if (!r.ok) throw new Error(`status: HTTP ${r.status} ${(await r.text()).slice(0, 300)}`);
+    return (await r.json()) as { signature: string; status: string };
   }
 }
 

@@ -76,7 +76,7 @@ class Reader {
 
 const hex = (b: Uint8Array) => Array.from(b, (x) => x.toString(16).padStart(2, "0")).join("");
 
-export function decodeProvider(data: Uint8Array): { authority: string; name: string; status: ChainStatus; stakeMicro: string; stakeVault: string } {
+export function decodeProvider(data: Uint8Array): { authority: string; name: string; status: ChainStatus; statusAt: number; stakeMicro: string; stakeVault: string } {
   const r = new Reader(data);
   const authority = r.pubkey();
   const name = r.str();
@@ -85,9 +85,9 @@ export function decodeProvider(data: Uint8Array): { authority: string; name: str
   const status = CHAIN_STATUS[r.u8()];
   if (!status) throw new Error("unknown provider status");
   r.bytes(32); // status_reason
-  r.bytes(8); // status_at
+  const statusAt = Number(r.u64()) * 1000;
   const stakeVault = r.pubkey();
-  return { authority, name, status, stakeMicro: r.u64().toString(), stakeVault };
+  return { authority, name, status, statusAt, stakeMicro: r.u64().toString(), stakeVault };
 }
 
 export function decodeReceiptKey(data: Uint8Array): { provider: string; key: string } {
@@ -110,6 +110,8 @@ export function decodeOffer(data: Uint8Array): { provider: string; manifestRoot:
   const active = r.u8() === 1;
   return { provider, manifestRoot, priceIn, priceOut, priceCached, quantization, version, active };
 }
+
+export const providerAddress = (authority: string, programId = CUSP_V2_PROGRAM): string => findProgramAddress([new TextEncoder().encode("provider"), pubkeyBytes(authority)], programId)[0];
 
 /** The catalogue model a manifest root belongs to, if CUSP accepts that manifest. */
 function modelOfRoot(root: string): string | undefined {

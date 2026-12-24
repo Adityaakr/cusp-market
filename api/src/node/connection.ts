@@ -548,8 +548,8 @@ export class ProviderConnection extends DurableObject<Env> {
     const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) && v >= 0 ? Math.floor(v) : null);
     const stmts: D1PreparedStatement[] = [
       // Every row of this key follows the node, also when it moved to another provider (cusp-node login). A row keeps its
-      // faults and score but never the standing it had under the old provider, which would vouch for this key here.
-      this.env.DB.prepare("UPDATE endpoints SET connected = 0, routable = 0, provider = ?2, name = ?3, operator = ?4, status = ?5 WHERE signer = ?1").bind(a.signer, a.provider, reg.name, reg.operator, reg.status),
+      // faults and score but never the standing or the tier it had under the old provider, which would vouch for this key here.
+      this.env.DB.prepare("UPDATE endpoints SET connected = 0, routable = 0, provider = ?2, name = ?3, operator = ?4, status = ?5, tier = CASE WHEN provider = ?2 THEN tier ELSE 'signed' END WHERE signer = ?1").bind(a.signer, a.provider, reg.name, reg.operator, reg.status),
     ];
     const listed: NodeModel[] = phase === "loading" && Array.isArray(load?.pending) ? load.pending : a.node.models;
     for (const m of listed) {
@@ -568,7 +568,7 @@ export class ProviderConnection extends DurableObject<Env> {
         this.env.DB.prepare(
           `INSERT INTO endpoints (signer, model, provider, name, operator, manifest_root, quantization, context_length, max_output, supports, price_in, price_out, price_cached, offer_version, status, routable, reason, capacity, inflight, connected, last_seen, engine, gpu_class, phase, phase_since, cold_start_ms)
            VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, 0, 1, ?19, ?20, ?21, ?22, ?23, ?24)
-           ON CONFLICT (signer, model) DO UPDATE SET provider = ?3, name = ?4, operator = ?5, manifest_root = ?6, quantization = ?7, context_length = ?8, max_output = ?9, supports = ?10,
+           ON CONFLICT (signer, model) DO UPDATE SET tier = CASE WHEN manifest_root = ?6 THEN tier ELSE 'signed' END, provider = ?3, name = ?4, operator = ?5, manifest_root = ?6, quantization = ?7, context_length = ?8, max_output = ?9, supports = ?10,
              price_in = ?11, price_out = ?12, price_cached = ?13, offer_version = ?14, status = ?15, routable = ?16, reason = ?17, capacity = ?18, connected = 1, last_seen = ?19, engine = ?20, gpu_class = ?21, phase = ?22, phase_since = ?23, cold_start_ms = COALESCE(?24, cold_start_ms)`,
         ).bind(
           a.signer,
