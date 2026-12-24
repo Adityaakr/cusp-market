@@ -1,5 +1,5 @@
 // cusp-api: the CUSP gateway Worker (docs/spec.md section 10). Free plan: Durable Objects on SQLite, D1, cron.
-// Secrets (never in this file): GATEWAY_KEY, SESSION_SECRET, ADMIN_TOKEN, HOUSE_PROVIDERS. Locally, put them in api/.dev.vars.
+// Secrets (never in this file): GATEWAY_KEY, SESSION_SECRET, ADMIN_TOKEN, HOUSE_PROVIDERS, HOUSE_AI_KEY. Locally, put them in api/.dev.vars.
 {
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "cusp-api",
@@ -15,6 +15,7 @@
   },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["ProviderConnection", "AccountLedger"] }],
   "d1_databases": [{ "binding": "DB", "database_name": "cusp-api", "database_id": "2ef68e81-db1b-4052-9629-b7d18bea951c", "migrations_dir": "migrations" }],
+  "ai": { "binding": "AI" },
   "ratelimits": [{ "name": "RATE_LIMITER", "namespace_id": "1001", "simple": { "limit": 120, "period": 60 } }],
   "triggers": { "crons": ["*/5 * * * *"] },
   "vars": {

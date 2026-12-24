@@ -7,14 +7,15 @@
  * request.
  */
 import { DurableObject } from "cloudflare:workers";
-import { verifyHello, parseFrame, type DoneFrame, type ErrorFrame, type GatewayToNodeFrame, type HelloFrame, type NodeModel, type NodeToGatewayFrame, type ProviderStatus } from "@cusp/sdk/node-protocol";
-import { countersign, publicKeyOf, receiptV1Hash, requestHashV1, responseHashV1, verifyReceiptV1, type Countersignature, type HashedRequest, type SignedReceiptV1 } from "@cusp/sdk/receipt-v1";
+import { verifyHello, parseFrame, type DoneFrame, type ErrorFrame, type GatewayToNodeFrame, type HelloFrame, type NodeInfo, type NodeModel, type NodeToGatewayFrame, type ProviderStatus, type RequestFrame } from "@cusp/sdk/node-protocol";
+import { countersign, publicKeyOf, randomNonceHex, receiptV1Hash, requestHashV1, responseHashV1, signReceiptV1, verifyReceiptV1, type Countersignature, type HashedRequest, type ReceiptV1, type SignedReceiptV1 } from "@cusp/sdk/receipt-v1";
 
 import { acceptedManifest, findModel } from "../catalog/models";
 import { StreamAssembler } from "../chat/assemble";
 import { fees as feesOf, hexSeed, houseProviders, type Env } from "../env";
 import type { Hold } from "../payments/types";
-import { buyerCost, providerCost, type OfferPrice } from "../pricing";
+import { builtinNode, normalizeEvent, sseEvents, upstreamBody, WORKERS_AI_MODELS, WORKERS_AI_UPSTREAM, type BuiltinNode } from "../house/workers-ai";
+import { buyerCost, estimatePromptTokens, providerCost, type OfferPrice } from "../pricing";
 
 const HELLO_TIMEOUT_MS = 5_000;
 const HEARTBEAT_MS = 20_000;
@@ -32,6 +33,14 @@ export interface Attachment {
   operator?: "cusp" | "independent";
   node?: HelloFrame["node"];
   sessionId?: string;
+}
+
+/** The node behind this object: a dialled-in WebSocket, or the built-in Workers AI house node. */
+interface Link {
+  provider: string;
+  signer: string;
+  node: NodeInfo;
+  send: (f: GatewayToNodeFrame) => void;
 }
 
 export interface ServeInput {
@@ -99,8 +108,10 @@ export class ProviderConnection extends DurableObject<Env> {
   async fetch(request: Request): Promise<Response> {
     const url = new URL(request.url);
     if (url.pathname === "/connect") return this.acceptNode(request, url);
+    if (url.searchParams.get("signer")) this.signerHint = url.searchParams.get("signer");
     if (url.pathname === "/serve" && request.method === "POST") return this.serve((await request.json()) as ServeInput);
     if (url.pathname === "/info") return Response.json(this.info());
+    if (url.pathname === "/builtin") return this.publishBuiltin();
     return new Response("not found", { status: 404 });
   }
 
@@ -112,10 +123,102 @@ export class ProviderConnection extends DurableObject<Env> {
     return null;
   }
 
-  private info(): Record<string, unknown> {
+  /** This object's name (the node's signer), passed by the Worker; needed for the built-in node, which has no socket. */
+  private signerHint: string | null = null;
+  private builtinAborts = new Map<string, AbortController>();
+
+  private link(): Link | null {
     const ws = this.socket();
     const a = ws ? (ws.deserializeAttachment() as Attachment) : null;
-    return { connected: !!ws, provider: a?.provider ?? null, signer: a?.signer ?? null, status: a?.status ?? null, inflight: this.pending.size, node: a?.node ?? null };
+    if (ws && a?.provider && a.signer && a.node) return { provider: a.provider, signer: a.signer, node: a.node, send: (f) => this.send(ws, f) };
+    const b = this.signerHint ? builtinNode(this.env, this.signerHint) : null;
+    if (b) return { provider: b.provider, signer: b.signer, node: b.node, send: (f) => this.builtinSend(b, f) };
+    return null;
+  }
+
+  private info(): Record<string, unknown> {
+    const l = this.link();
+    const a = this.socket()?.deserializeAttachment() as Attachment | undefined;
+    return { connected: !!l, builtin: !!l && !a, provider: l?.provider ?? null, signer: l?.signer ?? null, status: a?.status ?? (l ? this.registration(l.provider, l.signer).status : null), inflight: this.pending.size, node: l?.node ?? null };
+  }
+
+  private async publishBuiltin(): Promise<Response> {
+    const b = builtinNode(this.env, this.signerHint ?? undefined);
+    if (!b) return Response.json({ published: false, reason: "Workers AI house node not configured" }, { status: 404 });
+    await this.publish(b, false);
+    return Response.json({ published: true, signer: b.signer, models: b.node.models.map((m) => m.id) });
+  }
+
+  private builtinSend(b: BuiltinNode, f: GatewayToNodeFrame): void {
+    if (f.t === "req") void this.runBuiltin(b, f);
+    else if (f.t === "cancel") this.builtinAborts.get(f.id)?.abort();
+  }
+
+  /** Serve one request through Workers AI, then sign a receipt for exactly what was streamed, as an outside node would. */
+  private async runBuiltin(b: BuiltinNode, f: RequestFrame): Promise<void> {
+    const m = WORKERS_AI_MODELS[String(f.body.model)];
+    if (!m || !this.env.AI) return this.onError({ t: "error", id: f.id, status: 503, code: "model_not_served", message: "not served by the Workers AI house node", retryable: true });
+    const ac = new AbortController();
+    this.builtinAborts.set(f.id, ac);
+    const started = Date.now();
+    let ttft = 0;
+    const asm = new StreamAssembler();
+    const relay = (chunks: Record<string, unknown>[]) => {
+      if (!chunks.length) return;
+      for (const c of chunks) if (asm.push(c) && !ttft) ttft = Date.now() - started;
+      this.onChunks(f.id, chunks.map((c) => JSON.stringify(c)));
+    };
+    try {
+      const out = (await this.env.AI.run(m.upstream as never, upstreamBody(m, f.body) as never, { signal: ac.signal } as never)) as unknown;
+      if (!(out instanceof ReadableStream)) throw new Error("Workers AI returned no stream");
+      for await (const ev of sseEvents(out as ReadableStream<Uint8Array>)) {
+        if (ac.signal.aborted) throw new Error("cancelled");
+        relay(normalizeEvent(ev));
+      }
+      const maxTokens = Number(f.body.max_tokens ?? m.maxOutput);
+      if (!asm.usage) {
+        // The upstream reported no usage: count the visible tokens the same way the gateway estimates prompts (test tokens only).
+        const text = (asm.assembled().content ?? "") + (asm.assembled().reasoning ?? "");
+        const completion = Math.max(1, Math.ceil(text.length / 4));
+        relay([{ choices: [], usage: { prompt_tokens: estimatePromptTokens(f.body.messages as never, (f.body.tools as never) ?? null), completion_tokens: completion, total_tokens: 0 } }]);
+      }
+      if (!asm.finishReason) relay([{ choices: [{ index: 0, delta: {}, finish_reason: (asm.usage?.completion_tokens ?? 0) >= maxTokens ? "length" : "stop" }] }]);
+      const u = asm.usage ?? {};
+      const body = f.body as Record<string, unknown>;
+      const receipt: ReceiptV1 = {
+        v: 1,
+        requestId: f.id,
+        provider: b.provider,
+        signer: b.signer,
+        model: String(body.model),
+        manifestRoot: m.manifestRoot,
+        quantization: m.quantization,
+        kvCacheDtype: null,
+        engine: "workers-ai",
+        engineVersion: null,
+        gpuClass: null,
+        servedVia: "upstream",
+        upstream: WORKERS_AI_UPSTREAM,
+        sampling: { temperature: (body.temperature as number) ?? null, top_p: (body.top_p as number) ?? null, top_k: (body.top_k as number) ?? null, max_tokens: (body.max_tokens as number) ?? null, seed: (body.seed as number) ?? null },
+        requestHash: requestHashV1(body as never),
+        responseHash: responseHashV1(asm.assembled()),
+        promptTokens: u.prompt_tokens ?? 0,
+        completionTokens: u.completion_tokens ?? 0,
+        cachedTokens: u.prompt_tokens_details?.cached_tokens ?? 0,
+        reasoningTokens: u.completion_tokens_details?.reasoning_tokens ?? 0,
+        finishReason: asm.finishReason,
+        ttftMs: ttft,
+        latencyMs: Date.now() - started,
+        servedAt: Date.now(),
+        offerVersion: f.offerVersion,
+        nonce: randomNonceHex(),
+      };
+      this.onDone({ t: "done", id: f.id, receipt: signReceiptV1(b.key, receipt) });
+    } catch (e) {
+      this.onError({ t: "error", id: f.id, status: 502, code: ac.signal.aborted ? "cancelled" : "upstream_error", message: String((e as Error).message ?? e).slice(0, 300), retryable: asm.chunks === 0 });
+    } finally {
+      this.builtinAborts.delete(f.id);
+    }
   }
 
   private acceptNode(request: Request, url: URL): Response {
@@ -163,8 +266,9 @@ export class ProviderConnection extends DurableObject<Env> {
         return this.heartbeat(a);
       case "status":
         if (f.models) {
-          ws.serializeAttachment({ ...a, node: { ...a.node!, models: f.models, capacity: f.capacity } });
-          await this.publish(ws.deserializeAttachment() as Attachment, true);
+          const node = { ...a.node!, models: f.models, capacity: f.capacity };
+          ws.serializeAttachment({ ...a, node });
+          if (a.provider && a.signer) await this.publish({ provider: a.provider, signer: a.signer, node }, true);
         }
         return;
       default:
@@ -204,7 +308,7 @@ export class ProviderConnection extends DurableObject<Env> {
     const next: Attachment = { ...a, phase: "ready", provider: h.provider, signer: h.signer, status: reg.status, name: reg.name, operator: reg.operator, node: h.node, sessionId };
     ws.serializeAttachment(next);
     this.send(ws, { t: "welcome", sessionId, status: reg.status, heartbeatMs: HEARTBEAT_MS, gateway: publicKeyOf(hexSeed(this.env.GATEWAY_KEY)) });
-    await this.publish(next, false);
+    await this.publish({ provider: h.provider, signer: h.signer, node: h.node }, false);
   }
 
   /** Who this node is, until the program's Provider and ReceiptKey accounts are synced: house providers from config, everyone else unregistered. */
@@ -215,8 +319,7 @@ export class ProviderConnection extends DurableObject<Env> {
   }
 
   /** Write this node's models to the directory: routable when the manifest is accepted and an offer exists. */
-  private async publish(a: Attachment, statusOnly: boolean): Promise<void> {
-    if (!a.provider || !a.signer || !a.node) return;
+  private async publish(a: { provider: string; signer: string; node: NodeInfo }, statusOnly: boolean): Promise<void> {
     const reg = this.registration(a.provider, a.signer);
     const now = Date.now();
     const stmts: D1PreparedStatement[] = [];
@@ -265,13 +368,12 @@ export class ProviderConnection extends DurableObject<Env> {
   }
 
   private async serve(input: ServeInput): Promise<Response> {
-    const ws = this.socket();
-    const a = ws ? (ws.deserializeAttachment() as Attachment) : null;
+    const l = this.link();
     const retry = (status: number, code: string, message: string) =>
       new Response(JSON.stringify({ error: { message, type: "provider_error", code } }), { status, headers: { "content-type": "application/json", "x-cusp-retryable": "1" } });
-    if (!ws || !a?.node) return retry(503, "node_offline", "the provider node is not connected");
-    if (this.pending.size >= Math.max(1, a.node.capacity)) return retry(503, "node_busy", "the provider node is at capacity");
-    const nodeModel = a.node.models.find((m) => findModel(m.id)?.id === input.model);
+    if (!l) return retry(503, "node_offline", "the provider node is not connected");
+    if (this.pending.size >= Math.max(1, l.node.capacity)) return retry(503, "node_busy", "the provider node is at capacity");
+    const nodeModel = l.node.models.find((m) => findModel(m.id)?.id === input.model);
     if (!nodeModel) return retry(503, "model_gone", "the provider node no longer serves this model");
 
     const first = deferred<"chunks" | "done" | "error">();
@@ -290,7 +392,7 @@ export class ProviderConnection extends DurableObject<Env> {
       timer: setTimeout(() => this.onError({ t: "error", id: input.requestId, status: 504, code: "deadline", message: "the provider did not finish in time", retryable: false }), input.deadlineMs),
     };
     this.pending.set(input.requestId, p);
-    this.send(ws, { t: "req", id: input.requestId, body: { ...input.forward, model: nodeModel.id }, deadlineMs: input.deadlineMs, offerVersion: input.offer.version });
+    l.send({ t: "req", id: input.requestId, body: { ...input.forward, model: nodeModel.id }, deadlineMs: input.deadlineMs, offerVersion: input.offer.version });
 
     const firstKind = await first.promise;
     if (firstKind === "error" && p.assembler.chunks === 0) {
@@ -316,8 +418,7 @@ export class ProviderConnection extends DurableObject<Env> {
   }
 
   private metaHeaders(meta: CuspMeta | null, input?: ServeInput): Record<string, string> {
-    const a = this.socket()?.deserializeAttachment() as Attachment | undefined;
-    const h: Record<string, string> = { "cusp-request-id": meta?.requestId ?? input?.requestId ?? "", "cusp-provider": a?.provider ?? "", "cusp-model": meta?.model ?? input?.model ?? "" };
+    const h: Record<string, string> = { "cusp-request-id": meta?.requestId ?? input?.requestId ?? "", "cusp-provider": this.link()?.provider ?? "", "cusp-model": meta?.model ?? input?.model ?? "" };
     if (meta) {
       h["cusp-manifest-root"] = meta.manifestRoot;
       h["cusp-tier"] = meta.tier;
@@ -340,8 +441,8 @@ export class ProviderConnection extends DurableObject<Env> {
   }
 
   private clientGone(p: Pending): void {
-    const ws = this.socket();
-    if (ws && this.pending.has(p.input.requestId)) this.send(ws, { t: "cancel", id: p.input.requestId });
+    const l = this.link();
+    if (l && this.pending.has(p.input.requestId)) l.send({ t: "cancel", id: p.input.requestId });
   }
 
   private onChunks(id: string, data: string[]): void {
@@ -390,11 +491,10 @@ export class ProviderConnection extends DurableObject<Env> {
     if (!this.pending.has(p.input.requestId)) return;
     this.pending.delete(p.input.requestId);
     clearTimeout(p.timer);
-    const ws = this.socket();
-    const a = ws?.deserializeAttachment() as Attachment | undefined;
+    const a = this.link();
     const input = p.input;
     const ledger = this.env.LEDGER.get(this.env.LEDGER.idFromName(input.account));
-    const nodeModel = a?.node?.models.find((m) => findModel(m.id)?.id === input.model);
+    const nodeModel = a?.node.models.find((m) => findModel(m.id)?.id === input.model);
     const usage = p.assembler.usage;
 
     let checks: CuspMeta["checks"] = [];
@@ -520,8 +620,8 @@ export class ProviderConnection extends DurableObject<Env> {
       const s = [...xs].sort((x, y) => x - y);
       return s.length ? s[Math.floor(s.length / 2)]! : null;
     };
-    const a = this.socket()?.deserializeAttachment() as Attachment | undefined;
-    if (!a?.signer) return;
+    const a = this.link();
+    if (!a) return;
     await this.env.DB.prepare("UPDATE endpoints SET ttft_p50_ms = ?, tps_p50 = ?, last_seen = ? WHERE signer = ?").bind(median(this.stats.ttft), median(this.stats.tps), now, a.signer).run();
   }
 }

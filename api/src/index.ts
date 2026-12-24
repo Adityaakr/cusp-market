@@ -13,6 +13,7 @@ import { CATALOG, findModel } from "./catalog/models";
 import { prepareChat, MAX_BODY_BYTES } from "./chat/prepare";
 import { allEndpoints, liveEndpoints, toEndpoint, STALE_MS, type EndpointRow } from "./directory/endpoints";
 import { fees as feesOf, houseProviders, type Env } from "./env";
+import { builtinNode } from "./house/workers-ai";
 import { ApiError, badRequest, errorResponse, noProvider, notFound, paymentRequired, rateLimited, unauthorized } from "./errors";
 import { randomU32, ulid } from "./ids";
 import type { ServeInput } from "./node/connection";
@@ -321,7 +322,7 @@ app.post("/v1/chat/completions", async (c) => {
       deadlineMs: 300_000,
     };
     const stub = c.env.PROVIDERS.get(c.env.PROVIDERS.idFromName(e.signer));
-    const res = await stub.fetch("https://provider/serve", { method: "POST", body: JSON.stringify(input), headers: { "content-type": "application/json" } });
+    const res = await stub.fetch(`https://provider/serve?signer=${e.signer}`, { method: "POST", body: JSON.stringify(input), headers: { "content-type": "application/json" } });
     if (res.status >= 500 && res.headers.get("x-cusp-retryable") === "1") {
       last = res;
       continue;
@@ -393,6 +394,18 @@ app.post("/v1/admin/credits", async (c) => {
   return c.json(await ledger(c.env, body.account).addCredits(body.account, body.micro));
 });
 
+/** Publish the built-in Workers AI house node's endpoints now (the cron does it every 5 minutes). */
+app.post("/v1/admin/house/publish", async (c) => {
+  if (!c.env.ADMIN_TOKEN || c.req.header("authorization") !== `Bearer ${c.env.ADMIN_TOKEN}`) throw unauthorized("admin only");
+  return publishHouse(c.env);
+});
+
+async function publishHouse(env: Env): Promise<Response> {
+  const b = builtinNode(env);
+  if (!b) return Response.json({ published: false, reason: "Workers AI house node not configured" });
+  return env.PROVIDERS.get(env.PROVIDERS.idFromName(b.signer)).fetch(`https://provider/builtin?signer=${b.signer}`);
+}
+
 app.notFound((c) => errorResponse(notFound("route_not_found", `no route ${c.req.method} ${new URL(c.req.url).pathname}`)));
 
 export default {
@@ -400,5 +413,7 @@ export default {
   async scheduled(_event: ScheduledController, env: Env): Promise<void> {
     // Nodes whose object died without a close frame: mark them offline so the directory stays honest.
     await env.DB.prepare("UPDATE endpoints SET connected = 0 WHERE connected = 1 AND last_seen < ?").bind(Date.now() - 15 * 60_000).run();
+    // The built-in house node has no socket to keep its rows fresh; refresh them here.
+    await publishHouse(env);
   },
 } satisfies ExportedHandler<Env>;
