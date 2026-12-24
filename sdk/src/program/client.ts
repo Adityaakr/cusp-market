@@ -747,10 +747,7 @@ export class CuspProgramClient {
     return { address, manifestRoot: hex(v.manifestRoot), vault: v.vault, accrued, withdrawn, swept, balance: accrued - withdrawn - swept, lastFundedEpoch: big(v.lastFundedEpoch) };
   }
 
-  async fetchStats(authority: PublicKey, root: Root): Promise<StatsView | null> {
-    const address = this.pdas.stats(authority, root);
-    const s = await this.program.account.providerModelStats.fetchNullable(address);
-    if (!s) return null;
+  private statsView(address: PublicKey, s: Awaited<ReturnType<Program<Cusp>["account"]["providerModelStats"]["fetch"]>>): StatsView {
     return {
       address,
       provider: s.provider,
@@ -764,6 +761,22 @@ export class CuspProgramClient {
       epoch: big(s.epoch),
       lastFaultEpoch: big(s.lastFaultEpoch),
     };
+  }
+
+  async fetchStats(authority: PublicKey, root: Root): Promise<StatsView | null> {
+    const address = this.pdas.stats(authority, root);
+    const s = await this.program.account.providerModelStats.fetchNullable(address);
+    return s ? this.statsView(address, s) : null;
+  }
+
+  /**
+   * Posted scores, best first: every provider's latest score for one model build (a leaderboard), or every stats
+   * account when `root` is omitted. Ties go to the larger effective sample.
+   */
+  async listStats(root?: Root): Promise<StatsView[]> {
+    const filters = root ? [{ memcmp: { offset: 8 + 32, bytes: new PublicKey(rootBytes(root)).toBase58() } }] : [];
+    const all = (await this.program.account.providerModelStats.all(filters)).map((x) => this.statsView(x.publicKey, x.account));
+    return all.sort((a, b) => b.scoreBps - a.scoreBps || b.nEffective - a.nEffective);
   }
 
   async fetchAnchor(kind: AnchorKind, epoch: Amount): Promise<AnchorView | null> {
