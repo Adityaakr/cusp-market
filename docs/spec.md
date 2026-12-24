@@ -44,11 +44,11 @@ A share of every request funds the developers of the open model that served it.
 |---|---|
 | Cluster | `devnet`, genesis `EtWTRABZaYq6iMfeYKouRu166VU2xqa1wcaWoxPkrZBG` |
 | Public RPC | `https://api.devnet.solana.com` (100 requests per 10 s per IP; servers use their own RPC URL from env) |
-| USDC mint | `4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU` (6 decimals) |
+| Settlement and stake mint | `2Q1KG8qHz6xvzxcLCERcSRpUUKbnTnyLZmprzfXEYNum`: CUSP test USDC, classic SPL Token, 6 decimals, mint authority the CUSP owner key, no freeze authority. One mint for program v2 config (`init_config`), the api's leg 1 and leg 2 (`LEG2_MINT`) and the node's settlement; every component takes it as configuration, never as a constant. Circle's devnet USDC (`4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU`) is not used: it cannot be minted for test wallets. |
 | Payment channels program (Solana Foundation) | `CHNLxYvVA28MJP9PrFuDXccuoGXAx7jBacfLEkahyGsX` |
 | Agent registry (8004) | `8oo4J9tBB3Hna1jRQ3rWvJjojqM5DYTDJo5cejUuJy3C` (optional mirror) |
 | Solana Attestation Service | `22zoJMtdu4tQc2PzL74ZUT7FrwgB1Udec8DdW4yw4BdG` (v1.1) |
-| CUSP program v2 | Assigned at the first devnet deploy and recorded here |
+| CUSP program v2 | `84DvD6Dz8e9JZFkGRassg9Bh1vL6t46bmM4ACBedFscE` |
 
 **Units**
 - Money is in **micro-USDC** (`bigint`, 6 decimals).
