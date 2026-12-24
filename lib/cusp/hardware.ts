@@ -17,14 +17,17 @@ interface Build {
   engine: "ollama" | "vllm";
   quantization: string;
   needGb: number;
+  /** vLLM builds: the Hugging Face repo and pinned commit the cloud image serves. */
+  repo?: string;
+  revision?: string;
 }
 
 /** Catalogue builds and what each needs, as node/install/src/models.ts pins them. */
 export const BUILDS: { id: string; label: string; builds: Build[] }[] = [
-  { id: "qwen/qwen3-8b", label: "Qwen3 8B", builds: [{ engine: "ollama", quantization: "int4", needGb: 8 }, { engine: "vllm", quantization: "bf16", needGb: 22 }] },
-  { id: "qwen/qwen3-4b", label: "Qwen3 4B", builds: [{ engine: "ollama", quantization: "bf16", needGb: 11 }, { engine: "vllm", quantization: "bf16", needGb: 12 }] },
-  { id: "openai/gpt-oss-20b", label: "gpt-oss 20B", builds: [{ engine: "ollama", quantization: "mxfp4", needGb: 16 }, { engine: "vllm", quantization: "mxfp4", needGb: 20 }] },
-  { id: "google/gemma-4-26b-a4b-it", label: "Gemma 4 26B A4B", builds: [{ engine: "vllm", quantization: "bf16", needGb: 60 }] },
+  { id: "qwen/qwen3-8b", label: "Qwen3 8B", builds: [{ engine: "ollama", quantization: "int4", needGb: 8 }, { engine: "vllm", quantization: "bf16", needGb: 22, repo: "Qwen/Qwen3-8B", revision: "b968826d9c46dd6066d109eabc6255188de91218" }] },
+  { id: "qwen/qwen3-4b", label: "Qwen3 4B", builds: [{ engine: "ollama", quantization: "bf16", needGb: 11 }, { engine: "vllm", quantization: "bf16", needGb: 12, repo: "Qwen/Qwen3-4B", revision: "1cfa9a7208912126459214e8b04321603b3df60c" }] },
+  { id: "openai/gpt-oss-20b", label: "gpt-oss 20B", builds: [{ engine: "ollama", quantization: "mxfp4", needGb: 16 }, { engine: "vllm", quantization: "mxfp4", needGb: 20, repo: "openai/gpt-oss-20b", revision: "6cee5e81ee83917806bbde320786a8fb61efebee" }] },
+  { id: "google/gemma-4-26b-a4b-it", label: "Gemma 4 26B A4B", builds: [{ engine: "vllm", quantization: "bf16", needGb: 60, repo: "google/gemma-4-26b-a4b-it", revision: "4d7ae4984b7db7de8f8457170b3f1a419ee76d52" }] },
 ];
 
 export const MACHINE_PRESETS: { key: string; label: string; machine: Machine }[] = [
@@ -42,6 +45,12 @@ export const MACHINE_PRESETS: { key: string; label: string; machine: Machine }[]
   { key: "cpu-16", label: "No GPU, 16 GB RAM", machine: { kind: "cpu", memGb: 16 } },
   { key: "cpu-32", label: "No GPU, 32 GB RAM or more", machine: { kind: "cpu", memGb: 32 } },
 ];
+
+/** The pinned vLLM build of a model, for the cloud GPU image. */
+export function vllmBuild(id: string): { repo: string; revision: string } | null {
+  const b = BUILDS.find((m) => m.id === id)?.builds.find((x) => x.engine === "vllm");
+  return b?.repo && b.revision ? { repo: b.repo, revision: b.revision } : null;
+}
 
 /** Memory available for a model, as the installer reckons it. */
 export function modelMemoryGb(m: Machine): number {

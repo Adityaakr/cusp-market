@@ -95,24 +95,38 @@ export function WalletButton({ full }: { full?: boolean }) {
 
   return (
     <div className={cx(styles.wrap, full && styles.full)} ref={menuRef}>
-      {signer ? (
+      {signer && (session || api.source === "sample") ? (
         <button type="button" className={styles.connected} onClick={() => setMenu((v) => !v)} aria-expanded={menu} aria-haspopup="menu">
           <span className={styles.avatar} aria-hidden="true">
             {wallet?.adapter.icon ? <img src={wallet.adapter.icon} alt="" width={18} height={18} /> : null}
           </span>
           <span className={styles.connectedText}>
-            <span className={styles.balance}>
-              {!session && api.source === "live" ? (signingIn ? "Signing in…" : "Not signed in") : credits === undefined ? "—" : <AnimatedNumber value={credits} format={(n) => usdc(n)} />}
-            </span>
+            <span className={styles.balance}>{credits === undefined ? "—" : <AnimatedNumber value={credits} format={(n) => usdc(n)} />}</span>
             <span className={styles.address}>{accountEmail ? accountLabel({ email: accountEmail, address: signer.publicKey }) : addr(signer.publicKey)}</span>
           </span>
         </button>
+      ) : signer ? (
+        // Wallet connected, gateway session not yet: one clear next step, and the wallet chip to switch or disconnect.
+        <span className={styles.pending}>
+          <button type="button" className={styles.chip} onClick={() => setMenu((v) => !v)} aria-expanded={menu} aria-haspopup="menu" title={signer.publicKey}>
+            {wallet?.adapter.icon ? <img src={wallet.adapter.icon} alt="" width={16} height={16} /> : null}
+            {addr(signer.publicKey)}
+          </button>
+          <button type="button" className={styles.connect} onClick={() => void signIn()} disabled={signingIn}>
+            <span className={styles.roll}>
+              <span className={styles.track}>
+                <span>{signingIn ? "Check your wallet…" : "Sign in"}</span>
+                <span aria-hidden="true">{signingIn ? "Check your wallet…" : "Sign in"}</span>
+              </span>
+            </span>
+          </button>
+        </span>
       ) : (
         <button type="button" className={styles.connect} onClick={() => setModal(true)} disabled={connecting}>
           <span className={styles.roll}>
             <span className={styles.track}>
-              <span>{connecting ? "Signing in…" : "Sign in"}</span>
-              <span aria-hidden="true">{connecting ? "Signing in…" : "Sign in"}</span>
+              <span>{connecting ? "Connecting…" : "Sign in"}</span>
+              <span aria-hidden="true">{connecting ? "Connecting…" : "Sign in"}</span>
             </span>
           </span>
         </button>

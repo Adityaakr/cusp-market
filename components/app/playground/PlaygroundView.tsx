@@ -147,10 +147,10 @@ export function PlaygroundView() {
                 <div className={styles.row3}>
                   <Field label="Route by" htmlFor="pg-sort">
                     <Select id="pg-sort" value={sort} onChange={(e) => setSort(e.target.value as Sort)}>
-                      <option value="">Best score in budget</option>
-                      <option value="price">Lowest price</option>
-                      <option value="latency">Fastest first token</option>
-                      <option value="throughput">Highest throughput</option>
+                      <option value="">Balanced</option>
+                      <option value="price">Cheapest</option>
+                      <option value="latency">Fastest</option>
+                      <option value="throughput">Most tokens/s</option>
                     </Select>
                   </Field>
                   <Field label="Max price" htmlFor="pg-max" hint="USDC per 1M tokens">
