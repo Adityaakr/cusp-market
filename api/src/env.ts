@@ -1,10 +1,17 @@
-import type { AccountLedger } from "./payments/ledger";
+import type { AccountLedger, ProviderLedger } from "./payments/ledger";
 import type { ProviderConnection } from "./node/connection";
 
 export interface Env {
   DB: D1Database;
   PROVIDERS: DurableObjectNamespace<ProviderConnection>;
   LEDGER: DurableObjectNamespace<AccountLedger>;
+  /** Leg-2: one ProviderLedger per provider authority (`idFromName(provider)`), lane M. */
+  PROVIDER_LEDGER: DurableObjectNamespace<ProviderLedger>;
+  /** Hex ed25519 seeds (secrets): OPERATOR_KEY signs operator-mode vouchers, ROUTER_KEY signs leg-2 vouchers. */
+  OPERATOR_KEY?: string;
+  ROUTER_KEY?: string;
+  OPERATOR_DEPOSIT_CAP_MICRO?: string;
+  LEG2_MAX_DEPOSIT_MICRO?: string;
   RATE_LIMITER?: RateLimit;
   /** Workers AI, for the CUSP-operated reference adapter (src/house/workers-ai.ts). */
   AI?: Ai;

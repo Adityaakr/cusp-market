@@ -22,7 +22,7 @@ import { displayPrice, worstCase } from "./pricing";
 import { routeEndpoints } from "./routing/route";
 
 export { ProviderConnection } from "./node/connection";
-export { AccountLedger } from "./payments/ledger";
+export { AccountLedger, ProviderLedger } from "./payments/ledger";
 
 type App = { Bindings: Env; Variables: { account: string; keyHash: string | null } };
 
