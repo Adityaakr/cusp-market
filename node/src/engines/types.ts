@@ -35,14 +35,16 @@ export interface EngineProbe {
 }
 
 export class EngineError extends Error {
-  constructor(
-    message: string,
-    /** HTTP-like status for the error frame. */
-    readonly status: number,
-    readonly code: string,
-    readonly retryable: boolean,
-  ) {
+  /** HTTP-like status for the error frame. */
+  readonly status: number;
+  readonly code: string;
+  readonly retryable: boolean;
+
+  constructor(message: string, status: number, code: string, retryable: boolean) {
     super(message);
+    this.status = status;
+    this.code = code;
+    this.retryable = retryable;
   }
 }
 

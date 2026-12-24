@@ -5,13 +5,14 @@
 import { chmodSync, copyFileSync, existsSync, mkdirSync, readdirSync, statSync } from "node:fs";
 import { join, resolve } from "node:path";
 
-import { cloud } from "../../cloud/src/command";
+import { cloud, CLOUD_HELP } from "../../cloud/src/command";
+import { wantsHelp } from "../../src/help";
 import { findEngines } from "./engines";
 import { detectLocalModels } from "./local-models";
 import { describeHardware, detectHardware } from "./hardware";
 import { recommend } from "./models";
 import { cuspHome, gatewayFromEnv, nodeCli, readIdentity } from "./nodecli";
-import { gatewayView, quickstartMain } from "./quickstart";
+import { gatewayView, QUICKSTART_HELP, quickstartMain } from "./quickstart";
 import { restartMain } from "./restart";
 import { installService, serviceStatus, startService, stopService, uninstallService } from "./service";
 import { fitting } from "./models";
@@ -30,6 +31,62 @@ export const INSTALL_HELP = `  quickstart           set up an engine, init, opti
                        to this node (imported into its Ollama, no download)
   cloud <up|list|down|gpus>   rent a GPU at Runpod, Vast.ai, Lambda, Modal, AWS, Google Cloud, Akash or io.net and run a node on it
 `;
+
+const HELP_PAGES: Record<Exclude<InstallCommand, "quickstart" | "update" | "cloud" | "models">, string> = {
+  service: `cusp-node service: run the node at login (launchd on macOS, systemd --user on Linux)
+
+Usage: cusp-node service <command>
+
+  install     Install the login service and start it
+  uninstall   Stop the service and remove it (your keys stay)
+  start       Start the installed service
+  stop        Stop it; requests in flight finish first
+  restart     Stop it, wait for requests in flight, and start it again
+  status      Whether it is installed and running, as JSON (the default)
+`,
+  doctor: `cusp-node doctor: check this machine, its engines, the service and the gateway connection
+
+Usage: cusp-node doctor [--json]
+
+Changes nothing. Exits with 1 when a check fails.
+`,
+  backup: `cusp-node backup: copy the node's keys and config to a folder you choose
+
+Usage: cusp-node backup [--out DIR]
+
+  --out DIR   Where to copy them (default ./cusp-node-backup-<date>). Anyone with these files controls your provider
+              identity and stake, so keep them offline.
+`,
+  engines: `cusp-node engines: running engines, models already on this machine, and the catalogue models that fit
+
+Usage: cusp-node engines [--json]
+
+Read-only: nothing is started or loaded.
+`,
+  restart: `cusp-node restart: restart the running node
+
+Usage: cusp-node restart [--home DIR]
+
+The node stops taking requests, finishes the ones in flight, and connects again. A node that runs as a login service
+is restarted through launchd or systemd. If no node is running, it says so and starts nothing.
+`,
+};
+
+/** The page for one setup command. */
+export async function installHelp(cmd: InstallCommand): Promise<string> {
+  switch (cmd) {
+    case "quickstart":
+      return QUICKSTART_HELP;
+    case "update":
+      return (await import("./update")).UPDATE_HELP;
+    case "models":
+      return (await import("./models-cmd")).MODELS_HELP;
+    case "cloud":
+      return CLOUD_HELP;
+    default:
+      return HELP_PAGES[cmd];
+  }
+}
 
 export function isInstallCommand(c: string | undefined): c is InstallCommand {
   return !!c && (INSTALL_COMMANDS as readonly string[]).includes(c);
@@ -157,6 +214,11 @@ async function engines(args: string[]): Promise<number> {
 }
 
 export async function runInstallCommand(cmd: InstallCommand, args: string[]): Promise<number> {
+  // Before anything else: `service uninstall --help` must not uninstall.
+  if (wantsHelp(args)) {
+    process.stdout.write(await installHelp(cmd));
+    return 0;
+  }
   switch (cmd) {
     case "quickstart":
       return quickstartMain(args);

@@ -23,6 +23,7 @@ import { dashboardUrl, nextSteps } from "./dashboard";
 import { readConfig, secureApi, writeConfig, type NodeConfig, type ServedModel } from "./config";
 import { probeEngine } from "./engines/adapters";
 import { syncGateway, syncLine, type GatewaySync } from "./gateway-sync";
+import { helpFor, helpOverview, wantsHelp } from "./help";
 import { DEFAULT_ENGINE_URLS, ENGINE_KINDS, type EngineKind, type EngineProbe } from "./engines/types";
 import { detectHardware, gpuClassOf, type Hardware } from "./hardware";
 import { KNOWN_ARCH, planModel, type Plan } from "./sizing";
@@ -36,82 +37,6 @@ import { VoucherStore } from "./vouchers";
 
 export const DEFAULT_API = process.env.CUSP_API || process.env.CUSP_GATEWAY_URL || "https://api.cusp.fi";
 export const DEFAULT_STATUS_PORT = 7470;
-
-const HELP = `cusp-node ${NODE_VERSION}: run a CUSP provider node (devnet)
-
-Usage: cusp-node <command> [options]
-
-Commands
-  init        Generate keys, detect the local engine and its models, map them to CUSP models
-  start       Connect to the gateway and serve requests; changes to the config are taken while it runs
-  restart     Restart the running node: requests in flight finish first (a login service is restarted as one)
-  status      Show connection, models, in-flight requests, today's requests and earnings
-  earnings    Show leg-2 vouchers received from the gateway (--chain: compare with the channel accounts)
-  settle      Settle and distribute the latest leg-2 vouchers on devnet (permissionless; you pay the fee)
-  withdraw    Send USDC from the provider authority to another wallet (--to PUBKEY [--amount 1.5])
-  register    Register this provider on the CUSP program (devnet): stake, this node's receipt key, an offer per model
-  offer       Re-price (a new offer version) or --close the offers
-  stake       add <USDC> | unstake <USDC> (starts unbonding) | withdraw (after unbonding)
-  checks      Admission and canary results from the verifier, with what to fix
-  login       Use an existing Solana wallet as the provider authority (--keypair PATH, or --pubkey PUBKEY)
-  plan        The memory math for this machine: which model and quantization fit, how many streams, and the
-              engine launch command with batching, chunked prefill, prefix caching and FlashAttention on
-  bench       Concurrency ramp against the engine: sets advertised capacity from measured throughput and gaps
-              (--apply writes it); --spec URL compares a speculative-decoding engine with the plain one
-  version     Print the version
-
-Common options
-  --home DIR          Node directory (default ~/.cusp/node, or $CUSP_NODE_HOME / $CUSP_HOME)
-  --api URL           Gateway base URL (default ${DEFAULT_API}, or $CUSP_API); --gateway is the same
-  --json              Machine-readable output (status, earnings, settle, withdraw, checks)
-
-init options
-  --engine-url URL    Engine base URL (default: probe Ollama :11434, llama.cpp :8080, vLLM :8000, SGLang :30000, LM Studio :1234);
-                      repeat it for replicas of the same engine (one per GPU): requests go to the least busy one
-  --engine KIND|URL   ${ENGINE_KINDS.join(" | ")}, or the engine URL
-  --provider PUBKEY   Provider authority (your wallet); default: generate authority.json in the node directory
-  --authority PATH    Use this Solana keypair file as the provider authority
-  --map A=B           Map engine model A to CUSP model B (B = <id>, <id>@<manifestRoot>, or hf:<repo>[:<file>]); repeatable
-  --capacity N        Requests served at once (default: the engine's parallel slots, or an estimate)
-  --status-port N     Local status server on 127.0.0.1 (default ${DEFAULT_STATUS_PORT}; 0 disables)
-  --expect REPO       Do not wait for the engine: it will serve this Hugging Face repo (with --engine and --engine-url)
-  --context N         With --expect: the context length the engine is started with
-  --verify-weights    Hash each local weights file and check it against the pinned manifest
-  --catalogue FILE    Read the model catalogue from a file instead of <api>/v1/models
-  --force             Overwrite an existing config (keys are always kept)
-  --context N         Context per stream for the memory math (default 8192)
-  --bench             Run the concurrency ramp and set capacity from it
-
-plan and bench options
-  --engine KIND       plan: engine to launch (default: the configured one, else vllm with a GPU, llama.cpp without)
-  --model ID          plan: one catalogue model; --quant LABEL: one build; --all: show every plan's math
-  --gpu NAME:GB       plan for another machine (repeatable), with --ram GB, --unified (Apple) and --nvlink
-  --slo-ttft MS       TTFT p95 limit (default 2000); --slo-gap MS: worst p95 inter-chunk gap limit (default 150)
-  --max N             bench: most streams to try; --apply: write the measured capacity to the config
-
-start options
-  --drain-timeout S   On SIGINT/SIGTERM, stop taking requests and wait this long for in-flight ones (default 30);
-                      a second signal stops at once
-  --health-port N     Serve /metrics (Prometheus), /healthz and /readyz on this machine only (or $CUSP_HEALTH_PORT);
-                      CUSP_HEALTH_HOST=0.0.0.0 lets other machines reach them
-
-register and offer options
-  --price-in USDC     Price per 1M input tokens, e.g. 0.10; --price-out USDC per 1M output tokens;
-                      --price-cached USDC per 1M cached input tokens (default: the input price)
-  --stake USDC        register: USDC to stake (default: the program's minimum)
-  --stake-mint MINT   register: stake in cusp (CUSP USDC, the default), circle (Circle USDC) or a mint address
-                      address the program allows
-  --name NAME         register: provider name (at most 32 characters)
-  --register-models   register: also register a served build the program does not know yet, from its pinned manifest
-  --model ID          offer: only this model (repeatable); --close: close the offer instead
-
-settle and earnings --chain options
-  --rpc URL           Solana RPC (default: config rpc, $CUSP_RPC, or the public devnet endpoint)
-  --cluster NAME      devnet (default) | localnet-mainnet-binary (a local validator running the mainnet program build)
-  --fee-payer PATH    Keypair that pays the fee (default: the provider authority from init)
-  --no-distribute     Settle only; distribute later
-  --mint PUBKEY       withdraw: token mint (default: the gateway's leg-2 mint, else devnet USDC)
-`;
 
 const say = (s = ""): void => void process.stdout.write(s + "\n");
 /** For --json runs: stdout carries only the JSON. */
@@ -768,13 +693,7 @@ async function dispatch(cmd: string | undefined, args: Args, home: NodeHome): Pr
     case "version":
     case "--version":
       return say(NODE_VERSION);
-    case undefined:
-    case "help":
-    case "--help":
-    case "-h":
-      return say(HELP);
     default:
-      if (args.has("help")) return say(HELP);
       throw new Error(`unknown command ${cmd}; see cusp-node help`);
   }
 }
@@ -784,6 +703,15 @@ async function dispatch(cmd: string | undefined, args: Args, home: NodeHome): Pr
  * and maps a rejection to exit code 1).
  */
 export async function main(argv = process.argv.slice(2)): Promise<number> {
+  // Before anything else: asking for help must never register, settle, withdraw or start.
+  const topic = argv[0] === "help" ? argv[1] : argv[0];
+  if (!argv.length || argv[0] === "help" || wantsHelp(argv)) {
+    const d = { api: DEFAULT_API, statusPort: DEFAULT_STATUS_PORT };
+    const page = topic && !topic.startsWith("-") ? helpFor(topic, d) : helpOverview(d);
+    if (page === null) throw new Error(`unknown command ${topic}; see cusp-node help`);
+    say(page.trimEnd());
+    return 0;
+  }
   const args = normalize(parseArgs(argv, ["json", "force", "verify-weights", "help", "yes", "chain", "no-distribute", "bench", "apply", "all", "unified", "nvlink", "register-models", "close", "register"]));
   const home = nodeHome(args.get("home") || process.env.CUSP_NODE_HOME || process.env.CUSP_HOME || undefined);
   await dispatch(args._[0], args, home);
