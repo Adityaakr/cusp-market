@@ -167,6 +167,9 @@ export function WalletButton({ full }: { full?: boolean }) {
               <span className="t-subtitle">{accountEmail || embedded ? "CUSP account" : (wallet?.adapter.name ?? "Wallet")}</span>
               {accountEmail ? <span className={styles.menuEmail}>{accountEmail}</span> : null}
               <span className={styles.menuAddress}>{signer.publicKey}</span>
+              {wallet?.adapter.name === AccountWalletName || wallet?.adapter.name === LocalWalletName ? (
+                <span className={styles.keyNote}>Key stored in this browser&apos;s local storage.</span>
+              ) : null}
             </div>
             <button
               type="button"
@@ -336,6 +339,9 @@ export function WalletButton({ full }: { full?: boolean }) {
                       </li>
                     ) : null}
                   </ul>
+                  <p className={cx("t-body-12", styles.keyNote)}>
+                    These keys are stored in this browser&apos;s local storage. Anyone who can use this browser profile can use them, and clearing site data deletes them.
+                  </p>
                 </>
               ) : null}
             </motion.div>
