@@ -62,7 +62,7 @@ export function decideUsage(rows: RecountRow[], p: UsagePolicy = DEFAULT_USAGE_P
   const counted = rows.filter((r) => r.recountable && r.usageOk !== null);
   const over = counted.filter((r) => r.usageOk === false).length;
   const disallowed = counted.reduce((a, r) => a + r.disallowedPrompt + r.disallowedCompletion, 0);
-  const billed = counted.reduce((a, r) => a + (r.countedCompletion ?? 0), 0);
+  const billed = counted.reduce((a, r) => a + (r.countedCompletion ?? 0) + (r.countedPrompt ?? 0), 0);
   const overShare = counted.length ? over / counted.length : null;
   const excess = billed ? disallowed / billed : null;
   const flagged = counted.length >= p.minRecounts && overShare !== null && overShare > p.maxOverShare && excess !== null && excess > p.maxExcess;
@@ -131,10 +131,10 @@ export class Verifier {
   private bookRecount(requestId: string, ep: EndpointRef, rc: RecountResult, buyer: string, reportedCompletion: number | null): void {
     const at = this.now();
     if (!rc.recountable) {
-      this.store.addRecount({ requestId, at, provider: ep.provider, manifestRoot: ep.manifestRoot, recountable: false, usageOk: null, disallowedPrompt: 0, disallowedCompletion: 0, reportedCompletion, countedCompletion: null, buyerCreditMicro: 0n, reason: rc.reason });
+      this.store.addRecount({ requestId, at, provider: ep.provider, manifestRoot: ep.manifestRoot, recountable: false, usageOk: null, disallowedPrompt: 0, disallowedCompletion: 0, reportedCompletion, countedCompletion: null, countedPrompt: null, buyerCreditMicro: 0n, reason: rc.reason });
       return;
     }
-    this.store.addRecount({ requestId, at, provider: ep.provider, manifestRoot: ep.manifestRoot, recountable: true, usageOk: rc.usageOk, disallowedPrompt: rc.metered.disallowed.prompt, disallowedCompletion: rc.metered.disallowed.completion, reportedCompletion, countedCompletion: rc.counted.completion, buyerCreditMicro: rc.buyerCreditMicro, reason: null });
+    this.store.addRecount({ requestId, at, provider: ep.provider, manifestRoot: ep.manifestRoot, recountable: true, usageOk: rc.usageOk, disallowedPrompt: rc.metered.disallowed.prompt, disallowedCompletion: rc.metered.disallowed.completion, reportedCompletion, countedCompletion: rc.counted.completion, countedPrompt: rc.counted.prompt, buyerCreditMicro: rc.buyerCreditMicro, reason: null });
     this.store.queue({ kind: "audit", id: reportId("audit", "recount", requestId), at, requestId, endpoint: ref(ep), method: "recount", ok: rc.usageOk, detail: { counted: rc.counted, billed: rc.metered.billed, disallowed: rc.metered.disallowed, flags: rc.metered.flags } });
     if (!rc.usageOk && (rc.buyerCreditMicro > 0n || rc.providerCreditMicro > 0n)) {
       this.store.queue({ kind: "credit", id: reportId("credit", requestId), at, requestId, buyer, provider: ep.provider, buyerMicro: rc.buyerCreditMicro.toString(), providerMicro: rc.providerCreditMicro.toString(), reason: "usage_over_report", disallowed: rc.metered.disallowed });

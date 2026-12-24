@@ -1,0 +1,187 @@
+#!/usr/bin/env -S npx tsx
+/**
+ * cusp-verifier: the always-on verifier process and one-shot commands.
+ *
+ *   cusp-verifier run       --api URL --keys FILE --verifier-key FILE --reference ROOT=URL@MODEL [...] [--db FILE]
+ *                           [--canaries-per-hour 4] [--verdict-minutes 15] [--models qwen/qwen3-8b,...]
+ *   cusp-verifier admission --api URL --keys FILE --reference ROOT=URL@MODEL --model ID --provider PUBKEY [--db FILE]
+ *   cusp-verifier canary    --api URL --keys FILE --reference ROOT=URL@MODEL --model ID --provider PUBKEY [--n 1]
+ *   cusp-verifier verdicts  [--db FILE] --api URL --model ID
+ *   cusp-verifier score     [--db FILE] [--epoch N] [--out FILE]   the day's score leaves, root and proofs
+ *
+ * --keys is a JSON array of ordinary API keys (`cusp_sk_...`) of the verifier's buyer accounts. --verifier-key is a
+ * Solana keypair JSON (only the first 32 bytes, the seed, are used) for the signed `/v1/verifier/*` routes; without
+ * it the verifier still buys canaries but cannot read the feed or post reports. Devnet only: the verifier never
+ * signs a transaction here.
+ */
+import { readFileSync, writeFileSync } from "node:fs";
+import { homedir } from "node:os";
+import { join } from "node:path";
+
+import { seedFromSecretKey } from "@cusp/sdk/receipt-v1";
+
+import { GatewayClient, ReferenceEngine } from "./api/client";
+import { endpointsFromApi } from "./api/directory";
+import { runAdmission } from "./admission/suite";
+import { cachedReference } from "./canary/runner";
+import { dayEpoch } from "./leaves";
+import { ModelRegistry, readCatalogue } from "./models";
+import { buildTree, hashLeaf, proofFor, toHex } from "./merkle";
+import { encodeScoreLeaf } from "./leaves";
+import { gateFor } from "./score/probation";
+import { leafOf, scoreEpoch } from "./score/window";
+import { Store } from "./store";
+import { Verifier, type EndpointInfo } from "./verifier";
+import { cryptoRandom } from "./canary/prompts";
+
+type Flags = Record<string, string[]>;
+
+function parse(argv: string[]): { cmd: string; f: Flags } {
+  const f: Flags = {};
+  for (let i = 1; i < argv.length; i++) {
+    const a = argv[i]!;
+    if (!a.startsWith("--")) continue;
+    const k = a.slice(2);
+    const v = argv[i + 1] && !argv[i + 1]!.startsWith("--") ? argv[++i]! : "true";
+    (f[k] ??= []).push(v);
+  }
+  return { cmd: argv[0] ?? "help", f };
+}
+
+const one = (f: Flags, k: string, d?: string) => f[k]?.[0] ?? d;
+const need = (f: Flags, k: string) => {
+  const v = one(f, k);
+  if (!v) throw new Error(`--${k} is required`);
+  return v;
+};
+
+/** Catalogue manifests listed per CUSP model id, from the api's /v1/models (each model's `cusp.manifests`). */
+async function listedFromApi(gw: GatewayClient): Promise<(model: string) => string[]> {
+  const m = await gw.getJson<{ data: { id: string; cusp?: { manifests?: { root: string }[] } }[] }>("/v1/models");
+  const map = new Map(m.data.map((x) => [x.id, (x.cusp?.manifests ?? []).map((y) => y.root)]));
+  return (model) => map.get(model) ?? [];
+}
+
+async function setup(f: Flags) {
+  const db = one(f, "db", join(homedir(), ".cusp", "verifier", "verifier.sqlite"))!;
+  if (db !== ":memory:") (await import("node:fs")).mkdirSync(join(db, ".."), { recursive: true });
+  const store = new Store(db);
+  const vk = one(f, "verifier-key");
+  const gateway = new GatewayClient(need(f, "api"), vk ? seedFromSecretKey(JSON.parse(readFileSync(vk, "utf8")) as number[]) : undefined);
+  const keys = JSON.parse(readFileSync(need(f, "keys"), "utf8")) as string[];
+  const engines: Record<string, ReferenceEngine> = {};
+  for (const r of f.reference ?? []) {
+    const m = /^([0-9a-f]{64})=(.+)@([^@]+)$/.exec(r);
+    if (!m) throw new Error(`--reference ${r}: expected <manifestRoot>=<url>@<engine model name>`);
+    engines[m[1]!] = new ReferenceEngine(m[2]!, m[3]!);
+  }
+  const registry = new ModelRegistry(readCatalogue(one(f, "catalogue")), one(f, "tokenizer-cache", join(homedir(), ".cache", "cusp", "tokenizers"))!);
+  const listed = await listedFromApi(gateway);
+  const v = new Verifier({ gateway, keys, store, reference: cachedReference(store, engines), tokenizer: (root) => registry.tokenizer(root), listedManifests: listed });
+  return { v, gateway, keys, store, engines, listed, registry };
+}
+
+async function endpointsFor(gw: GatewayClient, models: string[]): Promise<EndpointInfo[]> {
+  return (await Promise.all(models.map((m) => endpointsFromApi(gw, m).catch(() => [])))).flat();
+}
+
+async function cmdRun(f: Flags) {
+  const { v, gateway, keys, store, engines, listed } = await setup(f);
+  const models = (one(f, "models") ?? "").split(",").filter(Boolean);
+  const perHour = Number(one(f, "canaries-per-hour", "4"));
+  const verdictMs = Number(one(f, "verdict-minutes", "15")) * 60_000;
+  const log = (s: string) => console.log(`${new Date().toISOString()} ${s}`);
+  if (!models.length) {
+    const all = await gateway.getJson<{ data: { id: string }[] }>("/v1/models");
+    models.push(...all.data.map((m) => m.id));
+  }
+  let lastVerdict = 0;
+  for (;;) {
+    const eps = (await endpointsFor(gateway, models)).filter((e) => e.connected && engines[e.manifestRoot]);
+    for (const e of eps) {
+      const k = `admission:${e.provider}:${e.manifestRoot}`;
+      const last = Number(store.get(k) ?? 0);
+      if (Date.now() - last > 24 * 3_600_000 && e.status !== "active") {
+        const a = await runAdmission(v, gateway, keys, e, listed(e.model), { referenceChat: (b) => engines[e.manifestRoot]!.chat(b) }).catch((err) => (log(`admission ${e.provider} failed to run: ${err}`), null));
+        if (a) log(`admission ${e.provider} ${e.model}: ${a.passed ? "passed" : `failed (${a.checks.filter((c) => !c.ok).map((c) => c.name).join(", ")})`}`);
+        store.set(k, String(Date.now()));
+      }
+      // Poisson arrivals: each minute an endpoint gets a canary with probability perHour/60 (x10 when suspect).
+      const suspect = store.get(`suspect:${e.provider}:${e.manifestRoot}`) === "1";
+      if (cryptoRandom() < (perHour * (suspect ? 10 : 1)) / 60) await v.canary(e).catch((err) => log(`canary ${e.provider}: ${err}`));
+    }
+    try {
+      const n = await v.ingestFeed();
+      if (n) log(`feed: ${n} records`);
+    } catch (e) {
+      if (!/HTTP 404/.test(String(e))) log(`feed: ${e}`);
+    }
+    if (Date.now() - lastVerdict > verdictMs) {
+      for (const e of eps) {
+        const d = v.verdict(e);
+        store.set(`suspect:${e.provider}:${e.manifestRoot}`, d.band.verdict === "suspect" ? "1" : "0");
+        log(`verdict ${e.provider} ${e.model}: ${d.tier}${d.flags.length ? ` [${d.flags.join(", ")}]` : ""} canaries ${d.band.passes}/${d.band.n}`);
+      }
+      lastVerdict = Date.now();
+      await v.flush().then((n) => n && log(`posted ${n} reports`)).catch((e) => !/HTTP 404/.test(String(e)) && log(`reports: ${e}`));
+    }
+    await new Promise((r) => setTimeout(r, 60_000));
+  }
+}
+
+async function oneEndpoint(f: Flags, gateway: GatewayClient): Promise<EndpointInfo> {
+  const model = need(f, "model");
+  const provider = need(f, "provider");
+  const e = (await endpointsFromApi(gateway, model)).find((x) => x.provider === provider);
+  if (!e) throw new Error(`no endpoint of ${provider} for ${model}`);
+  return e;
+}
+
+async function main() {
+  const { cmd, f } = parse(process.argv.slice(2));
+  if (cmd === "run") return cmdRun(f);
+  if (cmd === "admission") {
+    const { v, gateway, keys, engines, listed } = await setup(f);
+    const e = await oneEndpoint(f, gateway);
+    const a = await runAdmission(v, gateway, keys, e, listed(e.model), { referenceChat: engines[e.manifestRoot] ? (b) => engines[e.manifestRoot]!.chat(b) : undefined });
+    console.log(JSON.stringify({ passed: a.passed, checks: a.checks, throughput: a.throughput }, null, 2));
+    await v.flush().catch(() => undefined);
+    return;
+  }
+  if (cmd === "canary") {
+    const { v, gateway } = await setup(f);
+    const e = await oneEndpoint(f, gateway);
+    for (let i = 0; i < Number(one(f, "n", "1")); i++) {
+      const r = await v.canary(e);
+      console.log(`${r.row.requestId} ${r.row.pass ? "pass" : "FAIL"} prefix ${r.row.prefixShare?.toFixed(3) ?? "-"} ${r.row.checks.filter((c) => !c.ok).map((c) => c.name).join(", ")}`);
+    }
+    return;
+  }
+  if (cmd === "verdicts") {
+    const { v, gateway } = await setup(f);
+    for (const e of await endpointsFromApi(gateway, need(f, "model"))) {
+      const d = v.verdict(e);
+      console.log(`${e.provider} ${d.tier} [${d.flags.join(", ")}] canaries ${d.band.passes}/${d.band.n} recounted ${d.usage.recounted}`);
+    }
+    return;
+  }
+  if (cmd === "score") {
+    const store = new Store(one(f, "db", join(homedir(), ".cusp", "verifier", "verifier.sqlite")));
+    const epoch = Number(one(f, "epoch", String(dayEpoch(Date.now()) - 1)));
+    const scores = scoreEpoch(store.outcomes(epoch - 13, epoch), epoch, () => gateFor(undefined, epoch));
+    if (!scores.length) throw new Error(`no outcomes in the window ending at epoch ${epoch}`);
+    const leaves = scores.map((s) => ({ leaf: leafOf(s), bytes: encodeScoreLeaf(leafOf(s)) }));
+    const tree = buildTree(leaves.map((l) => hashLeaf(l.bytes)));
+    const out = { epoch, root: toHex(tree.root), count: leaves.length, leaves: leaves.map((l) => ({ ...l.leaf, hash: toHex(hashLeaf(l.bytes)), proof: proofFor(tree, hashLeaf(l.bytes)).map(toHex) })) };
+    const file = one(f, "out");
+    if (file) writeFileSync(file, JSON.stringify(out, null, 2));
+    else console.log(JSON.stringify(out, null, 2));
+    return;
+  }
+  console.log(readFileSync(new URL(import.meta.url), "utf8").split("\n").slice(1, 17).join("\n"));
+}
+
+main().catch((e) => {
+  console.error((e as Error).message);
+  process.exit(1);
+});

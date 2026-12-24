@@ -22,6 +22,18 @@ decides each endpoint's verification tier and score, and posts the evidence on d
   reference deployment. It does not prove anything about a single request, catch 8-bit quantization, or catch a
   provider that spots canaries.
 
+## Run
+
+```
+npx tsx src/cli.ts run --api https://<api> --keys keys.json --verifier-key verifier.json \
+  --reference <manifestRoot>=http://<reference engine>@<engine model name>
+```
+
+`keys.json` holds ordinary API keys of the verifier's buyer accounts, so canaries look like any buyer's requests.
+`--reference` points at CUSP's own deployment of the pinned weights, on the same engine and hardware class as the
+providers it judges (E2: cross-hardware drift is the largest honest error). One-shot commands: `admission`,
+`canary`, `verdicts`, `score` (see `src/cli.ts`).
+
 ## Develop
 
 ```
@@ -32,6 +44,10 @@ npm --prefix verifier test
 
 Tests run offline: `test/support/` has a tiny pinned tokenizer, stub models (honest, drifting, substitute) and an
 in-process gateway with the verifier routes, so the V1 checks run without weights or network.
+
+`test/e2e/api-canaries.ts` runs the same checks against the real `api/` under `wrangler dev`, with four providers
+connected over the node protocol (honest, drifting, 3% usage padding, substitute) on stub models
+(`npm ci --prefix api` first).
 
 `test/score-vectors.json` is shared with the program's tests. Regenerate it with
 `npx tsx scripts/score-vectors.ts` (run inside `verifier/`), and check that it is current with `--check`.

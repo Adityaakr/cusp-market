@@ -18,7 +18,7 @@ CREATE INDEX IF NOT EXISTS canaries_endpoint ON canaries (provider, manifest_roo
 CREATE TABLE IF NOT EXISTS recounts (
   request_id TEXT PRIMARY KEY, at INTEGER NOT NULL, provider TEXT NOT NULL, manifest_root TEXT NOT NULL, recountable INTEGER NOT NULL,
   usage_ok INTEGER, disallowed_prompt INTEGER NOT NULL DEFAULT 0, disallowed_completion INTEGER NOT NULL DEFAULT 0,
-  reported_completion INTEGER, counted_completion INTEGER, buyer_credit TEXT NOT NULL DEFAULT '0', reason TEXT);
+  reported_completion INTEGER, counted_completion INTEGER, counted_prompt INTEGER, buyer_credit TEXT NOT NULL DEFAULT '0', reason TEXT);
 CREATE INDEX IF NOT EXISTS recounts_endpoint ON recounts (provider, manifest_root, at);
 CREATE TABLE IF NOT EXISTS reference (key TEXT PRIMARY KEY, output TEXT NOT NULL, at INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS outcomes (request_id TEXT PRIMARY KEY, epoch INTEGER NOT NULL, json TEXT NOT NULL);
@@ -54,6 +54,7 @@ export interface RecountRow {
   disallowedCompletion: number;
   reportedCompletion: number | null;
   countedCompletion: number | null;
+  countedPrompt: number | null;
   buyerCreditMicro: bigint;
   reason: string | null;
 }
@@ -113,8 +114,8 @@ export class Store {
 
   addRecount(r: RecountRow): void {
     this.db
-      .prepare("INSERT OR REPLACE INTO recounts VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
-      .run(r.requestId, r.at, r.provider, r.manifestRoot, r.recountable ? 1 : 0, r.usageOk === null ? null : r.usageOk ? 1 : 0, r.disallowedPrompt, r.disallowedCompletion, r.reportedCompletion, r.countedCompletion, r.buyerCreditMicro.toString(), r.reason);
+      .prepare("INSERT OR REPLACE INTO recounts VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
+      .run(r.requestId, r.at, r.provider, r.manifestRoot, r.recountable ? 1 : 0, r.usageOk === null ? null : r.usageOk ? 1 : 0, r.disallowedPrompt, r.disallowedCompletion, r.reportedCompletion, r.countedCompletion, r.countedPrompt, r.buyerCreditMicro.toString(), r.reason);
   }
 
   recounts(provider: string, manifestRoot: string, sinceMs: number): RecountRow[] {
@@ -130,6 +131,7 @@ export class Store {
       disallowedCompletion: Number(r.disallowed_completion),
       reportedCompletion: r.reported_completion === null ? null : Number(r.reported_completion),
       countedCompletion: r.counted_completion === null ? null : Number(r.counted_completion),
+      countedPrompt: r.counted_prompt === null ? null : Number(r.counted_prompt),
       buyerCreditMicro: BigInt(r.buyer_credit as string),
       reason: (r.reason as string | null) ?? null,
     }));
