@@ -40,13 +40,13 @@ async function main(): Promise<void> {
   const { key } = await json<{ key: string }>("/v1/keys", { method: "POST", headers: { authorization: `Bearer ${signin.session}` }, body: JSON.stringify({ name: "smoke" }) });
   console.log(`signed in ${wallet.publicKey.toBase58().slice(0, 8)}…, starter credits ${signin.balance.creditsMicro} micro-USDC`);
 
-  const models = await json<{ data: { id: string; cusp: { endpoints: number } }[] }>("/v1/models");
-  const live = models.data.filter((m) => m.cusp.endpoints > 0).map((m) => m.id);
+  const models = await json<{ data: { id: string; cusp: { endpoints: number; auto?: boolean } }[] }>("/v1/models");
+  const live = models.data.filter((m) => m.cusp.endpoints > 0 && !m.cusp.auto).map((m) => m.id);
   const results: Record<string, unknown>[] = [];
   let failed = 0;
   for (const model of live) {
     const t0 = Date.now();
-    const r = await fetch(`${base}/v1/chat/completions`, { method: "POST", headers: { authorization: `Bearer ${key}`, "content-type": "application/json" }, body: JSON.stringify({ model, messages: [{ role: "user", content: prompt }], stream: true, max_tokens: 200 }) });
+    const r = await fetch(`${base}/v1/chat/completions`, { method: "POST", headers: { authorization: `Bearer ${key}`, "content-type": "application/json" }, body: JSON.stringify({ model, messages: [{ role: "user", content: prompt }], stream: true, max_tokens: 200, fallbacks: false }) });
     if (!r.ok) {
       failed++;
       results.push({ model, error: `HTTP ${r.status} ${await r.text()}` });

@@ -8,12 +8,20 @@ API base: https://api.cusp.fi/v1 (standard chat-completions API; drop-in: change
 
 - `POST /v1/chat/completions` with `Authorization: Bearer cusp_sk_...`. Streaming, tools and JSON mode work as in any standard chat-completions API.
 - Get a key: open https://api.cusp.fi/playground and sign in with a Solana wallet. New accounts get starter credits and a key.
-- Model ids are `author/slug`: `qwen/qwen3-8b`, `qwen/qwen3-4b`, `openai/gpt-oss-20b`, `google/gemma-4-26b-a4b-it`. `GET /v1/models` lists them with live endpoint counts, prices (USDC per 1M tokens) and tiers. A listed model can have no node online (503 `no provider can serve`): use one whose `cusp.endpoints` is above 0, such as `google/gemma-4-26b-a4b-it`.
-- Every response carries a top-level `cusp` object: `requestId`, `provider`, `model`, `manifestRoot`, `tier`, `costMicro`, `receipt` (signed by the node), `countersignature` (signed by the gateway). In a stream it is on the final usage chunk.
+- Model ids are `author/slug`: `qwen/qwen3-8b`, `qwen/qwen3-4b`, `openai/gpt-oss-20b`, `google/gemma-4-26b-a4b-it`. `GET /v1/models` lists them with live endpoint counts, prices (USDC per 1M tokens) and tiers. A listed model can have no node online (`cusp.endpoints` is 0): the closest live model then answers (see "When a model is offline"). `cusp/auto` picks the best live model for the request.
+- Every response carries a top-level `cusp` object: `requestId`, `provider`, `model`, `manifestRoot`, `tier`, `costMicro`, `receipt` (signed by the node), `countersignature` (signed by the gateway), `requested_model`, `fallback_reason`. In a stream it is on the final usage chunk.
 
 ## Choose a provider
 
 Add a `provider` object (OpenRouter's field names): `order`, `only`, `ignore`, `allow_fallbacks`, `sort` (`price` | `throughput` | `latency`), `max_price` { prompt, completion } in USD per 1M tokens, `quantizations`, `require_parameters`, `min_tier`. Without `sort`, CUSP draws endpoints weighted by score and price.
+
+### When a model is offline
+
+- Default: if no provider of `model` can take the request, or the ones tried fail before the first token, the closest live model answers (same family, then similar size, then the best of the rest). `provider` rules apply to every model tried.
+- `models: ["author/slug", ...]`: your own order, tried before any automatic choice. `route: "fallback"` is accepted.
+- `model: "cusp/auto"`: the best live model that fits the context, tools and JSON mode.
+- `fallbacks: false` (or `provider.allow_fallbacks: false`): only the models you named; otherwise 503 `no_provider_available` with `error.live_models`.
+- A switch is always declared: the response `model` and the signed receipt name the model that ran; `cusp.requested_model` and `cusp.fallback_reason` (null when there was no fallback) say what was asked for and why. Billed at the answering model's price; cap it with `max_price`.
 
 `GET /v1/models/{author}/{slug}/endpoints` returns one row per provider endpoint: price, quantization, context, tier, score, uptime, time to first token, tokens per second.
 
@@ -45,7 +53,7 @@ Named verifiers run these checks off chain. Solana stores the evidence and moves
 - `GET /v1/generation?id=<requestId>`: receipt, countersignature, anchor proof, audit
 - `GET /v1/status`, `GET /v1/network/stats`
 - `POST /v1/auth/challenge`, `POST /v1/auth/verify` (Solana wallet sign-in), `GET|POST|DELETE /v1/keys`, `GET /v1/account`
-- Errors use the standard chat-completions shape `{ error: { message, type, code } }`: 401 bad key, 402 balance, 404 model, 429 rate limit, 503 no provider.
+- Errors use the standard chat-completions shape `{ error: { message, type, code } }`: 401 bad key, 402 balance, 404 model, 429 rate limit, 503 no live model can take the request.
 
 ## Agents
 

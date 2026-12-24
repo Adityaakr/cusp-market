@@ -105,7 +105,8 @@ export const docs: Doc[] = [
           rows: [
             ["`requestId`", "The gateway's id for this request (a ULID)"],
             ["`provider`", "The provider's authority key on Solana"],
-            ["`model`, `manifestRoot`", "The model id and the exact set of files the node says it loaded"],
+            ["`model`, `manifestRoot`", "The model that answered and the exact set of files the node says it loaded"],
+            ["`requested_model`, `fallback_reason`", "The model you asked for, and why another one answered (`null` when none did), see [Provider routing](/docs/routing)"],
             ["`tier`", "The verification tier of this answer, see [Receipts](/docs/receipts)"],
             ["`costMicro`", "What you were charged, in micro-USDC (6 decimals)"],
             ["`receipt`", "The receipt v1, signed by the node that served you"],
@@ -117,7 +118,7 @@ export const docs: Doc[] = [
       { h: "Models" },
       { code: `curl ${apiBase}/v1/models`, lang: "sh" },
       {
-        p: "Model ids are `author/slug`, as on OpenRouter: `qwen/qwen3-8b`, `qwen/qwen3-4b`, `openai/gpt-oss-20b`, `google/gemma-4-26b-a4b-it`. Each entry lists its live endpoint count, price range and tiers under `cusp`. A model can be listed with no node online: pick one whose `cusp.endpoints` is above 0. `google/gemma-4-26b-a4b-it` is the one the examples here use.",
+        p: "Model ids are `author/slug`, as on OpenRouter: `qwen/qwen3-8b`, `qwen/qwen3-4b`, `openai/gpt-oss-20b`, `google/gemma-4-26b-a4b-it`. Each entry lists its live endpoint count, price range and tiers under `cusp`. A model can be listed with no node online (`cusp.endpoints` is 0): a request for it is answered by the closest live model, unless you [turn that off](/docs/routing). `cusp/auto` picks the best live model for you.",
       },
       { h: "Errors" },
       {
@@ -128,7 +129,7 @@ export const docs: Doc[] = [
             ["402", "Not enough balance for the worst case of this request"],
             ["404", "Unknown model"],
             ["429", "Rate limit (per key and per IP) or daily spend cap"],
-            ["503", "No provider can serve this request: no node for that model is online, or your routing rules dropped every candidate. The message says which. Pick a model with live endpoints from `GET /v1/models`, or loosen `provider` (price cap, minimum tier)"],
+            ["503", "No live model can take this request: nothing is online, your `provider` rules (price cap, minimum tier) dropped every candidate, or you turned model fallback off. The message says which, and `error.live_models` lists the models online now"],
           ],
         },
       },
@@ -138,8 +139,8 @@ export const docs: Doc[] = [
   {
     slug: "routing",
     nav: "Provider routing",
-    title: "Provider routing",
-    description: "Choose who serves each request by price, speed, reputation or name.",
+    title: "Provider and model routing",
+    description: "Choose who serves each request by price, speed, reputation or name, and what happens when a model is offline.",
     blocks: [
       {
         p: "Add a `provider` object to any chat request. The field names are OpenRouter's, so existing code carries over. Prices come from each provider's offer on Solana; nothing a node says about its own price is used.",
@@ -164,7 +165,7 @@ export const docs: Doc[] = [
             ["`order`", "Try these providers first, in this order (authority key or name)"],
             ["`only`", "Use only these providers"],
             ["`ignore`", "Never use these providers"],
-            ["`allow_fallbacks`", "When `false`, fail instead of moving past your list"],
+            ["`allow_fallbacks`", "When `false`, use one provider only, and no model you did not name"],
             ["`sort`", "`price`, `throughput` or `latency` instead of the default draw"],
             ["`max_price`", "`{ prompt, completion }` ceilings in USD per 1M tokens, fees included"],
             ["`quantizations`", "Allowed builds, for example `[\"bf16\", \"fp8\"]`"],
@@ -178,6 +179,50 @@ export const docs: Doc[] = [
         p: "Without `sort` or `order`, CUSP draws endpoints at random, weighted by score × (cheapest price / price)². Cheap, reliable endpoints win most of the traffic, newer ones still get some, and independent operators get a 25% boost over CUSP's own house nodes. Busy endpoints are weighted down.",
       },
       { p: "Endpoints that cannot fit your context, tools or JSON mode are skipped. If an endpoint fails before the first token, the request moves to the next one, unless you turned fallbacks off." },
+      { h: "When a model is offline" },
+      {
+        p: "If no provider of your model can take the request, or the ones tried fail before the first token, CUSP sends it to another live model: the same family first, then a similar size, then the best of the rest. Your `provider` rules apply to every model tried.",
+      },
+      {
+        p: "To choose the order yourself, name more models. They are tried before any automatic choice:",
+      },
+      {
+        code: `await cusp.chat.completions.create({
+  model: "qwen/qwen3-8b",
+  models: ["google/gemma-4-26b-a4b-it", "openai/gpt-oss-20b"],
+  messages,
+} as any);`,
+        lang: "ts",
+      },
+      {
+        table: {
+          head: ["You send", "What happens"],
+          rows: [
+            ["`model` alone", "That model, else the closest live one"],
+            ["`models: [...]`", "Each in order, then the closest live one. OpenRouter's `route: \"fallback\"` is accepted and changes nothing"],
+            ["`model: \"cusp/auto\"`", "The best live model that fits your context, tools and JSON mode, by reputation, size and price. `sort` changes what best means. Works inside `models` too"],
+            ["`fallbacks: false`", "Only the models you named. If none can answer you get a 503 that lists what is live"],
+            ["`provider.allow_fallbacks: false`", "The same, and only one provider is tried"],
+          ],
+        },
+      },
+      {
+        p: "A switch is never hidden. The response's `model` and the signed receipt name the model that ran, and the `cusp` object says what you asked for:",
+      },
+      {
+        code: `"model": "google/gemma-4-26b-a4b-it",
+"cusp": {
+  "model": "google/gemma-4-26b-a4b-it",
+  "requested_model": "qwen/qwen3-8b",
+  "fallback_reason": "qwen/qwen3-8b has no live provider right now",
+  ...
+}`,
+        lang: "json",
+        title: "A fallback answer (shortened)",
+      },
+      {
+        p: "The same two values come as the headers `cusp-requested-model` and `cusp-fallback-reason`; in a stream the `cusp` object is on the final chunk. You pay the price of the model that answered: cap it with `max_price`. Model fallback happens before the first token, never in the middle of an answer.",
+      },
       { h: "Comparing endpoints" },
       { code: `curl ${apiBase}/v1/models/google/gemma-4-26b-a4b-it/endpoints`, lang: "sh" },
       { p: "One row per provider endpoint, with price, quantization, context, tier, score, uptime, time to first token and tokens per second." },

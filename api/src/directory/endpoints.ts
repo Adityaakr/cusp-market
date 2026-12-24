@@ -83,14 +83,14 @@ export function toEndpoint(r: EndpointRow): Endpoint {
  */
 export const STALE_MS = 12 * 60_000;
 
-const cache = new Map<string, { at: number; rows: EndpointRow[] }>();
+let cache: { at: number; rows: EndpointRow[] } | null = null;
 const CACHE_MS = 3_000;
 
-export async function liveEndpoints(db: D1Database, model: string, now = Date.now()): Promise<EndpointRow[]> {
-  const hit = cache.get(model);
-  if (hit && now - hit.at < CACHE_MS) return hit.rows;
-  const { results } = await db.prepare("SELECT * FROM endpoints WHERE model = ? AND connected = 1 AND routable = 1 AND phase = 'ready' AND last_seen > ?").bind(model, now - STALE_MS).all<EndpointRow>();
-  cache.set(model, { at: now, rows: results });
+/** Every model's endpoints that can take a request now: a request may fall back to another model (routing/models.ts). */
+export async function liveEndpoints(db: D1Database, now = Date.now()): Promise<EndpointRow[]> {
+  if (cache && now - cache.at < CACHE_MS) return cache.rows;
+  const { results } = await db.prepare("SELECT * FROM endpoints WHERE connected = 1 AND routable = 1 AND phase = 'ready' AND last_seen > ?").bind(now - STALE_MS).all<EndpointRow>();
+  cache = { at: now, rows: results };
   return results;
 }
 

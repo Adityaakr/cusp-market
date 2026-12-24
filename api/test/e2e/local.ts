@@ -17,6 +17,7 @@ import { ed25519 } from "@noble/curves/ed25519";
 import { Keypair } from "@solana/web3.js";
 import OpenAI from "openai";
 
+import { CuspApi } from "@cusp/sdk/api";
 import { encodeBase58 } from "@cusp/sdk/base58";
 import { receiptV1Hash, seedFromSecretKey, verifyCountersignature, verifyReceiptV1, type Countersignature, type SignedReceiptV1 } from "@cusp/sdk/receipt-v1";
 
@@ -89,7 +90,7 @@ async function main(): Promise<void> {
   const mig = spawnSync("npx", ["wrangler", "d1", "migrations", "apply", "cusp-api", "--local", "--persist-to", persist], { cwd: API_DIR, encoding: "utf8", env: { ...process.env, CI: "1" } });
   if (mig.status !== 0) throw new Error(`migrations failed: ${mig.stderr || mig.stdout}`);
 
-  const vars = { STARTER_CREDIT_MICRO: STARTER, GATEWAY_KEY: hex(gatewaySeed), ROUTER_KEY: hex(router.secretKey.slice(0, 32)), SESSION_SECRET: hex(Keypair.generate().secretKey.slice(0, 32)), ADMIN_TOKEN: "e2e-admin", HOUSE_PROVIDERS: JSON.stringify(houseProviders), VERIFIER_KEYS: verifier.publicKey.toBase58() };
+  const vars = { STARTER_CREDIT_MICRO: STARTER, GATEWAY_KEY: hex(gatewaySeed), ROUTER_KEY: hex(router.secretKey.slice(0, 32)), SESSION_SECRET: hex(Keypair.generate().secretKey.slice(0, 32)), ADMIN_TOKEN: "e2e-admin", HOUSE_PROVIDERS: JSON.stringify(houseProviders), VERIFIER_KEYS: verifier.publicKey.toBase58(), FIRST_TOKEN_TIMEOUT_MS: "8000", LIST_AUTO_MODEL: "1" };
   const dev: ChildProcess = spawn("npx", ["wrangler", "dev", "--local", "--port", String(PORT), "--ip", "127.0.0.1", "--persist-to", persist, ...Object.entries(vars).flatMap(([k, v]) => ["--var", `${k}:${v}`])], { cwd: API_DIR, env: { ...process.env, CI: "1" }, stdio: ["ignore", "pipe", "pipe"] });
   let devLog = "";
   dev.stdout?.on("data", (d) => (devLog += d));
@@ -236,7 +237,7 @@ async function main(): Promise<void> {
 
     // Unknown model, no provider, payment required.
     await assert.rejects(client.chat.completions.create({ model: "nope/nope", messages: [{ role: "user", content: "x" }] }), (e: { status?: number }) => e.status === 404);
-    await assert.rejects(client.chat.completions.create({ model: "openai/gpt-oss-20b", messages: [{ role: "user", content: "x" }] }), (e: { status?: number }) => e.status === 503);
+    await assert.rejects(client.chat.completions.create({ model: "openai/gpt-oss-20b", messages: [{ role: "user", content: "x" }], fallbacks: false } as never), (e: { status?: number }) => e.status === 503);
     await assert.rejects(client.chat.completions.create({ model: "qwen/qwen3-8b", messages: [{ role: "user", content: "x" }], max_tokens: 16000 }), (e: { status?: number }) => e.status === 402);
     await assert.rejects(new OpenAI({ apiKey: "cusp_sk_invalidinvalidinvalidinvalidinv", baseURL: `${BASE}/v1` }).chat.completions.create({ model: "qwen/qwen3-8b", messages: [{ role: "user", content: "x" }] }), (e: { status?: number }) => e.status === 401);
     step("errors", { unknown: 404, none: 503, insufficient: 402, badKey: 401 });
@@ -349,7 +350,7 @@ async function main(): Promise<void> {
     const cn = startSimNode({ gateway: wsBase, key: seedFromSecretKey(coldNode.secretKey), provider: house.publicKey.toBase58(), engine: "stub", engineName: "ollama", models: [{ id: "openai/gpt-oss-20b", engineModel: "stub", manifestRoot: GPT_OSS, quantization: "mxfp4" }], phase: "loading", coldStartMs: 90_000 });
     nodes.push(cn);
     await cn.welcomed;
-    const askOss = () => fetch(`${BASE}/v1/chat/completions`, { method: "POST", headers: { authorization: `Bearer ${keyRes.key}`, "content-type": "application/json" }, body: JSON.stringify({ model: "openai/gpt-oss-20b", messages: [{ role: "user", content: "cold" }], max_tokens: 8 }) });
+    const askOss = () => fetch(`${BASE}/v1/chat/completions`, { method: "POST", headers: { authorization: `Bearer ${keyRes.key}`, "content-type": "application/json" }, body: JSON.stringify({ model: "openai/gpt-oss-20b", messages: [{ role: "user", content: "cold" }], max_tokens: 8, fallbacks: false }) });
     const ossRow = async () => ((await (await fetch(`${BASE}/v1/models/openai/gpt-oss-20b/endpoints`)).json()) as { data: { phase: string; routable: boolean; reason: string | null; cold_start_ms: number | null }[] }).data[0];
     /** The directory is cached for 3 s per isolate, so a phase change may take that long to reach routing. */
     const settle = async (want: number) => {
@@ -389,6 +390,43 @@ async function main(): Promise<void> {
     await (await settle(503)).body?.cancel();
     step("loading and draining nodes are not routed", { loading: coldBody.error, servedOnceReady: servedReady, plan, warmed: cn.warmed });
 
+    // Model fallback (docs/spec.md section 10): gpt-oss has no live node now, so the closest live model answers and says
+    // so; its receipt names the model that ran.
+    type Fell = { model: string; cusp: { model: string; requested_model: string; fallback_reason: string | null; receipt: SignedReceiptV1; costMicro: string }; error?: { code: string; message: string; live_models: string[] } };
+    const chat = (body: Record<string, unknown>) => fetch(`${BASE}/v1/chat/completions`, { method: "POST", headers: { authorization: `Bearer ${keyRes.key}`, "content-type": "application/json" }, body: JSON.stringify({ messages: [{ role: "user", content: "route me" }], max_tokens: 8, provider: { only: ["cusp-house"] }, ...body }) });
+    await new Promise((r) => setTimeout(r, 3_100)); // the directory cache
+    const fellRes = await chat({ model: "openai/gpt-oss-20b" });
+    const fell = (await fellRes.json()) as Fell;
+    assert.equal(fellRes.status, 200, JSON.stringify(fell));
+    assert.deepEqual([fell.model, fell.cusp.model, fell.cusp.receipt.receipt.model], Array(3).fill("qwen/qwen3-8b"));
+    assert.deepEqual([fell.cusp.requested_model, fell.cusp.fallback_reason], ["openai/gpt-oss-20b", "openai/gpt-oss-20b has no live provider right now"]);
+    assert.deepEqual([fellRes.headers.get("cusp-model"), fellRes.headers.get("cusp-requested-model"), fellRes.headers.get("cusp-fallback-reason")], ["qwen/qwen3-8b", "openai/gpt-oss-20b", fell.cusp.fallback_reason]);
+    assert.equal(verifyReceiptV1(fell.cusp.receipt, { model: "qwen/qwen3-8b" }).ok, true);
+    assert.ok(BigInt(fell.cusp.costMicro) > 0n);
+    // The SDK checks a declared fallback against what the buyer sent, streaming too.
+    const sdk = new CuspApi({ baseUrl: BASE, apiKey: keyRes.key });
+    const ask = { messages: [{ role: "user" as const, content: "route me" }], max_tokens: 8, provider: { only: ["cusp-house"] } };
+    const streamedFell = await sdk.chatStream({ model: "openai/gpt-oss-20b", ...ask });
+    assert.equal(streamedFell.check.ok, true, JSON.stringify(streamedFell.check));
+    assert.equal(streamedFell.chunks[0]?.model, "qwen/qwen3-8b");
+    assert.equal(streamedFell.cusp?.requested_model, "openai/gpt-oss-20b");
+    const listed = await sdk.chat({ model: "openai/gpt-oss-20b", models: ["google/gemma-4-26b-a4b-it", "qwen/qwen3-8b"], route: "fallback", fallbacks: false, ...ask });
+    assert.deepEqual([listed.check.ok, listed.cusp?.model], [true, "qwen/qwen3-8b"], "a listed model answers even with fallbacks off");
+    const auto = await sdk.chat({ model: "cusp/auto", ...ask });
+    assert.deepEqual([auto.check.ok, auto.cusp?.model, auto.cusp?.requested_model, auto.cusp?.fallback_reason], [true, "qwen/qwen3-8b", "cusp/auto", null]);
+    const direct = await sdk.chat({ model: "qwen/qwen3-8b", ...ask });
+    assert.deepEqual([direct.cusp?.requested_model, direct.cusp?.fallback_reason, direct.headers.fallbackReason], ["qwen/qwen3-8b", null, null]);
+    for (const off of [{ fallbacks: false }, { provider: { allow_fallbacks: false } }]) {
+      const r = await chat({ model: "openai/gpt-oss-20b", ...off });
+      const b = (await r.json()) as Fell;
+      assert.deepEqual([r.status, b.error?.code, b.error?.live_models], [503, "no_provider_available", ["qwen/qwen3-8b"]]);
+      assert.match(b.error!.message, /no provider can serve openai\/gpt-oss-20b right now \(no live provider\)\. Live now: qwen\/qwen3-8b\. .*turned model fallback off/);
+    }
+    assert.equal((await chat({ model: "openai/gpt-oss-20b", models: ["nope/nope"] })).status, 404);
+    const autoRow = ((await (await fetch(`${BASE}/v1/models`)).json()) as { data: { id: string; cusp: { endpoints: number } }[] }).data.at(-1);
+    assert.deepEqual([autoRow?.id, autoRow?.cusp.endpoints], ["cusp/auto", 2]);
+    step("model fallback, models, cusp/auto and opt-out", { fallback: fell.cusp.fallback_reason, answeredBy: fell.cusp.model, auto: auto.cusp?.model });
+
     // Router: two equal nodes for one model. Requests sharing a long prompt prefix, or a session key, follow the node
     // that served the first one (prefix-cache affinity and stickiness, docs/spec.md section 10).
     const gemma = [{ id: "google/gemma-4-26b-a4b-it", engineModel: "stub", manifestRoot: GEMMA, quantization: "bf16" }];
@@ -425,8 +463,20 @@ async function main(): Promise<void> {
     assert.equal(spare.served(), spareBefore + 1);
     assert.ok(BigInt(answered.cusp.costMicro) > 0n, "the second node's answer is paid for");
     spare.setBroken(true);
-    const down = await fetch(`${BASE}/v1/chat/completions`, { method: "POST", headers: { authorization: `Bearer ${keyRes.key}` }, body: JSON.stringify({ model: "google/gemma-4-26b-a4b-it", max_tokens: 8, messages: [{ role: "user", content: "turn 6" }] }) });
+    const down = await fetch(`${BASE}/v1/chat/completions`, { method: "POST", headers: { authorization: `Bearer ${keyRes.key}` }, body: JSON.stringify({ model: "google/gemma-4-26b-a4b-it", max_tokens: 8, messages: [{ role: "user", content: "turn 6" }], fallbacks: false }) });
     assert.equal(down.status, 502);
+    // The same failure with fallback on: every gemma node errors at run time, so another model answers.
+    const rescued = (await (await chat({ model: "google/gemma-4-26b-a4b-it", provider: { only: ["cusp-affinity", "cusp-house"] } })).json()) as Fell;
+    assert.deepEqual([rescued.cusp?.model, rescued.cusp?.fallback_reason], ["qwen/qwen3-8b", "no google/gemma-4-26b-a4b-it provider answered (engine_error)"], JSON.stringify(rescued));
+    // A node that accepts the request and never answers is given up on, told to stop, and the next one answers.
+    broken.setBroken(false);
+    spare.setBroken(false);
+    broken.setHung(true);
+    const t0 = Date.now();
+    const unhung = (await (await chat({ model: "google/gemma-4-26b-a4b-it", provider: { only: ["cusp-affinity"] }, prompt_cache_key: "conversation-42" })).json()) as Fell;
+    const spareSigner = (spare === na ? affA : affB).publicKey.toBase58();
+    assert.equal(unhung.cusp?.receipt.receipt.signer, spareSigner, JSON.stringify(unhung));
+    step("a broken model falls back, a hung node is given up on", { reason: rescued.cusp.fallback_reason, waitedMs: Date.now() - t0 });
     const idle = (await (await fetch(`${BASE}/v1/account`, { headers: { authorization: `Bearer ${keyRes.key}` } })).json()) as { balance: { heldMicro: string } };
     assert.equal(idle.balance.heldMicro, "0", "nothing stays held when every node failed");
     step("failover is billed once, and a failed request holds nothing", { costMicro: answered.cusp.costMicro });

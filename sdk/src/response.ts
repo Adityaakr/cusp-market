@@ -37,6 +37,10 @@ export interface CuspMeta {
   countersignature: Countersignature | null;
   /** The gateway's own checks, when it reports them. */
   checks?: { name: string; ok: boolean; detail?: string }[];
+  /** The model id the buyer asked for (`cusp/auto` included). `model`, and the receipt, name the one that answered. */
+  requested_model?: string;
+  /** Why another model answered; null when the one asked for did, or when the buyer left the choice to `cusp/auto`. */
+  fallback_reason?: string | null;
 }
 
 /** The `cusp` object of a completion body or chunk, or null. */
@@ -57,6 +61,11 @@ export function cuspOfChunks(chunks: unknown[]): CuspMeta | null {
 /** The chat request as the buyer sent it (OpenAI shape). Only the fields in the request hash matter here. */
 export interface BuyerRequest {
   model: string;
+  /** More models to try, in order, when `model` cannot answer. */
+  models?: string[] | null;
+  /** False: only the models named here may answer. `provider.allow_fallbacks: false` does the same. */
+  fallbacks?: boolean | null;
+  provider?: { allow_fallbacks?: boolean | null } | null;
   messages: unknown;
   tools?: unknown;
   tool_choice?: unknown;
@@ -70,16 +79,33 @@ export interface BuyerRequest {
   stop?: unknown;
 }
 
+/** The model id that lets the gateway choose. */
+export const AUTO_MODEL = "cusp/auto";
+
+/**
+ * The model a buyer should hold the receipt to. That is the one asked for, unless another was allowed to answer: one
+ * named in `models`, any model for `cusp/auto`, or a fallback the gateway declared (`requested_model` and
+ * `fallback_reason`) on a request that did not turn fallbacks off. An undeclared or refused switch still expects the
+ * model asked for, so the check fails.
+ */
+export function answeringModel(request: BuyerRequest, meta: Pick<CuspMeta, "model" | "requested_model" | "fallback_reason">): string {
+  const named = [request.model, ...(request.models ?? [])].filter(Boolean);
+  if (named.includes(meta.model) || named.includes(AUTO_MODEL)) return meta.model;
+  const allowed = request.fallbacks !== false && request.provider?.allow_fallbacks !== false;
+  return allowed && meta.requested_model === named[0] && meta.fallback_reason ? meta.model : named[0]!;
+}
+
 /**
  * The request the gateway hashed, rebuilt from the buyer's own body. The gateway fills `max_tokens` and `seed` when
  * the buyer set none, and the receipt's signed `sampling` says which values it used; a field the buyer did set is
- * taken from the buyer, so a gateway that changed it makes the request check fail.
+ * taken from the buyer, so a gateway that changed it makes the request check fail. `model` is the one that answered,
+ * when it may differ from the one asked for (`answeringModel`).
  */
-export function hashedRequestFor(request: BuyerRequest, receipt: ReceiptV1): HashedRequest {
+export function hashedRequestFor(request: BuyerRequest, receipt: ReceiptV1, model = request.model): HashedRequest {
   const s = receipt.sampling;
   const pick = <T>(mine: T | null | undefined, signed: T | null): T | null => (mine === undefined || mine === null ? signed : mine);
   return {
-    model: request.model,
+    model,
     messages: request.messages,
     tools: request.tools ?? null,
     tool_choice: request.tool_choice ?? null,
@@ -102,7 +128,7 @@ export interface CuspCheckOptions {
   gatewayKey?: string;
   /** Receipt keys registered on chain for the provider; checks the signer is one of them. */
   registeredSigners?: string[];
-  /** Expect this model id (the one the buyer asked for). Defaults to `request.model`. */
+  /** Expect this model id. Defaults to the model `request` allows to answer (`answeringModel`). */
   model?: string;
   /** The payer the countersignature must name (the buyer's account). */
   payer?: string;
@@ -116,14 +142,14 @@ export function checkCuspMeta(meta: CuspMeta, opts: CuspCheckOptions = {}): Chec
     return { ok: false, checks };
   }
   const r = meta.receipt.receipt;
-  const model = opts.model ?? opts.request?.model;
+  const model = opts.model ?? (opts.request ? answeringModel(opts.request, meta) : undefined);
   const v = verifyReceiptV1(meta.receipt, {
     registeredSigners: opts.registeredSigners,
     provider: meta.provider,
     requestId: meta.requestId,
     model,
     manifestRoot: meta.manifestRoot,
-    requestHash: opts.request ? requestHashV1(hashedRequestFor(opts.request, r)) : undefined,
+    requestHash: opts.request ? requestHashV1(hashedRequestFor(opts.request, r, model)) : undefined,
     response: opts.response,
   });
   checks.push(...v.checks);

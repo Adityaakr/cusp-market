@@ -72,6 +72,10 @@ export interface ChatRequest {
   top_p?: number;
   seed?: number;
   provider?: Record<string, unknown>;
+  /** More models to try, in order, when `model` cannot answer. */
+  models?: string[];
+  /** False: only the models named here may answer. */
+  fallbacks?: boolean;
   stream?: boolean;
 }
 

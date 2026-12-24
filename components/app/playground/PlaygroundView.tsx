@@ -6,6 +6,7 @@
  * plain words. With sample data it replays a recorded exchange, whose receipt is checked the same way.
  * `?model=&sort=&max=&tier=&prompt=` prefill it (the command bar links here).
  */
+import { answeringModel } from "@cusp/sdk/response";
 import { useWallet } from "@solana/wallet-adapter-react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
@@ -104,14 +105,14 @@ export function PlaygroundView() {
     threadEnd.current?.scrollIntoView({ block: "end", behavior: "smooth" });
   }, [turns.length, last?.run.assembler.text.length]);
 
-  function buildRequest(prompt: string, useModel = model): ChatRequest {
+  function buildRequest(prompt: string): ChatRequest {
     const messages: ChatRequest["messages"] = [];
     for (const t of turns) {
       if (t.run.error || !t.run.assembler.text) continue;
       messages.push({ role: "user", content: t.prompt }, { role: "assistant", content: t.run.assembler.text });
     }
     messages.push({ role: "user", content: prompt });
-    const r: ChatRequest = { model: useModel, messages };
+    const r: ChatRequest = { model, messages };
     const mt = Number(maxTokens);
     if (maxTokens && Number.isFinite(mt) && mt > 0) r.max_tokens = Math.floor(mt);
     if (provider) r.provider = provider;
@@ -123,13 +124,13 @@ export function PlaygroundView() {
   }
 
   /** Send a prompt; `replace` resends a failed turn in its own place instead of adding a new one. */
-  async function send(text = draft, replace?: number, useModel = model) {
+  async function send(text = draft, replace?: number) {
     const prompt = text.trim();
     if (!prompt) return;
     abort.current?.abort();
     const ctrl = new AbortController();
     abort.current = ctrl;
-    const run: Run = { request: buildRequest(prompt, useModel), assembler: new ChatAssembler(), headers: {}, ttftMs: null, latencyMs: null, done: false, sample: !live, error: null };
+    const run: Run = { request: buildRequest(prompt), assembler: new ChatAssembler(), headers: {}, ttftMs: null, latencyMs: null, done: false, sample: !live, error: null };
     const i = replace ?? turns.length;
     setTurns((ts) => (replace != null ? ts.map((t, j) => (j === replace ? { prompt, run } : t)) : [...ts, { prompt, run }]));
     setSelected(null);
@@ -257,11 +258,6 @@ export function PlaygroundView() {
                 onSelect={() => setSelected(i)}
                 model={model}
                 onRetry={() => void send(t.prompt, i)}
-                liveModel={pickLiveModel(models.data, { except: t.run.request.model })}
-                onSwitch={(m) => {
-                  setModel(m);
-                  void send(t.prompt, i, m);
-                }}
               />
             ))
           )}
@@ -314,7 +310,7 @@ export function PlaygroundView() {
             countersignature={focus.run.assembler.meta.countersignature}
             tier={focus.run.assembler.meta.tier}
             costMicro={focus.run.assembler.meta.costMicro}
-            request={{ ...focus.run.request, provider: undefined, stream: undefined } as never}
+            request={{ ...focus.run.request, model: answeringModel(focus.run.request, focus.run.assembler.meta), provider: undefined, stream: undefined } as never}
             response={focus.run.assembler.assembled()}
             expect={{
               provider: focus.run.headers["cusp-provider"] ?? focus.run.assembler.meta.provider,
@@ -343,16 +339,12 @@ function TurnView({
   onSelect,
   model,
   onRetry,
-  liveModel,
-  onSwitch,
 }: {
   turn: Turn;
   active: boolean;
   onSelect: () => void;
   model: string;
   onRetry: () => void;
-  liveModel: string;
-  onSwitch: (model: string) => void;
 }) {
   const { run } = turn;
   const a = run.assembler;
@@ -372,17 +364,6 @@ function TurnView({
             <span>You are out of credits. Claim free credits and this message is sent again.</span>
             <ClaimCredits label="Claim free credits" small onClaimed={onRetry} />
           </div>
-        ) : run.error && (run.error as { code?: string }).code === "no_provider_available" ? (
-          <div className={styles.creditOffer}>
-            <span>
-              No provider is serving {run.request.model} right now. {liveModel} is live: switch to it and this message is sent again.
-            </span>
-            <div>
-              <MiniButton solid onClick={() => onSwitch(liveModel)}>
-                Switch to {liveModel}
-              </MiniButton>
-            </div>
-          </div>
         ) : run.error ? (
           <ErrorNote error={new Error(chatErrorMessage(run.error))} onRetry={onRetry} />
         ) : (
@@ -397,6 +378,12 @@ function TurnView({
               {a.text || (busy ? <span className={ui.muted}>Waiting for the first token…</span> : <span className={ui.muted}>No text in the answer.</span>)}
               {busy ? <span className={styles.caret} aria-hidden="true" /> : null}
             </div>
+            {meta && meta.model !== run.request.model ? (
+              <p className={styles.fine}>
+                Answered by {meta.model}
+                {meta.fallback_reason ? `, fallback from ${run.request.model}: ${meta.fallback_reason}.` : run.request.model === "cusp/auto" ? ", picked by Auto." : `, not the ${run.request.model} you asked for.`}
+              </p>
+            ) : null}
             {meta && run.done ? (
               <div className={styles.meta}>
                 <TierTag tier={meta.tier} />

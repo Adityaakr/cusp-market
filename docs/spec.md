@@ -456,6 +456,18 @@ the authority; the mirror is for 8004 readers (`gateway/src/agent-registry/score
 - `POST /v1/chat/completions`. Streaming, tools, JSON mode, plus a `provider` object with OpenRouter's field names:
   `order`, `only`, `ignore`, `allow_fallbacks`, `sort` (`price` | `throughput` | `latency`), `max_price`
   { prompt, completion }, `quantizations`, `require_parameters`, `min_tier`.
+- **Model fallback** (`api/src/routing/models.ts`). A request may name `models: [...]` besides `model`, tried in order;
+  `cusp/auto` in either place is the best live model for the request (reputation × √size ÷ price, or `sort`). Then,
+  unless the request says `fallbacks: false` or `provider.allow_fallbacks: false`, the other live models follow, closest
+  first: same family, same size class, the rest. A model is a choice only while a live endpoint of it can take this
+  request under the same `provider` rules. Up to 3 models are tried, up to 3 providers each, moving on when a provider
+  refuses, errors or sends no first token in time (60 s, or four times its estimate for a long prompt; only while
+  another could take over). An unknown id is a 404, never skipped. `route: "fallback"` is accepted.
+  The response `model` and the receipt name the model that ran. `cusp.requested_model` and `cusp.fallback_reason` (null
+  with no fallback, and for `cusp/auto`) and the headers `cusp-requested-model` and `cusp-fallback-reason` declare the
+  switch; a buyer's client refuses one that is not declared (`answeringModel` in `sdk/src/response.ts`). Each model tried
+  has its own hold at its own price, released before the next; a pay-per-request call stays within what was paid.
+  With no `max_tokens`, the default is cut to an endpoint's max output and to the context left after the prompt.
 - `GET /v1/models`. OpenAI shape plus `cusp` { manifestRoot, author, licence, pricing range, endpoints count, tiers }.
 - `POST /v1/messages` (Anthropic) later.
 
@@ -489,7 +501,7 @@ the authority; the mirror is for 8004 readers (`gateway/src/agent-registry/score
 
 **Errors** use OpenAI's shape: `{ error: { message, type, code } }`. Status codes: 401 bad key, 402 insufficient
 balance (with x402 and MPP challenges when the client asked for them), 404 unknown model, 429 rate limit, 503 no
-provider available.
+live model can take the request (`error.live_models` lists what is online).
 
 **Limits.** Every key, account and network (an IPv4 address or an IPv6 /64) gets a rate limit, and every account a
 daily spend cap that counts requests still running (429 `daily_spend_cap`, or `key_spend_cap` for a key's own cap).

@@ -67,18 +67,25 @@ export interface RouteNeeds {
   /** Prompt estimate plus max_tokens; endpoints with a smaller context are skipped. */
   contextNeeded: number;
   maxTokens: number;
-  /** max_tokens was not set: each endpoint then uses min(maxTokens, its max output) instead of being skipped. */
+  /** max_tokens was not set: each endpoint then uses what it can (effectiveMaxTokens) instead of being skipped. */
   maxTokensDefault?: boolean;
   /** The gateway's prompt token estimate. */
   promptTokens?: number;
 }
 
-/** The max_tokens an endpoint is sent: the buyer's, or the default clamped to what the endpoint can output. */
 /** KV cache use at which a node takes no new request. */
 export const KV_FULL = 0.97;
+/** With no `max_tokens` set, an endpoint must have room for at least this many output tokens after the prompt. */
+export const MIN_DEFAULT_OUTPUT = 256;
 
-export function effectiveMaxTokens(needs: Pick<RouteNeeds, "maxTokens" | "maxTokensDefault">, e: { maxOutput: number }): number {
-  return needs.maxTokensDefault ? Math.max(1, Math.min(needs.maxTokens, e.maxOutput)) : needs.maxTokens;
+/**
+ * The max_tokens an endpoint is sent: the buyer's, or the default clamped to what the endpoint can output and to the
+ * context left after the prompt (a node with a 4,096-token context can still answer a short prompt).
+ */
+export function effectiveMaxTokens(needs: Pick<RouteNeeds, "maxTokens" | "maxTokensDefault"> & { contextNeeded?: number }, e: { maxOutput: number; contextLength: number }): number {
+  if (!needs.maxTokensDefault) return needs.maxTokens;
+  const room = needs.contextNeeded === undefined ? Infinity : e.contextLength - (needs.contextNeeded - needs.maxTokens);
+  return Math.max(1, Math.min(needs.maxTokens, e.maxOutput, Math.max(room, MIN_DEFAULT_OUTPUT)));
 }
 
 export interface RouteHints {

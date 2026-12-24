@@ -22,7 +22,7 @@ export function LiveBoard({ limit = 8 }: { limit?: number }) {
   const board = useQuery(
     async (a) => {
       const models = await a.models();
-      const withEndpoints = models.data.filter((m) => m.cusp.endpoints > 0);
+      const withEndpoints = models.data.filter((m) => m.cusp.endpoints > 0 && !m.cusp.auto);
       const lists = await Promise.all(withEndpoints.map((m) => a.endpoints(m.id)));
       return { data: lists.flatMap((l) => l.data.data).filter((e) => e.routable), source: models.source };
     },

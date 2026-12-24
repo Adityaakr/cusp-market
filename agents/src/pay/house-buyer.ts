@@ -71,7 +71,13 @@ export async function startHouseBuyer(opts: HouseBuyerOptions): Promise<{ url: s
       const asked = body.max_tokens ?? body.max_completion_tokens ?? cap;
       if (!Number.isInteger(asked) || asked < 1) return send(400, { error: { message: "max_tokens must be a positive whole number", type: "invalid_request_error" } });
       const max = Math.min(asked, cap);
-      const r = await opts.api.chat({ ...body, max_tokens: max, max_completion_tokens: undefined });
+      const r = await opts.api.chat({
+        ...body,
+        max_tokens: max,
+        max_completion_tokens: undefined,
+        // Only the models this endpoint sells may answer.
+        ...(opts.models ? { models: undefined, fallbacks: false } : {}),
+      });
       if (!r.check.ok) {
         log(`refused ${r.cusp?.requestId}: ${r.check.checks.filter((c) => !c.ok).map((c) => c.name).join(", ")}`);
         return send(502, { error: { message: "the provider's receipt did not check out; nothing is charged", type: "provider_error", code: "receipt_check_failed" } });

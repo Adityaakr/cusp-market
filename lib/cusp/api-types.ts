@@ -40,8 +40,11 @@ export interface ApiModel {
   description: string;
   context_length: number;
   cusp: {
+    /** Set on `cusp/auto`: the gateway picks a model per request, billed at that model's price. */
+    auto?: boolean;
     licence: string;
-    hf_repo: string;
+    /** Null on `cusp/auto`. */
+    hf_repo: string | null;
     manifests: ModelManifest[];
     endpoints: number;
     /** Lowest shown price across live endpoints, USDC per 1M tokens; null with no live endpoint. */
@@ -165,6 +168,10 @@ export interface CuspMeta {
   costMicro: string;
   receipt: SignedReceiptV1;
   countersignature: Countersignature | null;
+  /** The model id asked for; `model` and the receipt name the one that answered. */
+  requested_model?: string;
+  /** Why another model answered; null when the one asked for did, or for `cusp/auto`. */
+  fallback_reason?: string | null;
 }
 
 export interface AnchorProof {

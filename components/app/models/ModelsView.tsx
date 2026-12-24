@@ -19,7 +19,7 @@ export function ModelsView() {
   const [filter, setFilter] = useState<Filter>("all");
   const rows = useMemo(() => {
     const needle = q.trim().toLowerCase();
-    return (models.data ?? []).filter((m) => (filter === "all" || m.cusp.endpoints > 0) && (!needle || `${m.id} ${m.name} ${m.owned_by}`.toLowerCase().includes(needle)));
+    return (models.data ?? []).filter((m) => !m.cusp.auto && (filter === "all" || m.cusp.endpoints > 0) && (!needle || `${m.id} ${m.name} ${m.owned_by}`.toLowerCase().includes(needle)));
   }, [models.data, q, filter]);
 
   return (

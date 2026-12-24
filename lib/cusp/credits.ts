@@ -59,7 +59,8 @@ export function chatErrorMessage(e: unknown): string {
   if (isOutOfCredits(x)) return "You are out of credits for this request.";
   switch (x.code) {
     case "no_provider_available":
-      return "No provider is serving this model right now. Pick another model, or try again in a moment.";
+      // The gateway already tried every other live model that fits.
+      return "No live model can take this message right now. If you set routing limits, loosen them; otherwise try again in a moment.";
     case "rate_limited":
       return "Too many requests at once. Wait a moment and send again.";
     case "context_length_exceeded":

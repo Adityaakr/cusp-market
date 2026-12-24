@@ -52,7 +52,7 @@ export function ModelPicker({ models, value, onChange }: { models: ApiModel[] | 
     <div className={styles.picker} ref={wrap}>
       <button type="button" className={styles.pickerButton} onClick={() => setOpen((v) => !v)} aria-haspopup="listbox" aria-expanded={open}>
         <span className={styles.pickerName}>{current?.name ?? (models ? "Choose a model" : "Loading models…")}</span>
-        {current ? <span className={styles.pickerMeta}>{current.cusp.endpoints ? `${perM(current.cusp.pricing.prompt)} in · ${perM(current.cusp.pricing.completion)} out per 1M` : "No provider online"}</span> : null}
+        {current ? <span className={styles.pickerMeta}>{current.cusp.auto ? "Best live model for each message" : current.cusp.endpoints ? `${perM(current.cusp.pricing.prompt)} in · ${perM(current.cusp.pricing.completion)} out per 1M` : "No provider online"}</span> : null}
         <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true">
           <path d="M3 4.5 6 7.5 9 4.5" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" />
         </svg>
@@ -73,7 +73,7 @@ export function ModelPicker({ models, value, onChange }: { models: ApiModel[] | 
               >
                 <span className={styles.pickerItemTop}>
                   <b>{m.name}</b>
-                  <span className={styles.pickerItemPrice}>{m.cusp.endpoints ? `${perM(m.cusp.pricing.prompt)} / ${perM(m.cusp.pricing.completion)}` : "offline"}</span>
+                  <span className={styles.pickerItemPrice}>{m.cusp.auto ? "price of the model picked" : m.cusp.endpoints ? `${perM(m.cusp.pricing.prompt)} / ${perM(m.cusp.pricing.completion)}` : "offline"}</span>
                 </span>
                 <span className={styles.pickerItemSub}>
                   {m.id} · {ctxLabel(m.context_length)} context · {m.cusp.endpoints} {m.cusp.endpoints === 1 ? "provider" : "providers"}

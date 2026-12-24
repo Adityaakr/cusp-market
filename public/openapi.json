@@ -60,6 +60,13 @@
               },
               "code": {
                 "type": "string"
+              },
+              "live_models": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "On `no_provider_available` (503): models with a live provider now"
               }
             },
             "required": [
@@ -95,7 +102,8 @@
             }
           },
           "allow_fallbacks": {
-            "type": "boolean"
+            "type": "boolean",
+            "description": "When false, use one provider only, and no model the request does not name"
           },
           "sort": {
             "type": "string",
@@ -145,7 +153,28 @@
             "type": "string",
             "examples": [
               "openai/gpt-oss-20b"
-            ]
+            ],
+            "description": "Model id, or `cusp/auto` for the best live model"
+          },
+          "models": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 10,
+            "description": "More models to try, in order, when `model` cannot answer"
+          },
+          "fallbacks": {
+            "type": "boolean",
+            "default": true,
+            "description": "When false, only the models named in the request may answer. Otherwise the closest live model does when none of them can"
+          },
+          "route": {
+            "type": "string",
+            "enum": [
+              "fallback"
+            ],
+            "description": "Accepted for OpenRouter compatibility; it is the default behaviour"
           },
           "messages": {
             "type": "array",
@@ -191,7 +220,7 @@
           "messages"
         ],
         "additionalProperties": true,
-        "description": "OpenAI chat completions request, plus `provider`"
+        "description": "OpenAI chat completions request, plus `provider`, `models` and `fallbacks`"
       },
       "ReceiptV1": {
         "type": "object",
@@ -386,7 +415,8 @@
             "type": "string"
           },
           "model": {
-            "type": "string"
+            "type": "string",
+            "description": "The model that answered; the receipt names the same one"
           },
           "manifestRoot": {
             "type": "string"
@@ -434,6 +464,17 @@
                 }
               }
             }
+          },
+          "requested_model": {
+            "type": "string",
+            "description": "The model id the request asked for (`cusp/auto` included)"
+          },
+          "fallback_reason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why another model answered; null when the one asked for did, or for `cusp/auto`"
           }
         }
       },
@@ -518,7 +559,10 @@
                 "type": "string"
               },
               "hf_repo": {
-                "type": "string"
+                "type": [
+                  "string",
+                  "null"
+                ]
               },
               "manifests": {
                 "type": "array",
@@ -566,6 +610,10 @@
               },
               "supports": {
                 "type": "object"
+              },
+              "auto": {
+                "type": "boolean",
+                "description": "Set on `cusp/auto`, which picks a model per request and is billed at that model's price"
               }
             }
           }
@@ -829,7 +877,7 @@
             "apiKey": []
           }
         ],
-        "description": "OpenAI-compatible. With `stream: true` the response is server-sent events and the final usage chunk carries the `cusp` object.",
+        "description": "OpenAI-compatible. With `stream: true` the response is server-sent events and the final usage chunk carries the `cusp` object. If no provider of the model can take the request, the closest live model answers and `cusp.requested_model` and `cusp.fallback_reason` say so; `fallbacks: false` turns that off.",
         "requestBody": {
           "required": true,
           "content": {
@@ -858,6 +906,16 @@
           },
           "4XX": {
             "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "No live model can take the request; `error.live_models` lists the models online",
             "content": {
               "application/json": {
                 "schema": {

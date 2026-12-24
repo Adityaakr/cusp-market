@@ -4,7 +4,7 @@ import { test } from "node:test";
 import { CuspApi, CuspApiError, CuspCheckError, type ChatRequest } from "../src/api";
 import { assembleChunks } from "../src/assemble";
 import { countersign, publicKeyOf, randomNonceHex, receiptV1Hash, requestHashV1, responseHashV1, signReceiptV1, type ReceiptV1 } from "../src/receipt-v1";
-import { checkChunks, checkCompletion, hashedRequestFor } from "../src/response";
+import { answeringModel, checkChunks, checkCompletion, hashedRequestFor } from "../src/response";
 
 const seed = (n: number) => ({ seed: new Uint8Array(32).fill(n) });
 const node = seed(1);
@@ -15,6 +15,8 @@ const MANIFEST = "ab".repeat(32);
 interface FakeOpts {
   tamper?: "response" | "billed" | "request";
   gatewayKey?: typeof gateway;
+  /** Answer with this model instead of the one asked for; `declare: false` hides the switch. */
+  answerWith?: { model: string; declare: boolean };
 }
 
 /** A gateway in a function: answers like api/ does, with a node-signed receipt and a countersignature. */
@@ -31,6 +33,8 @@ function fakeGateway(opts: FakeOpts = {}) {
     if (u.pathname !== "/v1/chat/completions") return Response.json({ error: { message: "no route", type: "not_found_error", code: "route_not_found" } }, { status: 404 });
     const body = JSON.parse(String(init.body)) as ChatRequest;
     const requestId = "01JTESTREQUEST0000000000000";
+    const requested = body.model;
+    if (opts.answerWith) body.model = opts.answerWith.model;
     const pieces = ["Hel", "lo", "!"];
     const gwSeed = 42;
     const hashed = { model: body.model, messages: body.messages, tools: body.tools ?? null, tool_choice: null, response_format: null, max_tokens: body.max_tokens ?? 512, temperature: body.temperature ?? null, top_p: null, top_k: null, seed: body.seed ?? gwSeed, stop: null };
@@ -45,7 +49,7 @@ function fakeGateway(opts: FakeOpts = {}) {
     };
     const signed = signReceiptV1(node, receipt);
     const cs = countersign(opts.gatewayKey ?? gateway, { requestId, receiptHash: receiptV1Hash(receipt), billedMicro: "31", payer: "w", channel: null, cumulativeMicro: null });
-    const cusp = { requestId, provider, model: body.model, manifestRoot: MANIFEST, tier: "signed", costMicro: opts.tamper === "billed" ? "99" : "31", receipt: signed, countersignature: cs };
+    const cusp = { requestId, provider, model: body.model, manifestRoot: MANIFEST, tier: "signed", costMicro: opts.tamper === "billed" ? "99" : "31", receipt: signed, countersignature: cs, requested_model: opts.answerWith?.declare === false ? body.model : requested, fallback_reason: opts.answerWith?.declare ? `${requested} has no live provider right now` : null };
     const headers = { "cusp-request-id": requestId, "cusp-provider": provider, "cusp-tier": "signed", "cusp-cost-micro": "31" };
     if (!body.stream) {
       return Response.json({ id: `chatcmpl-${requestId}`, object: "chat.completion", created: 1, model: body.model, choices: [{ index: 0, message: { role: "assistant", content: pieces.join("") }, finish_reason: "stop" }], usage: { prompt_tokens: 7, completion_tokens: 3 }, cusp }, { headers });
@@ -135,6 +139,28 @@ test("hashedRequestFor takes the gateway's seed and max_tokens only where the bu
   const r = { sampling: { temperature: null, top_p: null, top_k: null, max_tokens: 512, seed: 7 } } as unknown as ReceiptV1;
   assert.deepEqual([hashedRequestFor(req, r).seed, hashedRequestFor(req, r).max_tokens], [7, 512]);
   assert.deepEqual([hashedRequestFor({ ...req, seed: 1, max_tokens: 9 }, r).seed, hashedRequestFor({ ...req, seed: 1, max_completion_tokens: 9 }, r).max_tokens], [1, 9]);
+});
+
+test("a fallback answer checks out only when the buyer allowed it and the gateway declared it", async () => {
+  const other = "google/gemma-4-26b-a4b-it";
+  const run = async (body: Partial<ChatRequest>, declare = true) => {
+    const cusp = new CuspApi({ baseUrl: "http://gw.test", apiKey: "k", fetch: fakeGateway({ answerWith: { model: other, declare } }).f });
+    return cusp.chatStream({ ...req, ...body });
+  };
+  const r = await run({});
+  assert.equal(r.check.ok, true, JSON.stringify(r.check.checks));
+  assert.deepEqual([r.cusp?.model, r.cusp?.requested_model, r.cusp?.receipt?.receipt.model], [other, req.model, other]);
+  assert.match(r.cusp!.fallback_reason!, /no live provider/);
+  assert.equal((await run({ fallbacks: false, models: [other] })).check.ok, true, "named by the buyer");
+  assert.equal((await run({ model: "cusp/auto" })).check.ok, true);
+  for (const [why, x] of [
+    ["not declared", await run({}, false)],
+    ["fallbacks: false", await run({ fallbacks: false })],
+    ["allow_fallbacks: false", await run({ provider: { allow_fallbacks: false } })],
+  ] as const) {
+    assert.deepEqual(x.check.checks.filter((c) => !c.ok).map((c) => c.name), ["model", "request"], why);
+  }
+  assert.equal(answeringModel(req, { model: other, requested_model: "openai/gpt-oss-20b", fallback_reason: "x" }), req.model, "declared for some other request");
 });
 
 test("assembleChunks joins tool-call deltas by index", () => {

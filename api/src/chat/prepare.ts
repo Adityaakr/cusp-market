@@ -94,7 +94,16 @@ const UNSUPPORTED = ["n", "logit_bias", "functions", "function_call", "audio", "
 /** The error code each field had before; anything else is `invalid_parameter`. */
 const codeFor = (field: unknown) => (field === "messages" ? "invalid_messages" : field === "tools" ? "invalid_tools" : "invalid_parameter");
 
-export function prepareChat(raw: unknown, model: CatalogModel, seed: number): PreparedChat {
+/** The same request for another model: its id, and its own `max_tokens` default. Null when it cannot output that many. */
+export function retarget(p: PreparedChat, model: CatalogModel): PreparedChat | null {
+  if (!p.needs.maxTokensDefault && p.needs.maxTokens > model.maxOutput) return null;
+  const maxTokens = p.needs.maxTokensDefault ? Math.min(model.defaultMaxTokens, model.maxOutput) : p.needs.maxTokens;
+  const own = { model: model.id, max_tokens: maxTokens };
+  return { ...p, forward: { ...p.forward, ...own }, hashed: { ...p.hashed, ...own }, needs: { ...p.needs, maxTokens, contextNeeded: p.promptEstimate + maxTokens } };
+}
+
+/** `maxOutput` is the largest `max_tokens` accepted, when the request names several models (routing/models.ts). */
+export function prepareChat(raw: unknown, model: CatalogModel, seed: number, maxOutput = model.maxOutput): PreparedChat {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) throw badRequest("invalid_body", "body must be a JSON object");
   const b = raw as Record<string, unknown>;
   for (const k of UNSUPPORTED) {
@@ -102,7 +111,7 @@ export function prepareChat(raw: unknown, model: CatalogModel, seed: number): Pr
   }
   // Before zod and before hashing, which both recurse.
   if (tooDeep([b.messages, b.tools, b.response_format, b.tool_choice, b.provider])) throw badRequest("invalid_body", `the body is nested more than ${MAX_DEPTH} levels deep`);
-  const parsed = chatSchema(model.maxOutput).safeParse(b);
+  const parsed = chatSchema(maxOutput).safeParse(b);
   if (!parsed.success) throw badRequest(codeFor(parsed.error.issues[0]?.path[0]), issueText(parsed.error));
   const v = parsed.data;
   const maxTokensIn = v.max_completion_tokens ?? v.max_tokens ?? null;

@@ -103,7 +103,7 @@ export function createCuspMcpServer(opts: CuspMcpOptions): McpServer {
       {
         title: "Chat on CUSP",
         description:
-          "Run one chat completion on CUSP and check its receipt: the provider's signature over this exact request and answer, and the gateway's countersignature over the cost. Returns the text, provider, model manifest, tier, cost in micro-USDC (devnet test value) and receiptOk. The signed tier does not prove the model ran.",
+          "Run one chat completion on CUSP and check its receipt: the provider's signature over this exact request and answer, and the gateway's countersignature over the cost. If the model has no live provider the closest live one answers: model names it and fallbackReason says why (provider.allow_fallbacks: false turns that off; model cusp/auto picks the best live model). Returns the text, provider, model manifest, tier, cost in micro-USDC (devnet test value) and receiptOk. The signed tier does not prove the model ran.",
         inputSchema: {
           model: z.string(),
           messages: z.array(message).min(1),

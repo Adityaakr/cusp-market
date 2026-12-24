@@ -73,7 +73,10 @@ export interface ChatOutcome {
   toolCalls: unknown[] | null;
   finishReason: string | null;
   requestId: string | null;
+  /** The model that answered. */
   model: string;
+  /** Why it is not the one asked for; null when it is. */
+  fallbackReason: string | null;
   provider: string | null;
   manifestRoot: string | null;
   tier: string | null;
@@ -215,6 +218,7 @@ export class CuspBuyer {
       finishReason: r.completion.choices[0]?.finish_reason ?? null,
       requestId: r.cusp?.requestId ?? r.headers.requestId,
       model: r.cusp?.model ?? input.model,
+      fallbackReason: r.cusp?.fallback_reason ?? null,
       provider: r.cusp?.provider ?? null,
       manifestRoot: r.cusp?.manifestRoot ?? null,
       tier: r.cusp?.tier ?? null,

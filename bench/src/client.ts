@@ -124,6 +124,8 @@ export async function chat(target: Target, call: ChatCall): Promise<ChatReply> {
         seed: call.seed,
         stream: true,
         stream_options: { include_usage: true },
+        // A benchmark measures this model: another one answering would be a wrong number, not a success.
+        ...(target.kind === "gateway" ? { fallbacks: false } : {}),
         ...(target.kind === "gateway" && target.only?.length ? { provider: { only: target.only } } : {}),
       }),
       signal: ac.signal,

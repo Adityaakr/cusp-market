@@ -92,6 +92,12 @@ export interface ServeInput {
   prefix?: { keys: string[]; blocks: number };
   /** Set on the second leg of a hedged request. */
   hedge?: boolean;
+  /** Another node can still take this request: give up on this one, retryably, after this long with no first frame. */
+  firstFrameMs?: number;
+  /** The model id the buyer asked for (`cusp/auto` included); `model` is the one that answers. */
+  requestedModel?: string;
+  /** Why `model` is not the one asked for; null when it is, or when the buyer left the choice to `cusp/auto`. */
+  fallbackReason?: string | null;
 }
 
 /** The gateway's own timing for one request, independent of what the node signs (docs/spec.md section 10). */
@@ -149,6 +155,9 @@ export interface CuspMeta {
   countersignature: Countersignature | null;
   checks: { name: string; ok: boolean; detail?: string }[];
   timing?: GatewayTiming;
+  /** The model id the buyer asked for. `model`, and the receipt, name the one that answered. */
+  requested_model: string;
+  fallback_reason: string | null;
 }
 
 function p95(xs: number[]): number | null {
@@ -552,7 +561,15 @@ export class ProviderConnection extends DurableObject<Env> {
     this.schedulePerfWrite();
     l.send({ t: "req", id: input.requestId, body: { ...input.forward, model: nodeModel.id }, deadlineMs: input.deadlineMs, offerVersion: input.offer.version });
 
+    const slow = input.firstFrameMs
+      ? setTimeout(() => {
+          if (p.assembler.chunks > 0 || !this.pending.has(input.requestId)) return;
+          l.send({ t: "cancel", id: input.requestId });
+          this.onError({ t: "error", id: input.requestId, status: 504, code: "first_token_timeout", message: "the provider did not start answering in time", retryable: true });
+        }, input.firstFrameMs)
+      : undefined;
     const firstKind = await first.promise;
+    clearTimeout(slow);
     if (firstKind === "error" && p.assembler.chunks === 0) {
       const e = p.error!;
       return new Response(JSON.stringify({ error: { message: e.message, type: "provider_error", code: e.code } }), { status: e.status, headers: { "content-type": "application/json", ...(e.retryable ? { "x-cusp-retryable": "1" } : {}) } });
@@ -583,6 +600,10 @@ export class ProviderConnection extends DurableObject<Env> {
       h["cusp-tier"] = meta.tier;
       h["cusp-cost-micro"] = meta.costMicro;
     }
+    const requested = meta?.requested_model ?? input?.requestedModel;
+    if (requested) h["cusp-requested-model"] = requested;
+    const why = meta ? meta.fallback_reason : input?.fallbackReason;
+    if (why) h["cusp-fallback-reason"] = why;
     return h;
   }
 
@@ -768,6 +789,8 @@ export class ProviderConnection extends DurableObject<Env> {
       countersignature: countersig,
       checks,
       timing,
+      requested_model: input.requestedModel ?? input.model,
+      fallback_reason: input.fallbackReason ?? null,
     };
 
     if (input.clientStream) {

@@ -301,6 +301,7 @@ $("send").addEventListener("click", async () => {
       }
     }
     $("hint").textContent = "first token " + Math.round(first) + " ms · total " + Math.round(performance.now() - t0) + " ms";
+    if (meta && meta.model !== meta.requested_model) $("hint").textContent += " · answered by " + meta.model + (meta.fallback_reason ? ", fallback from " + meta.requested_model : "");
     if (meta) await showReceipt(meta);
   } catch (e) { $("error").textContent = e.message; }
   btn.disabled = false; loadAccount(); loadEndpoints();

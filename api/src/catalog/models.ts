@@ -21,6 +21,9 @@ export interface CatalogModel {
   description: string;
   licence: string;
   hfRepo: string;
+  /** Release family and total parameters in billions: how close another model is when this one has no live provider. */
+  family: string;
+  paramsB: number;
   contextLength: number;
   maxOutput: number;
   supports: { tools: boolean; json: boolean; reasoning: boolean };
@@ -37,6 +40,8 @@ export const CATALOG: CatalogModel[] = [
     description: "Qwen's 8B dense model with hybrid thinking. Apache-2.0.",
     licence: "apache-2.0",
     hfRepo: "Qwen/Qwen3-8B",
+    family: "qwen3",
+    paramsB: 8,
     contextLength: 32768,
     maxOutput: 16384,
     supports: { tools: true, json: true, reasoning: true },
@@ -53,6 +58,8 @@ export const CATALOG: CatalogModel[] = [
     description: "Qwen's 4B dense model with hybrid thinking. Apache-2.0.",
     licence: "apache-2.0",
     hfRepo: "Qwen/Qwen3-4B",
+    family: "qwen3",
+    paramsB: 4,
     contextLength: 32768,
     maxOutput: 16384,
     supports: { tools: true, json: true, reasoning: true },
@@ -69,6 +76,8 @@ export const CATALOG: CatalogModel[] = [
     description: "OpenAI's open-weight 21B mixture-of-experts reasoning model, MXFP4. Apache-2.0.",
     licence: "apache-2.0",
     hfRepo: "openai/gpt-oss-20b",
+    family: "gpt-oss",
+    paramsB: 21,
     contextLength: 131072,
     maxOutput: 32768,
     supports: { tools: true, json: true, reasoning: true },
@@ -85,6 +94,8 @@ export const CATALOG: CatalogModel[] = [
     description: "Google's 26B mixture-of-experts model with 4B active parameters, instruction tuned. Apache-2.0.",
     licence: "apache-2.0",
     hfRepo: "google/gemma-4-26b-a4b-it",
+    family: "gemma-4",
+    paramsB: 26,
     contextLength: 262144,
     maxOutput: 32768,
     supports: { tools: true, json: true, reasoning: false },

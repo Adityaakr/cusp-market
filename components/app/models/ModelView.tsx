@@ -201,7 +201,7 @@ export function ModelView() {
                 <KV
                   rows={[
                     ["Licence", model.cusp.licence],
-                    ["Weights", <a key="hf" className={ui.linkish} href={`https://huggingface.co/${model.cusp.hf_repo}`} target="_blank" rel="noreferrer">{model.cusp.hf_repo}</a>],
+                    ["Weights", !model.cusp.hf_repo ? "The model picked for each request" : <a key="hf" className={ui.linkish} href={`https://huggingface.co/${model.cusp.hf_repo}`} target="_blank" rel="noreferrer">{model.cusp.hf_repo}</a>],
                     ["Context", contextLen(model.context_length)],
                     ["Supports", [model.cusp.supports.tools && "tools", model.cusp.supports.json && "JSON", model.cusp.supports.reasoning && "reasoning"].filter(Boolean).join(", ") || "text"],
                   ]}

@@ -34,6 +34,7 @@ export interface ProviderPreferences {
   order?: string[];
   only?: string[];
   ignore?: string[];
+  /** False: one provider, and no model the request does not name. */
   allow_fallbacks?: boolean;
   sort?: "price" | "throughput" | "latency";
   /** USDC per 1M tokens. */
@@ -48,6 +49,8 @@ export interface ChatRequest extends BuyerRequest {
   messages: ChatMessage[];
   stream?: boolean;
   provider?: ProviderPreferences;
+  /** OpenRouter compatibility: `"fallback"` is what the gateway does by default. */
+  route?: "fallback";
   [extra: string]: unknown;
 }
 
@@ -80,6 +83,9 @@ export interface CuspHeaders {
   manifestRoot: string | null;
   tier: string | null;
   costMicro: string | null;
+  /** The model asked for, and why another answered (null when none did). */
+  requestedModel: string | null;
+  fallbackReason: string | null;
 }
 
 export interface ChatResult {
@@ -108,8 +114,11 @@ export interface Model {
   description?: string;
   context_length?: number;
   cusp: {
+    /** Set on `cusp/auto`, which picks a model per request and is billed at that model's price. */
+    auto?: boolean;
     licence: string;
-    hf_repo: string;
+    /** Null on `cusp/auto`. */
+    hf_repo: string | null;
     manifests: { root: string; repo: string; commit: string; file: string | null; quantization: string; base: string | null }[];
     endpoints: number;
     /** Cheapest live price including fees, USDC per 1M tokens as a decimal string; null with no live endpoint. */
@@ -336,6 +345,8 @@ function cuspHeaders(h: Headers): CuspHeaders {
     manifestRoot: h.get("cusp-manifest-root"),
     tier: h.get("cusp-tier"),
     costMicro: h.get("cusp-cost-micro"),
+    requestedModel: h.get("cusp-requested-model"),
+    fallbackReason: h.get("cusp-fallback-reason"),
   };
 }
 

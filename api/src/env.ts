@@ -31,6 +31,10 @@ export interface Env {
   IP_LIMITER?: RateLimit;
   /** New accounts per network (hashed IP) per day that receive starter credits (default 3). */
   STARTER_PER_IP_PER_DAY?: string;
+  /** "1" lists `cusp/auto` in GET /v1/models. Requests may name it either way. */
+  LIST_AUTO_MODEL?: string;
+  /** Least time a node gets to its first token while another could take over, ms (default 60000). */
+  FIRST_TOKEN_TIMEOUT_MS?: string;
   /** Spend cap per account per day, micro-USDC (default 1000000). */
   DAILY_SPEND_CAP_MICRO?: string;
   /** Hex 32-byte ed25519 seed: countersignatures (and leg-2 vouchers until lane M splits the router key). Secret. */

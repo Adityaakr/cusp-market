@@ -76,6 +76,13 @@ output from any client, such as the OpenAI SDK.
 
 `chat` takes OpenRouter's `provider` object: `order`, `only`, `ignore`, `allow_fallbacks`, `sort`
 (`price` | `throughput` | `latency`), `max_price`, `quantizations`, `require_parameters`, `min_tier`.
+
+When no provider of `model` can answer, the gateway sends the request to the closest live model. `models: [...]` sets
+your own order, `model: "cusp/auto"` leaves the choice to the gateway, and `fallbacks: false` allows only the models you
+named. `result.cusp.requested_model` and `fallback_reason` declare a switch, and the receipt names the model that ran.
+The check accepts another model only if you allowed it and the gateway declared it (`answeringModel`); an undeclared
+switch fails `model` and `request`.
+
 `cusp.endpoints("google/gemma-4-26b-a4b-it")` lists every endpoint with price split, quantization, tier, score, TTFT and
 throughput.
 
