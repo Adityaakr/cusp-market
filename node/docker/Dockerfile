@@ -10,20 +10,31 @@
 ARG NODE_IMAGE=node:22-bookworm-slim
 ARG BUN_IMAGE=oven/bun:1.3.14-debian
 
-FROM ${BUN_IMAGE} AS bun
+# The build stages run on the builder's own platform and cross-compile for the target (bun --target), so a
+# multi-arch build (`docker buildx build --platform linux/amd64,linux/arm64`) needs no emulation.
+FROM --platform=$BUILDPLATFORM ${BUN_IMAGE} AS bun
 
-FROM ${NODE_IMAGE} AS build
+FROM --platform=$BUILDPLATFORM ${NODE_IMAGE} AS build
 COPY --from=bun /usr/local/bin/bun /usr/local/bin/bun
 WORKDIR /src
 # Dependencies first, so source edits do not reinstall them.
 COPY sdk/package.json sdk/package-lock.json sdk/
 COPY node/package.json node/package-lock.json node/
-RUN npm ci --prefix sdk --omit=dev --no-audit --no-fund --loglevel=error \
- && npm ci --prefix node --no-audit --no-fund --loglevel=error
+# --ignore-scripts: bun bundles the JavaScript itself, so no package's install script (esbuild's binary download for
+# tsx, native addons) is needed, and skipping them avoids their races under BuildKit.
+RUN npm ci --prefix sdk --omit=dev --no-audit --no-fund --loglevel=error --ignore-scripts \
+ && npm ci --prefix node --no-audit --no-fund --loglevel=error --ignore-scripts
 COPY sdk sdk
 COPY gateway/src/registry gateway/src/registry
 COPY node node
-RUN sh node/install/build-binaries.sh --host --out /out
+ARG TARGETARCH
+RUN case "${TARGETARCH:-}" in \
+      amd64) t=linux-x64 ;; \
+      arm64) t=linux-arm64 ;; \
+      "") t="" ;; \
+      *) echo "unsupported TARGETARCH ${TARGETARCH}" >&2; exit 1 ;; \
+    esac \
+ && if [ -n "$t" ]; then sh node/install/build-binaries.sh --target "$t" --out /out; else sh node/install/build-binaries.sh --host --out /out; fi
 
 FROM debian:bookworm-slim
 RUN apt-get update \

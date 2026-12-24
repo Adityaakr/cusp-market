@@ -20,7 +20,8 @@ That one command installs `cusp-node` into `~/.cusp` without sudo, then runs `cu
 5. sets the node to start at login;
 6. asks the gateway whether it can see your node, and shows the result.
 
-Other ways to run it: [Docker](docker.md) (Ollama on CPU, or vLLM on NVIDIA), and the [desktop app](desktop.md).
+Other ways to run it: [Docker](docker.md) (Ollama on CPU, or vLLM on NVIDIA), the [desktop app](desktop.md), and a
+[rented cloud GPU](../../node/cloud/README.md) (`cusp-node cloud up`, Terraform, Helm).
 [install.md](install.md) covers every installer option, updating, uninstalling and troubleshooting.
 
 ## How it works

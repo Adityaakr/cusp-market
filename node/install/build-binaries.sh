@@ -4,6 +4,7 @@
 #
 #   sh node/install/build-binaries.sh                  # all targets into node/install/dist
 #   sh node/install/build-binaries.sh --host --out DIR # this machine's target only, as DIR/cusp-node
+#   sh node/install/build-binaries.sh --target linux-x64 --out DIR   # one target (cross-compiled), as DIR/cusp-node
 #
 # Needs bun >= 1.3 and node/ dependencies installed (npm ci --prefix sdk && npm ci --prefix node).
 # Artefacts are built locally only; publishing them (GitHub Releases, a CDN) waits for the owner's word.
@@ -13,11 +14,13 @@ ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 ENTRY="$ROOT/node/install/src/entry.ts"
 OUT="$ROOT/node/install/dist"
 HOST=0
+TARGET=""
 while [ $# -gt 0 ]; do
   case "$1" in
     --host) HOST=1 ;;
+    --target) TARGET="$2"; shift ;;
     --out) OUT="$2"; shift ;;
-    *) echo "usage: build-binaries.sh [--host] [--out DIR]" >&2; exit 2 ;;
+    *) echo "usage: build-binaries.sh [--host | --target OS-ARCH] [--out DIR]" >&2; exit 2 ;;
   esac
   shift
 done
@@ -39,14 +42,28 @@ build() { # build BUN_TARGET OUTFILE
   echo "built $2 ($1)"
 }
 
-if [ "$HOST" = 1 ]; then
-  build bun "$OUT/cusp-node-host"
+# x64 builds use bun's baseline runtime: the default one needs AVX2 and dumps core without it (older servers,
+# some VMs, QEMU, Rosetta). cusp-node waits on the network and the engine, so the faster runtime buys nothing.
+bun_target() { # bun_target OS-ARCH
+  case "$1" in
+    *-x64) echo "bun-$1-baseline" ;;
+    *) echo "bun-$1" ;;
+  esac
+}
+
+if [ "$HOST" = 1 ] || [ -n "$TARGET" ]; then
+  case "$TARGET" in
+    "") t=bun ;;
+    darwin-arm64 | darwin-x64 | linux-x64 | linux-arm64) t="$(bun_target "$TARGET")" ;;
+    *) echo "unknown target $TARGET (darwin-arm64, darwin-x64, linux-x64, linux-arm64)" >&2; exit 2 ;;
+  esac
+  build "$t" "$OUT/cusp-node-host"
   mv "$OUT/cusp-node-host" "$OUT/cusp-node"
   exit 0
 fi
 
 for t in darwin-arm64 darwin-x64 linux-x64 linux-arm64; do
-  build "bun-$t" "$OUT/cusp-node-$t"
+  build "$(bun_target "$t")" "$OUT/cusp-node-$t"
 done
 
 (

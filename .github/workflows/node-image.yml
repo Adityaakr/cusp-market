@@ -1,0 +1,119 @@
+# Publishes the standard node image (node/docker/Dockerfile: cusp-node beside any engine) as
+# ghcr.io/<owner>/cusp-node:<version> for linux/amd64 and linux/arm64, then moves `latest` to it once the published
+# image has run on a clean runner. The GPU image (node-gpu-image.yml) owns the -cuda and cuda tags; this never
+# touches them. Started by hand only, from main.
+name: node-image
+
+on:
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: Publish this version (off only checks the published image)
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: node-image
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/main' && inputs.publish
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - name: Version
+        id: v
+        env:
+          OWNER: ${{ github.repository_owner }}
+        run: |
+          set -euo pipefail
+          version="$(node -p 'require("./node/package.json").version')"
+          built="$(sed -n 's/^export const NODE_VERSION = "\(.*\)";$/\1/p' node/src/version.ts)"
+          [ "$version" = "$built" ] || { echo "::error::node/package.json says $version, node/src/version.ts says $built"; exit 1; }
+          echo "version=$version" >>"$GITHUB_OUTPUT"
+          echo "repo=ghcr.io/$(printf '%s' "$OWNER" | tr '[:upper:]' '[:lower:]')/cusp-node" >>"$GITHUB_OUTPUT"
+      - name: Build and test (amd64)
+        run: |
+          set -euo pipefail
+          docker build -f node/docker/Dockerfile -t cusp-node:ci .
+          [ "$(docker run --rm cusp-node:ci version)" = '${{ steps.v.outputs.version }}' ]
+          # start without an engine says what is missing and exits 64.
+          code=0; said="$(docker run --rm cusp-node:ci 2>&1)" || code=$?
+          echo "$said"; [ "$code" = 64 ] && printf '%s' "$said" | grep -q "CUSP_ENGINE_URL is not set"
+          # the HEALTHCHECK command fails while no node is connected.
+          code=0; said="$(docker run --rm cusp-node:ci health 2>&1)" || code=$?
+          echo "$said"; [ "$code" = 1 ] && printf '%s' "$said" | grep -qx "not connected"
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          IMAGE: ${{ steps.v.outputs.repo }}:${{ steps.v.outputs.version }}
+        run: |
+          set -euo pipefail
+          printf '%s' "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          # A published version never changes; raise the version in node/package.json and node/src/version.ts instead.
+          if docker buildx imagetools inspect "$IMAGE" >/dev/null 2>&1; then echo "::error::$IMAGE is already published"; exit 1; fi
+          docker buildx create --use --driver docker-container
+          # The build stages run on amd64 and cross-compile with bun, so the arm64 image needs no emulation to build.
+          docker buildx build --platform linux/amd64,linux/arm64 --provenance=false --push \
+            --label org.opencontainers.image.source="https://github.com/$GITHUB_REPOSITORY" \
+            --label org.opencontainers.image.version="${{ steps.v.outputs.version }}" \
+            --label org.opencontainers.image.revision="$GITHUB_SHA" \
+            --metadata-file "$RUNNER_TEMP/image.json" -f node/docker/Dockerfile -t "$IMAGE" .
+          echo "$IMAGE@$(node -p "require('$RUNNER_TEMP/image.json')['containerimage.digest']")" | tee -a "$GITHUB_STEP_SUMMARY"
+
+  # Pulls the published image without a login (it must be public) and runs it on each platform's own runner.
+  check:
+    needs: publish
+    if: ${{ !cancelled() && (needs.publish.result == 'success' || !inputs.publish) }}
+    strategy:
+      matrix:
+        runner: [ubuntu-latest, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - name: Run the published image
+        env:
+          OWNER: ${{ github.repository_owner }}
+        run: |
+          set -euo pipefail
+          version="$(node -p 'require("./node/package.json").version')"
+          image="ghcr.io/$(printf '%s' "$OWNER" | tr '[:upper:]' '[:lower:]')/cusp-node:$version"
+          docker pull -q "$image"
+          got="$(docker run --rm "$image" version)"
+          echo "$(uname -m): $got" | tee -a "$GITHUB_STEP_SUMMARY"
+          [ "$got" = "$version" ]
+
+  # `latest` follows the newest version that passed the check.
+  latest:
+    needs: check
+    if: ${{ !cancelled() && needs.check.result == 'success' && github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          OWNER: ${{ github.repository_owner }}
+        run: |
+          set -euo pipefail
+          repo="ghcr.io/$(printf '%s' "$OWNER" | tr '[:upper:]' '[:lower:]')/cusp-node"
+          printf '%s' "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker buildx imagetools create -t "$repo:latest" "$repo:$(node -p 'require("./node/package.json").version')"

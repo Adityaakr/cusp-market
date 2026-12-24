@@ -78,7 +78,22 @@ instead: it runs Ollama on Metal.
 docker build -f node/docker/Dockerfile -t cusp-node:local .     # from the repository root
 ```
 
-No CUSP image is published to a registry yet. The compose files build it locally.
+The compose files build it locally. The same image is published to the GitHub container registry by
+`.github/workflows/node-image.yml`, for linux/amd64 and linux/arm64:
+
+| Tag | What |
+|---|---|
+| `ghcr.io/adityaakr/cusp-node:<version>`, e.g. `0.1.0` | this image; a published version never changes |
+| `ghcr.io/adityaakr/cusp-node:latest` | the newest version that ran on a clean runner after publishing |
+| `ghcr.io/adityaakr/cusp-node:<version>-cuda`, `cuda` | the GPU image: vLLM and `cusp-node` in one container ([node/cloud](../../node/cloud/README.md)) |
+
+To use the published image instead of a local build:
+
+```sh
+export CUSP_NODE_IMAGE=ghcr.io/adityaakr/cusp-node:0.1.0       # or put it in node/docker/.env
+docker compose -f node/docker/compose.cpu.yml pull cusp-node
+docker compose -f node/docker/compose.cpu.yml up -d --no-build
+```
 
 ## SGLang on NVIDIA
 
