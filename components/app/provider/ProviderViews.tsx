@@ -9,9 +9,10 @@ import Link from "next/link";
 import { useMemo, type ReactNode } from "react";
 import type { ApiProviderActivity, ApiProviderDetail } from "@/lib/cusp/api-types";
 import { communityOnly, standing } from "@/lib/cusp/onboarding";
-import { addr, dateTime, day, hexShort, microUsdc, ms, num, perM, relTime, score, speedWords, tps } from "@/lib/cusp/format";
+import { addr, day, hexShort, microUsdc, ms, num, perM, relTime, score, speedWords, tps } from "@/lib/cusp/format";
 import { Updated, useCopy, useNow, useQuery } from "../api";
-import { CheckList, CodeBlock, Empty, ErrorNote, MiniLink, PageHeader, Panel, Skeleton, SourceTag, Stat, StatGrid, StatusTag, TierTag, cx, ui } from "../ui";
+import { CodeBlock, Empty, ErrorNote, MiniLink, PageHeader, Panel, Skeleton, SourceTag, Stat, StatGrid, StatusTag, TierTag, ui } from "../ui";
+import { AdmissionReports } from "./AdmissionReports";
 import { ConnectNode } from "./ConnectNode";
 import { NextSteps } from "./NextSteps";
 import { PricesPanel } from "./Registration";
@@ -319,38 +320,7 @@ function NodesBody({ ctx }: { ctx: ProviderCtx }) {
           ) : checks.data.length === 0 ? (
             <Empty title="No checks have run yet">They start on their own within minutes of a registered node coming online. CUSP has reference answers for the 4-bit Qwen3 8B build so far; other builds are checked once theirs are added.</Empty>
           ) : (
-            <div className={styles.reports}>
-              {checks.data.map((r) => (
-                <article key={`${r.model}@${r.manifestRoot}`} className={cx(styles.report, !r.passed && styles.reportFail)}>
-                  <div className={styles.reportHead}>
-                    <span className={ui.cellStack}>
-                      <b>{r.model}</b>
-                      <span className={ui.cellSub}>
-                        {dateTime(r.at)}<span className={ui.vrule} aria-hidden="true" />manifest {r.manifestRoot.slice(0, 8)}…
-                      </span>
-                    </span>
-                    <StatusTag status={r.passed ? "ok" : "error"} label={r.passed ? "passed" : "failed"} />
-                  </div>
-                  <CheckList
-                    rows={r.checks.map((c) => ({
-                      key: c.name,
-                      label: c.name,
-                      ok: c.ok,
-                      detail: (
-                        <>
-                          {c.detail}
-                          {!c.ok && c.fix ? (
-                            <span className={styles.fix}>
-                              <b>What to fix:</b> {c.fix}
-                            </span>
-                          ) : null}
-                        </>
-                      ),
-                    }))}
-                  />
-                </article>
-              ))}
-            </div>
+            <AdmissionReports reports={checks.data} />
           )}
         </Panel>
       </section>

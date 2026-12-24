@@ -1,0 +1,308 @@
+/* One full-width card per model. Sizes follow the card's own width, not the window's: the sidebar takes a share of it. */
+.reports {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.report {
+  container-type: inline-size;
+  min-width: 0;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-card);
+  background: var(--surface);
+}
+
+/* ---------- summary row ---------- */
+.head {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  border-bottom: 1px solid var(--line-strong);
+}
+
+.who {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 6px;
+  min-width: 0;
+  padding: 14px 16px;
+}
+
+.title {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+}
+
+.model {
+  font-size: 16px;
+  font-weight: 500;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+
+.meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 2px 16px;
+  font-size: var(--fs-app-caption);
+  line-height: 1.45;
+  color: var(--ink-2);
+}
+
+.copy {
+  position: relative;
+  margin-left: 8px;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  color: var(--ink);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+/* A comfortable target around a small word. */
+.copy::before {
+  content: "";
+  position: absolute;
+  inset: -10px -8px;
+}
+
+.copy:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+
+.figures {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1px;
+  margin: 0;
+  border-top: 1px solid var(--line);
+  background: var(--line);
+}
+
+.figure {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 4px;
+  min-width: 0;
+  padding: 12px 16px;
+  background: var(--surface);
+}
+
+/* An odd one out takes the whole row. */
+.figure:last-child:nth-child(odd) {
+  grid-column: 1 / -1;
+}
+
+.figure dt {
+  font-size: var(--fs-app-caption);
+  line-height: 1.3;
+  color: var(--ink-2);
+  white-space: nowrap;
+}
+
+.figure dd {
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: 18px;
+  line-height: 1.2;
+  letter-spacing: -0.03em;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* ---------- checks ---------- */
+.report ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.columns {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1px;
+  background: var(--line);
+}
+
+.column {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+  padding: 16px;
+  background: var(--surface);
+}
+
+.groupLabel {
+  margin-bottom: 4px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 400;
+  line-height: 1.4;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--ink-2);
+}
+
+.check {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 8px 0;
+  border-top: 1px solid var(--line);
+}
+
+.text {
+  min-width: 0;
+}
+
+.label {
+  font-size: var(--fs-app-body);
+  line-height: 20px;
+  color: var(--ink);
+}
+
+.detail {
+  font-size: var(--fs-app-caption);
+  line-height: 1.45;
+  color: var(--ink-2);
+  overflow-wrap: anywhere;
+}
+
+.failed {
+  padding: 16px;
+  border-bottom: 1px solid var(--line-strong);
+  background: var(--neg-tint);
+}
+
+.failed .groupLabel {
+  color: var(--neg);
+}
+
+.failed .check {
+  border-top-color: color-mix(in oklch, var(--neg) 22%, transparent);
+}
+
+.failed .check > span {
+  background: var(--surface);
+}
+
+.failed .check:last-child {
+  padding-bottom: 0;
+}
+
+.failed .detail {
+  color: var(--ink);
+}
+
+.fix {
+  margin-top: 6px;
+  font-size: var(--fs-app-small);
+  line-height: 1.5;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+
+.fix b {
+  font-weight: 500;
+}
+
+.fix code {
+  font-family: var(--font-mono);
+  font-size: 0.92em;
+}
+
+/* Two columns of checks; a third column's checks run in two across the full width under them. */
+@container (min-width: 560px) {
+  .figures {
+    grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+  }
+
+  .figure:last-child:nth-child(odd) {
+    grid-column: auto;
+  }
+
+  .columns {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .column:last-child:nth-child(odd) {
+    grid-column: 1 / -1;
+  }
+}
+
+/* Side by side, the columns end on the same line: a shorter one shares its slack out between its rows. */
+@container (min-width: 560px) {
+  .group {
+    flex: 1 1 auto;
+    display: flex;
+    flex-direction: column;
+  }
+
+  .group ul {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+  }
+
+  .group .check {
+    flex: 1 1 auto;
+  }
+}
+
+@container (min-width: 560px) and (max-width: 859.98px) {
+  .column:last-child:nth-child(odd) ul {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: 33px;
+  }
+
+  .column:last-child:nth-child(odd) .check:last-child:nth-child(odd) {
+    grid-column: 1 / -1;
+  }
+}
+
+@container (min-width: 860px) {
+  .head {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .figures {
+    display: flex;
+    border-top: 0;
+    border-left: 1px solid var(--line);
+  }
+
+  .figure {
+    padding: 14px 20px;
+  }
+
+  .columns {
+    display: flex;
+  }
+
+  .column {
+    flex: 1 1 0;
+  }
+
+  /* What failed on the left, what to do about it in the two thirds beside it. */
+  .failed .text {
+    flex: 1;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+    column-gap: 32px;
+  }
+
+  .failed .fix {
+    margin-top: 0;
+  }
+}

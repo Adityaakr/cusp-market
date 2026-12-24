@@ -9,8 +9,9 @@ import { ApiError } from "@/lib/cusp/api";
 import { communityOnly, standing } from "@/lib/cusp/onboarding";
 import { addr, dateTime, microUsdc, ms, num, perM, score, tps } from "@/lib/cusp/format";
 import { useCopy, useQuery } from "../api";
-import { CheckList, Empty, ErrorNote, MiniButton, MiniLink, PageHeader, Panel, Skeleton, SourceTag, Stat, StatGrid, StatusTag, TierTag, ui } from "../ui";
+import { Empty, ErrorNote, MiniButton, MiniLink, PageHeader, Panel, Skeleton, SourceTag, Stat, StatGrid, StatusTag, TierTag, ui } from "../ui";
 import pages from "../pages.module.css";
+import { AdmissionReports } from "../provider/AdmissionReports";
 import { BACKSTOP_MS, useLive } from "../provider/useProvider";
 import { useRouteId } from "../useRouteId";
 
@@ -130,49 +131,41 @@ export function ProviderPage() {
       </section>
 
       <section className={pages.section}>
-        <div className={pages.twoColWide}>
-          <Panel title="Admission and canary checks" subtitle="The verifier's latest report per model: whether the endpoint serves the build it claims, at the speed it posts.">
-            {adm.error ? (
-              <ErrorNote error={adm.error} onRetry={adm.reload} />
-            ) : !adm.data ? (
-              <Skeleton h={60} />
-            ) : adm.data.length === 0 ? (
-              <Empty title="No checks have run yet">The checks start on their own once a registered node is online with a model CUSP has reference answers for.</Empty>
-            ) : (
-              <div className={pages.stack}>
-                {adm.data.map((r) => (
-                  <div key={r.id} className={pages.stack}>
-                    <p className={pages.fine}>
-                      <b>{r.model}</b><span className={ui.vrule} aria-hidden="true" />{r.passed ? "passed" : "failed"}<span className={ui.vrule} aria-hidden="true" />{dateTime(r.at)}
-                    </p>
-                    <CheckList rows={r.checks.map((c) => ({ key: c.name, label: c.name, ok: c.ok, detail: c.ok ? c.detail : (c.fix ?? c.detail) }))} />
-                  </div>
-                ))}
-              </div>
-            )}
-          </Panel>
-          <Panel title="Incidents" subtitle="Proven faults, outages and suspensions, with the evidence hash when the verifier posted one.">
-            {!d ? (
-              <Skeleton h={60} />
-            ) : d.incidents == null ? (
-              <p className={pages.fine}>The gateway does not publish incidents yet.</p>
-            ) : d.incidents.length === 0 ? (
-              <Empty title="No incidents">Nothing has been recorded against this provider.</Empty>
-            ) : (
-              <ul className={pages.stack} style={{ listStyle: "none", margin: 0, padding: 0 }}>
-                {d.incidents.map((i) => (
-                  <li key={i.id}>
-                    <p>
-                      <b>{i.title}</b> <span className={ui.muted}><span className={ui.vrule} aria-hidden="true" />{dateTime(i.at)}{i.resolved_at ? `, resolved ${dateTime(i.resolved_at)}` : ", open"}</span>
-                    </p>
-                    <p className={pages.fine}>{i.detail}</p>
-                    {i.evidence ? <p className={`${pages.fine} ${ui.mono}`}>evidence {i.evidence.slice(0, 16)}…</p> : null}
-                  </li>
-                ))}
-              </ul>
-            )}
-          </Panel>
-        </div>
+        <Panel title="Admission and canary checks" subtitle="The verifier's latest report per model: whether the endpoint serves the build it claims, at the speed it posts.">
+          {adm.error ? (
+            <ErrorNote error={adm.error} onRetry={adm.reload} />
+          ) : !adm.data ? (
+            <Skeleton h={60} />
+          ) : adm.data.length === 0 ? (
+            <Empty title="No checks have run yet">The checks start on their own once a registered node is online with a model CUSP has reference answers for.</Empty>
+          ) : (
+            <AdmissionReports reports={adm.data} />
+          )}
+        </Panel>
+      </section>
+
+      <section className={pages.section}>
+        <Panel title="Incidents" subtitle="Proven faults, outages and suspensions, with the evidence hash when the verifier posted one.">
+          {!d ? (
+            <Skeleton h={60} />
+          ) : d.incidents == null ? (
+            <p className={pages.fine}>The gateway does not publish incidents yet.</p>
+          ) : d.incidents.length === 0 ? (
+            <Empty title="No incidents">Nothing has been recorded against this provider.</Empty>
+          ) : (
+            <ul className={pages.stack} style={{ listStyle: "none", margin: 0, padding: 0 }}>
+              {d.incidents.map((i) => (
+                <li key={i.id}>
+                  <p>
+                    <b>{i.title}</b> <span className={ui.muted}><span className={ui.vrule} aria-hidden="true" />{dateTime(i.at)}{i.resolved_at ? `, resolved ${dateTime(i.resolved_at)}` : ", open"}</span>
+                  </p>
+                  <p className={pages.fine}>{i.detail}</p>
+                  {i.evidence ? <p className={`${pages.fine} ${ui.mono}`}>evidence {i.evidence.slice(0, 16)}…</p> : null}
+                </li>
+              ))}
+            </ul>
+          )}
+        </Panel>
       </section>
     </>
   );
