@@ -9,12 +9,14 @@ import {
   BaseMessageSignerWalletAdapter,
   WalletNotConnectedError,
   WalletReadyState,
+  WalletSignMessageError,
   WalletSignTransactionError,
   type TransactionOrVersionedTransaction,
   type WalletName,
 } from "@solana/wallet-adapter-base";
 import { PublicKey } from "@solana/web3.js";
 import { base58Decode, base58Encode, generateKeypair, keypairFromSecret, sign, type KeyPair } from "@/lib/cusp/crypto";
+import { checkSignInMessage } from "@/lib/cusp/siws-check";
 
 export const LocalWalletName = "CUSP Local Wallet" as WalletName<"CUSP Local Wallet">;
 const STORAGE_KEY = "cusp.local.wallet";
@@ -98,8 +100,20 @@ export class LocalWalletAdapter extends BaseMessageSignerWalletAdapter {
     return Promise.all(txs.map((t) => this.signTransaction(t)));
   }
 
+  /**
+   * Signs only a CUSP sign-in message for this site and this key (checkSignInMessage): the app asks this wallet for
+   * nothing else, so anything else a gateway sends is refused rather than signed blind.
+   */
   async signMessage(message: Uint8Array): Promise<Uint8Array> {
     if (!this.keypair) throw new WalletNotConnectedError();
+    let text: string;
+    try {
+      text = new TextDecoder("utf-8", { fatal: true }).decode(message);
+    } catch {
+      throw new WalletSignMessageError("The built-in wallet signs only CUSP sign-in messages.");
+    }
+    const problem = checkSignInMessage(text, { address: this.keypair.address, host: window.location.host });
+    if (problem) throw new WalletSignMessageError(`${problem} The built-in wallet did not sign it.`);
     return sign(message, this.keypair.secret);
   }
 }

@@ -229,6 +229,12 @@ export class CuspApi {
     return this.request<ApiNewKey>("/v1/keys", { method: "POST", token: session, body: JSON.stringify({ name }) });
   }
 
+  /** Ends every session of this account issued before now (API keys keep working). */
+  signout(session: string): Promise<{ signed_out: string }> {
+    if (!this.baseUrl) throw new SampleOnlyError("Signing out");
+    return this.request<{ signed_out: string }>("/v1/auth/signout", { method: "POST", token: session });
+  }
+
   revokeKey(session: string, prefix: string): Promise<{ revoked: string }> {
     if (!this.baseUrl) throw new SampleOnlyError("Revoking a key");
     return this.request<{ revoked: string }>(`/v1/keys/${encodeURIComponent(prefix)}`, { method: "DELETE", token: session });

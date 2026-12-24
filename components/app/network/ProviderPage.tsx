@@ -5,20 +5,20 @@
  * and speed, the verifier's admission checks, and incidents. Fields the gateway does not serve yet say so.
  */
 import Link from "next/link";
-import { usePathname } from "next/navigation";
 import { ApiError } from "@/lib/cusp/api";
 import { addr, dateTime, microUsdc, ms, num, perM, score, tps } from "@/lib/cusp/format";
-import { idFromPathname } from "@/lib/cusp/route-id";
 import { useCopy, useQuery } from "../api";
 import { CheckList, Empty, ErrorNote, MiniButton, MiniLink, PageHeader, Panel, Skeleton, SourceTag, Stat, StatGrid, StatusTag, TierTag, ui } from "../ui";
 import pages from "../pages.module.css";
+import { useRouteId } from "../useRouteId";
 
 export function ProviderPage() {
-  const id = idFromPathname(usePathname());
+  const { id, ready } = useRouteId();
   const p = useQuery((a) => a.provider(id ?? ""), [id], { enabled: !!id, refreshMs: 30_000 });
   const adm = useQuery((a) => a.admission(id ?? ""), [id], { enabled: !!id });
   const copy = useCopy();
 
+  if (!ready) return <Skeleton h={240} />;
   if (!id) return <Empty title="No provider in this address" action={<MiniLink href="/app/leaderboard">Leaderboard</MiniLink>} />;
   if (p.error) {
     if (p.error instanceof ApiError && p.error.status === 404) {

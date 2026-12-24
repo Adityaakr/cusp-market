@@ -1,18 +1,18 @@
 "use client";
 
 /** One request's receipt (`GET /v1/generation?id=`): checked in this browser, with its anchor proof and audit. */
-import { usePathname } from "next/navigation";
 import { ApiError } from "@/lib/cusp/api";
 import { dateTime, microUsdc, ms } from "@/lib/cusp/format";
-import { idFromPathname } from "@/lib/cusp/route-id";
 import { useQuery } from "../api";
 import { ReceiptCard } from "../receipt/ReceiptCard";
 import { Empty, ErrorNote, KV, MiniLink, PageHeader, Panel, Skeleton, SourceTag, StatusTag, TimingRuler, ui } from "../ui";
 import pages from "../pages.module.css";
+import { useRouteId } from "../useRouteId";
 
 export function ReceiptView() {
-  const id = idFromPathname(usePathname());
+  const { id, ready } = useRouteId();
   const g = useQuery((a) => a.generation(id ?? ""), [id], { enabled: !!id });
+  if (!ready) return <Skeleton h={240} />;
   if (!id) return <Empty title="No request id in this address" action={<MiniLink href="/app/activity">Activity</MiniLink>} />;
   if (g.error) {
     if (g.error instanceof ApiError && g.error.status === 404) {

@@ -17,6 +17,7 @@ import { DataSource } from "./DataSource";
 import { cx, Segmented } from "./ui";
 import { ThemeToggle } from "./theme";
 import { WalletButton } from "./wallet/WalletButton";
+import { useHydrated } from "./useRouteId";
 import styles from "./AppNav.module.css";
 
 type NavLink = { label: string; href: string; match?: (p: string) => boolean };
@@ -75,8 +76,10 @@ function Crumbs({ pathname }: { pathname: string }) {
   const section = allLinks.find((l) => isActive(pathname, l));
   // Below a section: the rest of the path under the section's own link, or the last segment when the section
   // matches another prefix (Leaderboard also covers /app/providers/<id>).
+  // The id part is shown only after hydration: id pages are prerendered shells whose HTML was rendered for `_`.
+  const hydrated = useHydrated();
   const deeper =
-    section && pathname !== section.href
+    hydrated && section && pathname !== section.href
       ? decodeURIComponent(pathname.startsWith(`${section.href}/`) ? pathname.slice(section.href.length + 1) : (pathname.split("/").pop() ?? ""))
       : null;
   return (

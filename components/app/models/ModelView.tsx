@@ -5,17 +5,16 @@
  * developer share, royalty), quantization, context, tier and its coverage, score, uptime, TTFT and throughput.
  */
 import Link from "next/link";
-import { usePathname } from "next/navigation";
 import { useState } from "react";
 import { priceSplit } from "@/lib/cusp/api";
 import type { ApiEndpoint } from "@/lib/cusp/api-types";
 import { BUILD_API_URL } from "@/lib/cusp/config";
 import { addr, contextLen, hexShort, ms, pct, perM, score, tps } from "@/lib/cusp/format";
-import { idFromPathname } from "@/lib/cusp/route-id";
 import { useApi, useQuery } from "../api";
 import { Snippets } from "../overview/Snippets";
 import { Empty, ErrorNote, KV, MiniLink, PageHeader, Panel, Segmented, Skeleton, SourceTag, StatusTag, TierTag, cx, ui } from "../ui";
 import pages from "../pages.module.css";
+import { useRouteId } from "../useRouteId";
 import styles from "./Models.module.css";
 
 function Split({ e }: { e: ApiEndpoint }) {
@@ -37,13 +36,14 @@ function Split({ e }: { e: ApiEndpoint }) {
 }
 
 export function ModelView() {
-  const id = idFromPathname(usePathname(), 2);
+  const { id, ready } = useRouteId(2);
   const { api } = useApi();
   const [show, setShow] = useState<"routable" | "all">("all");
   const models = useQuery((a) => a.models(), []);
   const eps = useQuery((a) => a.endpoints(id ?? "", { includeOffline: true }), [id], { enabled: !!id, refreshMs: 30_000 });
   const model = models.data?.find((m) => m.id === id) ?? null;
 
+  if (!ready) return <Skeleton h={240} />;
   if (!id) return <Empty title="No model in this address">Open a model from the catalogue.</Empty>;
   if (models.data && !model) {
     return (

@@ -7,7 +7,7 @@
  */
 import { useWallet } from "@solana/wallet-adapter-react";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type DependencyList, type ReactNode } from "react";
-import { CuspApi, type Source, type Sourced } from "@/lib/cusp/api";
+import { ApiError, CuspApi, type Source, type Sourced } from "@/lib/cusp/api";
 import type { ApiSignin } from "@/lib/cusp/api-types";
 import { readApiUrl, saveApiUrl } from "@/lib/cusp/config";
 import { base58Encode } from "@/lib/cusp/crypto";
@@ -96,10 +96,19 @@ export function ApiProvider({ children }: { children: ReactNode }) {
     }
   }, [api, wallet, signMessage, toast]);
 
+  // Sign out on the gateway too, so the session token stops working everywhere, not only in this browser. The local
+  // copy goes first: a gateway that cannot be reached still leaves this browser signed out.
   const signOut = useCallback(() => {
+    const token = session?.token;
     if (wallet) window.localStorage.removeItem(sessionKey(api, wallet));
     setSession(null);
-  }, [api, wallet]);
+    if (token && api.baseUrl) {
+      api.signout(token).catch((e: unknown) => {
+        if (e instanceof ApiError && e.status === 401) return; // already expired or signed out
+        toast.push({ tone: "error", title: "Signed out here, but the gateway did not confirm. The session ends when it expires." });
+      });
+    }
+  }, [api, wallet, session, toast]);
 
   // One signature on connect: a wallet that just connected to a live gateway signs in right away.
   const tried = useRef<string | null>(null);
