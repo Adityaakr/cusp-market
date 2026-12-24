@@ -1,7 +1,7 @@
 //! Evidence Merkle trees (`docs/spec.md` section 8). Leaves are `sha256(0x00 ‖ leaf bytes)`, nodes are
 //! `sha256(0x01 ‖ min(a, b) ‖ max(a, b))` (sorted pairs, so a proof is just the sibling hashes), and every integer
 //! in a leaf is little-endian. The verifier, the gateway and the SDK build the same bytes; shared vectors live in
-//! `protocol/programs/cusp/tests/vectors/merkle.json`.
+//! `verifier/test/score-vectors.json` (checked by `tests/vectors.rs`).
 
 use anchor_lang::prelude::*;
 use solana_sha256_hasher::hashv;
@@ -67,29 +67,39 @@ pub fn verify(root: &[u8; 32], leaf: &[u8], proof: &[[u8; 32]]) -> bool {
     root_from_proof(leaf, proof) == *root
 }
 
-/// Root over leaf hashes, pairing left to right and promoting an odd last node unchanged. Off-chain builders use the
-/// same rule; the program itself only verifies proofs.
+/// Tree construction shared with the verifier (`verifier/src/merkle.ts`): leaf hashes sorted ascending and
+/// de-duplicated, neighbours paired left to right, an odd last node carried up unchanged. The program itself only
+/// verifies proofs, which works for any pairing order because pairs are sorted.
+fn levels(leaves: &[Vec<u8>]) -> Vec<Vec<[u8; 32]>> {
+    let mut first: Vec<[u8; 32]> = leaves.iter().map(|l| leaf_hash(l)).collect();
+    first.sort();
+    first.dedup();
+    let mut out = vec![first];
+    while out.last().unwrap().len() > 1 {
+        let next = out.last().unwrap().chunks(2).map(|c| if c.len() == 2 { node_hash(&c[0], &c[1]) } else { c[0] }).collect();
+        out.push(next);
+    }
+    out
+}
+
 pub fn root(leaves: &[Vec<u8>]) -> [u8; 32] {
     if leaves.is_empty() {
         return [0u8; 32];
     }
-    let mut level: Vec<[u8; 32]> = leaves.iter().map(|l| leaf_hash(l)).collect();
-    while level.len() > 1 {
-        level = level.chunks(2).map(|c| if c.len() == 2 { node_hash(&c[0], &c[1]) } else { c[0] }).collect();
-    }
-    level[0]
+    levels(leaves).last().unwrap()[0]
 }
 
-/// Proof for leaf `index` under `root`'s pairing rule.
-pub fn proof(leaves: &[Vec<u8>], mut index: usize) -> Vec<[u8; 32]> {
-    let mut level: Vec<[u8; 32]> = leaves.iter().map(|l| leaf_hash(l)).collect();
+/// Sibling hashes from `leaf` up to the root.
+pub fn proof(leaves: &[Vec<u8>], leaf: &[u8]) -> Vec<[u8; 32]> {
+    let lv = levels(leaves);
+    let h = leaf_hash(leaf);
+    let mut index = lv[0].iter().position(|x| *x == h).expect("leaf is in the tree");
     let mut out = Vec::new();
-    while level.len() > 1 {
+    for level in &lv[..lv.len() - 1] {
         let sib = index ^ 1;
         if sib < level.len() {
             out.push(level[sib]);
         }
-        level = level.chunks(2).map(|c| if c.len() == 2 { node_hash(&c[0], &c[1]) } else { c[0] }).collect();
         index /= 2;
     }
     out
@@ -105,11 +115,11 @@ mod tests {
             let leaves: Vec<Vec<u8>> = (0..n as u64).map(|i| usage_leaf(&[i as u8; 32], 20_000, i * 7)).collect();
             let r = root(&leaves);
             for i in 0..n {
-                assert!(verify(&r, &leaves[i], &proof(&leaves, i)), "n={n} i={i}");
+                assert!(verify(&r, &leaves[i], &proof(&leaves, &leaves[i])), "n={n} i={i}");
             }
             let mut forged = leaves[0].clone();
             *forged.last_mut().unwrap() ^= 1;
-            assert!(!verify(&r, &forged, &proof(&leaves, 0)));
+            assert!(!verify(&r, &forged, &proof(&leaves, &leaves[0])));
         }
     }
 

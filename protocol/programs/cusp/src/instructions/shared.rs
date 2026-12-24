@@ -51,7 +51,7 @@ pub const MAINNET_USDC: Pubkey = anchor_lang::pubkey!("EPjFWdd5AufqSSqeM2qN1xzyb
 pub fn check_usdc_mint(mint: &Pubkey, decimals: u8) -> Result<()> {
     require!(decimals == 6, CuspError::InvalidMint);
     if cfg!(feature = "mainnet") {
-        require_keys_eq!(*mint, MAINNET_USDC, CuspError::InvalidMint);
+        require!(*mint == MAINNET_USDC, CuspError::InvalidMint);
     }
     Ok(())
 }

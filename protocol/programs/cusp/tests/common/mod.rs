@@ -14,7 +14,8 @@ use {
         associated_token::{get_associated_token_address_with_program_id, spl_associated_token_account},
         token::spl_token,
     },
-    cusp::{events::Role, state::*, ConfigParams, OfferTerms, RegisterModelArgs, Roles},
+    cusp::{events::Role, merkle::ScoreLeaf, state::*, ConfigParams, FundEntry, OfferTerms, RegisterModelArgs, Roles},
+    anchor_lang::prelude::AccountMeta,
     litesvm::{types::TransactionMetadata, LiteSVM},
     solana_keypair::Keypair,
     solana_message::{Message, VersionedMessage},
@@ -45,16 +46,37 @@ pub fn send_meta(svm: &mut LiteSVM, payer: &Keypair, signers: &[&Keypair], ixs: 
     svm.send_transaction(tx).map_err(|e| format!("{:?}\n{}", e.err, e.meta.logs.join("\n")))
 }
 
-/// The program's events of type `T` in a transaction (`emit_cpi!` puts each in an inner instruction).
+fn base64(s: &str) -> Vec<u8> {
+    let val = |c: u8| match c {
+        b'A'..=b'Z' => c - b'A',
+        b'a'..=b'z' => c - b'a' + 26,
+        b'0'..=b'9' => c - b'0' + 52,
+        b'+' => 62,
+        b'/' => 63,
+        _ => 0,
+    };
+    let b: Vec<u8> = s.bytes().filter(|c| *c != b'=').collect();
+    let mut out = Vec::new();
+    for chunk in b.chunks(4) {
+        let mut n = 0u32;
+        for (i, c) in chunk.iter().enumerate() {
+            n |= (val(*c) as u32) << (18 - 6 * i);
+        }
+        let bytes = [(n >> 16) as u8, (n >> 8) as u8, n as u8];
+        out.extend_from_slice(&bytes[..chunk.len().saturating_sub(1)]);
+    }
+    out
+}
+
+/// The program's events of type `T` in a transaction (`emit!` writes each as a `Program data:` log line).
 pub fn events<T: anchor_lang::Event + anchor_lang::AnchorDeserialize + anchor_lang::Discriminator>(meta: &TransactionMetadata) -> Vec<T> {
-    let tag = anchor_lang::event::EVENT_IX_TAG_LE;
-    meta.inner_instructions
+    meta.logs
         .iter()
-        .flatten()
-        .filter_map(|ix| {
-            let d = &ix.instruction.data;
+        .filter_map(|l| l.strip_prefix("Program data: "))
+        .filter_map(|b| {
+            let d = base64(b);
             let disc = T::DISCRIMINATOR;
-            (d.len() >= 8 + disc.len() && &d[..8] == tag && &d[8..8 + disc.len()] == disc).then(|| T::try_from_slice(&d[8 + disc.len()..]).unwrap())
+            (d.len() >= disc.len() && &d[..disc.len()] == disc).then(|| T::try_from_slice(&d[disc.len()..]).unwrap())
         })
         .collect()
 }
@@ -73,10 +95,6 @@ pub fn ata(owner: &Pubkey, mint: &Pubkey) -> Pubkey {
 
 pub fn pda(seeds: &[&[u8]]) -> Pubkey {
     Pubkey::find_program_address(seeds, &cusp::id()).0
-}
-
-pub fn event_authority() -> Pubkey {
-    pda(&[b"__event_authority"])
 }
 
 pub fn program_data_address() -> Pubkey {
@@ -340,7 +358,6 @@ impl Env {
             cusp::instruction::InitConfig { admin, roles: self.roles(), params }.data(),
             cusp::accounts::InitConfig {
                 authority: *authority,
-                cusp_program: cusp::id(),
                 program_data: program_data_address(),
                 config: self.config,
                 usdc_mint: self.usdc,
@@ -348,14 +365,12 @@ impl Env {
                 pool_vault: self.pool_vault,
                 token_program: token_program(),
                 system_program: system_program::ID,
-                event_authority: event_authority(),
-                program: cusp::id(),
             },
         )
     }
 
     fn admin_only(&self, admin: &Pubkey) -> cusp::accounts::AdminOnly {
-        cusp::accounts::AdminOnly { admin: *admin, config: self.config, event_authority: event_authority(), program: cusp::id() }
+        cusp::accounts::AdminOnly { admin: *admin, config: self.config }
     }
 
     pub fn ix_update_config(&self, admin: &Pubkey, params: ConfigParams) -> Instruction {
@@ -371,11 +386,11 @@ impl Env {
     }
 
     pub fn ix_accept_admin(&self, pending_admin: &Pubkey) -> Instruction {
-        self.ix(cusp::instruction::AcceptAdmin {}.data(), cusp::accounts::AcceptAdmin { pending_admin: *pending_admin, config: self.config, event_authority: event_authority(), program: cusp::id() })
+        self.ix(cusp::instruction::AcceptAdmin {}.data(), cusp::accounts::AcceptAdmin { pending_admin: *pending_admin, config: self.config })
     }
 
     pub fn ix_set_paused(&self, signer: &Pubkey, paused: bool) -> Instruction {
-        self.ix(cusp::instruction::SetPaused { paused }.data(), cusp::accounts::SetPaused { signer: *signer, config: self.config, event_authority: event_authority(), program: cusp::id() })
+        self.ix(cusp::instruction::SetPaused { paused }.data(), cusp::accounts::SetPaused { signer: *signer, config: self.config })
     }
 
     pub fn ix_register_model(&self, payer: &Pubkey, args: RegisterModelArgs) -> Instruction {
@@ -391,8 +406,6 @@ impl Env {
                 usdc_mint: self.usdc,
                 token_program: token_program(),
                 system_program: system_program::ID,
-                event_authority: event_authority(),
-                program: cusp::id(),
             },
         )
     }
@@ -409,8 +422,6 @@ impl Env {
                 usdc_mint: self.usdc,
                 token_program: token_program(),
                 system_program: system_program::ID,
-                event_authority: event_authority(),
-                program: cusp::id(),
             },
         )
     }
@@ -418,7 +429,7 @@ impl Env {
     pub fn ix_update_provider(&self, authority: &Pubkey, name: Option<String>, manifest_uri: Option<String>, agent_asset: Option<Pubkey>) -> Instruction {
         self.ix(
             cusp::instruction::UpdateProvider { name, manifest_uri, manifest_hash: None, agent_asset }.data(),
-            cusp::accounts::UpdateProvider { authority: *authority, provider: provider_pda(authority), event_authority: event_authority(), program: cusp::id() },
+            cusp::accounts::UpdateProvider { authority: *authority, provider: provider_pda(authority) },
         )
     }
 
@@ -432,8 +443,6 @@ impl Env {
                 provider: provider_pda(authority),
                 receipt_key: rkey_pda(key),
                 system_program: system_program::ID,
-                event_authority: event_authority(),
-                program: cusp::id(),
             },
         )
     }
@@ -441,7 +450,7 @@ impl Env {
     pub fn ix_remove_receipt_key(&self, authority: &Pubkey, key: &Pubkey) -> Instruction {
         self.ix(
             cusp::instruction::RemoveReceiptKey {}.data(),
-            cusp::accounts::RemoveReceiptKey { authority: *authority, provider: provider_pda(authority), receipt_key: rkey_pda(key), event_authority: event_authority(), program: cusp::id() },
+            cusp::accounts::RemoveReceiptKey { authority: *authority, provider: provider_pda(authority), receipt_key: rkey_pda(key) },
         )
     }
 
@@ -454,8 +463,6 @@ impl Env {
             authority_usdc: ata(authority, &self.usdc),
             usdc_mint: self.usdc,
             token_program: token_program(),
-            event_authority: event_authority(),
-            program: cusp::id(),
         }
     }
 
@@ -474,14 +481,14 @@ impl Env {
     pub fn ix_set_provider_status(&self, signer: &Pubkey, authority: &Pubkey, status: ProviderStatus) -> Instruction {
         self.ix(
             cusp::instruction::SetProviderStatus { status, reason_hash: [3; 32] }.data(),
-            cusp::accounts::SetProviderStatus { signer: *signer, config: self.config, provider: provider_pda(authority), event_authority: event_authority(), program: cusp::id() },
+            cusp::accounts::SetProviderStatus { signer: *signer, config: self.config, provider: provider_pda(authority) },
         )
     }
 
     pub fn ix_set_leg2_channel(&self, operator: &Pubkey, authority: &Pubkey, channel: Pubkey) -> Instruction {
         self.ix(
             cusp::instruction::SetLeg2Channel { channel }.data(),
-            cusp::accounts::SetLeg2Channel { operator: *operator, config: self.config, provider: provider_pda(authority), event_authority: event_authority(), program: cusp::id() },
+            cusp::accounts::SetLeg2Channel { operator: *operator, config: self.config, provider: provider_pda(authority) },
         )
     }
 
@@ -495,8 +502,6 @@ impl Env {
                 model: model_pda(&root),
                 offer: offer_pda(authority, &root),
                 system_program: system_program::ID,
-                event_authority: event_authority(),
-                program: cusp::id(),
             },
         )
     }
@@ -504,7 +509,140 @@ impl Env {
     pub fn ix_close_offer(&self, authority: &Pubkey, root: [u8; 32]) -> Instruction {
         self.ix(
             cusp::instruction::CloseOffer {}.data(),
-            cusp::accounts::CloseOffer { authority: *authority, provider: provider_pda(authority), offer: offer_pda(authority, &root), event_authority: event_authority(), program: cusp::id() },
+            cusp::accounts::CloseOffer { authority: *authority, provider: provider_pda(authority), offer: offer_pda(authority, &root) },
         )
+    }
+
+    // Claims and developer vaults.
+
+    fn claim_action(&self, signer: &Pubkey, root: &[u8; 32]) -> cusp::accounts::ClaimAction {
+        cusp::accounts::ClaimAction { signer: *signer, config: self.config, model: model_pda(root) }
+    }
+
+    pub fn ix_attest_claim(&self, signer: &Pubkey, root: [u8; 32], payout: Pubkey, royalty_bps: u16) -> Instruction {
+        self.ix(cusp::instruction::AttestModelClaim { payout, royalty_bps, evidence_hash: [6; 32] }.data(), self.claim_action(signer, &root))
+    }
+
+    pub fn ix_challenge_claim(&self, signer: &Pubkey, root: [u8; 32]) -> Instruction {
+        self.ix(cusp::instruction::ChallengeModelClaim { evidence_hash: [7; 32] }.data(), self.claim_action(signer, &root))
+    }
+
+    pub fn ix_resolve_claim(&self, signer: &Pubkey, root: [u8; 32], uphold_claim: bool) -> Instruction {
+        self.ix(cusp::instruction::ResolveModelClaim { uphold_claim }.data(), self.claim_action(signer, &root))
+    }
+
+    pub fn ix_finalize_claim(&self, signer: &Pubkey, root: [u8; 32]) -> Instruction {
+        self.ix(cusp::instruction::FinalizeModelClaim {}.data(), self.claim_action(signer, &root))
+    }
+
+    pub fn ix_set_royalty(&self, signer: &Pubkey, root: [u8; 32], royalty_bps: u16) -> Instruction {
+        self.ix(cusp::instruction::SetRoyalty { royalty_bps }.data(), self.claim_action(signer, &root))
+    }
+
+    fn vault_action(&self, signer: &Pubkey, root: &[u8; 32], destination: Pubkey) -> cusp::accounts::VaultAction {
+        cusp::accounts::VaultAction {
+            signer: *signer,
+            config: self.config,
+            model: model_pda(root),
+            dev_vault: dev_vault_pda(root),
+            vault: dev_vault_usdc(root),
+            destination,
+            pool: self.pool,
+            usdc_mint: self.usdc,
+            token_program: token_program(),
+        }
+    }
+
+    pub fn ix_withdraw_royalty(&self, signer: &Pubkey, root: [u8; 32], destination: Pubkey, amount: u64) -> Instruction {
+        self.ix(cusp::instruction::WithdrawRoyalty { amount }.data(), self.vault_action(signer, &root, destination))
+    }
+
+    pub fn ix_sweep(&self, signer: &Pubkey, root: [u8; 32]) -> Instruction {
+        self.ix(cusp::instruction::SweepUnclaimed {}.data(), self.vault_action(signer, &root, self.pool_vault))
+    }
+
+    // Evidence.
+
+    pub fn ix_anchor_epoch(&self, poster: &Pubkey, kind: AnchorKind, epoch: u64, root: [u8; 32], count: u32) -> Instruction {
+        self.ix(
+            cusp::instruction::AnchorEpoch { kind, epoch, root, leaves_hash: [2; 32], uri: "https://evidence.example/leaves.json".into(), count }.data(),
+            cusp::accounts::AnchorEpoch { poster: *poster, config: self.config, anchor: anchor_pda(kind, epoch), system_program: system_program::ID },
+        )
+    }
+
+    pub fn ix_post_score(&self, payer: &Pubkey, epoch: u64, leaf: ScoreLeaf, proof: Vec<[u8; 32]>) -> Instruction {
+        self.ix(
+            cusp::instruction::PostScore { epoch, leaf, proof }.data(),
+            cusp::accounts::PostScore {
+                payer: *payer,
+                anchor: anchor_pda(AnchorKind::Score, epoch),
+                stats: stats_pda(&leaf.provider, &leaf.manifest_root),
+                system_program: system_program::ID,
+            },
+        )
+    }
+
+    // Developer money.
+
+    pub fn ix_fund_dev_vaults(&self, operator: &Pubkey, source: &Pubkey, epoch: u64, total: u64, entries: Vec<FundEntry>) -> Instruction {
+        let mut ix = self.ix(
+            cusp::instruction::FundDevVaults { epoch, total, entries: entries.clone() }.data(),
+            cusp::accounts::FundDevVaults {
+                operator: *operator,
+                config: self.config,
+                anchor: anchor_pda(AnchorKind::Usage, epoch),
+                source: *source,
+                usdc_mint: self.usdc,
+                token_program: token_program(),
+            },
+        );
+        for e in &entries {
+            ix.accounts.push(AccountMeta::new(dev_vault_pda(&e.manifest_root), false));
+            ix.accounts.push(AccountMeta::new(dev_vault_usdc(&e.manifest_root), false));
+        }
+        ix
+    }
+
+    pub fn ix_distribute_pool(&self, operator: &Pubkey, epoch: u64, total: u64, entries: Vec<FundEntry>) -> Instruction {
+        let mut ix = self.ix(
+            cusp::instruction::DistributePool { epoch, total, entries: entries.clone() }.data(),
+            cusp::accounts::DistributePool {
+                operator: *operator,
+                config: self.config,
+                anchor: anchor_pda(AnchorKind::Usage, epoch),
+                pool: self.pool,
+                vault: self.pool_vault,
+                usdc_mint: self.usdc,
+                token_program: token_program(),
+            },
+        );
+        for e in &entries {
+            ix.accounts.push(AccountMeta::new_readonly(model_pda(&e.manifest_root), false));
+            ix.accounts.push(AccountMeta::new(dev_vault_pda(&e.manifest_root), false));
+            ix.accounts.push(AccountMeta::new(dev_vault_usdc(&e.manifest_root), false));
+        }
+        ix
+    }
+
+    /// The operator's USDC account holding `usdc` whole dollars (CUSP's settlement vault in these tests).
+    pub fn operator_vault(&mut self, usdc: u64) -> Pubkey {
+        let op = self.operator.pubkey();
+        let a = self.create_ata(&op, &self.usdc.clone());
+        self.mint_to(&a, usdc * USDC);
+        a
+    }
+
+    /// Anchor a usage root for `epoch` over these (manifest, amount) leaves.
+    pub fn anchor_usage(&mut self, epoch: u64, leaves: &[([u8; 32], u64)]) {
+        let bytes: Vec<Vec<u8>> = leaves.iter().map(|(m, a)| cusp::merkle::usage_leaf(m, epoch, *a)).collect();
+        let root = cusp::merkle::root(&bytes);
+        let op = self.operator.insecure_clone();
+        let ix = self.ix_anchor_epoch(&op.pubkey(), AnchorKind::Usage, epoch, root, leaves.len() as u32);
+        self.exec(&op, ix).unwrap();
+    }
+
+    /// Unix day of the current clock, i.e. today's (not yet anchorable) epoch.
+    pub fn today(&self) -> u64 {
+        (self.now() / DAY) as u64
     }
 }

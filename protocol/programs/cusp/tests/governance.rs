@@ -14,6 +14,12 @@ fn init_config_only_by_upgrade_authority_and_sets_devnet_params() {
     let ix = env.ix_init_config(&stranger.pubkey(), stranger.pubkey(), devnet_params());
     expect_err(env.exec(&stranger, ix), "NotUpgradeAuthority");
 
+    // A ProgramData account other than this program's is refused.
+    let mut ix = env.ix_init_config(&env.admin.pubkey(), env.admin.pubkey(), devnet_params());
+    let fake = env.create_mint(6);
+    ix.accounts[1].pubkey = fake;
+    expect_err(env.exec(&env.admin.insecure_clone(), ix), "WrongAccount");
+
     let mut bad = devnet_params();
     bad.fee_bps = 2_001;
     let ix = env.ix_init_config(&env.admin.pubkey(), env.admin.pubkey(), bad);

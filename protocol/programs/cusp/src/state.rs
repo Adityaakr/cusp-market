@@ -170,8 +170,10 @@ pub struct DevVault {
     /// Bucket length of the accrual ring, fixed when the vault is created.
     pub bucket_secs: i64,
     pub ring: [Accrual; RING],
-    /// Last usage epoch funded into this vault; each epoch funds a vault at most once.
+    /// Last usage epoch funded into this vault by `fund_dev_vaults`; each epoch funds a vault at most once.
     pub last_funded_epoch: u64,
+    /// Last usage epoch paid into this vault from the open-weights pool; at most once per epoch too.
+    pub last_pool_epoch: u64,
     pub bump: u8,
     pub vault_bump: u8,
 }

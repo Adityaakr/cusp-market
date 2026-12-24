@@ -12,7 +12,6 @@ use crate::{
     state::*,
 };
 
-#[event_cpi]
 #[derive(Accounts)]
 pub struct RegisterProvider<'info> {
     #[account(mut)]
@@ -59,11 +58,10 @@ pub fn handle_register_provider(ctx: Context<RegisterProvider>, name: String, ma
     p.vault_bump = ctx.bumps.stake_vault;
     let c = &mut ctx.accounts.config;
     c.providers = c.providers.checked_add(1).ok_or(CuspError::Overflow)?;
-    emit_cpi!(ProviderRegistered { authority: p.authority, name, stake });
+    emit!(ProviderRegistered { authority: p.authority, name, stake });
     Ok(())
 }
 
-#[event_cpi]
 #[derive(Accounts)]
 pub struct UpdateProvider<'info> {
     pub authority: Signer<'info>,
@@ -88,11 +86,10 @@ pub fn handle_update_provider(ctx: Context<UpdateProvider>, name: Option<String>
     if let Some(a) = agent_asset {
         p.agent_asset = a;
     }
-    emit_cpi!(ProviderUpdated { authority: p.authority });
+    emit!(ProviderUpdated { authority: p.authority });
     Ok(())
 }
 
-#[event_cpi]
 #[derive(Accounts)]
 pub struct AddReceiptKey<'info> {
     #[account(mut)]
@@ -118,11 +115,10 @@ pub fn handle_add_receipt_key(ctx: Context<AddReceiptKey>) -> Result<()> {
     k.key = ctx.accounts.key.key();
     k.added_at = Clock::get()?.unix_timestamp;
     k.bump = ctx.bumps.receipt_key;
-    emit_cpi!(ReceiptKeyAdded { provider: p.authority, key: k.key });
+    emit!(ReceiptKeyAdded { provider: p.authority, key: k.key });
     Ok(())
 }
 
-#[event_cpi]
 #[derive(Accounts)]
 pub struct RemoveReceiptKey<'info> {
     #[account(mut)]
@@ -137,11 +133,10 @@ pub struct RemoveReceiptKey<'info> {
 pub fn handle_remove_receipt_key(ctx: Context<RemoveReceiptKey>) -> Result<()> {
     let p = &mut ctx.accounts.provider;
     p.receipt_keys = p.receipt_keys.saturating_sub(1);
-    emit_cpi!(ReceiptKeyRemoved { provider: p.authority, key: ctx.accounts.receipt_key.key });
+    emit!(ReceiptKeyRemoved { provider: p.authority, key: ctx.accounts.receipt_key.key });
     Ok(())
 }
 
-#[event_cpi]
 #[derive(Accounts)]
 pub struct ProviderStake<'info> {
     pub authority: Signer<'info>,
@@ -181,7 +176,7 @@ pub fn handle_add_stake(ctx: Context<ProviderStake>, amount: u64) -> Result<()> 
         p.status = ProviderStatus::Registered;
         p.status_at = Clock::get()?.unix_timestamp;
     }
-    emit_cpi!(stake_changed(p));
+    emit!(stake_changed(p));
     Ok(())
 }
 
@@ -200,7 +195,7 @@ pub fn handle_request_unstake(ctx: Context<ProviderStake>, amount: u64) -> Resul
         p.status = ProviderStatus::Exiting;
         p.status_at = now;
     }
-    emit_cpi!(stake_changed(p));
+    emit!(stake_changed(p));
     Ok(())
 }
 
@@ -225,11 +220,10 @@ pub fn handle_withdraw_stake(ctx: Context<ProviderStake>) -> Result<()> {
     )?;
     let p = &mut ctx.accounts.provider;
     p.unbonding_amount = 0;
-    emit_cpi!(stake_changed(p));
+    emit!(stake_changed(p));
     Ok(())
 }
 
-#[event_cpi]
 #[derive(Accounts)]
 pub struct SetProviderStatus<'info> {
     pub signer: Signer<'info>,
@@ -250,11 +244,10 @@ pub fn handle_set_provider_status(ctx: Context<SetProviderStatus>, status: Provi
     p.status = status;
     p.status_reason = reason_hash;
     p.status_at = Clock::get()?.unix_timestamp;
-    emit_cpi!(ProviderStatusSet { provider: p.authority, status, reason_hash, by: who });
+    emit!(ProviderStatusSet { provider: p.authority, status, reason_hash, by: who });
     Ok(())
 }
 
-#[event_cpi]
 #[derive(Accounts)]
 pub struct SetLeg2Channel<'info> {
     pub operator: Signer<'info>,
@@ -270,6 +263,6 @@ pub fn handle_set_leg2_channel(ctx: Context<SetLeg2Channel>, channel: Pubkey) ->
     require!(ctx.accounts.config.is_operator(&ctx.accounts.operator.key()), CuspError::NotOperator);
     let p = &mut ctx.accounts.provider;
     p.leg2_channel = channel;
-    emit_cpi!(Leg2ChannelSet { provider: p.authority, channel });
+    emit!(Leg2ChannelSet { provider: p.authority, channel });
     Ok(())
 }

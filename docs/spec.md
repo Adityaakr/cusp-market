@@ -327,6 +327,26 @@ Devnet parameters:
 
 Mainnet will use 100 USDC, 14 days, 14 days and 12 months.
 
+**Details fixed by the program** (`docs/protocol.md` has the full tables):
+- A provider is its authority key in every seed and leaf (`provider`, `offer`, `stats`), as in receipt v1. The stake
+  vault is `["stake", authority]`, the developer vault's USDC `["devvault_usdc", manifest_root]`, the pool's USDC
+  `["pool_usdc"]`. `EpochAnchor` seeds use the kind byte (Receipts 0, Usage 1, Score 2) and the epoch as u64 LE.
+- Every integer in a leaf is little-endian. Tree builders sort leaf hashes ascending, drop duplicates, pair
+  neighbours left to right and carry an odd last node up unchanged (`verifier/src/merkle.ts`); a proof is the list
+  of sibling hashes from the leaf up.
+- Epochs: Receipts use the unix hour, Usage and Score the unix day. `anchor_epoch` takes an extra `leaves_hash`
+  (sha256 of the published leaf file) and refuses an epoch that has not ended. Anchors are immutable.
+- `post_score` only replaces an older epoch; a zero score records `last_fault_epoch`.
+- `add_receipt_key` is signed by the provider and by the receipt key itself.
+- Added instructions: `resolve_model_claim` (admin: uphold or reject a challenged claim), `set_royalty` (claimed
+  payout), `set_leg2_channel` (operator), `distribute_pool` (operator: pays claimed models from `OpenWeightsPool`
+  against a usage root). `register_model` also opens the model's `DevVault`; `init_config` also opens the pool.
+- `fund_dev_vaults` and `distribute_pool` fund each vault at most once per usage epoch. Their remaining accounts are
+  `(DevVault, vault USDC)` per entry, with the `ModelEntry` first for `distribute_pool`.
+- Pause stops everything that brings in money, identities or claims; unstaking, closing offers, removing keys,
+  status changes, anchors and score posts keep working.
+- Events are Anchor log events (`emit!`), not self-CPI.
+
 ## 9. Score
 
 Computed by the verifier per (provider, model manifest) and UTC day, over a 14-day window with a 7-day half-life.

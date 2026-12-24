@@ -25,7 +25,6 @@ pub struct RegisterModelArgs {
     pub base_manifest: [u8; 32],
 }
 
-#[event_cpi]
 #[derive(Accounts)]
 #[instruction(args: RegisterModelArgs)]
 pub struct RegisterModel<'info> {
@@ -75,6 +74,6 @@ pub fn handle_register_model(ctx: Context<RegisterModel>, args: RegisterModelArg
     v.vault_bump = ctx.bumps.vault;
     let c = &mut ctx.accounts.config;
     c.models = c.models.checked_add(1).ok_or(CuspError::Overflow)?;
-    emit_cpi!(ModelRegistered { manifest_root: args.manifest_root, slug: args.slug, base_manifest: args.base_manifest, registered_by: m.registered_by });
+    emit!(ModelRegistered { manifest_root: args.manifest_root, slug: args.slug, base_manifest: args.base_manifest, registered_by: m.registered_by });
     Ok(())
 }

@@ -7,6 +7,8 @@ edition = "2021"
 rust-version = "1.89.0"
 
 [profile.release]
+# Size over speed: rent for the program account is paid per byte, and the program is off the per-request path.
+opt-level = "z"
 overflow-checks = true
 lto = "fat"
 codegen-units = 1

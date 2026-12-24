@@ -8,12 +8,15 @@
 //! check that off chain and post roots here. Requests are paid over the Solana Foundation payment-channels program,
 //! not this one.
 //!
-//! Events are emitted through self-CPI (`emit_cpi!`), so log truncation never drops them.
+//! Events are Anchor events in the transaction log (`emit!`, `Program data:` lines). Every instruction emits at most
+//! one small event, well inside the log limit.
 
 pub mod error;
 pub mod events;
 pub mod instructions;
 pub mod merkle;
+#[cfg(not(target_os = "solana"))]
+pub mod score;
 pub mod state;
 pub mod voucher;
 
@@ -92,6 +95,34 @@ pub mod cusp {
         instructions::models::handle_register_model(ctx, args)
     }
 
+    pub fn attest_model_claim(ctx: Context<ClaimAction>, payout: Pubkey, royalty_bps: u16, evidence_hash: [u8; 32]) -> Result<()> {
+        instructions::claims::handle_attest_model_claim(ctx, payout, royalty_bps, evidence_hash)
+    }
+
+    pub fn challenge_model_claim(ctx: Context<ClaimAction>, evidence_hash: [u8; 32]) -> Result<()> {
+        instructions::claims::handle_challenge_model_claim(ctx, evidence_hash)
+    }
+
+    pub fn resolve_model_claim(ctx: Context<ClaimAction>, uphold_claim: bool) -> Result<()> {
+        instructions::claims::handle_resolve_model_claim(ctx, uphold_claim)
+    }
+
+    pub fn finalize_model_claim(ctx: Context<ClaimAction>) -> Result<()> {
+        instructions::claims::handle_finalize_model_claim(ctx)
+    }
+
+    pub fn set_royalty(ctx: Context<ClaimAction>, royalty_bps: u16) -> Result<()> {
+        instructions::claims::handle_set_royalty(ctx, royalty_bps)
+    }
+
+    pub fn withdraw_royalty(ctx: Context<VaultAction>, amount: u64) -> Result<()> {
+        instructions::claims::handle_withdraw_royalty(ctx, amount)
+    }
+
+    pub fn sweep_unclaimed(ctx: Context<VaultAction>) -> Result<()> {
+        instructions::claims::handle_sweep_unclaimed(ctx)
+    }
+
     // Providers.
 
     pub fn register_provider(ctx: Context<RegisterProvider>, name: String, manifest_uri: String, manifest_hash: [u8; 32], stake: u64) -> Result<()> {
@@ -138,5 +169,25 @@ pub mod cusp {
 
     pub fn close_offer(ctx: Context<CloseOffer>) -> Result<()> {
         instructions::offers::handle_close_offer(ctx)
+    }
+
+    // Evidence and scores.
+
+    pub fn anchor_epoch(ctx: Context<AnchorEpoch>, kind: AnchorKind, epoch: u64, root: [u8; 32], leaves_hash: [u8; 32], uri: String, count: u32) -> Result<()> {
+        instructions::evidence::handle_anchor_epoch(ctx, kind, epoch, root, leaves_hash, uri, count)
+    }
+
+    pub fn post_score(ctx: Context<PostScore>, epoch: u64, leaf: merkle::ScoreLeaf, proof: Vec<[u8; 32]>) -> Result<()> {
+        instructions::evidence::handle_post_score(ctx, epoch, leaf, proof)
+    }
+
+    // Developer money.
+
+    pub fn fund_dev_vaults<'info>(ctx: Context<'info, FundDevVaults<'info>>, epoch: u64, total: u64, entries: Vec<FundEntry>) -> Result<()> {
+        instructions::devmoney::handle_fund_dev_vaults(ctx, epoch, total, entries)
+    }
+
+    pub fn distribute_pool<'info>(ctx: Context<'info, DistributePool<'info>>, epoch: u64, total: u64, entries: Vec<FundEntry>) -> Result<()> {
+        instructions::devmoney::handle_distribute_pool(ctx, epoch, total, entries)
     }
 }

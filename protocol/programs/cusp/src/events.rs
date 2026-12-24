@@ -1,5 +1,5 @@
-//! Events, emitted through self-CPI (`emit_cpi!`), so log truncation never drops them. Indexers (the `api/` chain
-//! sync) rebuild the directory from these.
+//! Events, emitted to the transaction log with `emit!`. Indexers (the `api/` chain sync) rebuild the directory from
+//! these, or read the accounts directly.
 
 use anchor_lang::prelude::*;
 

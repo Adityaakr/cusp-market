@@ -35,7 +35,6 @@ impl OfferTerms {
     }
 }
 
-#[event_cpi]
 #[derive(Accounts)]
 #[instruction(manifest_root: [u8; 32])]
 pub struct UpsertOffer<'info> {
@@ -78,11 +77,10 @@ pub fn handle_upsert_offer(ctx: Context<UpsertOffer>, manifest_root: [u8; 32], t
     o.version = o.version.checked_add(1).ok_or(CuspError::Overflow)?;
     o.active = true;
     o.updated_at = Clock::get()?.unix_timestamp;
-    emit_cpi!(OfferUpserted { provider: o.provider, manifest_root, version: o.version, price_in: o.price_in, price_out: o.price_out, price_cached: o.price_cached, active: true });
+    emit!(OfferUpserted { provider: o.provider, manifest_root, version: o.version, price_in: o.price_in, price_out: o.price_out, price_cached: o.price_cached, active: true });
     Ok(())
 }
 
-#[event_cpi]
 #[derive(Accounts)]
 pub struct CloseOffer<'info> {
     pub authority: Signer<'info>,
@@ -102,6 +100,6 @@ pub fn handle_close_offer(ctx: Context<CloseOffer>) -> Result<()> {
     o.updated_at = Clock::get()?.unix_timestamp;
     let p = &mut ctx.accounts.provider;
     p.offers = p.offers.saturating_sub(1);
-    emit_cpi!(OfferUpserted { provider: o.provider, manifest_root: o.manifest_root, version: o.version, price_in: o.price_in, price_out: o.price_out, price_cached: o.price_cached, active: false });
+    emit!(OfferUpserted { provider: o.provider, manifest_root: o.manifest_root, version: o.version, price_in: o.price_in, price_out: o.price_out, price_cached: o.price_cached, active: false });
     Ok(())
 }

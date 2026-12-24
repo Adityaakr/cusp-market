@@ -60,16 +60,14 @@ impl ConfigParams {
     }
 }
 
-#[event_cpi]
 #[derive(Accounts)]
 pub struct InitConfig<'info> {
     /// The program's upgrade authority, so nobody can initialize a freshly deployed program before its owner.
     #[account(mut)]
     pub authority: Signer<'info>,
-    #[account(constraint = cusp_program.programdata_address()? == Some(program_data.key()) @ CuspError::WrongAccount)]
-    pub cusp_program: Program<'info, crate::program::Cusp>,
-    #[account(constraint = program_data.upgrade_authority_address == Some(authority.key()) @ CuspError::NotUpgradeAuthority)]
-    pub program_data: Box<Account<'info, ProgramData>>,
+    /// This program's ProgramData account (upgradeable loader), read by hand in `upgrade_authority`.
+    /// CHECK: address and owner are checked against the loader's derivation.
+    pub program_data: UncheckedAccount<'info>,
     #[account(init, payer = authority, space = 8 + Config::INIT_SPACE, seeds = [Config::SEED], bump)]
     pub config: Box<Account<'info, Config>>,
     pub usdc_mint: Box<Account<'info, Mint>>,
@@ -81,8 +79,24 @@ pub struct InitConfig<'info> {
     pub system_program: Program<'info, System>,
 }
 
+/// The upgrade authority recorded in this program's ProgramData account. The layout is the loader's bincode
+/// encoding: `u32` tag (3 = ProgramData), `u64` slot, `Option<Pubkey>` (one tag byte, then 32 bytes). Parsed by hand
+/// so the program carries no bincode or serde code.
+fn upgrade_authority(program_data: &AccountInfo) -> Result<Option<Pubkey>> {
+    let loader = solana_sdk_ids::bpf_loader_upgradeable::ID;
+    let (expected, _) = Pubkey::find_program_address(&[crate::ID.as_ref()], &loader);
+    require!(program_data.key() == expected && *program_data.owner == loader, CuspError::WrongAccount);
+    let d = program_data.try_borrow_data()?;
+    require!(d.len() >= 45 && d[..4] == 3u32.to_le_bytes(), CuspError::WrongAccount);
+    Ok(match d[12] {
+        1 => Some(Pubkey::new_from_array(d[13..45].try_into().unwrap())),
+        _ => None,
+    })
+}
+
 /// `admin` may differ from the signer: deploy with a hot key, hand governance to a multisig in the same step.
 pub fn handle_init_config(ctx: Context<InitConfig>, admin: Pubkey, roles: Roles, params: ConfigParams) -> Result<()> {
+    require!(upgrade_authority(&ctx.accounts.program_data)? == Some(ctx.accounts.authority.key()), CuspError::NotUpgradeAuthority);
     params.validate()?;
     check_usdc_mint(&ctx.accounts.usdc_mint.key(), ctx.accounts.usdc_mint.decimals)?;
     let c = &mut ctx.accounts.config;
@@ -98,11 +112,10 @@ pub fn handle_init_config(ctx: Context<InitConfig>, admin: Pubkey, roles: Roles,
     pool.vault = ctx.accounts.pool_vault.key();
     pool.bump = ctx.bumps.pool;
     pool.vault_bump = ctx.bumps.pool_vault;
-    emit_cpi!(ConfigUpdated { admin });
+    emit!(ConfigUpdated { admin });
     Ok(())
 }
 
-#[event_cpi]
 #[derive(Accounts)]
 pub struct AdminOnly<'info> {
     pub admin: Signer<'info>,
@@ -114,7 +127,7 @@ pub struct AdminOnly<'info> {
 pub fn handle_update_config(ctx: Context<AdminOnly>, params: ConfigParams) -> Result<()> {
     params.validate()?;
     params.apply(&mut ctx.accounts.config);
-    emit_cpi!(ConfigUpdated { admin: ctx.accounts.config.admin });
+    emit!(ConfigUpdated { admin: ctx.accounts.config.admin });
     Ok(())
 }
 
@@ -137,7 +150,7 @@ pub fn handle_set_role(ctx: Context<AdminOnly>, role: Role, slot: u8, key: Pubke
             }
         }
     }
-    emit_cpi!(RoleSet { role, slot, key, by: c.admin });
+    emit!(RoleSet { role, slot, key, by: c.admin });
     Ok(())
 }
 
@@ -145,11 +158,10 @@ pub fn handle_set_role(ctx: Context<AdminOnly>, role: Role, slot: u8, key: Pubke
 pub fn handle_propose_admin(ctx: Context<AdminOnly>, new_admin: Pubkey) -> Result<()> {
     let c = &mut ctx.accounts.config;
     c.pending_admin = new_admin;
-    emit_cpi!(AdminProposed { admin: c.admin, pending_admin: new_admin });
+    emit!(AdminProposed { admin: c.admin, pending_admin: new_admin });
     Ok(())
 }
 
-#[event_cpi]
 #[derive(Accounts)]
 pub struct AcceptAdmin<'info> {
     pub pending_admin: Signer<'info>,
@@ -164,11 +176,10 @@ pub fn handle_accept_admin(ctx: Context<AcceptAdmin>) -> Result<()> {
     let previous = c.admin;
     c.admin = c.pending_admin;
     c.pending_admin = Pubkey::default();
-    emit_cpi!(AdminAccepted { previous, admin: c.admin });
+    emit!(AdminAccepted { previous, admin: c.admin });
     Ok(())
 }
 
-#[event_cpi]
 #[derive(Accounts)]
 pub struct SetPaused<'info> {
     pub signer: Signer<'info>,
@@ -187,6 +198,6 @@ pub fn handle_set_paused(ctx: Context<SetPaused>, paused: bool) -> Result<()> {
         require!(is_admin, CuspError::NotAdmin);
     }
     c.paused = paused;
-    emit_cpi!(PauseSet { by: who, paused });
+    emit!(PauseSet { by: who, paused });
     Ok(())
 }

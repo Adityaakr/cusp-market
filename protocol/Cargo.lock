@@ -333,9 +333,7 @@ dependencies = [
  "solana-stake-interface 2.0.2",
  "solana-sysvar 3.1.1",
  "spl-associated-token-account-interface",
- "spl-pod",
  "spl-token-2022-interface",
- "spl-token-group-interface",
  "spl-token-interface",
  "spl-token-metadata-interface",
 ]
@@ -1112,6 +1110,7 @@ dependencies = [
  "anchor-spl",
  "ed25519-dalek 2.2.0",
  "litesvm",
+ "serde_json",
  "solana-account",
  "solana-instructions-sysvar 3.0.1",
  "solana-keypair",
