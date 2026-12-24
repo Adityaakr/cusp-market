@@ -17,6 +17,7 @@
     "./base58": "./src/base58.ts",
     "./agent-registry": "./src/agent-registry.ts",
     "./payment-channels": "./src/payment-channels.ts",
+    "./program": "./src/program/index.ts",
     "./idl/cusp.json": "./src/idl/cusp.json"
   },
   "scripts": {
