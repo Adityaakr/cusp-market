@@ -24,6 +24,7 @@ import { encodeBase58 } from "@cusp/sdk/base58";
 import { receiptV1Hash, verifyCountersignature, verifyReceiptV1, type Countersignature, type SignedReceiptV1 } from "@cusp/sdk/receipt-v1";
 
 import { Assembler } from "../../src/assemble";
+import { parsePrometheus } from "../../src/engine-stats";
 import type { NodeConfig } from "../../src/config";
 import { generateKey } from "../../src/keys";
 import { FakeEngine } from "../fake-engine";
@@ -35,6 +36,8 @@ const WRANGLER = join(API_DIR, "node_modules/.bin/wrangler");
 const PORT = Number(process.env.CUSP_LIVE_PORT ?? 18797);
 const BASE = `http://127.0.0.1:${PORT}`;
 const N = Number(process.env.CUSP_LIVE_N ?? 100);
+/** Requests in flight at once. Keep it below the node's capacity: the gateway's directory counts in-flight work with a lag. */
+const CONCURRENCY = Number(process.env.CUSP_LIVE_CONCURRENCY ?? 4);
 const OUT = process.argv[2] ?? join(tmpdir(), `cusp-node-api-local-${Date.now()}.json`);
 const hex = (b: Uint8Array) => Buffer.from(b).toString("hex");
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -176,7 +179,7 @@ async function main(): Promise<void> {
     const signin = (await (await fetch(`${BASE}/v1/auth/verify`, { method: "POST", body: JSON.stringify({ ...ch, signature }) })).json()) as { session: string };
     const apiKey = ((await (await fetch(`${BASE}/v1/keys`, { method: "POST", headers: { authorization: `Bearer ${signin.session}` }, body: JSON.stringify({ name: "node-live" }) })).json()) as { key: string }).key;
 
-    // 5. N streamed requests, 4 at a time; every receipt checked in the client.
+    // 5. N streamed requests, CONCURRENCY at a time; every receipt checked in the client.
     const rows: { i: number; ok: boolean; promptTokens: number; completionTokens: number; costMicro: string; failed: string[] }[] = [];
     let next = 0;
     const worker = async () => {
@@ -195,13 +198,21 @@ async function main(): Promise<void> {
         if (i === 0) results.sampleReceipt = { receipt: m.receipt, countersignature: m.countersignature, gatewayChecks: m.checks, answer: r.asm.assembled() };
       }
     };
-    await Promise.all([worker(), worker(), worker(), worker()]);
+    await Promise.all(Array.from({ length: CONCURRENCY }, () => worker()));
     const bad = rows.filter((r) => !r.ok);
     assert.equal(bad.length, 0, JSON.stringify(bad.slice(0, 5)));
     step(`${N} streamed requests, every receipt checked in the client`, { n: rows.length, allOk: true, billedMicro: rows.reduce((s, r) => s + BigInt(r.costMicro), 0n).toString(), tokens: rows.reduce((s, r) => s + r.promptTokens + r.completionTokens, 0) });
 
     // 6. A client that walks away mid-stream: the gateway sends cancel, the node aborts the engine request.
     if (fake) fake.o.delayMs = 40;
+    // A real llama.cpp engine (started with --metrics) shows the cut in its own counters.
+    const llama = async () => {
+      const r = await fetch(`${engineUrl.replace(/\/+$/, "")}/metrics`).catch(() => null);
+      if (!r?.ok) return null;
+      const m = parsePrometheus(await r.text());
+      return m.has("llamacpp:tokens_predicted_total") ? { predicted: m.get("llamacpp:tokens_predicted_total")!, processing: m.get("llamacpp:requests_processing") ?? 0 } : null;
+    };
+    const engineBefore = fake ? null : await llama();
     const ac = new AbortController();
     const before = fake?.requests.length ?? 0;
     const aborted = await chat(apiKey, { model, messages: [{ role: "user", content: Array.from({ length: 300 }, (_, k) => `w${k}`).join(" ") }], max_tokens: 400 }, ac.signal, (n) => n >= 5 && ac.abort()).catch((e: Error) => ({ error: e.name }));
@@ -218,6 +229,15 @@ async function main(): Promise<void> {
       await sleep(300);
       assert.equal(fake.requests[before]!.chunksSent, sentAtAbort, "generation stopped");
       step("client abort cancels the engine request", { client: (aborted as { error?: string }).error ?? "aborted", engineChunksSent: sentAtAbort, of: 300 });
+    }
+
+    if (!fake && engineBefore) {
+      await sleep(1500);
+      const engineAfter = (await llama())!;
+      const generated = engineAfter.predicted - engineBefore.predicted;
+      assert.equal(engineAfter.processing, 0, "the engine is no longer generating");
+      assert.ok(generated < 400, `the engine generated ${generated} of 400 tokens: the request was not cut`);
+      step("client abort cancels the engine request", { client: (aborted as { error?: string }).error ?? "aborted", engineTokensGenerated: generated, of: 400, engineRequestsProcessing: engineAfter.processing });
     }
 
     // 7. Gateway restart: the node reconnects by itself and serves again.

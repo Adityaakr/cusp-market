@@ -11,6 +11,8 @@
  * The settlement mint is a local 6-decimal mint. Nothing is sent to devnet or mainnet. CI runs this (.github/workflows/node.yml).
  *
  *   CUSP_V2_SO=/path/cusp.so CUSP_SF_SO=/path/payment_channels.so npx tsx test/live/journey-localnet.ts out.json
+ *
+ * With CUSP_NODE_CLI=dist/cusp-node.mjs (after `npm run build`) every CLI step runs the bundle instead of the sources.
  */
 import assert from "node:assert/strict";
 import { spawn, type ChildProcess } from "node:child_process";
@@ -34,6 +36,8 @@ import { MockGateway } from "../mock-gateway";
 
 const NODE_DIR = join(dirname(fileURLToPath(import.meta.url)), "../..");
 const TSX = join(NODE_DIR, "node_modules/.bin/tsx");
+/** CUSP_NODE_CLI=dist/cusp-node.mjs runs the bundled CLI (what the installer ships) instead of the sources. */
+const BUNDLE = process.env.CUSP_NODE_CLI ? join(NODE_DIR, process.env.CUSP_NODE_CLI) : null;
 const CHANNELS = "CHNLxYvVA28MJP9PrFuDXccuoGXAx7jBacfLEkahyGsX";
 const SF_SO = process.env.CUSP_SF_SO ?? join(homedir(), ".cache/cusp", `payment_channels-${PAYMENT_CHANNELS_MAINNET_SO_SHA256}.so`);
 const V2_SO = process.env.CUSP_V2_SO ?? join(homedir(), ".cache/cusp", "cusp-v2-devnet.so");
@@ -43,7 +47,7 @@ const OUT = process.argv[2] ?? join(tmpdir(), `cusp-node-journey-${Date.now()}.j
 const STUB_ROOT = createHash("sha256").update("cusp.node.journey.stub-model.v1").digest("hex");
 const MODEL_ID = "cusp-test/journey-stub";
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
-const results: Record<string, unknown> = { startedAt: new Date().toISOString(), cluster: "localnet", programs: { cuspV2: CUSP_V2_PROGRAM_ID.toBase58(), channels: CHANNELS } };
+const results: Record<string, unknown> = { startedAt: new Date().toISOString(), cluster: "localnet", cli: process.env.CUSP_NODE_CLI ?? "src/cli.ts", programs: { cuspV2: CUSP_V2_PROGRAM_ID.toBase58(), channels: CHANNELS } };
 const step = (k: string, v: unknown) => {
   results[k] = v;
   console.log(`✓ ${k}`);
@@ -53,7 +57,7 @@ const big = (_k: string, v: unknown) => (typeof v === "bigint" ? v.toString() : 
 /** `out` is stdout (JSON with --json); `err` is stderr. */
 function cli(args: string[]): Promise<{ code: number | null; out: string; err: string }> {
   return new Promise((resolve) => {
-    const c = spawn(TSX, ["src/cli.ts", ...args], { cwd: NODE_DIR, stdio: ["ignore", "pipe", "pipe"] });
+    const c = BUNDLE ? spawn(process.execPath, [BUNDLE, ...args], { cwd: NODE_DIR, stdio: ["ignore", "pipe", "pipe"] }) : spawn(TSX, ["src/cli.ts", ...args], { cwd: NODE_DIR, stdio: ["ignore", "pipe", "pipe"] });
     let out = "";
     let err = "";
     c.stdout.on("data", (d) => (out += d));

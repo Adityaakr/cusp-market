@@ -64,12 +64,13 @@ jobs:
           solana program dump -u mainnet-beta "$CHANNELS_PROGRAM" "$RUNNER_TEMP/so/payment_channels.so"
           solana program dump -u devnet "$CUSP_V2_PROGRAM" "$RUNNER_TEMP/so/cusp-v2.so"
           sha256sum "$RUNNER_TEMP"/so/*.so
-      - name: Provider journey on localnet
+      - name: Provider journey on localnet, through the bundled CLI the installer ships
         working-directory: node
         env:
           CUSP_SF_SO: ${{ runner.temp }}/so/payment_channels.so
           CUSP_V2_SO: ${{ runner.temp }}/so/cusp-v2.so
-        run: npx tsx test/live/journey-localnet.ts "$RUNNER_TEMP/journey-localnet.json"
+          CUSP_NODE_CLI: dist/cusp-node.mjs
+        run: npm run build && npx tsx test/live/journey-localnet.ts "$RUNNER_TEMP/journey-localnet.json"
       - if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
