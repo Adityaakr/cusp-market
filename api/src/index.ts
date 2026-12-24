@@ -24,6 +24,7 @@ import { allowedOrigin, API_CSP, bearerIs, BoundedCache, clientNetwork, playgrou
 import { randomU32, ulid } from "./ids";
 import { registerVerifierRoutes } from "./verifier/routes";
 import { registerNetworkRoutes } from "./network";
+import { DAY_MS, faucetConfig, faucetDecision } from "./faucet";
 import { frontDoor, paymentEngine } from "./payments/gateway";
 import { RpcError } from "./payments/solana";
 import { isFrontDoorRequest } from "./payments/front-door";
@@ -247,6 +248,29 @@ app.delete("/v1/keys/:prefix", async (c) => {
   keyCache.clear();
   if (!r.meta.changes) throw notFound("key_not_found", "no active key with that prefix");
   return c.json({ revoked: c.req.param("prefix") });
+});
+
+/** Daily credits for a signed-in wallet that has run out (src/faucet.ts holds the limits). */
+app.post("/v1/credits/faucet", async (c) => {
+  const account = await session(c);
+  const cfg = faucetConfig(c.env);
+  const now = Date.now();
+  const ip = await ipHash(c);
+  const led = ledger(c.env, account);
+  const [view, last, net, given] = await Promise.all([
+    led.view(account),
+    c.env.DB.prepare("SELECT MAX(at) AS at FROM faucet_claims WHERE account = ?").bind(account).first<{ at: number | null }>(),
+    c.env.DB.prepare("SELECT COUNT(*) AS n FROM faucet_claims WHERE ip_hash = ? AND at > ?").bind(ip, now - DAY_MS).first<{ n: number }>(),
+    c.env.DB.prepare("SELECT COALESCE(SUM(CAST(amount_micro AS INTEGER)), 0) AS m FROM faucet_claims WHERE at > ?").bind(now - DAY_MS).first<{ m: number }>(),
+  ]);
+  const available = BigInt(view.creditsMicro) - BigInt(view.heldMicro);
+  const d = faucetDecision({ availableMicro: available > 0n ? available : 0n, lastClaimAt: last?.at ?? null, networkClaims: net?.n ?? 0, givenTodayMicro: BigInt(Math.floor(given?.m ?? 0)), now }, cfg);
+  if (!d.ok) throw new ApiError(429, "rate_limit_error", d.code, d.message, d.retryAt ? { retry_at: d.retryAt } : {});
+  // One claim per wallet per day even when two requests race: the insert only lands if no claim is newer than a day.
+  const ins = await c.env.DB.prepare("INSERT INTO faucet_claims (account, at, ip_hash, amount_micro) SELECT ?, ?, ?, ? WHERE NOT EXISTS (SELECT 1 FROM faucet_claims WHERE account = ? AND at > ?)").bind(account, now, ip, d.amountMicro.toString(), account, now - DAY_MS).run();
+  if (!ins.meta.changes) throw new ApiError(429, "rate_limit_error", "faucet_wallet_limit", "this wallet claimed credits in the last 24 hours", { retry_at: now + DAY_MS });
+  const balance = await led.addCredits(account, d.amountMicro.toString());
+  return c.json({ account, grantedMicro: d.amountMicro.toString(), balance, nextClaimAt: now + DAY_MS });
 });
 
 app.get("/v1/account", async (c) => {
@@ -556,7 +580,7 @@ app.post("/v1/chat/completions", async (c) => {
   const held = await led.hold(account, requestId, worst.toString(), { caps: { dailyMicro: c.env.DAILY_SPEND_CAP_MICRO ?? "1000000", ...(keyHash ? { key: keyHash.slice(0, 16), keyDailyMicro: keyCap } : {}) } });
   if (!held.ok) {
     if (held.code === "daily_cap" || held.code === "key_cap") throw new ApiError(429, "rate_limit_error", held.code === "key_cap" ? "key_spend_cap" : "daily_spend_cap", `${held.reason}; the cap resets at 00:00 UTC`);
-    throw paymentRequired(`this request may cost up to ${micro(worst)} USDC; ${micro(held.availableMicro)} is available. Add credits: open a payment channel from the app (Credits), or pay per request with no key (x402)`, { needed_micro: held.neededMicro, available_micro: held.availableMicro, top_up: "https://cusp.fi/app/credits" });
+    throw paymentRequired(`this request may cost up to ${micro(worst)} USDC; ${micro(held.availableMicro)} is available. Add credits: claim daily credits on https://cusp.fi/app/credits (POST /v1/credits/faucet with your wallet session), or pay per request with no key (x402)`, { needed_micro: held.neededMicro, available_micro: held.availableMicro, top_up: "https://cusp.fi/app/credits", faucet: "/v1/credits/faucet" });
   }
   const res = await dispatch({ requestId, account, keyHash, hold: held.hold, release: () => led.release(held.hold) });
   if (res) return res;

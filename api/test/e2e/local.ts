@@ -169,12 +169,23 @@ async function main(): Promise<void> {
       const w = Keypair.generate();
       const c2 = (await (await fetch(`${BASE}/v1/auth/challenge`, { method: "POST", body: JSON.stringify({ wallet: w.publicKey.toBase58() }) })).json()) as { message: string; token: string };
       const sg = encodeBase58(ed25519.sign(new TextEncoder().encode(c2.message), w.secretKey.slice(0, 32)));
-      return (await (await fetch(`${BASE}/v1/auth/verify`, { method: "POST", body: JSON.stringify({ ...c2, signature: sg }) })).json()) as { starter: string; balance: { creditsMicro: string } };
+      return (await (await fetch(`${BASE}/v1/auth/verify`, { method: "POST", body: JSON.stringify({ ...c2, signature: sg }) })).json()) as { starter: string; session: string; balance: { creditsMicro: string } };
     };
     const extra = [await signinOnce(), await signinOnce(), await signinOnce()];
     assert.deepEqual(extra.map((x) => x.starter), ["granted", "granted", "limited"]);
     assert.equal(extra[2]!.balance.creditsMicro, "0");
     step("starter credits limited per network", extra.map((x) => x.starter));
+
+    // The wallet that got no starter credits tops up from the faucet, once a day.
+    const claim = await authed(extra[2]!.session, "/v1/credits/faucet", { method: "POST" });
+    assert.equal(claim.status, 200);
+    const claimed = (await claim.json()) as { grantedMicro: string; balance: { creditsMicro: string } };
+    assert.ok(BigInt(claimed.grantedMicro) > 0n);
+    assert.equal(claimed.balance.creditsMicro, claimed.grantedMicro);
+    const twice = await authed(extra[2]!.session, "/v1/credits/faucet", { method: "POST" });
+    assert.deepEqual([twice.status, ((await twice.json()) as { error: { code: string } }).error.code], [429, "faucet_wallet_limit"]);
+    assert.equal((await fetch(`${BASE}/v1/credits/faucet`, { method: "POST" })).status, 401, "the faucet needs a wallet session");
+    step("faucet tops up an empty wallet once a day", claimed.grantedMicro);
 
     const client = new OpenAI({ apiKey: keyRes.key, baseURL: `${BASE}/v1` });
     const prompt = "Say hello to CUSP in five words. /no_think";
@@ -284,7 +295,7 @@ async function main(): Promise<void> {
     const adm = (await (await fetch(`${BASE}/v1/node/admission?provider=${house.publicKey.toBase58()}`)).json()) as { reports: { passed: boolean; model: string }[] };
     assert.equal(adm.reports.length, 1);
     assert.equal(adm.reports[0]!.passed, true);
-    // A recount that disallowed usage: the buyer gets it back, the provider's next voucher is held back by it. Never more
+    // A recount that disallowed usage: the buyer gets it back, the provider gives back its share (clawback). Never more
     // than the request moved, and once per request, so a stolen verifier key cannot mint credits.
     const before = (await (await fetch(`${BASE}/v1/account`, { headers: { authorization: `Bearer ${keyRes.key}` } })).json()) as { balance: { creditsMicro: string } };
     const credit = { kind: "credit", id: `cr-${okRec.requestId}`, at: Date.now(), requestId: okRec.requestId, buyer: "x", provider: house.publicKey.toBase58(), buyerMicro: "999999", providerMicro: "999999", reason: "usage_over_report", disallowed: { prompt: 0, completion: 1 } };
