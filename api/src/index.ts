@@ -23,6 +23,7 @@ import { randomU32, ulid } from "./ids";
 import type { ServeInput } from "./node/connection";
 import playground from "./playground/playground.html";
 import { displayPrice, worstCase } from "./pricing";
+import { FANOUT_MIN_BLOCKS, PREFIX_TTL_MS, prefixKeys, promptText, RecentPrefixes, sessionKey, sessionKeyOf, type PrefixKey } from "./routing/prefix";
 import { routeEndpoints } from "./routing/route";
 
 export { ProviderConnection } from "./node/connection";
@@ -320,6 +321,33 @@ app.get("/v1/generation", async (c) => {
 
 /* ---------- chat ---------- */
 
+/** Prefix routes seen in this isolate: a fan-out burst lands together even before its D1 rows are written. */
+const recentPrefixes = new RecentPrefixes();
+
+/** Deepest warm prefix-index depth per signer for these keys, from this isolate and from D1. */
+async function prefixLookup(env: Env, model: string, keys: PrefixKey[]): Promise<Map<string, number>> {
+  const out = recentPrefixes.lookup(model, keys);
+  try {
+    const { results } = await env.DB.prepare(`SELECT signer, MAX(depth) AS depth FROM prefix_routes WHERE model = ? AND at > ? AND hash IN (${keys.map(() => "?").join(", ")}) GROUP BY signer`)
+      .bind(model, Date.now() - PREFIX_TTL_MS, ...keys.map((k) => k.hash))
+      .all<{ signer: string; depth: number }>();
+    for (const r of results) out.set(r.signer, Math.max(out.get(r.signer) ?? 0, r.depth));
+  } catch (e) {
+    console.error("prefix lookup", String(e));
+  }
+  return out;
+}
+
+/** Record that `signer` is serving these prefixes (and session), so the next request with them can follow. */
+async function prefixRecord(env: Env, model: string, keys: PrefixKey[], signer: string): Promise<void> {
+  const at = Date.now();
+  await env.DB.batch(
+    keys.map((k) =>
+      env.DB.prepare("INSERT INTO prefix_routes (model, hash, signer, depth, at) VALUES (?, ?, ?, ?, ?) ON CONFLICT (model, hash, signer) DO UPDATE SET depth = excluded.depth, at = excluded.at").bind(model, k.hash, signer, k.depth, at),
+    ),
+  ).catch((e) => console.error("prefix record", String(e)));
+}
+
 app.post("/v1/chat/completions", async (c) => {
   const acceptedAt = Date.now();
   const { account, keyHash } = await authenticate(c);
@@ -338,7 +366,12 @@ app.post("/v1/chat/completions", async (c) => {
   const prep = prepareChat(raw, model, randomU32());
   const f = feesOf(c.env);
   const rows = await liveEndpoints(c.env.DB, model.id);
-  const routed = routeEndpoints(rows.map(toEndpoint), prep.prefs, prep.needs, f);
+  // Prefix-cache and session affinity (routing/prefix.ts): which nodes recently served this prompt's prefix or session.
+  const pkeys = await prefixKeys(model.id, promptText(raw.messages as unknown[], raw.tools));
+  const skey = sessionKeyOf(raw, c.req.header("x-cusp-session"));
+  const keys: PrefixKey[] = skey ? [...pkeys, await sessionKey(account, model.id, skey)] : pkeys;
+  const cachedDepth = rows.length > 1 && keys.length ? await prefixLookup(c.env, model.id, keys) : new Map<string, number>();
+  const routed = routeEndpoints(rows.map(toEndpoint), prep.prefs, { ...prep.needs, promptTokens: prep.promptEstimate }, f, Math.random, { cachedDepth });
   if (!routed.endpoints.length) {
     const why = Object.entries(routed.dropped).map(([k, n]) => `${n} ${k}`).join(", ");
     // Demand the plan should answer, unless it was the buyer's own filters that ruled every provider out.
@@ -378,7 +411,12 @@ app.post("/v1/chat/completions", async (c) => {
       created,
       deadlineMs: 300_000,
       acceptedAt,
+      prefix: { keys: pkeys.filter((k) => k.depth >= FANOUT_MIN_BLOCKS).map((k) => k.hash).reverse(), blocks: cachedDepth.get(e.signer) ?? 0 },
     };
+    if (keys.length) {
+      recentPrefixes.remember(model.id, keys, e.signer);
+      c.executionCtx.waitUntil(prefixRecord(c.env, model.id, keys, e.signer));
+    }
     const stub = c.env.PROVIDERS.get(c.env.PROVIDERS.idFromName(e.signer));
     const res = await stub.fetch(`https://provider/serve?signer=${e.signer}`, { method: "POST", body: JSON.stringify(input), headers: { "content-type": "application/json" } });
     if (res.status >= 500 && res.headers.get("x-cusp-retryable") === "1") {
@@ -501,5 +539,6 @@ export default {
     // The built-in house node has no socket to keep its rows fresh; refresh them here.
     await publishHouse(env);
     await updateCapacity(env);
+    await env.DB.prepare("DELETE FROM prefix_routes WHERE at < ?").bind(Date.now() - 6 * PREFIX_TTL_MS).run();
   },
 } satisfies ExportedHandler<Env>;

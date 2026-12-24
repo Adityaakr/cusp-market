@@ -30,6 +30,8 @@ const EWMA = 0.2;
 const MIN_PREFILL_SAMPLE = 128;
 /** Decode samples need this many output tokens. */
 const MIN_DECODE_SAMPLE = 8;
+/** Longest a fan-out follower waits for its leader's prefill on this node before going ahead anyway. */
+const FANOUT_WAIT_MS = 4_000;
 
 export interface Attachment {
   phase: "await-hello" | "ready";
@@ -66,8 +68,11 @@ export interface ServeInput {
   deadlineMs: number;
   /** When the Worker accepted the request, ms: queue and TTFT are measured from here. */
   acceptedAt?: number;
-  /** Prefix routing: the prefix-index depth this node matched (requests.prefix_blocks). */
-  prefix?: { leader: string | null; blocks: number };
+  /**
+   * Prefix routing: `keys` are the prompt's prefix hashes of at least FANOUT_MIN_BLOCKS, deepest first (the fan-out
+   * gate below); `blocks` is the prefix-index depth this node matched (requests.prefix_blocks).
+   */
+  prefix?: { keys: string[]; blocks: number };
   /** Set on the second leg of a hedged request. */
   hedge?: boolean;
 }
@@ -158,6 +163,8 @@ export class ProviderConnection extends DurableObject<Env> {
   private stats = { ttft: [] as number[], tps: [] as number[], lastFlush: 0 };
   /** Router inputs (routing/expected.ts): moving averages of the gateway's own measurements. */
   private perf = { prefillTps: null as number | null, gapMs: null as number | null, stallP95Ms: null as number | null, lastWrite: 0, timer: null as ReturnType<typeof setTimeout> | null };
+  /** Fan-out gate: prefix hash to the first-token promise of a request still in prefill on this node. */
+  private prefilling = new Map<string, Promise<void>>();
 
   async fetch(request: Request): Promise<Response> {
     const url = new URL(request.url);
@@ -453,7 +460,25 @@ export class ProviderConnection extends DurableObject<Env> {
     const nodeModel = l.node.models.find((m) => findModel(m.id)?.id === input.model);
     if (!nodeModel) return retry(503, "model_gone", "the provider node no longer serves this model");
 
+    // Fan-out gate: a request sharing a long prefix with one still in prefill here waits for that leader's first token,
+    // so it reuses the warm prefix cache instead of computing the same prefix in parallel (bounded by FANOUT_WAIT_MS).
+    const gateKeys = input.prefix?.keys ?? [];
+    const leader = gateKeys.map((k) => this.prefilling.get(k)).find((x) => x !== undefined);
+    if (leader) {
+      await Promise.race([leader, new Promise((r) => setTimeout(r, FANOUT_WAIT_MS))]);
+      if (!this.link()) return retry(503, "node_offline", "the provider node is not connected");
+      if (this.pending.size >= Math.max(1, l.node.capacity)) return retry(503, "node_busy", "the provider node is at capacity");
+    }
+
     const first = deferred<"chunks" | "done" | "error">();
+    const firstToken = first.promise.then(() => undefined);
+    for (const k of gateKeys) {
+      if (this.prefilling.has(k)) continue;
+      this.prefilling.set(k, firstToken);
+      void firstToken.then(() => {
+        if (this.prefilling.get(k) === firstToken) this.prefilling.delete(k);
+      });
+    }
     const fin = deferred<FinishResult>();
     const p: Pending = {
       input,

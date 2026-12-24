@@ -66,12 +66,17 @@ async function main(): Promise<void> {
   const house = Keypair.generate();
   const houseNode = Keypair.generate();
   const coldNode = Keypair.generate();
+  const affinity = Keypair.generate();
+  const affA = Keypair.generate();
+  const affB = Keypair.generate();
   const tamperer = Keypair.generate();
   const tampererNode = Keypair.generate();
   const stranger = Keypair.generate();
   const wallet = Keypair.generate();
   const offer = { priceIn: "50000", priceOut: "150000", priceCached: "25000", version: 1 };
+  const GEMMA = "49c12d75d429c62b6d4e072d4ad628f4b78444d39b61acb23969a6a8ec0da541";
   const houseProviders = [
+    { provider: affinity.publicKey.toBase58(), name: "cusp-affinity", operator: "cusp", status: "active", signers: [affA.publicKey.toBase58(), affB.publicKey.toBase58()], offers: { "google/gemma-4-26b-a4b-it": offer } },
     { provider: house.publicKey.toBase58(), name: "cusp-house", operator: "cusp", status: "active", signers: [houseNode.publicKey.toBase58(), coldNode.publicKey.toBase58()], offers: { "qwen/qwen3-8b": offer, "openai/gpt-oss-20b": offer } },
     { provider: tamperer.publicKey.toBase58(), name: "tamperer", operator: "independent", status: "probation", signers: [tampererNode.publicKey.toBase58()], offers: { "qwen/qwen3-8b": offer } },
   ];
@@ -262,6 +267,33 @@ async function main(): Promise<void> {
     cn.setPhase("draining");
     await (await settle(503)).body?.cancel();
     step("loading and draining nodes are not routed", { loading: coldBody.error, servedOnceReady: servedReady, plan, warmed: cn.warmed });
+
+    // Router: two equal nodes for one model. Requests sharing a long prompt prefix, or a session key, follow the node
+    // that served the first one (prefix-cache affinity and stickiness, docs/spec.md section 10).
+    const gemma = [{ id: "google/gemma-4-26b-a4b-it", engineModel: "stub", manifestRoot: GEMMA, quantization: "bf16" }];
+    const na = startSimNode({ gateway: wsBase, key: seedFromSecretKey(affA.secretKey), provider: affinity.publicKey.toBase58(), engine: "stub", models: gemma, capacity: 4 });
+    const nb = startSimNode({ gateway: wsBase, key: seedFromSecretKey(affB.secretKey), provider: affinity.publicKey.toBase58(), engine: "stub", models: gemma, capacity: 4 });
+    nodes.push(na, nb);
+    await Promise.all([na.welcomed, nb.welcomed]);
+    await new Promise((r) => setTimeout(r, 3_100)); // the directory cache
+    type Served = { cusp: { receipt: SignedReceiptV1 } };
+    const askGemma = async (body: Record<string, unknown>) => {
+      const r = await fetch(`${BASE}/v1/chat/completions`, { method: "POST", headers: { authorization: `Bearer ${keyRes.key}`, "content-type": "application/json" }, body: JSON.stringify({ model: "google/gemma-4-26b-a4b-it", max_tokens: 8, ...body }) });
+      assert.equal(r.status, 200, await r.clone().text());
+      return ((await r.json()) as Served).cusp.receipt.receipt;
+    };
+    const policy = "You are the triage agent for a support desk. Classify the ticket, then reply in one line. ".repeat(30);
+    const leader = await askGemma({ messages: [{ role: "system", content: policy }, { role: "user", content: "ticket 0" }] });
+    const followers = await Promise.all([1, 2, 3].map((i) => askGemma({ messages: [{ role: "system", content: policy }, { role: "user", content: `ticket ${i}` }] })));
+    assert.deepEqual(followers.map((r) => r.signer), [leader.signer, leader.signer, leader.signer], "fan-out follows the leader's node");
+    await new Promise((r) => setTimeout(r, 300));
+    const fgen = (await (await fetch(`${BASE}/v1/generation?id=${followers[0]!.requestId}`)).json()) as { timing: { prefix_blocks: number | null } };
+    assert.ok((fgen.timing.prefix_blocks ?? 0) >= 4, JSON.stringify(fgen.timing));
+    const s0 = await askGemma({ messages: [{ role: "user", content: "turn 1" }], prompt_cache_key: "conversation-42" });
+    const sessionTurns = [];
+    for (const t of [2, 3, 4]) sessionTurns.push(await askGemma({ messages: [{ role: "user", content: `turn ${t}` }], prompt_cache_key: "conversation-42" }));
+    assert.deepEqual(sessionTurns.map((r) => r.signer), [s0.signer, s0.signer, s0.signer], "a session stays on its node");
+    step("prefix and session affinity", { leader: leader.signer.slice(0, 6), followers: followers.map((r) => r.signer.slice(0, 6)), prefixBlocks: fgen.timing.prefix_blocks, session: s0.signer.slice(0, 6) });
 
     results.ok = true;
   } catch (e) {
