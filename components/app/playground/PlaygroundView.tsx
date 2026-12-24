@@ -26,6 +26,7 @@ import { Snippets } from "../overview/Snippets";
 import { ReceiptCard } from "../receipt/ReceiptCard";
 import { ActionButton, ErrorNote, Input, MiniButton, Panel, Segmented, Select, SourceTag, TierTag, TimingRuler, cx, ui } from "../ui";
 import { useWalletModal } from "../wallet/WalletButton";
+import { Markdown } from "./Markdown";
 import { ModelPicker } from "./ModelPicker";
 import styles from "./Playground.module.css";
 
@@ -417,7 +418,7 @@ function TurnView({
               </details>
             ) : null}
             <div className={styles.answer}>
-              {a.text || (busy ? <span className={ui.muted}>{a.thinking ? "Thinking…" : "Waiting for the first token…"}</span> : cutOff ? null : <span className={ui.muted}>No text in the answer.</span>)}
+              {a.text ? <Markdown text={a.text} /> : (busy ? <span className={ui.muted}>{a.thinking ? "Thinking…" : "Waiting for the first token…"}</span> : cutOff ? null : <span className={ui.muted}>No text in the answer.</span>)}
               {busy ? <span className={styles.caret} aria-hidden="true" /> : null}
             </div>
             {cutOff ? (
