@@ -74,7 +74,7 @@ async function signAndSend(conn: Connection, wallet: Keypair, b64: string): Prom
 async function main() {
   const conn = new Connection(RPC, "confirmed");
   const genesis = await conn.getGenesisHash();
-  if (genesis !== "EtWTRABZaYq6iMfeYKouRu166VU2xqa1JpsBp8gnVBhW") throw new Error(`refusing to run: ${RPC} is not devnet`);
+  if (genesis !== "EtWTRABZaYq6iMfeYKouRu166VU2xqa1wcaWoxPkrZBG") throw new Error(`refusing to run: ${RPC} is not devnet`);
   const payer = Keypair.fromSecretKey(Uint8Array.from(JSON.parse(readFileSync(payerPath!, "utf8")) as number[]));
   const wallet = Keypair.generate();
   const out: Record<string, unknown> = { api: API, wallet: wallet.publicKey.toBase58() };
