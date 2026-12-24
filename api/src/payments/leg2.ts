@@ -1,0 +1,170 @@
+/**
+ * Leg 2: CUSP pays providers through channels it funds (docs/spec.md section 7, "Two legs").
+ *
+ *   payer = CUSP treasury, payee = the provider authority (100%, no splits), authorized signer = the router key,
+ *   grace 86400 s, deposit bounded by LEG2_MAX_DEPOSIT_MICRO.
+ *
+ * The router key signs one cumulative voucher per checked response (ProviderLedger). The provider settles and
+ * distributes its own vouchers whenever it likes, and closes with `settle_and_seal` (it is the payee). So a leaked
+ * router key can take at most the open leg-2 deposits: the program refuses any voucher above a channel's deposit
+ * (`VoucherOverDeposit`), and the operator never opens or tops up a channel above the cap.
+ *
+ * `Leg2Operator.tick()` is the cron step per provider: open a channel when credits wait and there is none, top up
+ * when headroom runs low, and watch for the provider's close (sealed or distributed on chain), after which the next
+ * channel carries whatever the provider had not settled.
+ */
+import { decodeChannel, distributeIx, openIx, PAYMENT_CHANNELS_PROGRAM, settleAndSealIxs, settleIxs, topUpIx, type PcChannel } from "./channels";
+import { computeUnitLimitIx, createAtaIdempotentIx, sendAndConfirm, type Instruction, type SolanaRpc, type TxSigner } from "./solana";
+import { DEFAULT_LEG2_MAX_DEPOSIT_MICRO, type Leg2ChannelInfo, type Leg2Status, type LedgerSnapshot, type TopUpPlan } from "./provider-ledger";
+import type { ChannelVoucher } from "./types";
+import type { VoucherFrame } from "@cusp/sdk/node-protocol";
+
+export const LEG2_GRACE_SECS = 86_400;
+
+/** What the operator needs from the engine (CuspPaymentEngine implements it). */
+export interface Leg2Ledger {
+  providerLedger(provider: string): Promise<LedgerSnapshot>;
+  providerTopUpPlan(provider: string): Promise<TopUpPlan>;
+  attachProviderChannel(provider: string, info: Leg2ChannelInfo): Promise<VoucherFrame | null>;
+  markProviderChannel(provider: string, status: Leg2Status, settledMicro?: bigint): Promise<void>;
+}
+
+export interface Leg2Config {
+  rpc: SolanaRpc;
+  /** Funds leg-2 channels and pays their rent; it gets the unspent deposit back at close. */
+  treasury: TxSigner;
+  /** Pays fees: the treasury, the lifecycle key or Kora. */
+  feePayer: TxSigner;
+  /** The router key's public key: every leg-2 channel's `authorized_signer`. */
+  routerSigner: string;
+  mint: string;
+  /** The deployed program's `TREASURY_OWNER`, for the `distribute` the operator sends after a provider seal. */
+  treasuryOwner: string;
+  /** Router-key exposure bound: no leg-2 channel is opened or topped up past this deposit. Default 20 USDC. */
+  maxDepositMicro?: bigint;
+  programId?: string;
+  /** Slot source for `open_slot` (defaults to the RPC). */
+  slot?: () => Promise<bigint>;
+}
+
+export type Leg2EventKind = "opened" | "topped_up" | "provider_closed" | "distributed" | "error";
+
+export interface Leg2Event {
+  kind: Leg2EventKind;
+  provider: string;
+  channel: string | null;
+  signature?: string;
+  detail: Record<string, string | number | boolean | null>;
+}
+
+export class Leg2Operator {
+  private readonly cfg: Leg2Config & { programId: string; maxDepositMicro: bigint };
+  private readonly ledger: Leg2Ledger;
+  private salt = BigInt(Date.now());
+
+  constructor(ledger: Leg2Ledger, cfg: Leg2Config) {
+    this.ledger = ledger;
+    this.cfg = { ...cfg, programId: cfg.programId ?? PAYMENT_CHANNELS_PROGRAM, maxDepositMicro: cfg.maxDepositMicro ?? DEFAULT_LEG2_MAX_DEPOSIT_MICRO };
+  }
+
+  /** One pass for one provider. Safe to repeat: every step reads the chain and the ledger first. */
+  async tick(provider: string): Promise<Leg2Event[]> {
+    const events: Leg2Event[] = [];
+    try {
+      events.push(...(await this.watch(provider)));
+      const plan = await this.ledger.providerTopUpPlan(provider);
+      if (BigInt(plan.openDepositMicro) > 0n) events.push(await this.open(provider, BigInt(plan.openDepositMicro)));
+      else if (plan.channel && BigInt(plan.topUpMicro) > 0n) events.push(await this.topUp(provider, plan.channel, BigInt(plan.topUpMicro)));
+    } catch (e) {
+      events.push({ kind: "error", provider, channel: null, detail: { message: e instanceof Error ? e.message : String(e) } });
+    }
+    return events;
+  }
+
+  /**
+   * Close-watch: reflect the channel's chain state in the ledger. A provider's `settle_and_seal` leaves it sealed;
+   * the operator then sends `distribute` (permissionless) so the treasury gets the unspent deposit back, and marks
+   * the channel closed with its final `settled`, which the next channel's vouchers build on.
+   */
+  async watch(provider: string): Promise<Leg2Event[]> {
+    const snap = await this.ledger.providerLedger(provider);
+    const ch = snap.channel;
+    if (!ch || ch.status === "closed") return [];
+    const acct = await this.cfg.rpc.getAccountInfo(ch.address);
+    if (!acct || acct.owner !== this.cfg.programId) {
+      await this.ledger.markProviderChannel(provider, "closed");
+      return [{ kind: "provider_closed", provider, channel: ch.address, detail: { gone: true } }];
+    }
+    const state = decodeChannel(acct.data);
+    const events: Leg2Event[] = [];
+    if (state.status === "open") {
+      if (state.deposit > BigInt(ch.depositMicro) || state.settled !== BigInt(ch.settledMicro)) {
+        await this.ledger.attachProviderChannel(provider, { address: ch.address, depositMicro: state.deposit.toString(), settledMicro: state.settled.toString(), status: "open" });
+      }
+      return events;
+    }
+    if (state.status === "closing") {
+      await this.ledger.markProviderChannel(provider, "closing", state.settled);
+      return events;
+    }
+    if (state.status === "sealed") {
+      const sig = await sendAndConfirm(this.cfg.rpc, this.cfg.feePayer, [computeUnitLimitIx(100_000), distributeIx({ channel: ch.address, state, treasuryOwner: this.cfg.treasuryOwner, programId: this.cfg.programId })]);
+      events.push({ kind: "distributed", provider, channel: ch.address, signature: sig, detail: { settled: state.settled.toString(), refunded: (state.deposit - state.settled).toString() } });
+    }
+    await this.ledger.markProviderChannel(provider, "closed", state.settled);
+    events.unshift({ kind: "provider_closed", provider, channel: ch.address, detail: { status: state.status, settled: state.settled.toString(), unsettled: (BigInt(ch.signedMicro) - state.settled).toString() } });
+    return events;
+  }
+
+  private async open(provider: string, deposit: bigint): Promise<Leg2Event> {
+    if (deposit > this.cfg.maxDepositMicro) throw new Error(`leg-2 deposit ${deposit} is above the ${this.cfg.maxDepositMicro} cap`);
+    const openSlot = this.cfg.slot ? await this.cfg.slot() : BigInt(await this.cfg.rpc.getSlot());
+    const salt = this.salt++;
+    const { ix, channel } = openIx({
+      payer: this.cfg.treasury.publicKey,
+      rentPayer: this.cfg.treasury.publicKey,
+      payee: provider,
+      mint: this.cfg.mint,
+      authorizedSigner: this.cfg.routerSigner,
+      salt,
+      openSlot,
+      deposit,
+      gracePeriod: LEG2_GRACE_SECS,
+      splits: [],
+      programId: this.cfg.programId,
+    });
+    // The provider's token account must exist for `distribute`; the treasury creates it if needed.
+    const ixs: Instruction[] = [createAtaIdempotentIx(this.cfg.feePayer.publicKey, provider, this.cfg.mint), ix];
+    const signature = await sendAndConfirm(this.cfg.rpc, this.cfg.feePayer, ixs, this.cosigners());
+    const voucher = await this.ledger.attachProviderChannel(provider, { address: channel, depositMicro: deposit.toString(), settledMicro: "0", status: "open" });
+    return { kind: "opened", provider, channel, signature, detail: { deposit: deposit.toString(), salt: salt.toString(), voucher: voucher?.cumulative ?? null } };
+  }
+
+  private async topUp(provider: string, channel: string, amount: bigint): Promise<Leg2Event> {
+    const current = await this.cfg.rpc.getAccountInfo(channel);
+    if (!current) throw new Error(`leg-2 channel ${channel} not found`);
+    if (decodeChannel(current.data).deposit + amount > this.cfg.maxDepositMicro) throw new Error(`top-up would take ${channel} above the ${this.cfg.maxDepositMicro} cap`);
+    const signature = await sendAndConfirm(this.cfg.rpc, this.cfg.feePayer, [topUpIx(channel, this.cfg.treasury.publicKey, this.cfg.mint, amount, undefined, this.cfg.programId)], this.cosigners());
+    const acct = await this.cfg.rpc.getAccountInfo(channel);
+    const state = decodeChannel(acct!.data);
+    const voucher = await this.ledger.attachProviderChannel(provider, { address: channel, depositMicro: state.deposit.toString(), settledMicro: state.settled.toString(), status: "open" });
+    return { kind: "topped_up", provider, channel, signature, detail: { added: amount.toString(), deposit: state.deposit.toString(), voucher: voucher?.cumulative ?? null } };
+  }
+
+  private cosigners(): TxSigner[] {
+    return this.cfg.treasury.publicKey === this.cfg.feePayer.publicKey ? [] : [this.cfg.treasury];
+  }
+}
+
+/**
+ * What a provider node sends to claim its money (it is the payee; `settle` and `distribute` need no CUSP key):
+ * `[ed25519, settle, distribute]`, or with `close`, `[ed25519, settle_and_seal, distribute]`, which also returns the
+ * unspent deposit to the treasury and ends the channel.
+ */
+export function providerClaimIxs(voucher: ChannelVoucher | VoucherFrame, state: PcChannel, opts: { provider: string; treasuryOwner: string; close?: boolean; programId?: string }): Instruction[] {
+  const programId = opts.programId ?? PAYMENT_CHANNELS_PROGRAM;
+  const v: ChannelVoucher = { channel: voucher.channel, cumulative: voucher.cumulative, expiresAt: voucher.expiresAt, signer: voucher.signer, signature: voucher.signature };
+  const ahead = BigInt(v.cumulative) > state.settled;
+  const claim = opts.close ? settleAndSealIxs(v.channel, opts.provider, ahead ? v : null, programId) : ahead ? settleIxs(v, programId) : [];
+  return [computeUnitLimitIx(200_000), ...claim, distributeIx({ channel: v.channel, state, treasuryOwner: opts.treasuryOwner, programId })];
+}

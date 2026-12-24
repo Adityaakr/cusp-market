@@ -89,6 +89,7 @@ const big = (s: string) => BigInt(s);
 const STATE = "state";
 const CREDIT = "cr:";
 const WITHHELD = "wh:";
+const NONCE = "nonce:";
 
 export class ProviderLedgerCore {
   private readonly lock = new Mutex();
@@ -189,6 +190,22 @@ export class ProviderLedgerCore {
       await this.storage.put(STATE, s);
       await this.storage.put(WITHHELD + requestId, { amount: amount.toString(), reason, at: (this.cfg.now ?? Date.now)() });
       return { withheld: true };
+    });
+  }
+
+  /**
+   * Single-use nonces for the provider's signed `GET /v1/node/vouchers`: false when seen within `ttlSecs`. Old
+   * entries are swept as new ones arrive.
+   */
+  useNonce(signer: string, nonce: string, ttlSecs = 300): Promise<boolean> {
+    return this.lock.run(async () => {
+      const now = (this.cfg.now ?? Date.now)();
+      const key = `${NONCE}${signer}:${nonce}`;
+      const seen = await this.storage.get<number>(key);
+      if (seen !== undefined && now - seen < ttlSecs * 1000) return false;
+      for (const [k, at] of await this.storage.list<number>({ prefix: NONCE })) if (now - at >= ttlSecs * 1000) await this.storage.delete(k);
+      await this.storage.put(key, now);
+      return true;
     });
   }
 

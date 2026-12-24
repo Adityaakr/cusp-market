@@ -1,0 +1,22 @@
+{
+ "get": {
+  "req": {
+   "method": "GET",
+   "path": "/v1/node/vouchers",
+   "owner": "cGfHiC6Kgg3FpFZvgwGcswsCRtp4aBP2fzuXRQPizuN",
+   "channel": null,
+   "body": ""
+  },
+  "header": "v1 signer=GmaDrppBC7P5ARKV8g3djiwP89vz1jLK23V2GBjuAEGB ts=1800000000 nonce=00112233445566778899aabbccddeeff sig=507c40e4e8dee98b8f0abd6590970d81b068df625e415d672fa582d60a05310428c9e4f15c724b2c1514476c40f4f9c0e2313542333e62a5520b6f0fe668330a"
+ },
+ "post": {
+  "req": {
+   "method": "post",
+   "path": "/v1/chat/completions",
+   "owner": "cGfHiC6Kgg3FpFZvgwGcswsCRtp4aBP2fzuXRQPizuN",
+   "channel": "9rqa5pZY64t9QsdbkkQpxrw1ZsNsDk7QGoauFgi9HyTx",
+   "body": "{\"model\":\"m\",\"messages\":[]}"
+  },
+  "header": "v1 signer=GmaDrppBC7P5ARKV8g3djiwP89vz1jLK23V2GBjuAEGB ts=1800000001 nonce=ffeeddccbbaa99887766554433221100 sig=338fa0f5f0860b3616d330fd8e2201e64a3d808fd2b242e2b3acf0fa9eb11e134df991c738a68c1aeac4d6c20c5068e849cc0f0812389c293ed112eb56abcd0c"
+ }
+}

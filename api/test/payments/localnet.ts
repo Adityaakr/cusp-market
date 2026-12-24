@@ -19,7 +19,6 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
 
-import { ed25519 } from "@noble/curves/ed25519";
 import { signReceiptV1, type ReceiptV1 } from "@cusp/sdk/receipt-v1";
 
 import { admitChannel, leg1Splits } from "../../src/payments/admission";
@@ -27,87 +26,25 @@ import { decodeChannel, openIx, PAYMENT_CHANNELS_PROGRAM, requestCloseIx, TREASU
 import { CuspPaymentEngine, memoryBackends } from "../../src/payments/engine";
 import { formatUsdc } from "../../src/payments/money";
 import { Settler, type SettlerEvent } from "../../src/payments/settler";
-import {
-  associatedTokenAddress,
-  concat,
-  createAtaIdempotentIx,
-  JsonRpc,
-  keySigner,
-  pubkeyBytes,
-  sendAndConfirm,
-  SYSTEM_PROGRAM,
-  TOKEN_PROGRAM,
-  u32le,
-  u64le,
-  u8,
-  type Instruction,
-  type TxSigner,
-} from "../../src/payments/solana";
+import { associatedTokenAddress, sendAndConfirm } from "../../src/payments/solana";
 import { MemoryStorage } from "../../src/payments/storage";
 import type { AccountRef, Hold } from "../../src/payments/types";
+
+import { newKey, Run, USDC } from "./localnet-kit";
 
 const { values: args } = parseArgs({ options: { rpc: { type: "string" }, out: { type: "string" }, cluster: { type: "string", default: "localnet" } } });
 if (!args.rpc || !args.out) throw new Error("usage: localnet.ts --rpc <url> --out <dir>");
 const OUT = args.out;
 mkdirSync(OUT, { recursive: true });
 
-const rpc = new JsonRpc(args.rpc);
-const USDC = 1_000_000n;
+const run = new Run(args.rpc);
+const rpc = run.rpc;
 const N_CHANNELS = 8;
 const DEPOSIT = 2n * USDC;
 const WORST = 300_000n;
-
-const newKey = (): TxSigner & { seed: Uint8Array } => {
-  const seed = ed25519.utils.randomPrivateKey();
-  return { ...keySigner(seed), seed };
-};
-
-const log: string[] = [];
-const say = (s: string) => {
-  console.log(s);
-  log.push(s);
-};
-const txs: { what: string; signature: string }[] = [];
-const record = (what: string, signature: string) => {
-  txs.push({ what, signature });
-  return signature;
-};
-const checks: { name: string; ok: boolean; detail: string }[] = [];
-const check = (name: string, ok: boolean, detail: string) => {
-  checks.push({ name, ok, detail });
-  say(`${ok ? "PASS" : "FAIL"} ${name}: ${detail}`);
-};
-
-async function airdrop(to: string, sol: number) {
-  const sig = await rpc.requestAirdrop(to, sol * 1e9);
-  await rpc.confirm(sig);
-}
-
-// --- SPL token instructions the harness needs (mint setup only; the settler never mints).
-function createAccountIx(from: string, account: string, lamports: number, space: number, owner: string): Instruction {
-  return {
-    programId: SYSTEM_PROGRAM,
-    keys: [
-      { pubkey: from, isSigner: true, isWritable: true },
-      { pubkey: account, isSigner: true, isWritable: true },
-    ],
-    data: concat(u32le(0), u64le(BigInt(lamports)), u64le(BigInt(space)), pubkeyBytes(owner)),
-  };
-}
-const initMint2Ix = (mint: string, authority: string, decimals: number): Instruction => ({
-  programId: TOKEN_PROGRAM,
-  keys: [{ pubkey: mint, isSigner: false, isWritable: true }],
-  data: concat(u8(20), u8(decimals), pubkeyBytes(authority), u8(0)), // no freeze authority
-});
-const mintToIx = (mint: string, dest: string, authority: string, amount: bigint): Instruction => ({
-  programId: TOKEN_PROGRAM,
-  keys: [
-    { pubkey: mint, isSigner: false, isWritable: true },
-    { pubkey: dest, isSigner: false, isWritable: true },
-    { pubkey: authority, isSigner: true, isWritable: false },
-  ],
-  data: concat(u8(7), u64le(amount)),
-});
+const say = (s: string) => run.say(s);
+const record = (what: string, sig: string) => run.record(what, sig);
+const check = (name: string, ok: boolean, detail: string) => run.check(name, ok, detail);
 
 async function main() {
   const t0 = Date.now();
@@ -115,27 +52,17 @@ async function main() {
   const operator = newKey(); // signs operator-mode vouchers
   const vault = newKey(); // settlement vault owner
   const mintAuth = newKey();
-  const mintKey = newKey();
   const provider = newKey(); // signs receipts
   const buyers = Array.from({ length: N_CHANNELS }, newKey);
   const treasuryOwner = TREASURY_OWNER.mainnet; // the dumped mainnet binary was built with it
 
   say(`cluster ${args.cluster} at ${args.rpc}; program ${PAYMENT_CHANNELS_PROGRAM}`);
-  await airdrop(lifecycle.publicKey, 20);
-  await airdrop(mintAuth.publicKey, 5);
-  for (const b of buyers) await airdrop(b.publicKey, 1);
+  await run.airdrop(lifecycle.publicKey, 20);
+  await run.airdrop(mintAuth.publicKey, 5);
+  for (const b of buyers) await run.airdrop(b.publicKey, 1);
 
   // Test mint: 6 decimals, no freeze authority.
-  const mint = mintKey.publicKey;
-  const rent = await rpc.getMinimumBalanceForRentExemption(82);
-  record("create test mint", await sendAndConfirm(rpc, mintAuth, [createAccountIx(mintAuth.publicKey, mint, rent, 82, TOKEN_PROGRAM), initMint2Ix(mint, mintAuth.publicKey, 6)], [mintKey]));
-  const owners = [vault.publicKey, lifecycle.publicKey, treasuryOwner, ...buyers.map((b) => b.publicKey)];
-  for (let i = 0; i < owners.length; i += 6) {
-    record("create token accounts", await sendAndConfirm(rpc, mintAuth, owners.slice(i, i + 6).map((o) => createAtaIdempotentIx(mintAuth.publicKey, o, mint))));
-  }
-  for (let i = 0; i < buyers.length; i += 6) {
-    record("mint test USDC to buyers", await sendAndConfirm(rpc, mintAuth, buyers.slice(i, i + 6).map((b) => mintToIx(mint, associatedTokenAddress(mint, b.publicKey), mintAuth.publicKey, 10n * USDC))));
-  }
+  const mint = await run.testMint(mintAuth, [vault.publicKey, lifecycle.publicKey, treasuryOwner, ...buyers.map((b) => b.publicKey)], buyers.map((b) => b.publicKey), 10n * USDC);
   say(`test mint ${mint}: 10 USDC (test value) to each of ${N_CHANNELS} buyers`);
 
   // --- The engine, admission and settler, as the Worker wires them.
@@ -263,11 +190,11 @@ async function main() {
   const treasury = await rpc.getTokenBalance(associatedTokenAddress(mint, treasuryOwner));
   check("nothing swept to the treasury", treasury === 0n, `treasury ATA ${formatUsdc(treasury ?? 0n)}`);
 
-  const ok = checks.every((c) => c.ok);
-  const result = { ok, cluster: args.cluster, rpc: args.rpc, program: PAYMENT_CHANNELS_PROGRAM, mint, keys: { lifecycle: lifecycle.publicKey, operator: operator.publicKey, vault: vault.publicKey, buyers: buyers.map((b) => b.publicKey) }, channels, captures: n, billedMicro: totalBilled.toString(), checks, transactions: txs, seconds: Math.round((Date.now() - t0) / 1000) };
+  const ok = run.ok;
+  const result = { ok, cluster: args.cluster, rpc: args.rpc, program: PAYMENT_CHANNELS_PROGRAM, mint, keys: { lifecycle: lifecycle.publicKey, operator: operator.publicKey, vault: vault.publicKey, buyers: buyers.map((b) => b.publicKey) }, channels, captures: n, billedMicro: totalBilled.toString(), checks: run.checks, transactions: run.txs, seconds: Math.round((Date.now() - t0) / 1000) };
   writeFileSync(join(OUT, "leg1-localnet.json"), JSON.stringify(result, null, 2));
-  writeFileSync(join(OUT, "leg1-localnet.log"), log.join("\n") + "\n");
-  say(`${ok ? "all checks passed" : "CHECKS FAILED"}: ${checks.filter((c) => c.ok).length}/${checks.length}, ${txs.length} transactions, ${result.seconds}s. Results in ${OUT}`);
+  writeFileSync(join(OUT, "leg1-localnet.log"), run.log.join("\n") + "\n");
+  say(`${ok ? "all checks passed" : "CHECKS FAILED"}: ${run.checks.filter((c) => c.ok).length}/${run.checks.length}, ${run.txs.length} transactions, ${result.seconds}s. Results in ${OUT}`);
   if (!ok) process.exitCode = 1;
 }
 

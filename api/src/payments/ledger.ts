@@ -140,6 +140,10 @@ export class ProviderLedger extends DurableObject<PaymentsEnv> {
     return (await (await this.ready(provider)).withhold(requestId, amountMicro, reason)).withheld;
   }
 
+  async useNonce(provider: string, signer: string, nonce: string): Promise<boolean> {
+    return (await this.ready(provider)).useNonce(signer, nonce);
+  }
+
   async latest(provider: string): Promise<VoucherFrame | null> {
     return (await this.ready(provider)).latest();
   }

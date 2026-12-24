@@ -1,8 +1,10 @@
 #!/usr/bin/env bash
 # CUSP's payments engine (api/src/payments: ChannelSession holds, admission, settler) against the Solana Foundation
 # payment-channels program on a throwaway local validator, running the exact binary that is live on mainnet:
-# open, admission, 50 holds and captures, settle 4 per transaction (threshold and 15-minute ceiling), a replayed
-# capture, cooperative close with the final voucher, a buyer's request_close answered within the grace, and the books.
+# leg 1: open, admission, 50 holds and captures, settle 4 per transaction (threshold and 15-minute ceiling), a replayed
+# capture, cooperative close with the final voucher, a buyer's request_close answered within the grace, and the books;
+# leg 2: CUSP-funded provider channels (open, top up, close-watch), router-key vouchers per checked response, a
+# withheld voucher, the router-key exposure cap, and the provider settling and distributing its own vouchers.
 #
 #   scripts/sf-payments.sh [--out DIR]
 #
@@ -30,7 +32,7 @@ VALIDATOR_PID=""
 
 while [ $# -gt 0 ]; do
   case "$1" in
-    -h|--help) sed -n '2,15p' "$0"; exit 0 ;;
+    -h|--help) sed -n '2,17p' "$0"; exit 0 ;;
     --out) OUT="$2"; shift 2 ;;
     *) echo "unknown argument: $1" >&2; exit 2 ;;
   esac
@@ -85,3 +87,6 @@ printf '{"programSha256":"%s","validator":"%s"}\n' "$GOT" "$(solana-test-validat
 
 say "Leg 1: operator-mode channels through the payments engine"
 (cd "$ROOT/api" && node_modules/.bin/tsx test/payments/localnet.ts --rpc "$RPC" --out "$OUT") 2>&1 | tee "$RUN_DIR/logs/leg1.log"
+
+say "Leg 2: CUSP-funded provider channels, router-key vouchers, the provider's own claims"
+(cd "$ROOT/api" && node_modules/.bin/tsx test/payments/localnet-leg2.ts --rpc "$RPC" --out "$OUT") 2>&1 | tee "$RUN_DIR/logs/leg2.log"
