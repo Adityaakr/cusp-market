@@ -1428,3 +1428,24 @@ html[data-app-theme="dark"] .miniSolid {
 :global(html[data-app-theme]) .badgeTheme.liveTag {
   color: var(--live-ink);
 }
+
+/* Ruler labels never collide: the finish keeps the lane above the scale, every other mark labels a lane below the
+ * rule, and a label past the middle grows to the left of its line so it never leaves the scale. */
+.ruler[data-sub] .rulerScale {
+  margin-bottom: 30px;
+}
+
+.rulerMark:not(.rulerFinish) b {
+  top: auto;
+  bottom: -20px;
+}
+
+.rulerMark[data-flip] b {
+  left: auto;
+  right: 6px;
+}
+
+.rulerFinish[data-flip] b {
+  left: auto;
+  right: 9px;
+}

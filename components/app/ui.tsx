@@ -589,7 +589,7 @@ export function TimingRuler({ marks, label, caption }: { marks: { at: number; la
   const pos = (v: number) => `${Math.min(1, v / max) * 100}%`;
   const fmt = (v: number) => (max >= 2000 ? `${+(v / 1000).toFixed(2)}s` : `${Math.round(v)}`);
   return (
-    <figure className={styles.ruler}>
+    <figure className={styles.ruler} data-sub={valid.some((m) => !m.finish) || undefined}>
       <div className={styles.rulerScale} role="img" aria-label={`${label}: ${valid.map((m) => `${m.label} ${Math.round(m.at)} ms`).join(", ")}`}>
         {ticks.map((t, i) => (
           <span key={i} className={styles.rulerTick} style={{ left: pos(t) }} data-major={t % major === 0 || undefined} data-last={i === ticks.length - 1 || undefined}>
@@ -597,7 +597,7 @@ export function TimingRuler({ marks, label, caption }: { marks: { at: number; la
           </span>
         ))}
         {valid.map((m) => (
-          <span key={m.label} className={cx(styles.rulerMark, m.finish && styles.rulerFinish)} style={{ left: pos(m.at) }}>
+          <span key={m.label} className={cx(styles.rulerMark, m.finish && styles.rulerFinish)} style={{ left: pos(m.at) }} data-flip={m.at / max > 0.55 || undefined}>
             <b>
               {m.label} {m.at >= 1000 ? splitTime(m.at) : `${Math.round(m.at)} ms`}
             </b>
