@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { PublicKey } from "@solana/web3.js";
-import { toMicro, transferCheckedIx } from "./deposit.ts";
+import { PublicKey, type Connection } from "@solana/web3.js";
+import { toMicro, transferCheckedIx, walletBalances } from "./deposit.ts";
 
 test("amounts parse to micro-USDC exactly", () => {
   assert.equal(toMicro("5"), 5_000_000n);
@@ -32,4 +32,14 @@ test("wire bytes: signature count, signatures, then the message", async () => {
   assert.equal(w[1], 7);
   assert.equal(w[65], 0);
   assert.deepEqual([...w.slice(-3)], [1, 2, 3]);
+});
+
+test("wallet balances: the account's amount, 0 with no account, and an error when the network does not answer", async () => {
+  const k = (n: number) => new PublicKey(new Uint8Array(32).fill(n));
+  const data = new Uint8Array(165);
+  new DataView(data.buffer).setBigUint64(64, 12_999_978n, true);
+  const net = (read: () => Promise<unknown>) => ({ getBalance: async () => 990_000_000n, getMultipleAccountsInfo: read }) as unknown as Connection;
+  const [a, b] = [k(2).toBase58(), k(5).toBase58()];
+  assert.deepEqual(await walletBalances(net(async () => [{ data }, null]), k(4), [a, b]), { lamports: 990_000_000n, micro: { [a]: 12_999_978n, [b]: 0n } });
+  await assert.rejects(walletBalances(net(async () => Promise.reject(new Error("429"))), k(4), [a, b]));
 });

@@ -89,17 +89,13 @@ export function withSyncSerialize(tx: Transaction): Transaction {
  * the network does not answer: a balance that could not be read is not a zero.
  */
 export async function walletBalances(connection: Connection, wallet: PublicKey, mints: string[]): Promise<{ lamports: bigint; micro: Record<string, bigint> }> {
-  const [lamports, ...rows] = await Promise.all([
-    connection.getBalance(wallet, "confirmed"),
-    ...mints.map(async (m) => {
-      try {
-        const r = await connection.getTokenAccountBalance(await ata(wallet, new PublicKey(m)), "confirmed");
-        return [m, BigInt(r.value.amount)] as const;
-      } catch (e) {
-        if (/could not find account/i.test((e as Error)?.message ?? "")) return [m, 0n] as const;
-        throw e;
-      }
-    }),
-  ]);
+  const accounts = await Promise.all(mints.map((m) => ata(wallet, new PublicKey(m))));
+  const [lamports, infos] = await Promise.all([connection.getBalance(wallet, "confirmed"), connection.getMultipleAccountsInfo(accounts, "confirmed")]);
+  // A token account that does not exist reads as null, so nothing here depends on an error's text (production builds of
+  // web3.js leave it out). The amount is a u64 LE at byte 64 of an SPL token account.
+  const rows = mints.map((m, i) => {
+    const data = infos[i] ? Uint8Array.from(infos[i].data as unknown as Uint8Array) : null;
+    return [m, data ? new DataView(data.buffer).getBigUint64(64, true) : 0n] as const;
+  });
   return { lamports: BigInt(lamports), micro: Object.fromEntries(rows) };
 }
