@@ -31,6 +31,8 @@
   "vars": {
     "CLUSTER": "devnet",
     "SIGNIN_ORIGINS": "https://cusp-app.08quant.workers.dev",
+    // Public keys allowed on /v1/verifier/* (the CUSP-run verifier; comma-separated).
+    "VERIFIER_KEYS": "65bKVE1XLKDmovuDmktJCa6HGxeK5Fs6CeBdHpc7fLTx",
     "FEE_BPS": "200",
     "DEV_SHARE_BPS": "100",
     "STARTER_CREDIT_MICRO": "2000000",
