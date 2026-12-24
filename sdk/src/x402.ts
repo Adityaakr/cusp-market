@@ -77,7 +77,11 @@ export function selectExact(pr: PaymentRequired, opts: { maxMicro: bigint; asset
   return offer;
 }
 
-/** The signed `exact` payment for an offer, as the PAYMENT-SIGNATURE header value. */
+/**
+ * The signed `exact` payment for an offer, as the PAYMENT-SIGNATURE header value. Two payments of the same price
+ * under the same blockhash would otherwise be the same transaction, which the gateway refuses as a duplicate, so the
+ * compute unit limit carries a random offset (20000 to 29999 units, far under the 400000 the scheme allows).
+ */
 export function buildExactPayment(offer: X402Offer, payer: Keypair, opts: { decimals?: number; computeUnitLimit?: number; microLamportsPerCu?: number; blockhash?: string } = {}): string {
   const feePayer = offer.extra.feePayer;
   const blockhash = opts.blockhash ?? offer.extra.recentBlockhash;
@@ -104,7 +108,7 @@ export function buildExactPayment(offer: X402Offer, payer: Keypair, opts: { deci
     payerKey: new PublicKey(feePayer),
     recentBlockhash: blockhash,
     instructions: [
-      ComputeBudgetProgram.setComputeUnitLimit({ units: opts.computeUnitLimit ?? 20_000 }),
+      ComputeBudgetProgram.setComputeUnitLimit({ units: opts.computeUnitLimit ?? 20_000 + (crypto.getRandomValues(new Uint16Array(1))[0]! % 10_000) }),
       ComputeBudgetProgram.setComputeUnitPrice({ microLamports: opts.microLamportsPerCu ?? 1 }),
       transfer,
     ],

@@ -17,7 +17,8 @@
     "house-buyer": "tsx src/pay/house-buyer.ts",
     "typecheck": "tsc --noEmit",
     "test": "tsx --test test/agents.test.ts",
-    "test:live": "tsx --test test/live.test.ts"
+    "test:live": "tsx --test test/live.test.ts",
+    "test:e2e": "tsx --test --test-concurrency=1 test/live-e2e.test.ts"
   },
   "dependencies": {
     "@cusp/sdk": "file:../sdk",

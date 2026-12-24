@@ -39,3 +39,16 @@ test("x402 client: refuses a price above its cap, and an edited payment fails th
   // Another fee payer.
   assert.throws(() => verifyExact(parsePaymentHeader(header), { ...terms, feePayer: Keypair.generate().publicKey.toBase58() }, 164n), X402Error);
 });
+
+test("x402 client: two payments of the same price under one blockhash are different transactions, both valid", () => {
+  const payer = Keypair.generate();
+  const offer = selectExact(offered(11n), { maxMicro: 1000n, assets: [terms.asset] });
+  const seen = new Set<string>();
+  for (let i = 0; i < 8; i++) {
+    const header = buildExactPayment(offer, payer);
+    verifyExact(parsePaymentHeader(header), terms, 11n);
+    seen.add(header);
+  }
+  // A random offset in 10000 values: eight identical draws would be a broken generator.
+  assert.ok(seen.size >= 7, `only ${seen.size} distinct payments in 8`);
+});
