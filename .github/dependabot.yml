@@ -1,0 +1,26 @@
+# Weekly update pull requests, grouped so each ecosystem opens a few rather than dozens.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directories: ["/", "/sdk", "/api", "/node", "/node/desktop", "/gateway", "/verifier", "/agents", "/bench"]
+    schedule: { interval: weekly, day: monday }
+    open-pull-requests-limit: 5
+    groups:
+      minor-and-patch:
+        update-types: [minor, patch]
+  - package-ecosystem: cargo
+    directories: ["/protocol", "/node/desktop/src-tauri"]
+    schedule: { interval: weekly, day: monday }
+    open-pull-requests-limit: 5
+    groups:
+      minor-and-patch:
+        update-types: [minor, patch]
+  - package-ecosystem: github-actions
+    directory: "/"
+    schedule: { interval: weekly, day: monday }
+    groups:
+      actions:
+        patterns: ["*"]
+  - package-ecosystem: docker
+    directories: ["/node/docker", "/node/cloud/docker"]
+    schedule: { interval: weekly, day: monday }
