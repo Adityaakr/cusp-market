@@ -5,6 +5,7 @@
  *   cusp-verifier run       --api URL --keys FILE --verifier-key FILE --reference ROOT=URL@MODEL [...] [--db FILE]
  *                           [--canaries-per-hour 4] [--verdict-minutes 15] [--models qwen/qwen3-8b,...]
  *                           [--difr URL --difr-secret FILE]   Token-DiFR re-scoring of a secret 2% sample
+ *                           [--attestor-key FILE [--rpc URL]]  anchor each day's score root and post its leaves
  *   cusp-verifier admission --api URL --keys FILE --reference ROOT=URL@MODEL --model ID --provider PUBKEY [--db FILE]
  *   cusp-verifier canary    --api URL --keys FILE --reference ROOT=URL@MODEL --model ID --provider PUBKEY [--n 1]
  *   cusp-verifier verdicts  [--db FILE] --api URL --model ID
@@ -108,6 +109,9 @@ async function cmdRun(f: Flags) {
   const perHour = Number(one(f, "canaries-per-hour", "4"));
   const verdictMs = Number(one(f, "verdict-minutes", "15")) * 60_000;
   const log = (s: string) => console.log(`${new Date().toISOString()} ${s}`);
+  const attestorFile = one(f, "attestor-key");
+  const attestor = attestorFile ? Keypair.fromSecretKey(Uint8Array.from(JSON.parse(readFileSync(attestorFile, "utf8")) as number[])) : null;
+  const chain = attestor ? new Connection(one(f, "rpc", "https://api.devnet.solana.com")!, "confirmed") : null;
   if (!models.length) {
     const all = await gateway.getJson<{ data: { id: string }[] }>("/v1/models");
     models.push(...all.data.map((m) => m.id));
@@ -146,6 +150,15 @@ async function cmdRun(f: Flags) {
         const day = v.scoreDay(yesterday);
         if (day.leaves.length) log(`score epoch ${yesterday}: ${day.leaves.length} leaves, root ${day.root}`);
         store.set("score.last", String(yesterday));
+      }
+      // On chain: retried every verdict pass until it lands (anchorScores is idempotent).
+      if (attestor && store.get("anchor.last") !== String(yesterday)) {
+        const day = v.scoreDay(yesterday);
+        if (!day.leaves.length) store.set("anchor.last", String(yesterday));
+        else
+          await anchorScores(chain!, attestor, day, { uri: `cusp:scores:${yesterday}` })
+            .then((r) => (log(`anchored score epoch ${yesterday}: ${r.posted.length} leaves posted, ${r.skipped.length} already current`), store.set("anchor.last", String(yesterday))))
+            .catch((e) => log(`anchor epoch ${yesterday}: ${e}`));
       }
       await v.flush().then((n) => n && log(`posted ${n} reports`)).catch((e) => !/HTTP 404/.test(String(e)) && log(`reports: ${e}`));
     }
