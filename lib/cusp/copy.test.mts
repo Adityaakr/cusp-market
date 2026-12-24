@@ -112,8 +112,9 @@ const rules: Rule[] = [
   {
     name: "network-stage wording on the site",
     pattern: /devnet|testnet|test (?:tokens?|usdc|credits?|value)/i,
-    scope: siteSources,
-    allow: (_f, line) => /process\.env|workers\.dev/.test(line),
+    // The app screens too (owner, 2026-12-24: no "Devnet wallet" pill or similar); cluster config is code, not copy.
+    scope: [...siteSources, ...["app/app", "components/app"].flatMap(files).filter(isSource)],
+    allow: (_f, line) => /process\.env|workers\.dev|\bcluster\b\s*[:=?]|===?\s*"devnet"|clusterApiUrl|\.solana\.com/.test(line),
   },
   {
     name: "integration claim for logo-strip companies",
