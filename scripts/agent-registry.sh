@@ -23,9 +23,10 @@ export CUSP_GOSSIP_PORT="${CUSP_GOSSIP_PORT:-17100}" CUSP_DYNAMIC_PORTS="${CUSP_
 REGISTRY="8oo4J9tBB3Hna1jRQ3rWvJjojqM5DYTDJo5cejUuJy3C"
 ATOM="AToMufS4QD6hEXvcvBDg9m1AHeCLpmZQsyfYa5h9MwAF"
 CORE="CoREENxT6tW1HoK8ypY1SxRMZTcVPm7R94rH4PZNhX7d"
-# Devnet binaries as read on 2026-12-12 (registry deployed at slot 444635021, ATOM at 455650472, Core at 509311714).
-PIN_REGISTRY="d1f95a548b150c132bbfe6618f7c1b9cace243b54764b389cbf39f2429fd552f"
-PIN_ATOM="aad680925d0983bdaf65537bfd9b9dbc70a9667be08ffe865ce2f5a3e1ba2288"
+# Devnet binaries as read on 2026-12-24, after QuantuLabs' 2026-12-21 redeploy (registry at slot 535457049, ATOM at
+# 535456800; Core unchanged since slot 509311714). Earlier pins (2026-12-12): registry d1f95a54..., ATOM aad68092....
+PIN_REGISTRY="47b8545ba7dbe3febd21595a2b46e12d4cf8e03cb12d931087c0aed60949a8a6"
+PIN_ATOM="47b2bad801793c916a9c46a4a348a622e32f354f62849fc35548d3f74f5209a3"
 PIN_CORE="7e033fd24ce189d9e7dc2600152c6c88ce80d662deeeb7ecc64f0c8437867cf7"
 # root_config, registry_config of the base collection, the base collection (a Core collection), ATOM's atom_config.
 ACCOUNTS=(GGQfKNpXq8HchNxecLfXi8D7xz9PDppdPAPgr5Fx4Nvd Djy4TKPvFyEumcVTDCqJUHWErKqcaeRj4ULWwaPkedor
