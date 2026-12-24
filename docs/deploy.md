@@ -1,6 +1,7 @@
 # Deploying the site and app
 
-The Next.js site and the app under `/app` are hosted on Cloudflare Workers (free plan). The same code still builds on
+The Next.js site and the app under `/app` are hosted on Cloudflare Workers (free plan), and so is the gateway
+(`cusp-api`, section below). The same code still builds on
 Vercel, where an older deployment keeps serving, but nothing new is released there.
 
 ## What runs on a server
@@ -64,6 +65,7 @@ Commands:
 npx wrangler login    # once per machine
 npm run preview:cf    # build, then serve the Worker locally on http://localhost:8787
 npm run deploy:cf     # build, then deploy to workers.dev
+scripts/deploy-site.sh   # the release path: builds with the live gateway URL, checks the size, deploys, checks pages
 ```
 
 `opennextjs-cloudflare preview` and `deploy` copy the prerendered pages into the asset store before starting.
@@ -71,8 +73,10 @@ Plain `wrangler dev` skips that step and renders every page instead, so use the 
 
 ## Environment variables
 
-None are needed: with nothing set the app builds in local mode, which is what both hosts serve today. The names
-below are optional.
+None are needed: with nothing set the app builds in local mode. `scripts/deploy-site.sh` sets
+`NEXT_PUBLIC_CUSP_API_URL=https://cusp-api.08quant.workers.dev` (the live devnet gateway, read through `apiBase` in
+`lib/site.ts`); without it docs and samples point at a local `npm --prefix api run dev:stack` on port 8787. The other
+names below are optional.
 
 Build time (read by `next build`, so set them in the shell or CI that runs `npm run deploy:cf`, or on the Vercel
 project): `NEXT_PUBLIC_CUSP_MODE`, `NEXT_PUBLIC_SOLANA_RPC_URL`, `NEXT_PUBLIC_CUSP_GATEWAY_URL`,
@@ -87,6 +91,50 @@ Run time (Worker secrets via `npx wrangler secret put <NAME>`, or Vercel project
 | `CUSP_GATEWAY_UPSTREAM_URL` | OpenAI-compatible base URL to forward chat completions to. Without it the gateway simulates replies. |
 | `CUSP_GATEWAY_UPSTREAM_KEY` | Bearer key for the upstream. |
 | `CUSP_GATEWAY_UPSTREAM_MODEL` | Model name to send upstream in place of the requested one. |
+
+## The gateway (`cusp-api`)
+
+| | |
+| --- | --- |
+| Worker | `cusp-api`, config in `api/wrangler.jsonc` |
+| URL | https://cusp-api.08quant.workers.dev (OpenAI base `/v1`, playground `/playground`, status `/v1/status`) |
+| Durable Objects (SQLite) | `PROVIDERS` → `ProviderConnection` (one per node key), `LEDGER` → `AccountLedger` (one per payer), `PROVIDER_LEDGER` → `ProviderLedger` (one per provider) |
+| D1 | `cusp-api`: directory and request log, schema in `api/migrations/` |
+| Other bindings | `AI` (Workers AI house node), `RATE_LIMITER` (120 requests a minute per key), cron every 5 minutes |
+| Plan | Free. The Worker only authenticates, routes and holds; streaming, receipt checks and billing run in the Durable Objects, so the 10 ms CPU limit applies to the thin part |
+
+Secrets, set with `npx wrangler secret put <NAME>` or `npx wrangler secret bulk <file.json>` from `api/` (never
+committed; keep the key files outside the repo):
+
+| Name | What |
+| --- | --- |
+| `GATEWAY_KEY` | 64 hex: ed25519 seed that countersigns receipts |
+| `SESSION_SECRET` | 64 hex: HMAC key for sign-in challenges and session tokens |
+| `ADMIN_TOKEN` | Bearer token for `/v1/admin/*` (test credit top-ups, house publish) |
+| `HOUSE_PROVIDERS` | JSON array of house providers (name, operator, status, signers, offers); a `builtin: "workers-ai"` entry is the built-in node |
+| `HOUSE_AI_KEY` | 64 hex: seed the Workers AI house node signs receipts with; its public key must be in that entry's `signers` |
+| `OPERATOR_KEY` | 64 hex: signs operator-mode leg-1 vouchers (payments, lane M) |
+| `ROUTER_KEY` | 64 hex: signs leg-2 vouchers to providers (payments, lane M) |
+
+First deploy, from `api/`:
+
+```sh
+npx wrangler d1 create cusp-api                     # put the id in wrangler.jsonc
+npx wrangler d1 migrations apply cusp-api --remote
+npx wrangler deploy
+npx wrangler secret bulk secrets.json               # the table above; delete the file afterwards
+curl -X POST https://cusp-api.08quant.workers.dev/v1/admin/house/publish -H "authorization: Bearer $ADMIN_TOKEN"
+npx tsx scripts/smoke.ts https://cusp-api.08quant.workers.dev
+```
+
+After that a release is `npm run deploy` in `api/`, then the smoke script. `npx wrangler rollback` returns to the
+previous version; `npx wrangler tail cusp-api` streams logs.
+
+Supply on the live gateway today is the CUSP-operated Workers AI node `cusp-cloud` (Gemma 4 26B A4B and gpt-oss-20b,
+spec section 12). Its receipts say `servedVia: "upstream"`, `upstream: "cloudflare-workers-ai"`, and its tier is
+`signed`: CUSP claims the model, and Cloudflare does not attest which build of the weights it runs. It is allowed
+only while payments are in test tokens. Outside nodes dial in to `wss://cusp-api.08quant.workers.dev/v1/node/connect`
+(spec section 5) and need no open port.
 
 ## Vercel (frozen)
 
