@@ -12,6 +12,7 @@ decides each endpoint's verification tier and score, and posts the evidence on d
 | Recount | `src/recount/` | Pinned-tokenizer recount through `meter()`, credit notes with the gateway's rounding |
 | Service | `src/verifier.ts`, `src/store.ts` | Bookkeeping, per-endpoint verdicts (tier, flags, incidents), feed ingestion, report posting |
 | Re-execution | `src/difr/`, `difr/` | Secret 2% sample with commit-and-reveal, the Token-DiFR re-scoring service (Python, vLLM), calibration per deployment class, the z-test |
+| Claims and usage | `src/claims/` | `cusp.json` claim evidence for `attest_model_claim`; the daily usage root of developer shares for `fund_dev_vaults` |
 | Score v1 | `src/score/` | Wilson lower bounds, the 14-day window, the probation and fault gate, `score_bps` |
 | Evidence trees | `src/merkle.ts`, `src/leaves.ts` | Score, usage and receipt leaves; sorted-pair Merkle trees and proofs |
 

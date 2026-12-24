@@ -225,6 +225,17 @@ section 8.
   1,000 tokens, unless `z > 9.5`. `re-executed` is `audited` plus a pass.
 - Tool-call answers, and sampled answers without a seed, are not re-scored. The gateway sets a seed on every request.
 
+**Developer claims and usage** (`verifier/src/claims/`):
+- Before the claim verifier signs `attest_model_claim`, the model entry's own HF repo, at its current main, must hold
+  a valid `cusp.json` (schema `cusp.claim/1`, royalty at most `max_royalty_bps`). The file's bytes must match the
+  tree's blob id, and the same commit must still carry every weight shard of the registered manifest with the pinned
+  SHA-256. `evidence_hash` is the sha256 of the evidence's canonical JSON (sorted keys): repo, commit, blob id,
+  parsed claim and shard counts. A challenger re-runs the same reads.
+- The daily usage root holds, per manifest, the developer share (`dev_share_bps` plus royalty) of independent-buyer
+  spend. Each request's share is rounded up on its own, as the gateway billed it. A credited request counts at its
+  recounted usage. The verifier's canary accounts, and any account named as a provider's or developer's own, accrue
+  nothing. The verifier posts it as report kind `usage`, and `fund_dev_vaults` moves exactly its total.
+
 **Verifier and api.** The verifier buys canaries like any buyer: ordinary API keys on ordinary accounts, with
 `provider: { only: [provider], allow_fallbacks: false }`. The node sees only the forwarded body, so it cannot tell
 them apart. Everything else is signed with the verifier key:
@@ -236,7 +247,7 @@ accepts keys in `VERIFIER_KEYS`, at most 120 s of skew, and each nonce once.
 | Route | Body | Notes |
 |---|---|---|
 | `GET /v1/verifier/feed?after=&limit=` | `{ records: FeedRecord[], next }` | Oldest first. A record has the request id, time, `buyer` (sha256 of the account), provider, signer, model, manifest, status (`ok`, `empty`, `error`, `timeout`, `rate_limited`, `receipt_fault`), `belowCapacity` for failures, billed micro-USDC, offer terms with fee bps, the hashed request fields, the assembled response, the receipt and the countersignature |
-| `POST /v1/verifier/reports` | `{ items: Report[] }` → `{ accepted }` | Idempotent by item `id`. Kinds: `admission` (served by `GET /v1/node/admission`), `sample` (publish the commitment, and later the secret, on the status page), `score` (one leaf of the day's tree with its proof and gate: the leaderboard, and `GET /v1/scores/{epoch}/{hash}.json` for the 8004 mirror), `credit` (give `buyerMicro` back to the buyer and hold `providerMicro` back from the next leg-2 voucher), `endpoint` (tier, coverage, flags, score: write to `endpoints`), `incident`, `audit` (per request, served in `/v1/generation`'s `audit`) |
+| `POST /v1/verifier/reports` | `{ items: Report[] }` → `{ accepted }` | Idempotent by item `id`. Kinds: `admission` (served by `GET /v1/node/admission`), `sample` (publish the commitment, and later the secret, on the status page), `usage` (the day's usage root and leaves, for `anchor_epoch` kind Usage and `fund_dev_vaults`), `score` (one leaf of the day's tree with its proof and gate: the leaderboard, and `GET /v1/scores/{epoch}/{hash}.json` for the 8004 mirror), `credit` (give `buyerMicro` back to the buyer and hold `providerMicro` back from the next leg-2 voucher), `endpoint` (tier, coverage, flags, score: write to `endpoints`), `incident`, `audit` (per request, served in `/v1/generation`'s `audit`) |
 
 Every failed check in an admission report carries `fix`, the operator's next step. An endpoint report carries
 `fixes` for each flag. The node (`cusp-node status`) and the provider dashboard show both as they are

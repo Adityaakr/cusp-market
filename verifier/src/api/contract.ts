@@ -177,6 +177,16 @@ export type Report =
       gate: "ok" | "probation" | "fault";
     }
   | {
+      /** The day's usage root: each model's developer share of independent-buyer spend, for fund_dev_vaults. */
+      kind: "usage";
+      id: string;
+      at: number;
+      epoch: number;
+      root: string;
+      totalMicro: string;
+      entries: { manifestRoot: string; amountMicro: string; requests: number; bytes: string; hash: string; proof: string[] }[];
+    }
+  | {
       /** The Token-DiFR sample: the commitment before the day, the secret after it (difr/sample.ts). */
       kind: "sample";
       id: string;

@@ -25,6 +25,8 @@ CREATE TABLE IF NOT EXISTS reference (key TEXT PRIMARY KEY, output TEXT NOT NULL
 CREATE TABLE IF NOT EXISTS outcomes (request_id TEXT PRIMARY KEY, epoch INTEGER NOT NULL, json TEXT NOT NULL);
 CREATE INDEX IF NOT EXISTS outcomes_epoch ON outcomes (epoch);
 CREATE TABLE IF NOT EXISTS reports (id TEXT PRIMARY KEY, at INTEGER NOT NULL, kind TEXT NOT NULL, json TEXT NOT NULL, posted_at INTEGER);
+CREATE TABLE IF NOT EXISTS usage (request_id TEXT PRIMARY KEY, epoch INTEGER NOT NULL, manifest_root TEXT NOT NULL, buyer TEXT NOT NULL, share TEXT NOT NULL);
+CREATE INDEX IF NOT EXISTS usage_epoch ON usage (epoch);
 CREATE TABLE IF NOT EXISTS difr (request_id TEXT PRIMARY KEY, at INTEGER NOT NULL, provider TEXT NOT NULL, manifest_root TEXT NOT NULL, key TEXT NOT NULL, json TEXT NOT NULL);
 CREATE INDEX IF NOT EXISTS difr_endpoint ON difr (provider, manifest_root, at);
 `;
@@ -202,5 +204,15 @@ export class Store {
 
   putCalibration(c: Calibration): void {
     this.set(`difr.calibration.${c.key}`, JSON.stringify(c));
+  }
+
+  /** One organic request's developer share (micro-USDC), booked at ingest. */
+  addUsage(requestId: string, epoch: number, manifestRoot: string, buyer: string, shareMicro: bigint): void {
+    this.db.prepare("INSERT OR REPLACE INTO usage VALUES (?, ?, ?, ?, ?)").run(requestId, epoch, manifestRoot, buyer, shareMicro.toString());
+  }
+
+  usageRows(epoch: number): { requestId: string; manifestRoot: string; buyer: string; shareMicro: bigint }[] {
+    const rows = this.db.prepare("SELECT request_id, manifest_root, buyer, share FROM usage WHERE epoch = ?").all(epoch) as { request_id: string; manifest_root: string; buyer: string; share: string }[];
+    return rows.map((r) => ({ requestId: r.request_id, manifestRoot: r.manifest_root, buyer: r.buyer, shareMicro: BigInt(r.share) }));
   }
 }

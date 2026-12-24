@@ -9,6 +9,8 @@
  *   cusp-verifier canary    --api URL --keys FILE --reference ROOT=URL@MODEL --model ID --provider PUBKEY [--n 1]
  *   cusp-verifier verdicts  [--db FILE] --api URL --model ID
  *   cusp-verifier score     [--db FILE] [--epoch N] [--out FILE]   the day's score leaves, root and proofs
+ *   cusp-verifier claim-check --repo OWNER/NAME --manifest ROOT [--max-royalty-bps 1000]   cusp.json -> evidence + hash
+ *   cusp-verifier usage     [--db FILE] [--epoch N] [--exclude FILE] [--out FILE]   the day's usage root (fund_dev_vaults)
  *   cusp-verifier difr-calibrate --scorer URL --manifest ROOT --quantization bf16|fp8|int8|awq --engine vllm --engine-version V --gpu-class C
  *                           --honest URL@MODEL [--challenger NAME=URL@MODEL ...] [--n 400] [--db FILE] [--out FILE]
  *
@@ -34,6 +36,8 @@ import { Verifier, type EndpointInfo } from "./verifier";
 import { cryptoRandom } from "./canary/prompts";
 import { calibrateClass, type Deployment } from "./difr/calibrate";
 import { HttpDifrScorer } from "./difr/scorer";
+import { checkClaim } from "./claims/claim";
+import { HubClient } from "@cusp/gateway/src/registry/hub";
 import { deploymentKey } from "./difr/stats";
 
 type Flags = Record<string, string[]>;
@@ -177,6 +181,28 @@ async function main() {
     }
     return;
   }
+  if (cmd === "claim-check") {
+    const registry = new ModelRegistry(readCatalogue(one(f, "catalogue")), one(f, "tokenizer-cache", join(homedir(), ".cache", "cusp", "tokenizers"))!);
+    const root = need(f, "manifest");
+    const manifest = registry.manifest(root);
+    if (!manifest) throw new Error(`manifest ${root} is not in the catalogue`);
+    const r = await checkClaim(new HubClient(fetch, "https://huggingface.co", process.env.HF_TOKEN), { manifestRoot: root, hfRepo: need(f, "repo") }, manifest, { maxRoyaltyBps: Number(one(f, "max-royalty-bps", "1000")) });
+    console.log(JSON.stringify(r, null, 2));
+    if (!r.ok) process.exit(1);
+    return;
+  }
+  if (cmd === "usage") {
+    const store = new Store(one(f, "db", join(homedir(), ".cusp", "verifier", "verifier.sqlite")));
+    const epoch = Number(one(f, "epoch", String(dayEpoch(Date.now()) - 1)));
+    const exclude = new Set(one(f, "exclude") ? (JSON.parse(readFileSync(one(f, "exclude")!, "utf8")) as string[]) : []);
+    const v = new Verifier({ gateway: new GatewayClient("http://unused.invalid"), keys: [], store, reference: {} as never, tokenizer: () => undefined, listedManifests: () => [] });
+    const day = v.usageDay(epoch, exclude);
+    const text = JSON.stringify(day, (_k, x) => (typeof x === "bigint" ? x.toString() : x), 2);
+    const file = one(f, "out");
+    if (file) writeFileSync(file, text);
+    else console.log(text);
+    return;
+  }
   if (cmd === "difr-calibrate") {
     const dep = (s: string, name: string): Deployment => {
       const m = /^(.+)@([^@]+)$/.exec(s);
@@ -219,7 +245,7 @@ async function main() {
     else console.log(JSON.stringify(out, null, 2));
     return;
   }
-  console.log(readFileSync(new URL(import.meta.url), "utf8").split("\n").slice(1, 19).join("\n"));
+  console.log(readFileSync(new URL(import.meta.url), "utf8").split("\n").slice(1, 21).join("\n"));
 }
 
 main().catch((e) => {

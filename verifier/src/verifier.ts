@@ -16,6 +16,7 @@ import { DEFAULT_SAMPLE_RATE, epochSecret, inSample, secretCommitment } from "./
 import { scoreItemFor, type DifrScorer } from "./difr/scorer";
 import { dayEpoch } from "./leaves";
 import { FLAG_FIX } from "./operator";
+import { developerShare, usageTree, type UsageDay } from "./claims/usage";
 import { buildTree, hashLeaf, proofFor, toHex } from "./merkle";
 import { encodeScoreLeaf } from "./leaves";
 import type { Gate } from "./score/score";
@@ -188,6 +189,9 @@ export class Verifier {
         const r = rec.receipt.receipt;
         const rc = recount(await tok, { requestId: rec.requestId, request: { messages: rec.request.messages, tools: rec.request.tools }, response: rec.response, reported: { prompt: r.promptTokens, completion: r.completionTokens, cached: r.cachedTokens }, billedMicro: BigInt(rec.billedMicro), offer: rec.offer });
         this.bookRecount(rec.requestId, ep, rc, rec.buyer, r.completionTokens);
+        // The developer's share follows what the buyer finally pays: credited requests count at the recount.
+        const fair = rc.recountable && !rc.usageOk ? { promptTokens: rc.metered.billed.prompt, completionTokens: rc.metered.billed.completion, cachedTokens: rc.metered.billed.cachedPrompt } : undefined;
+        if (BigInt(rec.billedMicro) > 0n) this.store.addUsage(rec.requestId, dayEpoch(rec.ts), rec.manifestRoot, rec.buyer, developerShare(rec, fair));
         usageOk = rc.recountable ? rc.usageOk : null;
         if (this.o.difr && this.difrSampled(rec)) await this.rescore(rec, await tok).catch((e) => this.store.set(`difr.error.${rec.requestId}`, String(e)));
       }
@@ -247,6 +251,15 @@ export class Verifier {
       return r;
     });
     return { epoch, root, leaves };
+  }
+
+  /** The day's usage root over independent buyers (`excludeBuyers`: hashed accounts that do not accrue); queues it. */
+  usageDay(epoch: number, excludeBuyers: Set<string> = new Set()): UsageDay {
+    const day = usageTree(this.store.usageRows(epoch), epoch, excludeBuyers);
+    if (day.entries.length) {
+      this.store.queue({ kind: "usage", id: reportId("usage", String(epoch), day.root), at: this.now(), epoch, root: day.root, totalMicro: day.totalMicro.toString(), entries: day.entries.map((e) => ({ manifestRoot: e.manifestRoot, amountMicro: e.amountMicro.toString(), requests: e.requests, bytes: e.bytes, hash: e.hash, proof: e.proof })) });
+    }
+    return day;
   }
 
   /** Queue tomorrow's commitment and yesterday's secret (idempotent per epoch and kind). */
