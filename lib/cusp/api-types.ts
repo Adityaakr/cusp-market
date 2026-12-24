@@ -49,6 +49,8 @@ export interface ApiModel {
     endpoints: number;
     /** Lowest shown price across live endpoints, USDC per 1M tokens; null with no live endpoint. */
     pricing: { prompt: string | null; completion: string | null; unit: string };
+    /** Measured medians of the live endpoint that answers fastest; null before one is measured, absent on an older gateway. */
+    speed?: { ttft_p50_ms: number; tps_p50: number } | null;
     tiers: Tier[];
     supports: Supports;
   };
@@ -312,16 +314,32 @@ export interface ApiUsageRow {
 }
 
 /** `GET /v1/keys` row. */
-export interface ApiKeyRow {
+export interface ApiKeyRow extends Partial<KeyRules> {
   prefix: string;
   name: string;
   created_at: number;
   revoked_at: number | null;
   last_used_at: number | null;
+  /** Active keys only. `left` counts requests still running; null without that cap. */
+  spent_today_micro?: string;
+  spent_total_micro?: string;
+  daily_left_micro?: string | null;
+  total_left_micro?: string | null;
+}
+
+/** A key's spending rules, as `POST` and `PATCH /v1/keys` take them; null means no rule. */
+export interface KeyRules {
+  daily_cap_micro: string | null;
+  total_cap_micro: string | null;
+  allowed_models: string[] | null;
+  /** USDC per 1M tokens, fees included. */
+  max_price: { prompt: number | null; completion: number | null } | null;
+  /** Answers when the model asked for is offline or over the price limit. */
+  backup_model: string | null;
 }
 
 /** `POST /v1/keys`. */
-export interface ApiNewKey {
+export interface ApiNewKey extends Partial<KeyRules> {
   key: string;
   prefix: string;
   name: string;

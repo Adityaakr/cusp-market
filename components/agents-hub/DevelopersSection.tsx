@@ -1,11 +1,12 @@
 /**
  * The For developers half of the /agents hub: one prompt and a tab per tool for an agent, the same call from your own
- * code, the live catalogue, the steps an agent takes with how it knows each worked, a real receipt checked in the
+ * code, a builder for the spending rules of its key, the live catalogue, the steps an agent takes with how it knows each worked, a real receipt checked in the
  * page, the three ways to pay, and the tool and error tables. Content is hub.ts, which the tests keep in step with
  * public/agents/developers.md; it shares its sheet and pair styles with the providers half.
  */
 import Link from "next/link";
 import { LiveCatalogue } from "@/components/developers/LiveCatalogue";
+import { ModelCode } from "@/components/developers/ModelCode";
 import { callSamples } from "@/components/developers/samples";
 import { Widget } from "@/components/developers/widgets";
 import { Button } from "@/components/ui/Button";
@@ -13,6 +14,7 @@ import { CodeWindow } from "@/components/ui/code/CodeWindow";
 import { CopyLine } from "./CopyLine";
 import { developerErrors, developerSamples, developersLine, developerSteps, needsLabel, payModes, tools, x402Sample } from "./hub";
 import hub from "./AgentsHub.module.css";
+import { RulesBuilder } from "./RulesBuilder";
 import sheet from "./ProvidersSection.module.css";
 import styles from "./DevelopersSection.module.css";
 
@@ -37,6 +39,14 @@ export function DevelopersSection() {
       <div className={hub.lead}>
         <CopyLine label="prompt" line={developersLine} />
         <CodeWindow samples={developerSamples} title="Connect CUSP" lineNumbers={false} />
+      </div>
+
+      <div className={sheet.block}>
+        <div className={hub.sectionHead}>
+          <h3 className={hub.blockTitle}>Give it a budget it cannot pass</h3>
+          <p className={hub.stepText}>Each API key carries its own rules: a spending cap, the models it may use, the most it may pay, and a backup model. CUSP checks them on every request, so they hold whatever the agent does. Set them here and see what they do.</p>
+        </div>
+        <RulesBuilder />
       </div>
 
       <div className={sheet.block}>
@@ -80,7 +90,7 @@ export function DevelopersSection() {
             </Button>
           </div>
         </div>
-        <CodeWindow samples={codeSamples} title="One request" />
+        <ModelCode samples={codeSamples} title="One request" />
       </div>
 
       <div className={sheet.block}>

@@ -1,28 +1,39 @@
 /**
- * The model copy-paste examples use: one that is being served right now. A model whose providers are all offline
- * answers "no provider can serve it", so examples pick from the live catalogue at render time.
+ * The model a code example uses: one that is live right now, so a copied snippet works. The catalogue lists models no
+ * node serves at the moment (0 endpoints); an example never starts from one of those.
  */
 import type { ApiModel } from "./api-types";
 
 /** Live on the network when nothing better is known (the house node serves it). */
 export const LIVE_FALLBACK_MODEL = "google/gemma-4-26b-a4b-it";
 
-/**
- * The live model an example should use: one that answers at once (it does not think first) before one that thinks,
- * then the most live endpoints, then catalogue order. `cusp/auto` is no model. Else the fallback.
- */
-export function pickLiveModel(models: readonly Pick<ApiModel, "id" | "cusp">[] | null | undefined, opts: { except?: string } = {}): string {
-  let best: { id: string; rank: number } | null = null;
-  for (const m of models ?? []) {
-    if (m.id === opts.except || m.cusp?.auto) continue;
-    const n = m.cusp?.endpoints ?? 0;
-    const rank = (m.cusp?.supports?.reasoning ? 0 : 1_000_000) + n;
-    if (n > 0 && (!best || rank > best.rank)) best = { id: m.id, rank };
-  }
-  return best?.id ?? LIVE_FALLBACK_MODEL;
+type Row = Pick<ApiModel, "id" | "cusp">;
+
+/** Expected milliseconds to a 200-token answer from the fastest live endpoint; Infinity before one is measured. */
+export function answerMs(m: Row): number {
+  const s = m.cusp?.speed;
+  return s && s.tps_p50 > 0 ? s.ttft_p50_ms + 200_000 / s.tps_p50 : Infinity;
 }
 
-/** Whether a model has a live endpoint now. */
-export function isLive(models: readonly Pick<ApiModel, "id" | "cusp">[] | null | undefined, id: string): boolean {
+/** Models a request can use now; `cusp/auto` is no model. */
+export const liveModels = <T extends Row>(models: readonly T[] | null | undefined): T[] => (models ?? []).filter((m) => !m.cusp?.auto && (m.cusp?.endpoints ?? 0) > 0);
+
+/**
+ * The live model an example should start from: one that answers at once before one that thinks first, then the fastest
+ * by its measured first token and speed, then the most endpoints, then catalogue order. Else the fallback.
+ */
+export function pickLiveModel(models: readonly Row[] | null | undefined, opts: { except?: string } = {}): string {
+  const thinks = (m: Row) => Number(!!m.cusp?.supports?.reasoning);
+  const byTime = (a: Row, b: Row) => {
+    const [x, y] = [answerMs(a), answerMs(b)];
+    return x === y ? 0 : x - y;
+  };
+  const ranked = liveModels(models)
+    .filter((m) => m.id !== opts.except)
+    .sort((a, b) => thinks(a) - thinks(b) || byTime(a, b) || b.cusp.endpoints - a.cusp.endpoints);
+  return ranked[0]?.id ?? LIVE_FALLBACK_MODEL;
+}
+
+export function isLive(models: readonly Row[] | null | undefined, id: string): boolean {
   return (models ?? []).some((m) => m.id === id && (m.cusp?.endpoints ?? 0) > 0);
 }

@@ -134,6 +134,13 @@
   box-shadow: 0 0 0 1px var(--line-strong);
 }
 
+.secretLabel {
+  flex: none;
+  width: 64px;
+  font-size: 12px;
+  color: var(--ink-2);
+}
+
 .secret code {
   flex: 1;
   min-width: 0;

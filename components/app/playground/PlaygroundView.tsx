@@ -27,7 +27,7 @@ import { ReceiptCard } from "../receipt/ReceiptCard";
 import { ActionButton, ErrorNote, Input, MiniButton, Panel, Segmented, Select, SourceTag, TierTag, TimingRuler, cx, ui } from "../ui";
 import { useWalletModal } from "../wallet/WalletButton";
 import { Markdown } from "./Markdown";
-import { ModelPicker } from "./ModelPicker";
+import { ModelPicker } from "@/components/developers/ModelPicker";
 import styles from "./Playground.module.css";
 
 type Sort = "" | "price" | "latency";

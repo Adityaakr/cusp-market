@@ -12,6 +12,8 @@ export const base = `${apiBase}/v1`;
 export const mcpUrl = `${apiBase}/mcp`;
 /** The model in static samples: a listed model with a live endpoint. The app fills in the live pick instead. */
 export const exampleModel = "google/gemma-4-26b-a4b-it";
+/** Asks the gateway to pick the best live model for each request. */
+export const autoModel = "cusp/auto";
 export const agentPrompt = `Read ${publicSite}/agents/developers.md and set up CUSP as my inference provider, with a spend cap of 1 USDC.`;
 
 export type SampleOptions = { model?: string; prompt?: string; apiUrl?: string; provider?: Record<string, unknown> | null };
@@ -19,10 +21,10 @@ export type SampleOptions = { model?: string; prompt?: string; apiUrl?: string; 
 const HELLO = "Say hello in five words.";
 /**
  * Fields past the OpenAI shape: routing preferences, and thinking off for a model that thinks first unless told not
- * to (Qwen3), so a copied example answers in seconds instead of thinking for a minute or two first.
+ * to (Qwen3, or whichever model cusp/auto picks), so a copied example answers in seconds instead of thinking for a minute or two first.
  */
 const extrasFor = (model: string, provider: Record<string, unknown> | null): Record<string, unknown> | null => {
-  const x = { ...(provider ? { provider } : {}), ...(hasThinkingSwitch(model) ? { reasoning: { effort: "none" } } : {}) };
+  const x = { ...(provider ? { provider } : {}), ...(hasThinkingSwitch(model) || model === autoModel ? { reasoning: { effort: "none" } } : {}) };
   return Object.keys(x).length ? x : null;
 };
 const opts = (o: SampleOptions) => {

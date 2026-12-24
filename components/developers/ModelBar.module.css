@@ -1,0 +1,41 @@
+/* A slim strip on top of a code window. Colours come from the tokens both the site and the app define. */
+.bar {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  min-width: 0;
+  padding: 8px 16px;
+  background: var(--surface);
+  box-shadow: 0 0 0 1px var(--line-strong);
+  color: var(--ink);
+}
+
+.label {
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.meta {
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-2);
+}
+
+.note {
+  flex-basis: 100%;
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: var(--ink-2);
+}
+
+/* The strip and the window under it read as one panel: no gap, one hairline between them. */
+.stack {
+  min-width: 0;
+}
+
+.stack > * + * {
+  margin-top: 1px;
+}

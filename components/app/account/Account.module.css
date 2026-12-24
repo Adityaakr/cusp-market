@@ -1,18 +1,170 @@
-.once {
-  display: flex;
-  flex-direction: column;
+/* A new key: the key itself, large enough to read, with Copy beside it. */
+.reveal {
+  display: grid;
   gap: 10px;
-  margin-top: 16px;
-  padding: 14px;
-  border-radius: var(--radius-md);
-  background: var(--warn-tint);
+  min-width: 0;
+  margin-top: 20px;
+}
+
+.revealName {
   font-size: var(--fs-app-small);
-  line-height: 1.5;
+  font-weight: 600;
   color: var(--ink);
 }
 
-.once b {
+.revealBox {
+  display: flex;
+  align-items: stretch;
+  min-width: 0;
+  border: 1px solid var(--ink);
+  background: var(--surface);
+}
+
+.revealBox code {
+  flex: 1;
+  min-width: 0;
+  padding: 14px 16px;
+  font-family: var(--font-mono);
+  font-size: 15px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+  user-select: all;
+  color: var(--ink);
+}
+
+.revealCopy {
+  flex: none;
+  min-width: 92px;
+  padding: 0 18px;
+  border: 0;
+  background: var(--ink);
+  font: inherit;
+  font-size: 14px;
   font-weight: 500;
+  color: var(--surface);
+  cursor: pointer;
+}
+
+.revealCopy[data-copied] {
+  background: var(--cusp-green-600);
+  color: #fff;
+}
+
+.revealCopy:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+
+.revealNote {
+  font-size: var(--fs-app-small);
+  line-height: 1.5;
+  color: var(--ink-2);
+}
+
+/* The rules of a key, folded until wanted. */
+.rulesFold > summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 32px;
+  font-size: var(--fs-app-small);
+  font-weight: 500;
+  white-space: nowrap;
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.rulesFold > summary::-webkit-details-marker {
+  display: none;
+}
+
+.rulesFold > summary::before {
+  content: "";
+  flex: none;
+  width: 7px;
+  height: 7px;
+  margin: 0 2px;
+  border-right: 1.5px solid currentColor;
+  border-bottom: 1.5px solid currentColor;
+  transform: rotate(-45deg);
+  transition: transform var(--dur-hover) ease;
+}
+
+.rulesFold[open] > summary::before {
+  transform: translateY(-2px) rotate(45deg);
+}
+
+.rulesFold > summary:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+
+.rulesFold[open] > summary {
+  margin-bottom: 14px;
+}
+
+.rulesHint {
+  white-space: normal;
+  font-weight: 400;
+  color: var(--ink-2);
+}
+
+.keyId {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.rulesCell {
+  display: grid;
+  gap: 2px;
+  min-width: 150px;
+  white-space: normal;
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.editPanel {
+  padding: 20px;
+  border-bottom: 1px solid var(--line);
+}
+
+.editBox {
+  display: grid;
+  gap: 16px;
+  max-width: 560px;
+}
+
+.editActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.actions {
+  text-align: right;
+}
+
+.revokedToggle {
+  padding: 12px 20px;
+  border-top: 1px solid var(--line);
+}
+
+.exportLine {
+  display: grid;
+  gap: 8px;
+  margin-bottom: 16px;
+}
+
+@media (max-width: 480px) {
+  .revealBox {
+    flex-direction: column;
+  }
+
+  .revealCopy {
+    min-height: 44px;
+  }
 }
 
 .para {
@@ -47,6 +199,6 @@
 
 /* A top-up in the activity list: the credited amount in CUSP green. */
 .plus {
-  color: var(--cusp-green-600, #1d7a4b);
+  color: var(--cusp-green-600);
   font-weight: 600;
 }

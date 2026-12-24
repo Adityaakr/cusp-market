@@ -31,6 +31,7 @@ export const developerDocs: Doc[] = [
             ["`context_length`", "The most the model supports. A provider may serve less: see its endpoint row"],
             ["`cusp.endpoints`", "Endpoints that can take traffic now. 0 means listed, with nobody serving it"],
             ["`cusp.pricing`", "The cheapest live price, fees included; `null` when nobody serves it"],
+            ["`cusp.speed`", "First token and tokens per second of the fastest live endpoint; `null` before it is measured"],
             ["`cusp.manifests`", "The exact files a provider must load, pinned to a Hugging Face commit"],
             ["`cusp.tiers`", "How far answers are checked, see [Receipts](/docs/receipts)"],
             ["`cusp.supports`", "Tools, JSON mode and reasoning"],
@@ -83,7 +84,7 @@ export const developerDocs: Doc[] = [
       { p: "A past request by id: status, tokens, cost, the receipt and countersignature, then the anchor proof and any audit once they exist. No key, so anyone you give the id to can check it." },
       { code: `curl -s "${v1}/generation?id=01MAMK4F7FBS3RR7CVFYRMZYQK"`, lang: "sh", title: "A real request", live: true },
       { h: "GET /v1/account" },
-      { p: "Credits, what is held for running requests, and what was spent." },
+      { p: "Credits, what is held for running requests, and what was spent. With an API key, `key` also has its rules, what it spent and what is left, so an agent can read its own limits." },
       { code: `curl -s ${v1}/account -H "Authorization: Bearer $CUSP_API_KEY"`, lang: "sh", title: "Balance", live: true },
       { code: `curl -s "${v1}/account/usage?limit=5" -H "Authorization: Bearer $CUSP_API_KEY"`, lang: "sh", title: "Latest requests", live: true },
       { p: "`/v1/account/usage` lists requests newest first. `limit` goes up to 200; pass the last row's `created_at` as `before` for the next page." },
@@ -95,8 +96,9 @@ export const developerDocs: Doc[] = [
         table: {
           head: ["Endpoint", "Does", "Needs"],
           rows: [
-            ["`GET /v1/keys`", "Your keys: name, prefix, last use", "wallet session"],
-            ["`POST /v1/keys`", "Create one from `{ name }`. Shown once", "wallet session"],
+            ["`GET /v1/keys`", "Your keys: name, prefix, rules, spend, last use", "wallet session"],
+            ["`POST /v1/keys`", "Create one from `{ name }` and any [rules](/docs/credits#spending-rules). Shown once", "wallet session"],
+            ["`PATCH /v1/keys/{prefix}`", "Change its name or rules, within 30 seconds", "wallet session"],
             ["`DELETE /v1/keys/{prefix}`", "Revoke one. It stops working at once", "wallet session"],
             ["`POST /v1/credits/faucet`", "5 USDC of free credits a day, while you hold under 1", "wallet session"],
             ["`GET /v1/credits/deposit`", "Where to send a top-up, per accepted coin", "nothing"],
@@ -110,6 +112,7 @@ export const developerDocs: Doc[] = [
       { p: "A wallet session comes from signing one message: [Credits and keys](/docs/credits) shows the calls." },
       { h: "Response headers" },
       { p: "The main receipt values also come as headers, so a proxy can log them without reading the body: `cusp-request-id`, `cusp-provider`, `cusp-tier`, `cusp-cost-micro`, and, after a fallback, `cusp-requested-model` and `cusp-fallback-reason`." },
+      { p: "A key with a spending cap also gets `cusp-key-daily-cap-micro`, `cusp-key-daily-left-micro`, `cusp-key-total-cap-micro` and `cusp-key-total-left-micro`. A stream's headers leave before its cost is known, so they count the most it can cost." },
       { h: "Limits" },
       {
         table: {
@@ -120,6 +123,7 @@ export const developerDocs: Doc[] = [
             ["Writes per IP address", "300 a minute"],
             ["Reads per IP address", "1,200 a minute"],
             ["Spend per account", "1 USDC a day"],
+            ["Spend per key", "The key's own [rules](/docs/credits#spending-rules)"],
             ["Active keys", "20"],
             ["Body size", "1 MB"],
           ],
@@ -136,8 +140,12 @@ export const developerDocs: Doc[] = [
             ["401", "`invalid_api_key`", "Use a valid key, or create a new one"],
             ["402", "`insufficient_balance`", "Add credits, or lower `max_tokens`. `needed_micro` and `available_micro` say by how much"],
             ["402", "(body has `x402Version`)", "You sent no key: pay the request, or add one. See [Pay per request](/docs/x402)"],
+            ["403", "`model_not_allowed`", "This key may not use that model. Pick from `error.allowed_models`"],
+            ["403", "`price_above_key_limit`", "Every provider costs more than this key pays. `error.cheapest` is the best price now"],
+            ["403", "`key_total_cap`", "The key spent its total cap. Its owner can raise it"],
             ["404", "`model_not_found`", "Pick an id from `GET /v1/models`"],
             ["429", "`rate_limited`", "Wait a minute, then retry with backoff"],
+            ["429", "`key_spend_cap`, `daily_spend_cap`", "The key's or the account's cap for today. It resets at 00:00 UTC; `left_micro` says what is left"],
             ["503", "`no_provider_available`", "Pick from `error.live_models`, or loosen your `provider` rules"],
             ["503", "`chain_unavailable`", "Solana RPC is down: pay per request waits, keys still work"],
           ],
@@ -295,6 +303,27 @@ for (const m of await cusp.models()) {
       { h: "3. Create a key" },
       { p: "A key starts with `cusp_sk_` and is shown once; CUSP stores only its hash. Make one per app or agent, so you can revoke it alone." },
       { code: "export CUSP_API_KEY=cusp_sk_...", lang: "sh", title: "Shell" },
+      { h: "Spending rules" },
+      { p: "A key can carry its own limits, so an agent can spend on its own without being able to overspend. Set them on [API keys](/app/keys), try them in the [builder](/agents#developers), or send them to `POST` or `PATCH /v1/keys`." },
+      {
+        table: {
+          head: ["Rule", "Field", "What it does"],
+          rows: [
+            ["Spending cap", "`daily_cap_micro`, `total_cap_micro`", "Requests stop at the cap, per UTC day or for good. In micro-USDC, as a string: `\"500000\"` is 0.50 USDC"],
+            ["Allowed models", "`allowed_models`", "Only these answer. `cusp/auto` picks among them"],
+            ["Maximum price", "`max_price`", "`{ prompt, completion }` in USDC per 1M tokens, fees included. A provider that costs more is never used"],
+            ["Backup model", "`backup_model`", "Answers when the model asked for is offline or over the maximum price"],
+          ],
+        },
+      },
+      {
+        code: `curl -s -X PATCH ${v1}/keys/<key prefix> \\
+  -H "Authorization: Bearer $CUSP_SESSION" -H "content-type: application/json" \\
+  -d '{"daily_cap_micro":"500000","total_cap_micro":"5000000","max_price":{"completion":0.4}}'`,
+        lang: "sh",
+        title: "Change a key's rules",
+      },
+      { p: "A rule you leave out stays as it was; `null` removes it. CUSP checks the rules on every request, counting the ones still running, and says which rule refused it. Only your wallet session can change them, never the key itself." },
       { h: "Do it all in code" },
       { p: "An agent or a CI job can do the same with its own wallet. This signs in, claims the free credits when it can, and prints a key:" },
       { code: `${cloneSdk}\nnpx tsx examples/signin.ts`, lang: "sh", title: "Sign in from a script" },

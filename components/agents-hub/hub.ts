@@ -26,7 +26,7 @@ export const providersLine = AGENT_PROMPT;
 export const safety: { title: string; body: string }[] = [
   { title: "No keys, no seeds", body: "The agent never asks for, reads or prints a private key or seed phrase. Wallets are linked by address; API keys stay in the environment." },
   { title: "You say yes first", body: "Installs, downloads, staking and the first spend wait for you. The agent shows the plan, then acts." },
-  { title: "Hard spend caps", body: "Every paid call has a max_tokens limit and a running total. Pay per request refuses any price above its cap before signing." },
+  { title: "Hard spend caps", body: "A key stops at its own cap per day and in total, on CUSP's side. Pay per request refuses any price above its cap before signing." },
   { title: "One cluster only", body: "The guides name the one Solana cluster CUSP uses. The agent never sends a transaction anywhere else." },
 ];
 
@@ -169,7 +169,7 @@ export const tools: Tool[] = [
   { name: "cusp_receipt", does: "A past request's receipt, anchor proof and audit", needs: "nothing" },
   { name: "cusp_top_up", does: "How to add credits: daily faucet, deposit address, pay per request", needs: "nothing" },
   { name: "cusp_chat", does: "One chat completion, its receipt checked against what was sent and received", needs: "key" },
-  { name: "cusp_account", does: "Credits available, held and spent", needs: "key" },
+  { name: "cusp_account", does: "Credits available, held and spent, with the key's rules and what is left under them", needs: "key" },
   { name: "cusp_chat_x402", does: "One chat paid per request from the agent's own wallet, no key", needs: "wallet" },
 ];
 
@@ -197,6 +197,10 @@ export const x402Sample: CodeSample = {
 export const developerErrors: ErrorRow[] = [
   { error: "401 invalid_api_key", fix: "Ask the human for a new key." },
   { error: "402 insufficient_balance", fix: "cusp_top_up: the daily faucet, a deposit, or pay per request." },
+  { error: "403 model_not_allowed", fix: "Pick from error.allowed_models, or ask the human to change the key's rules." },
+  { error: "403 price_above_key_limit", fix: "error.cheapest is the best price now. Use a cheaper model, or ask the human." },
+  { error: "429 key_spend_cap", fix: "The key's cap for today. Stop and tell the human; it resets at 00:00 UTC." },
+  { error: "403 key_total_cap", fix: "The key's total cap. Stop and tell the human." },
   { error: "503 no_provider_available", fix: "Pick from error.live_models, or ask for cusp/auto." },
   { error: "price ... is above the cap", fix: "Lower max_tokens, or ask the human to raise the cap." },
 ];

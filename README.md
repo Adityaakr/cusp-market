@@ -89,6 +89,12 @@ curl https://api.cusp.fi/v1/chat/completions \
 curl https://api.cusp.fi/v1/models   # catalogue, live endpoints, prices, tiers (no key needed)
 ```
 
+Any live model works: change the id. `/v1/models` lists them with prices and measured speed, and the
+[docs](https://cusp.fi/docs/quickstart) have a picker that writes these samples for the one you choose.
+
+Give each agent its own key, with rules CUSP enforces: a spending cap per day and in total, allowed models, a maximum
+price and a backup model. Set them on the [API keys](https://cusp.fi/app/keys) page.
+
 Streaming, tools and JSON mode work as in any standard chat-completions API, and provider preferences follow OpenRouter's `provider`
 object, plus `min_tier`. Qwen3 thinks before it answers; `"reasoning": {"effort": "none"}` turns that off for a quick answer. Agents can read [`llms.txt`](https://cusp.fi/llms.txt) and the
 [OpenAPI spec](https://cusp.fi/openapi.json), or use the MCP server and Agent Kit plugin in

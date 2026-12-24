@@ -1,7 +1,6 @@
 "use client";
 
 /** Developer home: the network at a glance, the three steps to a first call, code to paste, and the models. */
-import { pickLiveModel } from "@/lib/cusp/live-model";
 import { BUILD_API_URL } from "@/lib/cusp/config";
 import { useApi, useQuery } from "../api";
 import { CodeTabs } from "../agents/CodeTabs";
@@ -16,7 +15,6 @@ import { Quickstart } from "./Quickstart";
 
 export function OverviewView() {
   const models = useQuery((a) => a.models(), []);
-  const liveModel = pickLiveModel(models.data);
   const { api } = useApi();
 
   return (
@@ -58,7 +56,7 @@ export function OverviewView() {
       <section className={pages.section}>
         <div className={pages.twoColWide}>
           <Panel title="Quickstart" subtitle="From nothing to a first answer with a receipt, in about a minute.">
-            <Quickstart model={liveModel} />
+            <Quickstart models={models.data ?? null} />
           </Panel>
 
           <div className={pages.col}>

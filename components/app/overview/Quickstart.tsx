@@ -7,7 +7,11 @@
  */
 import { useWallet } from "@solana/wallet-adapter-react";
 import { useState, type ReactNode } from "react";
-import type { ApiNewKey } from "@/lib/cusp/api-types";
+import { ModelBar } from "@/components/developers/ModelBar";
+import bar from "@/components/developers/ModelBar.module.css";
+import { useModelChoice } from "@/components/developers/model-choice";
+import { curlCall } from "@/components/developers/samples";
+import type { ApiModel, ApiNewKey } from "@/lib/cusp/api-types";
 import { BUILD_API_URL } from "@/lib/cusp/config";
 import { canClaim } from "@/lib/cusp/credits";
 import { microUsdc } from "@/lib/cusp/format";
@@ -16,14 +20,14 @@ import { useAction, useApi, useCopy, useQuery } from "../api";
 import { ActionButton, MiniButton, MiniLink, cx } from "../ui";
 import { useWalletModal } from "../wallet/WalletButton";
 import { CodePanel } from "../agents/CodePanel";
+import { KeyReveal } from "../account/KeyReveal";
 import { Snippets } from "./Snippets";
 import styles from "./Overview.module.css";
 
-export function Quickstart({ model }: { model: string }) {
+export function Quickstart({ models }: { models: ApiModel[] | null }) {
   const { api, session, signIn, signingIn, bump } = useApi();
   const { publicKey } = useWallet();
   const modal = useWalletModal();
-  const copy = useCopy();
   const { run, pending } = useAction();
   const [created, setCreated] = useState<ApiNewKey | null>(null);
   const live = api.source === "live";
@@ -73,9 +77,7 @@ export function Quickstart({ model }: { model: string }) {
 
       <Step n={3} title="Create an API key" done={done[2]!} active={active === 2}>
         <p>{hasKey ? "You have an active key. Manage keys on the API keys page." : "Your apps and agents send it as the Bearer token. It is shown once, so copy it when it appears."}</p>
-        {created ? (
-          <CodePanel kind="terminal" label="Copy it now: it is shown once" lang="sh" code={`export CUSP_API_KEY=${created.key}`} secret={created.key} />
-        ) : null}
+        {created ? <KeyReveal created={created} /> : null}
         <div className={styles.stepActions}>
           {signedIn && !hasKey ? (
             <ActionButton busy={pending === "key"} onClick={() => void createKey()}>
@@ -87,12 +89,10 @@ export function Quickstart({ model }: { model: string }) {
       </Step>
 
       <Step n={4} title="Make your first call" done={done[3]!} active={active === 3} last>
-        <p>{called ? "Your requests and their receipts are in Activity." : "Point the SDK or agent you already use at this base URL, or run one of these with your key in CUSP_API_KEY."}</p>
-        <div className={styles.secret}>
-          <code>{base}/v1</code>
-          <MiniButton onClick={() => copy(`${base}/v1`, "Base URL copied")}>Copy URL</MiniButton>
-        </div>
-        {called ? null : <Snippets input={{ baseUrl: base, model, prompt: "Say hello in five words." }} />}
+        <p>{called ? "Your requests and their receipts are in Activity." : "Run the curl with your key in CUSP_API_KEY, or point the SDK or agent you already use at these addresses."}</p>
+        <Address label="Base URL" url={`${base}/v1`} />
+        <Address label="MCP URL" url={`${base}/mcp`} />
+        <FirstCall models={models} base={base} secret={created?.key} />
         <div className={styles.stepActions}>
           <MiniLink href="/app/playground">Or try the playground</MiniLink>
           {called ? <MiniLink href="/app/activity">See activity</MiniLink> : null}
@@ -100,6 +100,35 @@ export function Quickstart({ model }: { model: string }) {
       </Step>
       {!live ? <li className={styles.stepNote}>Sample data: connect a gateway in Settings and your progress shows here.</li> : null}
     </ol>
+  );
+}
+
+/** One address to paste, with its own Copy button. */
+function Address({ label, url }: { label: string; url: string }) {
+  const copy = useCopy();
+  return (
+    <div className={styles.secret}>
+      <span className={styles.secretLabel}>{label}</span>
+      <code>{url}</code>
+      <MiniButton onClick={() => copy(url, `${label} copied`)}>Copy</MiniButton>
+    </div>
+  );
+}
+
+/** A curl to run now for the picked model, then the same call in code. A key made in this visit is already in the curl. */
+function FirstCall({ models, base, secret }: { models: ApiModel[] | null; base: string; secret?: string }) {
+  const choice = useModelChoice(models);
+  const stream = choice.thinking === "always" || choice.thinking === "auto";
+  const input = { baseUrl: base, model: choice.id, prompt: "Say hello in five words.", stream };
+  const curl = curlCall({ ...input, apiUrl: base });
+  return (
+    <>
+      <div className={bar.stack}>
+        <ModelBar choice={choice} />
+        <CodePanel kind="terminal" label="Run it in your terminal" lang="sh" code={secret ? curl.replace("$CUSP_API_KEY", secret) : curl} secret={secret} />
+      </div>
+      <Snippets input={input} kinds={["ts", "py", "mcp"]} />
+    </>
   );
 }
 

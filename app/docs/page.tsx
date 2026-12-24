@@ -1,10 +1,10 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { ModelCode } from "@/components/developers/ModelCode";
 import { callSamples } from "@/components/developers/samples";
 import { DocsShell, GROUPS, inline } from "@/components/pages/DocPage";
 import styles from "@/components/pages/docs/Docs.module.css";
 import { Button } from "@/components/ui/Button";
-import { CodeWindow } from "@/components/ui/code/CodeWindow";
 import { docIntro, docs } from "@/content/docs";
 
 export const metadata: Metadata = {
@@ -17,7 +17,7 @@ export default function DocsIndex() {
     <DocsShell title={docIntro.title} description={docIntro.description} active={null}>
       <p className={styles.p}>{inline(docIntro.checks)}</p>
       <div className={styles.start}>
-        <CodeWindow samples={callSamples} title="One request" />
+        <ModelCode samples={callSamples} title="One request" />
         <div className={styles.startActions}>
           <Button href="/app/keys" arrow>
             Get a key

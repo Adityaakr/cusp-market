@@ -23,3 +23,12 @@ test("examples prefer a live model that answers at once over one that thinks fir
   assert.equal(pickLiveModel([r("qwen/qwen3-8b", 3, true), r("google/gemma-4-26b-a4b-it", 1, false)]), "google/gemma-4-26b-a4b-it");
   assert.equal(pickLiveModel([r("qwen/qwen3-8b", 1, true), r("openai/gpt-oss-20b", 2, true)]), "openai/gpt-oss-20b", "among thinking models, the most endpoints");
 });
+
+test("among live models that answer at once, the fastest by its measured first token and speed", () => {
+  const r = (id: string, reasoning: boolean, speed: { ttft_p50_ms: number; tps_p50: number } | null, endpoints = 1) => ({ id, cusp: { endpoints, speed, supports: { tools: true, json: true, reasoning } } }) as never;
+  const slow = r("a/slow", false, { ttft_p50_ms: 6000, tps_p50: 90 }, 5);
+  const fast = r("b/fast", false, { ttft_p50_ms: 400, tps_p50: 60 });
+  assert.equal(pickLiveModel([slow, fast, r("c/thinks", true, { ttft_p50_ms: 100, tps_p50: 200 })]), "b/fast");
+  assert.equal(pickLiveModel([r("d/unmeasured", false, null, 9), slow]), "a/slow", "a measured model before an unmeasured one");
+  assert.equal(pickLiveModel([r("a/first", false, { ttft_p50_ms: 100, tps_p50: 50 }), r("b/second", false, { ttft_p50_ms: 1500, tps_p50: 200 })]), "b/second", "2.5 s to a 200-token answer beats 4.1 s");
+});

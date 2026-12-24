@@ -1,0 +1,133 @@
+/* The rules on the left, what they do on the right. */
+.builder {
+  display: grid;
+  grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+  gap: var(--cusp-space-8);
+  align-items: start;
+  min-width: 0;
+}
+
+.edit,
+.sheet {
+  min-width: 0;
+  padding: var(--cusp-space-5);
+  background: var(--cusp-bg-raised);
+  box-shadow: var(--cusp-elev-1);
+}
+
+.result {
+  display: grid;
+  gap: var(--cusp-space-5);
+  min-width: 0;
+}
+
+.sheetTitle {
+  font-size: var(--cusp-fs-body-sm);
+  font-weight: 600;
+}
+
+.rows {
+  margin: var(--cusp-space-3) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.rows li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: var(--cusp-space-4);
+  align-items: baseline;
+  padding: 10px 0;
+  border-top: 1px solid var(--cusp-line);
+}
+
+.name {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+  font-size: var(--cusp-fs-body-sm);
+}
+
+.name span {
+  font-size: var(--cusp-fs-caption);
+  font-variant-numeric: tabular-nums;
+  color: var(--cusp-ink-2);
+}
+
+.outcome {
+  display: grid;
+  gap: 2px;
+  font-size: var(--cusp-fs-body-sm);
+  font-weight: 500;
+}
+
+.outcome[data-tone="yes"] {
+  color: var(--cusp-green-600);
+}
+
+.outcome[data-tone="other"] {
+  color: var(--cusp-ink);
+}
+
+.outcome[data-tone="no"] {
+  color: var(--cusp-red-700);
+}
+
+.outcome code {
+  font-family: var(--cusp-font-mono);
+  font-size: var(--cusp-fs-caption);
+  font-weight: 400;
+  color: var(--cusp-ink-2);
+  overflow-wrap: anywhere;
+}
+
+.reach,
+.wait {
+  padding-top: 12px;
+  border-top: 1px solid var(--cusp-line);
+  font-size: var(--cusp-fs-body-sm);
+  line-height: var(--cusp-lh-body);
+  color: var(--cusp-ink-2);
+}
+
+.wait {
+  margin-top: var(--cusp-space-3);
+  padding-bottom: 12px;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--cusp-space-4);
+}
+
+.reset {
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-size: var(--cusp-fs-body-sm);
+  color: var(--cusp-ink-2);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.reset:hover {
+  color: var(--cusp-ink);
+}
+
+@media (max-width: 1023.98px) {
+  .builder {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 480px) {
+  .edit,
+  .sheet {
+    padding: var(--cusp-space-4);
+  }
+}

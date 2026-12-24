@@ -7,8 +7,8 @@
 import { useState } from "react";
 import type { ApiNewKey } from "@/lib/cusp/api-types";
 import { needsLabel, tools } from "@/components/agents-hub/hub";
-import { relTime } from "@/lib/cusp/format";
-import { pickLiveModel } from "@/lib/cusp/live-model";
+import { microUsdc, relTime } from "@/lib/cusp/format";
+import { rulesText } from "@/lib/cusp/key-rules";
 import { useApi, useNow, useQuery } from "../api";
 import { SignInGate } from "../SignInGate";
 import { Empty, ErrorNote, KV, MiniLink, PageHeader, Panel, Skeleton, SourceTag, StatusTag, ui } from "../ui";
@@ -19,7 +19,6 @@ export function AgentsView() {
   const { api } = useApi();
   const [key, setKey] = useState<ApiNewKey | null>(null);
   const catalogue = useQuery((a) => a.models(), []);
-  const liveModel = pickLiveModel(catalogue.data);
 
   return (
     <>
@@ -27,13 +26,13 @@ export function AgentsView() {
         eyebrow="developer"
         title="Agents"
         tag={<SourceTag source={api.source} />}
-        description="Give an agent the CUSP API: it finds models and providers, pays from your credits, and checks the receipt on every answer. Give each agent its own key, so you can revoke it alone."
+        description="Give an agent the CUSP API: it finds models and providers, pays from your credits, and checks the receipt on every answer. Give each agent its own key: CUSP holds it to that key's spending rules, and you can revoke it alone."
         actions={<><MiniLink href="/docs/mcp">MCP docs</MiniLink><MiniLink href="/agents.md">agents.md</MiniLink></>}
       />
 
       <section className={pages.section}>
-        <Panel title="Connect an agent" subtitle="Pick your agent. Your key and caps are filled in as you set them.">
-          <ConnectAgent model={liveModel} agentKey={key} onKey={setKey} />
+        <Panel title="Connect an agent" subtitle="Pick your agent. Your model, key and caps are filled in as you set them.">
+          <ConnectAgent models={catalogue.data ?? null} agentKey={key} onKey={setKey} />
         </Panel>
       </section>
 
@@ -64,7 +63,7 @@ export function AgentsView() {
               </table>
             </div>
           </Panel>
-          <Panel title="Your agents" subtitle="Each key and when it was last used." actions={<MiniLink href="/app/keys">All keys</MiniLink>}>
+          <Panel title="Your agents" subtitle="Each key, its rules, and what it spent." actions={<MiniLink href="/app/keys">All keys</MiniLink>}>
             <SignInGate title="Sign in to see your agents" body="Your keys and their use show here once you sign in.">
               <AgentKeys />
             </SignInGate>
@@ -89,8 +88,14 @@ function AgentKeys() {
         <span key={k.prefix} className={ui.cellStack}>
           <span>{k.name}</span>
           <span className={`${ui.cellSub} ${ui.mono}`}>{k.prefix}…</span>
+          {rulesText(k).length ? <span className={ui.cellSub} style={{ whiteSpace: "normal" }}>{rulesText(k).join(", ")}</span> : null}
         </span>,
-        k.last_used_at ? <span key="u" className={ui.muted}>used {relTime(k.last_used_at, now)}</span> : <StatusTag key="u" status="probation" label="no use recorded" />,
+        k.last_used_at ? (
+          <span key="u" className={ui.cellStack}>
+            {k.spent_total_micro === undefined ? null : <span>{microUsdc(k.spent_total_micro)}</span>}
+            <span className={ui.cellSub}>used {relTime(k.last_used_at, now)}</span>
+          </span>
+        ) : <StatusTag key="u" status="probation" label="no use recorded" />,
       ])}
     />
   );

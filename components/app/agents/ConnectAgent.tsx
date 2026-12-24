@@ -2,16 +2,19 @@
 
 /**
  * Connect an agent. A tool switch picks the client: the hosted MCP server for Claude Code, Codex, Cursor, Gemini CLI
- * and any MCP client, the Solana Agent Kit plugin, or plain code. Chips set the caps and carry the agent's key (masked,
- * with reveal), so every snippet is ready to paste. Agent Kit enforces the caps in code; over the hosted server the
- * agent is told them in the prompt, on top of the server's own limits. A last line says what success looks like.
+ * and any MCP client, the Solana Agent Kit plugin, or plain code. Chips pick the model, set the caps and carry the
+ * agent's key (masked, with reveal), so every snippet is ready to paste. A key made here carries the budget as its total
+ * cap, so the gateway stops it there whatever the agent does; Agent Kit also checks both caps in code. A last line says what success looks like.
  */
 import { useWallet } from "@solana/wallet-adapter-react";
 import Link from "next/link";
 import { useId, useMemo, useState, type ReactNode } from "react";
 import { useRememberedTab } from "@/components/developers/tab-memory";
-import type { ApiNewKey } from "@/lib/cusp/api-types";
+import { ModelPicker } from "@/components/developers/ModelPicker";
+import { rememberModel, useModelChoice, type Thinking } from "@/components/developers/model-choice";
+import type { ApiModel, ApiNewKey } from "@/lib/cusp/api-types";
 import { BUILD_API_URL, REPO_URL } from "@/lib/cusp/config";
+import { fromMicroText, NO_RULES, readDraft } from "@/lib/cusp/key-rules";
 import { useAction, useApi } from "../api";
 import { MiniButton, cx, ui } from "../ui";
 import { useWalletModal } from "../wallet/WalletButton";
@@ -30,7 +33,7 @@ interface Step {
   panel: { kind: PanelKind; label: string; lang: string; code: string; wrap?: boolean };
 }
 
-type Options = { secret: string; base: string; maxTokens: number; budget: number; model: string };
+type Options = { secret: string; base: string; maxTokens: number; budget: number; model: string; thinking: Thinking };
 
 function steps(client: string, o: Options): { steps: Step[]; limits: string; verify: ReactNode } {
   const activity = (
@@ -72,7 +75,7 @@ function steps(client: string, o: Options): { steps: Step[]; limits: string; ver
         },
         { title: "Try it", body: "Run the file.", panel: { kind: "terminal", label: "terminal", lang: "sh", code: "npx tsx agent.ts" } },
       ],
-      limits: "The plugin refuses a request that would pass either cap.",
+      limits: "The plugin also refuses a request that would pass either cap.",
       verify: (
         <>
           It prints the answer, <b>signed</b>, the cost in micro-USDC and <b>true</b> for the receipt check. The call also shows in {activity}.
@@ -100,6 +103,7 @@ function steps(client: string, o: Options): { steps: Step[]; limits: string; ver
               `    model="${o.model}",`,
               `    messages=[{"role": "user", "content": "Say hello in five words."}],`,
               `    max_tokens=${o.maxTokens},`,
+              ...(o.thinking === "switch" || o.thinking === "auto" ? [`    extra_body={"reasoning": {"effort": "none"}},`] : []),
               `)`,
               `meta = res.model_extra["cusp"]`,
               `print(res.choices[0].message.content, meta["tier"], meta["costMicro"])`,
@@ -108,7 +112,7 @@ function steps(client: string, o: Options): { steps: Step[]; limits: string; ver
         },
         { title: "Try it", body: "Run the script.", panel: { kind: "terminal", label: "terminal", lang: "sh", code: "python3 main.py" } },
       ],
-      limits: "A plain client has no budget of its own. Your account stops at 1 USDC a day, or when credits run out.",
+      limits: "",
       verify: <>It prints a short greeting, <b>signed</b> and the cost in micro-USDC. The request and its receipt show in {activity}.</>,
     };
   }
@@ -135,7 +139,7 @@ function steps(client: string, o: Options): { steps: Step[]; limits: string; ver
         },
       },
     ],
-    limits: "The server also stops any answer at 4,096 tokens, and your account at 1 USDC a day.",
+    limits: "The server also stops any answer at 4,096 tokens.",
     verify: (
       <>
         The agent reports the provider, the tier <b>signed</b>, the cost, and a receipt check that passed. The call also shows in {activity}.
@@ -153,7 +157,7 @@ function Chip({ label, children, invalid }: { label: string; children: ReactNode
   );
 }
 
-export function ConnectAgent({ model, agentKey, onKey }: { model: string; agentKey: ApiNewKey | null; onKey: (k: ApiNewKey) => void }) {
+export function ConnectAgent({ models, agentKey, onKey }: { models: ApiModel[] | null; agentKey: ApiNewKey | null; onKey: (k: ApiNewKey) => void }) {
   const { api, session, signIn, signingIn, bump } = useApi();
   const { publicKey } = useWallet();
   const modal = useWalletModal();
@@ -161,26 +165,31 @@ export function ConnectAgent({ model, agentKey, onKey }: { model: string; agentK
   const panelId = useId();
   const at = useRememberedTab(CLIENTS);
   const client = CLIENTS[at]!;
-  const [maxTokens, setMaxTokens] = useState("512");
-  const [budget, setBudget] = useState("1");
+  const [typedTokens, setMaxTokens] = useState<string | null>(null);
+  const [typedBudget, setBudget] = useState("1");
+  const { id: model, options, thinking } = useModelChoice(models);
+  // A model that always thinks first needs room for that before its answer.
+  const maxTokens = typedTokens ?? (thinking === "always" || thinking === "auto" ? "2048" : "512");
+  // Once a key is made here its own cap is the budget; it changes on the keys page.
+  const budget = agentKey?.total_cap_micro ? fromMicroText(agentKey.total_cap_micro) : typedBudget;
   const [reveal, setReveal] = useState(false);
 
   const base = api.baseUrl ?? BUILD_API_URL;
   const tokensN = Number.parseInt(maxTokens, 10);
-  const budgetN = Number.parseFloat(budget);
+  const budgetN = Number(budget);
+  const cap = readDraft({ ...NO_RULES, total: budget }).rules.total_cap_micro;
   const tokensOk = /^\d+$/.test(maxTokens) && tokensN >= 1 && tokensN <= 32_768;
-  const budgetOk = Number.isFinite(budgetN) && budgetN > 0 && budgetN <= 10_000;
+  const budgetOk = cap !== null;
   const secret = agentKey?.key ?? KEY_PLACEHOLDER;
   const live = api.source === "live";
-  const hasBudget = client !== "Python";
 
   const view = useMemo(
-    () => steps(client, { secret, base, maxTokens: tokensOk ? tokensN : 512, budget: budgetOk ? budgetN : 1, model }),
-    [client, secret, base, tokensOk, tokensN, budgetOk, budgetN, model],
+    () => steps(client, { secret, base, maxTokens: tokensOk ? tokensN : 512, budget: budgetOk ? budgetN : 1, model, thinking }),
+    [client, secret, base, tokensOk, tokensN, budgetOk, budgetN, model, thinking],
   );
 
   async function createKey() {
-    const k = await run("connect-key", () => api.createKey(session!.token, KEY_NAMES[client] ?? "agent"), "Key created and filled in. Copy it now: it is not shown again after you leave.");
+    const k = await run("connect-key", () => api.createKey(session!.token, KEY_NAMES[client] ?? "agent", { total_cap_micro: cap }), "Key created and filled in. Copy it now: it is not shown again after you leave.");
     if (k) {
       onKey(k);
       setReveal(false);
@@ -193,15 +202,14 @@ export function ConnectAgent({ model, agentKey, onKey }: { model: string; agentK
       <TabRow labels={CLIENTS} label="Agent" panelId={panelId} className={styles.tools} tabClassName={styles.tool} />
 
       <div className={styles.chips}>
+        <ModelPicker models={options.length ? options : null} value={model} onChange={rememberModel} />
         <Chip label="max tokens" invalid={!tokensOk}>
           <input className={styles.chipInput} inputMode="numeric" value={maxTokens} onChange={(e) => setMaxTokens(e.target.value)} aria-invalid={!tokensOk} size={5} title="The longest answer per request, 1 to 32768 tokens" />
         </Chip>
-        {hasBudget ? (
-          <Chip label="budget" invalid={!budgetOk}>
-            <input className={styles.chipInput} inputMode="decimal" value={budget} onChange={(e) => setBudget(e.target.value)} aria-invalid={!budgetOk} size={4} title="The most the agent may spend, across all its requests" />
-            <span className={styles.chipUnit}>USDC</span>
-          </Chip>
-        ) : null}
+        <Chip label="budget" invalid={!budgetOk}>
+          <input className={styles.chipInput} inputMode="decimal" value={budget} onChange={(e) => setBudget(e.target.value)} readOnly={!!agentKey?.total_cap_micro} aria-invalid={!budgetOk} size={4} title={agentKey?.total_cap_micro ? "This key's total cap. Change it on the API keys page" : "The most this key may ever spend"} />
+          <span className={styles.chipUnit}>USDC</span>
+        </Chip>
         <span className={cx(styles.chip, styles.keyChip)}>
           <span className={styles.chipLabel}>key</span>
           {agentKey ? (
@@ -214,7 +222,7 @@ export function ConnectAgent({ model, agentKey, onKey }: { model: string; agentK
           ) : !live ? (
             <span className={styles.chipNote}>connect a gateway to create one</span>
           ) : session ? (
-            <MiniButton solid busy={pending === "connect-key"} onClick={() => void createKey()}>
+            <MiniButton solid busy={pending === "connect-key"} disabled={!budgetOk} onClick={() => void createKey()}>
               Create a key
             </MiniButton>
           ) : publicKey ? (
@@ -227,7 +235,9 @@ export function ConnectAgent({ model, agentKey, onKey }: { model: string; agentK
             </MiniButton>
           )}
         </span>
-        <span className={styles.limits}>{view.limits}</span>
+        <span className={styles.limits}>
+          {agentKey?.total_cap_micro ? `CUSP stops this key at ${budget} USDC in total.` : "A key made here stops at this budget."} {view.limits} More rules: <Link className={ui.linkish} href="/app/keys">API keys</Link>.
+        </span>
       </div>
 
       <ol className={styles.steps} id={panelId} role="tabpanel" aria-labelledby={`${panelId}-${at}`}>

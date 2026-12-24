@@ -1,13 +1,14 @@
 /**
  * Docs layout: a sidebar of grouped pages with search, the article, and an "On this page" outline that follows the
  * scroll. Numbered headings ("1. Get a key") render as steps joined by a progress rule; consecutive code samples
- * become one tabbed code window; "GET /v1/models" headings carry a method badge; a page can place live panels under its
+ * become one tabbed code window, with a model picker when they name a model; "GET /v1/models" headings carry a method badge; a page can place live panels under its
  * headings; notes are callouts; every page ends with previous and next links. On a phone the sidebar folds into a menu
  * under the navigation. Content lives in content/docs.ts and content/developer-docs.ts.
  */
 import Link from "next/link";
 import { Fragment, type ReactNode } from "react";
-import { CodeWindow, type CodeSample } from "@/components/ui/code/CodeWindow";
+import type { CodeSample } from "@/components/ui/code/CodeWindow";
+import { ModelCode } from "@/components/developers/ModelCode";
 import { Widget } from "@/components/developers/widgets";
 import { docs, type Doc, type DocBlock, type DocWidget } from "@/content/docs";
 import { DocsSearch } from "./docs/DocsSearch";
@@ -15,7 +16,7 @@ import { DocsToc } from "./docs/DocsToc";
 import { slugify } from "./docs/search-index";
 import styles from "./docs/Docs.module.css";
 
-const methodOf = (h: string) => /^(GET|POST|DELETE)\s+(\/.*)$/.exec(h);
+const methodOf = (h: string) => /^(GET|POST|PATCH|DELETE)\s+(\/.*)$/.exec(h);
 
 function HeadingText({ h }: { h: string }) {
   const m = methodOf(h);
@@ -152,7 +153,7 @@ function Run({ blocks, widget }: { blocks: DocBlock[]; widget?: DocWidget }) {
     <>
       {group(blocks).map((g, i) =>
         g.kind === "code" ? (
-          <CodeWindow key={i} samples={g.samples} title={g.samples.length === 1 ? g.samples[0]!.label : undefined} lineNumbers={g.samples.some((s) => s.code.includes("\n"))} className={styles.code} />
+          <ModelCode key={i} samples={g.samples} title={g.samples.length === 1 ? g.samples[0]!.label : undefined} lineNumbers={g.samples.some((s) => s.code.includes("\n"))} className={styles.code} />
         ) : (
           <Block key={i} block={g.block} />
         ),

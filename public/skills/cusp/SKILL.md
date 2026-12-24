@@ -23,7 +23,8 @@ Full guide: https://cusp.fi/agents/developers.md (start of everything for agents
    - Codex: `codex mcp add cusp --url https://api.cusp.fi/mcp --bearer-token-env-var CUSP_API_KEY`
    - Gemini CLI: `gemini mcp add --transport http cusp https://api.cusp.fi/mcp --header "Authorization: Bearer $CUSP_API_KEY"`
    - Cursor or any client: url `https://api.cusp.fi/mcp`, header `Authorization: Bearer cusp_sk_...`
-3. No key: the user creates one at https://cusp.fi/app/keys (Solana wallet sign-in, free daily credits). Until then
+3. No key: the user creates one at https://cusp.fi/app/keys (Solana wallet sign-in, free daily credits)
+   and can give it a spending cap, allowed models, a maximum price and a backup model. Until then
    only the tools that spend nothing are offered.
 
 ## Choose the path
@@ -52,6 +53,9 @@ Full guide: https://cusp.fi/agents/developers.md (start of everything for agents
 
 ## Rules
 
+- `cusp_account` shows the key's own rules (`key`: caps, `allowed_models`, `max_price`, `backup_model`) and what is left.
+  Read it before spending. CUSP refuses what breaks one: 403 `model_not_allowed`, `price_above_key_limit` or
+  `key_total_cap`, 429 `key_spend_cap`. Tell the user which rule it was; do not look for a way around it.
 - Stay within the cap. Keep a running total of `costMicro`; stop and ask when it is reached.
 - `receiptOk` means the `signed` tier: the provider claimed this model build for this exact request and answer. It
   does not prove the model ran. Always name the tier; claim no more than it proves.

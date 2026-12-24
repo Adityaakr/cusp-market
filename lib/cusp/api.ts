@@ -17,6 +17,7 @@ import type {
   ApiEndpoints,
   ApiGeneration,
   ApiKeyRow,
+  KeyRules,
   ApiModel,
   ApiNetworkLedger,
   ApiNetworkStats,
@@ -265,9 +266,15 @@ export class CuspApi {
     return { data: r.data, source: "live" };
   }
 
-  createKey(session: string, name: string): Promise<ApiNewKey> {
+  createKey(session: string, name: string, rules: Partial<KeyRules> = {}): Promise<ApiNewKey> {
     if (!this.baseUrl) throw new SampleOnlyError("Creating a key");
-    return this.request<ApiNewKey>("/v1/keys", { method: "POST", token: session, body: JSON.stringify({ name }) });
+    return this.request<ApiNewKey>("/v1/keys", { method: "POST", token: session, body: JSON.stringify({ name, ...rules }) });
+  }
+
+  /** Changes a key's rules. The gateway follows within 30 seconds. */
+  updateKey(session: string, prefix: string, rules: KeyRules): Promise<ApiKeyRow> {
+    if (!this.baseUrl) throw new SampleOnlyError("Changing a key");
+    return this.request<ApiKeyRow>(`/v1/keys/${encodeURIComponent(prefix)}`, { method: "PATCH", token: session, body: JSON.stringify(rules) });
   }
 
   /** Claims free credits for a signed-in wallet whose balance is nearly empty (rate limited by the gateway). */

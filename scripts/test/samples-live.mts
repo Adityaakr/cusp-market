@@ -5,6 +5,7 @@
  *
  *   CUSP_API_KEY=cusp_sk_... npm run test:samples [-- <filter>]
  *
+ * CUSP_SAMPLE_MODEL=qwen/qwen3-8b runs the samples that name a model as the docs' model picker rewrites them for it.
  * CUSP_PYTHON is a Python with the openai package (default python3). CUSP_WALLET, a keypair file holding CUSP USDC,
  * also runs the pay-per-request sample. CUSP_CHANNEL and CUSP_SESSION_KEY also run the session sample.
  */
@@ -12,7 +13,11 @@ import { execFile } from "node:child_process";
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { chooseModel } from "@/components/developers/model-choice";
+import { forModel, takesModel } from "@/components/developers/model-samples";
 import { docs } from "@/content/docs";
+import type { ApiModel } from "@/lib/cusp/api-types";
+import { apiBase } from "@/lib/site";
 
 const ROOT = fileURLToPath(new URL("../..", import.meta.url));
 const SDK = join(ROOT, "sdk");
@@ -23,9 +28,15 @@ const filter = process.argv[2] ?? "";
 if (!process.env.CUSP_API_KEY) throw new Error("set CUSP_API_KEY");
 const has = { x402: !!process.env.CUSP_WALLET, session: !!process.env.CUSP_CHANNEL && !!process.env.CUSP_SESSION_KEY };
 
-const samples = docs.flatMap((d) =>
+const picked = process.env.CUSP_SAMPLE_MODEL || null;
+const choice = picked ? chooseModel(((await (await fetch(`${apiBase}/v1/models`)).json()) as { data: ApiModel[] }).data, picked) : null;
+if (choice && choice.id !== picked) throw new Error(`${picked} is not live now`);
+
+const all = docs.flatMap((d) =>
   d.blocks.flatMap((b, i) => ("code" in b && b.live ? [{ name: `${d.slug}-${i}-${(b.title ?? b.lang).toLowerCase().replace(/[^a-z0-9]+/g, "-")}`, lang: b.lang, code: b.code, live: b.live }] : [])),
 );
+
+const samples = choice ? all.filter(takesModel).map((s) => ({ ...s, code: forModel(s.code, choice.id, choice.thinking) })) : all;
 
 type Ran = { status: number; stdout: string; stderr: string };
 const run = (cmd: string, args: string[]): Promise<Ran> =>
