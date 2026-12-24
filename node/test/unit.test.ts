@@ -190,3 +190,14 @@ test("args, gpu class and capacity", () => {
   assert.equal(estimateCapacity({ kind: "vllm", slots: null }, { ramGb: 64, gpus: [{ name: "h100", vramGb: 80 }] }).capacity, 32);
   assert.equal(estimateCapacity({ kind: "lmstudio", slots: null }, { ramGb: 16, gpus: [] }).capacity, 1);
 });
+
+test("voucher pull requests are signed exactly as sdk/src/request-auth.ts verifies them", async () => {
+  const sdk = (await import("@cusp/sdk")) as unknown as { verifyRequestAuth: (h: string, req: object, now?: number) => { ok: boolean; reason?: string } };
+  const { signRequest } = await import("../src/voucher-pull");
+  const key = generateKey();
+  const req = { method: "GET", path: "/v1/node/vouchers", owner: generateKey().publicKey, channel: null, body: "" };
+  const header = signRequest(key, req, 1_800_000_000, "0123456789abcdef0123456789abcdef");
+  const v = sdk.verifyRequestAuth(header, req, 1_800_000_010);
+  assert.ok(v.ok, v.reason);
+  assert.equal(sdk.verifyRequestAuth(header, { ...req, owner: key.publicKey }, 1_800_000_010).ok, false);
+});

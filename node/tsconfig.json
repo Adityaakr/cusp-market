@@ -12,7 +12,7 @@
     "skipLibCheck": true,
     "types": ["node"],
     "baseUrl": ".",
-    "paths": { "@cusp/sdk/*": ["../sdk/src/*"] }
+    "paths": { "@cusp/sdk/receipt-v1": ["../sdk/src/receipt-v1.ts"] }
   },
   "include": ["src", "test"]
 }

@@ -173,6 +173,17 @@ test("vouchers from the gateway key are kept; others are refused", async () => {
   assert.equal(node.state().today.requests > 0, true);
 });
 
+test("on reconnect the node pulls the voucher it missed, signed by its receipt key", async () => {
+  const channel = generateKey().publicKey;
+  gw.storedVoucher = gw.signVoucher(channel, 4200n);
+  const pulls = gw.voucherPulls.length;
+  gw.kick(4011, "pull test");
+  await gw.waitConnected(10_000);
+  await until(() => node.vouchers.book.channels[channel]?.latest.cumulative === "4200", 5000, "pulled voucher");
+  assert.ok(gw.voucherPulls.slice(pulls).every((p) => p.ok && p.provider === provider));
+  gw.storedVoucher = null;
+});
+
 test("heartbeats flow, and the node reconnects after the gateway restarts", async () => {
   await until(() => gw.pings > 0, 3000, "ping");
   const port = gw.port;

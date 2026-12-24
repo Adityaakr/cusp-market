@@ -14,11 +14,12 @@ import type { AddressInfo } from "node:net";
 import { WebSocketServer, type WebSocket } from "ws";
 
 import { NODE_SUBPROTOCOL, parseFrame, verifyHello, type HelloFrame, type NodeToGatewayFrame, type ProviderStatus, type VoucherFrame } from "@cusp/sdk/node-protocol";
-import { publicKeyOf, requestHashV1, verifyReceiptV1, type CheckResult, type HashedRequest, type SignedReceiptV1 } from "@cusp/sdk/receipt-v1";
+import { publicKeyOf, requestHashV1, verifyDetached, verifyReceiptV1, type CheckResult, type HashedRequest, type SignedReceiptV1 } from "@cusp/sdk/receipt-v1";
 
 import { CATALOG } from "../../api/src/catalog/models";
 import { StreamAssembler, type ChunkUsage } from "../../api/src/chat/assemble";
 import { generateKey, type KeyFile } from "../src/keys";
+import { requestAuthMessage } from "../src/voucher-pull";
 import { voucherPayload } from "../src/vouchers";
 import { ed25519 } from "@noble/curves/ed25519";
 
@@ -70,6 +71,9 @@ export class MockGateway {
   rejected: string[] = [];
   statusFrames: NodeToGatewayFrame[] = [];
   pings = 0;
+  /** What `GET /v1/node/vouchers` answers, and who asked. */
+  storedVoucher: VoucherFrame | null = null;
+  voucherPulls: { provider: string; ok: boolean }[] = [];
   port = 0;
   private connectedWaiters: (() => void)[] = [];
 
@@ -91,6 +95,18 @@ export class MockGateway {
 
   async start(port = this.o.port ?? this.port ?? 0): Promise<void> {
     const http = createServer((req, res) => {
+      if (req.url?.startsWith("/v1/node/vouchers")) {
+        const u = new URL(req.url, "http://x");
+        const provider = u.searchParams.get("provider") ?? "";
+        const m = /^v1 signer=(\S+) ts=(\d+) nonce=([0-9a-f]+) sig=([0-9a-f]+)$/.exec(String(req.headers["x-cusp-auth"] ?? ""));
+        const ok = !!m && this.hellos.some((h) => h.signer === m[1] && h.provider === provider) && verifyDetached(m[1]!, requestAuthMessage({ method: "GET", path: u.pathname, owner: provider, channel: null, body: "", ts: Number(m[2]), nonce: m[3]! }), m[4]!);
+        this.voucherPulls.push({ provider, ok });
+        if (!ok) return void res.writeHead(401).end();
+        if (!this.storedVoucher) return void res.writeHead(404).end();
+        const { t: _t, ...v } = this.storedVoucher;
+        res.writeHead(200, { "content-type": "application/json" });
+        return void res.end(JSON.stringify({ voucher: v }));
+      }
       if (req.url?.startsWith("/v1/models")) {
         res.writeHead(200, { "content-type": "application/json" });
         res.end(JSON.stringify({ object: "list", data: CATALOG.map((m) => ({ id: m.id, object: "model", context_length: m.contextLength, cusp: { manifests: m.manifests.map((x) => ({ root: x.root, repo: x.repo, commit: x.commit, file: x.file ?? null, quantization: x.quantization, base: x.base ?? null })), supports: m.supports } })) }));
@@ -215,6 +231,11 @@ export class MockGateway {
   }
 
   /** Sign and send a leg-2 voucher with the gateway key. */
+  /** A voucher signed with the gateway key, not sent. */
+  signVoucher(channel: string, cumulative: bigint, expiresAt = 0n, key = this.gatewayKey): VoucherFrame {
+    return { t: "voucher", channel, cumulative: cumulative.toString(), expiresAt: expiresAt.toString(), signer: publicKeyOf(key), signature: Buffer.from(ed25519.sign(voucherPayload(channel, cumulative, expiresAt), key.seed)).toString("hex") };
+  }
+
   sendVoucher(channel: string, cumulative: bigint, expiresAt = 0n, key = this.gatewayKey): VoucherFrame {
     const f: VoucherFrame = { t: "voucher", channel, cumulative: cumulative.toString(), expiresAt: expiresAt.toString(), signer: publicKeyOf(key), signature: Buffer.from(ed25519.sign(voucherPayload(channel, cumulative, expiresAt), key.seed)).toString("hex") };
     this.node?.ws.send(JSON.stringify(f));

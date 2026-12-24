@@ -14,6 +14,7 @@ import { emptyCounters, previousCounters, recordEvent, writeState, type RuntimeS
 import { startStatusServer } from "./status-server";
 import { NODE_VERSION } from "./version";
 import { utcDay, VoucherStore } from "./vouchers";
+import { pullVoucher } from "./voucher-pull";
 
 export interface RunOptions {
   config: NodeConfig;
@@ -129,6 +130,16 @@ export function runNode(o: RunOptions): RunningNode {
       if (ls.phase === "connected" && was !== "connected") {
         log(`connected to ${config.api} as ${receiptKey.publicKey} (provider ${config.provider}); gateway says ${ls.welcome?.status}`);
         if (ls.welcome?.status === "unregistered") log("this provider is not registered on chain yet: the gateway routes it canaries only. Run `cusp-node register` when ready.");
+        // Catch up on a voucher sent while this node was offline.
+        const gateway = ls.welcome?.gateway ?? null;
+        pullVoucher(config.api, config.provider, receiptKey, o.fetch)
+          .then((v) => {
+            if (!v) return;
+            const why = vouchers.accept(v, gateway);
+            if (!why) dirty = true;
+            else if (!/backwards/.test(why)) log(`refused the pulled voucher: ${why}`);
+          })
+          .catch(() => undefined);
       }
     },
     onFrame: (f) => {
