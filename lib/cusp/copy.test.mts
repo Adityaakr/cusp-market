@@ -3,6 +3,8 @@
  * - never claim that Solana verifies model execution: named verifiers check models off chain;
  * - "verified" never appears without a tier (signed, metered, audited, re-executed, upstream-attested);
  * - nothing claims mainnet or real money;
+ * - the site's visible copy names no network stage (owner decision 2026-12-24: no "devnet", "test tokens" or
+ *   "test USDC" wording, and no mainnet claim in its place);
  * - the marketing site carries no forward-market terms from CUSP v1 (auctions, claims, bonds, resale).
  * The first and third rules scan the whole site and app. The tier and forward-market rules scan the site's own files
  * (lane A2) for now; the app joins them once its v2 screens replace the v1 ones. Comments are skipped: they may name
@@ -108,6 +110,12 @@ const rules: Rule[] = [
     allow: (f) => legal(f),
   },
   {
+    name: "network-stage wording on the site",
+    pattern: /devnet|testnet|test (?:tokens?|usdc|credits?|value)/i,
+    scope: siteSources,
+    allow: (_f, line) => /process\.env|workers\.dev/.test(line),
+  },
+  {
     name: "integration claim for logo-strip companies",
     pattern: /Works with the providers|partnered with|our partners/i,
     scope: siteSources,
@@ -126,25 +134,9 @@ for (const rule of rules) {
   });
 }
 
-test("the FAQ answers the mainnet question with the truth", async () => {
-  const { faqColumns } = await import("../../components/sections/faq/data.ts");
-  const live = faqColumns.flat().find((q: { id: string }) => q.id === "live");
-  assert.ok(live);
-  assert.match(live.answer, /^Not yet\./);
-  assert.match(live.answer, /audit/);
-});
-
 test("the hero leads with the open marketplace", async () => {
   const src = readFileSync(join(ROOT, "components/sections/Hero.tsx"), "utf8");
   assert.match(src, /eyebrow: "open inference marketplace"/);
-});
-
-test("the app button carries a Devnet tag on every site page", async () => {
-  const { devnetNotice } = await import("../site.ts");
-  assert.equal(devnetNotice.label, "Devnet");
-  assert.match(devnetNotice.text, /mainnet/);
-  const nav = readFileSync(join(ROOT, "components/layout/Navigation.tsx"), "utf8");
-  assert.match(nav, /devnetNotice\.label/);
 });
 
 test("each tier card states what it does not prove", async () => {

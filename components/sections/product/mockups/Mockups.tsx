@@ -168,7 +168,7 @@ export function PayMock() {
           1% to the model’s developer vault.
         </p>
         <p className={s.t} style={{ color: "#e3e3e3" }}>
-          Sample data, devnet test value.
+          Sample data.
         </p>
       </div>
       <div className={`${s.abs} ${s.bar}`} style={{ right: 14, top: 2 }}>
@@ -311,7 +311,7 @@ export function ReceiptMock() {
           </tr>
           <tr>
             <td style={{ color: "#b8b8b8" }}>Hourly anchor proof</td>
-            <td style={{ color: "#c8c8c8" }}>Devnet root</td>
+            <td style={{ color: "#c8c8c8" }}>Hourly root</td>
             <td className={s.num} style={{ color: "#b8b8b8" }}>
               pending
             </td>
@@ -387,7 +387,7 @@ export function NodeMock() {
       <div className={s.gwHead}>
         <PxGlyph pattern={glyphs.node} color={indigo} cell={2.5} />
         cusp-node
-        <span className={s.gwPill}>Building · devnet</span>
+        <span className={s.gwPill}>Outbound WebSocket</span>
       </div>
       <div className={s.hr} />
       <div className={`${s.gwReq} ${s.mono}`}>

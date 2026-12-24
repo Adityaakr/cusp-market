@@ -1,8 +1,7 @@
 /**
  * Footer (Framer component mTSIMX7pF), with CUSP content from the CUSP Framer project,
  * preceded by the page layout's 120px "Footer Divider".
- * Desktop: brand panel (70%) + contact panel; newsletter panel (50%) + three
- * right-aligned link columns; bottom bar. The panels abut on 1px Border-token lines.
+ * Desktop: brand panel (70%) + contact panel; three equal link columns; bottom bar. The panels abut on 1px Border-token lines.
  * The template's 1020px sky gradient is pinned to the footer's bottom edge, so it runs up
  * through the divider into the Final CTA above. Phone: stacked, centred, no divider.
  */
@@ -11,7 +10,6 @@ import { FrameLines } from "@/components/sections/market/FrameLines";
 import { Eyebrow } from "@/components/ui/Eyebrow";
 import { brand, footerColumns } from "@/lib/site";
 import { LogoMark, Wordmark } from "./Logo";
-import { NewsletterForm } from "./NewsletterForm";
 import styles from "./Footer.module.css";
 
 /** Faint request log (the template footer's terminal block, Main Grey at 20%): one request through CUSP. */
@@ -60,11 +58,6 @@ export function Footer() {
           </div>
 
           <div className={styles.rowMid}>
-            <div className={`${styles.panel} ${styles.newsletter}`}>
-              <Eyebrow className={styles.label}>newsletter</Eyebrow>
-              <p className="t-title-24">Stay connected</p>
-              <NewsletterForm />
-            </div>
             {footerColumns.map((col) => (
               <nav key={col.label} className={`${styles.panel} ${styles.column}`} aria-label={col.label}>
                 <Eyebrow className={styles.label}>{col.label}</Eyebrow>
@@ -82,7 +75,7 @@ export function Footer() {
           </div>
 
           <div className={`${styles.panel} ${styles.bottom}`}>
-            <p className="t-body-14">© 2026 CUSP | Apache-2.0 | Devnet, test tokens only</p>
+            <p className="t-body-14">© 2026 CUSP | Open source, Apache-2.0</p>
             <p className={`t-body-14 ${styles.credit}`}>
               Design based on the Verseo template by <span className={styles.creditName}>Tvorba</span>
             </p>

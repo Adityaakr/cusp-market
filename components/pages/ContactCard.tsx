@@ -16,7 +16,7 @@ export const contactCopy = {
   heading: "Tell us which side you’re on",
   body: "Developers: which open models do you call, and how much each month? Providers: what engine and hardware would you run cusp-node on? Model developers: which Hugging Face repo is yours?",
   statusLabel: "network",
-  status: "Solana devnet, test tokens",
+  status: "Solana",
 } as const;
 
 const fields = [
@@ -65,7 +65,7 @@ export function ContactCard() {
           <textarea
             className={`${styles.input} ${styles.textarea}`}
             name="message"
-            placeholder="Your model, monthly inference spend or idle capacity…"
+            placeholder="Your models, monthly inference spend or hardware…"
             required
           />
         </label>

@@ -1,6 +1,6 @@
 /**
- * FAQ copy, three per column as in the template. Answers follow docs/spec.md; the mainnet answer must start
- * with "Not yet." (lib/cusp/copy.test.mts).
+ * FAQ copy, three per column as in the template. Answers follow docs/spec.md and make no mainnet or real-money
+ * claim (lib/cusp/copy.test.mts).
  */
 export type FaqItem = { id: string; question: string; answer: string; defaultOpen?: boolean };
 
@@ -41,10 +41,10 @@ export const faqColumns: FaqItem[][] = [
         "Run cusp-node in front of your engine, post a stake and your prices on chain, and pass the automated admission tests. No person approves a listing. New providers start on probation, with a spend cap, until they have a track record.",
     },
     {
-      id: "live",
-      question: "Is CUSP on mainnet?",
+      id: "open-source",
+      question: "Is CUSP open source?",
       answer:
-        "Not yet. CUSP is being built on Solana devnet with starter credits and test USDC, so nothing you spend here is real money. Mainnet waits for an external audit and the owner’s decision.",
+        "Yes. The gateway, the provider node, the verifier, the Solana program and this site are Apache-2.0 on GitHub. Anyone can read how routing, receipts and payouts work, or run their own gateway.",
     },
     {
       id: "solana",

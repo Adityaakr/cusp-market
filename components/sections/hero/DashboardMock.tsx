@@ -5,7 +5,7 @@
  * agent at work: the task in the hero input (heroPrompt) discovers providers on chain, is
  * routed within budget, pays per request over a payment channel and checks every receipt.
  * Names follow the app's screens and docs/spec.md (receipt v1 fields, tiers). Values are
- * illustrative and the window chrome says "Devnet preview".
+ * illustrative and the window chrome says "Preview".
  *
  * Drawn at the template's 956x320 size and scaled:
  * - "fit": scale to the container width (tablet)
@@ -70,7 +70,7 @@ function Window() {
           <LogoMark size={12} className={styles.tabIcon} />
           <span className={styles.tabTitle}>CUSP · Agent runs</span>
         </span>
-        <span className={styles.chromeLabel}>Devnet preview</span>
+        <span className={styles.chromeLabel}>Preview</span>
       </div>
       <div className={styles.app}>
         <div className={styles.appHeader}>

@@ -57,7 +57,7 @@ export function Results() {
           title="One day of traffic, priced"
           description={
             <>
-              Illustrative provider prices with CUSP’s devnet fees:
+              Illustrative provider prices with CUSP’s fees:
               <br className={styles.br} /> 100M input and 20M output tokens of one open-weight model.
             </>
           }

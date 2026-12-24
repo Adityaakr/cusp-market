@@ -166,61 +166,18 @@
   min-height: 205px;
 }
 
-.newsletter {
-  flex: 0 0 50%;
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-}
-
-.form {
-  display: flex;
-  gap: 5px;
-}
-
-.input {
-  width: 300px;
-  max-width: 100%;
-  padding: 14px 16px;
-  background: var(--color-white);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-sm);
-  font-size: 15px;
-  line-height: 16px;
-}
-
-.input::placeholder {
-  color: var(--color-text-muted);
-}
-
-.join {
-  width: 110px;
-  border: 0;
-  border-radius: var(--radius-sm);
-  background: var(--color-black);
-  color: var(--color-white);
-  font-size: 15px;
-  cursor: pointer;
-  transition: background-color 0.2s ease;
-}
-
-.join:hover {
-  background: var(--color-black-hover);
-}
-
 .column {
   flex: 1;
   display: flex;
   flex-direction: column;
-  align-items: flex-end;
+  align-items: flex-start;
   gap: 16px;
-  text-align: right;
 }
 
 .columnLinks {
   display: flex;
   flex-direction: column;
-  align-items: flex-end;
+  align-items: flex-start;
   gap: 12px;
 }
 
@@ -252,9 +209,8 @@
   color: var(--color-black);
 }
 
-/* Tablet: newsletter takes its own row above the three columns. */
 /* Tablet (template footer "Tablet"): rows and the top panels sit 6px apart, the
-   newsletter centres over three centred link columns, and the terminal is hidden. */
+   three link columns centre, and the terminal is hidden. */
 @media (max-width: 1199.98px) {
   .content,
   .rowTop {
@@ -269,24 +225,9 @@
     display: none;
   }
 
-  .rowMid {
-    flex-wrap: wrap;
-  }
-
-  .newsletter {
-    flex: 1 0 100%;
-    align-items: center;
-    text-align: center;
-  }
-
   .column {
     align-items: stretch;
     text-align: center;
-  }
-
-  /* The template centres only the first column vertically. */
-  .column:nth-child(2) {
-    justify-content: center;
   }
 
   .column .label {
@@ -332,15 +273,6 @@
     text-align: center;
   }
 
-  .form {
-    width: 100%;
-  }
-
-  .input {
-    flex: 1;
-    width: auto;
-    min-width: 0;
-  }
 
   .bottom {
     flex-direction: column;

@@ -12,7 +12,7 @@ import { AnimatePresence, motion } from "motion/react";
 import { useCallback, useEffect, useId, useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { CloseIcon, HamburgerIcon } from "@/components/ui/Icons";
-import { devnetNotice, drawerExtraNav, primaryCta, primaryNav } from "@/lib/site";
+import { drawerExtraNav, primaryCta, primaryNav } from "@/lib/site";
 import { media, springDrawer, tweenLinkReveal } from "@/lib/tokens";
 import { EdgeLines } from "./EdgeLines";
 import { LogoMark, Wordmark } from "./Logo";
@@ -20,15 +20,6 @@ import styles from "./Navigation.module.css";
 
 // Drawer order follows the template: section links, then contact and legal links.
 const drawerLinks = [...primaryNav, ...drawerExtraNav];
-
-/** The small devnet tag on the app button: the app runs on Solana devnet with test tokens. */
-function DevnetTag() {
-  return (
-    <span className={styles.devnetTag} title={devnetNotice.text}>
-      {devnetNotice.label}
-    </span>
-  );
-}
 
 export function Navigation() {
   const [open, setOpen] = useState(false);
@@ -70,10 +61,7 @@ export function Navigation() {
           </ul>
 
           <div className={styles.cta}>
-            <Button href={primaryCta.href}>
-              {primaryCta.label}
-              <DevnetTag />
-            </Button>
+            <Button href={primaryCta.href}>{primaryCta.label}</Button>
           </div>
 
           <button
@@ -120,7 +108,6 @@ export function Navigation() {
               >
                 <Button href={primaryCta.href} onClick={close}>
                   {primaryCta.label}
-                  <DevnetTag />
                 </Button>
               </motion.div>
             </motion.div>

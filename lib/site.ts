@@ -1,6 +1,6 @@
 /**
  * Site-wide CUSP copy and navigation.
- * The product is defined in docs/spec.md (an open marketplace for AI inference, devnet only). Do not add claims,
+ * The product is defined in docs/spec.md (an open marketplace for AI inference). Do not add claims,
  * customers, metrics or quotes that the spec does not support; lib/cusp/copy.test.mts enforces the wording rules.
  */
 
@@ -26,10 +26,10 @@ export const sectionIds = {
 
 /**
  * Base URL of the CUSP gateway (`api/`), shown in docs and code samples and read by the status page.
- * Set NEXT_PUBLIC_CUSP_API_URL at build time once the devnet gateway has a public address; the default is the
- * gateway's local `wrangler dev` address, so every sample also runs against `npm --prefix api run dev:stack`.
+ * The default is the live devnet gateway; set NEXT_PUBLIC_CUSP_API_URL at build time to point the site at another
+ * one (for example `http://localhost:8787` from `npm --prefix api run dev:stack`).
  */
-export const apiBase = (process.env.NEXT_PUBLIC_CUSP_API_URL ?? "http://localhost:8787").replace(/\/+$/, "");
+export const apiBase = (process.env.NEXT_PUBLIC_CUSP_API_URL ?? "https://cusp-api.08quant.workers.dev").replace(/\/+$/, "");
 
 export const repoUrl = "https://github.com/Adityaakr/cusp-market";
 
@@ -49,12 +49,6 @@ export const drawerExtraNav: NavLink[] = [
 ];
 
 export const primaryCta: NavLink = { label: "Open the app", href: "/app" };
-
-/** The devnet tag on the app button in the navigation bar (its text is the tag's tooltip). */
-export const devnetNotice = {
-  label: "Devnet",
-  text: "Test tokens only. Nothing here runs on mainnet.",
-} as const;
 
 export const brand = {
   name: "CUSP",

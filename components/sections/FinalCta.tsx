@@ -13,10 +13,10 @@ import styles from "./final-cta/FinalCta.module.css";
 import { FrameLines } from "./market/FrameLines";
 
 export const finalCtaCopy = {
-  eyebrow: "devnet beta",
+  eyebrow: "start building",
   titleLines: ["Call any open model.", "Check every answer."],
   description:
-    "Sign in with a Solana wallet to get starter test credits. Create a key, point your OpenAI SDK at CUSP and send a request. Or run a node and start serving.",
+    "Sign in with a Solana wallet to get starter credits. Create a key, point your OpenAI SDK at CUSP and send a request. Or run a node and start serving.",
   primary: { label: "Start building", href: "/docs/quickstart" },
   secondary: { label: "Run a node", href: "/docs/run-a-node" },
 } as const;

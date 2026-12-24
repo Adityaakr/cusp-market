@@ -27,17 +27,6 @@
   gap: 6px;
 }
 
-/* The small devnet tag inside the app button (white on the black primary button). */
-.devnetTag {
-  margin-left: 8px;
-  padding: 1px 6px;
-  border-radius: var(--radius-xs);
-  background: rgba(255, 255, 255, 0.16);
-  font-size: 11px;
-  line-height: 14px;
-  font-weight: 500;
-  letter-spacing: 0;
-}
 
 
 .links {

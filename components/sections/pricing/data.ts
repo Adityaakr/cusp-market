@@ -23,8 +23,8 @@ export const pricingCopy = {
   eyebrow: "pricing",
   titleLines: ["The provider’s price,", "plus 3%"],
   descriptionLines: [
-    "Providers set their own prices on chain. CUSP adds 2%. Model developers receive 1%.",
-    "On devnet, every payment uses starter credits or test USDC.",
+    "Providers set their own prices on chain. CUSP adds 2%.",
+    "Model developers receive 1%. Nothing else, no subscription.",
   ],
   views: [
     { id: "rates", label: "Rates" },

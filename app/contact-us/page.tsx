@@ -6,7 +6,7 @@ import { Testimonials } from "@/components/sections/Testimonials";
 
 export const metadata: Metadata = {
   title: "Contact CUSP",
-  description: "Developers, providers and model developers: talk to CUSP about calling, serving or funding open models on the devnet beta.",
+  description: "Developers, providers and model developers: talk to CUSP about calling, serving or funding open models.",
 };
 
 export default function ContactPage() {
@@ -15,7 +15,7 @@ export default function ContactPage() {
       <InnerHero
         eyebrow="contact"
         title="Contact Us"
-        description="Developers with inference bills, operators with idle GPUs and labs that ship open models: tell us what you run or build, and we’ll help you get set up on devnet."
+        description="Developers with inference bills, operators with idle GPUs and labs that ship open models: tell us what you run or build, and we’ll help you get set up."
         roomy
       >
         <ContactCard />

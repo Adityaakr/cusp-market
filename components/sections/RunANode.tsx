@@ -45,7 +45,7 @@ const steps: {
     color: pixelTone.green,
     title: "Stake and prices on chain",
     body: "One transaction registers your provider with a stake and its receipt keys. One more posts each model’s price per 1M input, output and cached tokens. The gateway bills at the posted version.",
-    note: "Devnet stake: 10 test USDC. Prices sent by the node itself are ignored.",
+    note: "Prices sent by the node itself are ignored. The chain is the price list.",
     status: "Building",
   },
   {
@@ -97,8 +97,8 @@ export function RunANode() {
           }
           description={
             <>
-              One command puts a GPU or a Mac on the market. Admission is a published rule set, not a person.
-              <br className={examplesStyles.br} /> Devnet only, with test tokens.
+              One command puts a GPU or a Mac on the market.
+              <br className={examplesStyles.br} /> Admission is a published rule set, not a person.
             </>
           }
         />
