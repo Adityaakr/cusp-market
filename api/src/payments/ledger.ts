@@ -13,6 +13,7 @@
  */
 import { DurableObject } from "cloudflare:workers";
 
+import { leg1Splits } from "./admission";
 import { ChannelSessionCore, type AttachResult, type CaptureResult, type ChannelInfo } from "./channel-session";
 import { ProviderLedgerCore, type Leg2ChannelInfo, type Leg2Status, type LedgerSnapshot, type TopUpPlan } from "./provider-ledger";
 import type { PaymentStorage } from "./storage";
@@ -27,6 +28,20 @@ export interface PaymentsEnv {
   OPERATOR_DEPOSIT_CAP_MICRO?: string;
   /** Leg-2 deposit cap per provider, micro-USDC (default 20 USDC). */
   LEG2_MAX_DEPOSIT_MICRO?: string;
+  /** The settlement loop (`PaymentsOps`, one object named "ops"). Unbound: nothing is settled on chain. */
+  PAYMENTS_OPS?: unknown;
+  /** Owner of the settlement vault: leg-1 channels split 100% to it. */
+  PAYMENTS_VAULT?: string;
+}
+
+interface OpsStub {
+  wantProvider(provider: string): Promise<void>;
+  trackChannel(channel: string, session: string, splits: { recipient: string; bps: number }[]): Promise<void>;
+}
+
+function opsOf(env: PaymentsEnv): OpsStub | null {
+  const ns = env.PAYMENTS_OPS as { idFromName(n: string): DurableObjectId; get(id: DurableObjectId): OpsStub } | undefined;
+  return ns ? ns.get(ns.idFromName("ops")) : null;
 }
 
 export function seedFromHex(hex: string | undefined, name: string): { seed: Uint8Array } | undefined {
@@ -103,7 +118,13 @@ export class AccountLedger extends DurableObject<PaymentsEnv> {
 
   /** Attach an admitted channel, or refresh it from chain (top-up, settled watermark, closing). */
   async attachChannel(account: string, info: ChannelInfo, session?: string): Promise<AttachResult> {
-    return (await this.ready(account, session)).attachChannel(info);
+    const r = await (await this.ready(account, session)).attachChannel(info);
+    const ops = opsOf(this.env);
+    if (r.ok && ops && this.env.PAYMENTS_VAULT) {
+      // The settlement loop claims this channel's vouchers and answers its close.
+      this.ctx.waitUntil(ops.trackChannel(info.address, session ?? `acct:${account}`, leg1Splits(this.env.PAYMENTS_VAULT)).catch(() => undefined));
+    }
+    return r;
   }
 
   async bestVoucher(account: string, session?: string): Promise<ChannelVoucher | null> {
@@ -137,7 +158,15 @@ export class ProviderLedger extends DurableObject<PaymentsEnv> {
 
   /** Credit a checked response; returns the voucher frame to push to the node, if any. */
   async credit(provider: string, requestId: string, amountMicro: string): Promise<VoucherFrame | null> {
-    return (await (await this.ready(provider)).credit(requestId, amountMicro)).voucher;
+    const core = await this.ready(provider);
+    const r = await core.credit(requestId, amountMicro);
+    const ops = opsOf(this.env);
+    if (ops) {
+      const plan = await core.topUpPlan();
+      // No channel yet, or headroom low: wake the settlement loop to open or top up.
+      if (plan.openDepositMicro !== "0" || plan.topUpMicro !== "0") this.ctx.waitUntil(ops.wantProvider(provider).catch(() => undefined));
+    }
+    return r.voucher;
   }
 
   async withhold(provider: string, requestId: string, amountMicro: string, reason: string): Promise<boolean> {

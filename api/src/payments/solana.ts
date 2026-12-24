@@ -247,15 +247,25 @@ export class JsonRpc implements SolanaRpc {
   readonly url: string;
   readonly commitment: Commitment;
   private readonly fetcher: typeof fetch;
+  private readonly retries: number;
 
-  constructor(url: string, opts: { commitment?: Commitment; fetch?: typeof fetch } = {}) {
+  constructor(url: string, opts: { commitment?: Commitment; fetch?: typeof fetch; retries?: number } = {}) {
     this.url = url;
     this.commitment = opts.commitment ?? "confirmed";
-    this.fetcher = opts.fetch ?? fetch;
+    this.fetcher = opts.fetch ?? ((input, init) => fetch(input, init));
+    this.retries = opts.retries ?? 5;
   }
 
   async call<T>(method: string, params: unknown[]): Promise<T> {
-    const res = await this.fetcher(this.url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ jsonrpc: "2.0", id: ++this.id, method, params }) });
+    // Rate limits and gateway errors are retried with backoff (every call here is safe to repeat: re-sending a signed
+    // transaction lands it at most once).
+    let res: Response | null = null;
+    for (let attempt = 0; ; attempt++) {
+      res = await this.fetcher(this.url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ jsonrpc: "2.0", id: ++this.id, method, params }) });
+      if (res.ok || attempt >= this.retries || !(res.status === 429 || res.status >= 500)) break;
+      const after = Number(res.headers.get("retry-after"));
+      await new Promise((r) => setTimeout(r, Number.isFinite(after) && after > 0 ? Math.min(after, 10) * 1000 : 500 * 2 ** attempt));
+    }
     if (!res.ok) throw new RpcError(`${method}: HTTP ${res.status}`);
     const j = (await res.json()) as { result?: T; error?: { code: number; message: string; data?: { logs?: string[] } } };
     if (j.error) throw new RpcError(`${method}: ${j.error.message}`, j.error.code, j.error.data?.logs ?? []);
@@ -321,7 +331,7 @@ export class JsonRpc implements SolanaRpc {
       const s = r.value[0];
       if (s?.err) throw new RpcError(`transaction ${signature} failed: ${JSON.stringify(s.err)}`);
       if (s && (s.confirmationStatus === "confirmed" || s.confirmationStatus === "finalized")) return;
-      await new Promise((res) => setTimeout(res, 400));
+      await new Promise((res) => setTimeout(res, 800));
     }
     throw new RpcError(`transaction ${signature} not confirmed within ${timeoutMs} ms`);
   }

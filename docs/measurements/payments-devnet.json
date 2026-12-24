@@ -1,0 +1,171 @@
+{
+  "ok": true,
+  "cluster": "devnet",
+  "program": "CHNLxYvVA28MJP9PrFuDXccuoGXAx7jBacfLEkahyGsX",
+  "mint": "7FRtrEktb7cboQogZovpxzJoRSe2mdLtXJT9NiTELSqb",
+  "keys": {
+    "lifecycle": "8cbwYoy2SPH327VcToe5kkn6wTsv3CEkSMKu4ZHppECG",
+    "operator": "CdvN74d1DXyHvbtG61Y2C9FCcbKkPxmAXaKrR94aB4DB",
+    "vault": "GsY91KX6nRW8P91H7dnpAPK9XWUZrJJ5ruSaf7ddHdCE",
+    "treasury": "CBMCd2F6RGhp6grRqf7PSKKXW18BEcZGBKp7EjD1s5t7",
+    "router": "Dpn5GiqeMS4Xqky9svEkf4AEWCATtsXn7bvw69jRJzcq",
+    "provider": "9VxeozgPMiMGti5XhCsLjhdP7Du2Eotz3JXNFP5CBty5",
+    "node": "ETvCxnA9TrMZZacVwFvsEnoN7XfnNA3VXHMCefAxNxFS",
+    "buyer": "Cnwcwxy4yw2br2hDJYCHMwpBNHTCoHV8ytSxjXdZ5pHh",
+    "mintAuth": "A8UbBoTXhoRApQxFywE3b1RCzCEhtoHk9ymdF6GAwLgW"
+  },
+  "buyerChannel": "53Kq7psifoLTpdbTHSLrpZ2ARdXPCppg8VRSjTEPg85r",
+  "providerChannel": "HwrmBA9L4A4scdM2VXyPWxwngit5ggFBJYsMSPNd1sr6",
+  "billedMicro": "1247682",
+  "creditedMicro": "1222734",
+  "checks": [
+    {
+      "name": "buyer channel admitted from chain",
+      "ok": true,
+      "detail": "53Kq7psifoLTpdbTHSLrpZ2ARdXPCppg8VRSjTEPg85r"
+    },
+    {
+      "name": "the loop opens the provider's leg-2 channel",
+      "ok": true,
+      "detail": "channel HwrmBA9L4A4scdM2VXyPWxwngit5ggFBJYsMSPNd1sr6, deposit 1.749786"
+    },
+    {
+      "name": "the loop claims the buyer's vouchers",
+      "ok": true,
+      "detail": "settled, distributed"
+    },
+    {
+      "name": "provider's wallet holds what it was credited",
+      "ok": true,
+      "detail": "0.749786 = credited 0.749786"
+    },
+    {
+      "name": "withdraw: the provider holds everything credited",
+      "ok": true,
+      "detail": "1.222734 = credited 1.222734"
+    },
+    {
+      "name": "close-watch marks the leg-2 channel closed, unspent deposit back in the treasury",
+      "ok": true,
+      "detail": "refund 0.527052; provider no longer on the work list"
+    },
+    {
+      "name": "request_close answered with settle_and_seal and distributed",
+      "ok": true,
+      "detail": "close_requested, sealed_with_voucher, distributed"
+    },
+    {
+      "name": "books: vault = billed",
+      "ok": true,
+      "detail": "vault 1.247682, billed 1.247682"
+    },
+    {
+      "name": "books: buyer = 10 \u2212 billed",
+      "ok": true,
+      "detail": "buyer 8.752318"
+    },
+    {
+      "name": "books: treasury = 20 \u2212 provider paid; provider = credited",
+      "ok": true,
+      "detail": "treasury 18.777266, provider 1.222734"
+    },
+    {
+      "name": "books: CUSP's take = billed \u2212 credited",
+      "ok": true,
+      "detail": "margin 0.024948 on 1.247682 billed (fee 200 bps)"
+    }
+  ],
+  "transactions": [
+    {
+      "what": "create test mint",
+      "signature": "2iWWEqWPknVGCXMJAYXN1xPasnu14asEhs8UpVTxWBrYimjQfU9LBZoVmR4GAqDXTbQZ3ggPaVHsS9eYw2dcAbuf",
+      "explorer": "https://explorer.solana.com/tx/2iWWEqWPknVGCXMJAYXN1xPasnu14asEhs8UpVTxWBrYimjQfU9LBZoVmR4GAqDXTbQZ3ggPaVHsS9eYw2dcAbuf?cluster=devnet"
+    },
+    {
+      "what": "create token accounts",
+      "signature": "2jJd8XD87Dd7ThjzFscxZDExdX5KqArHo482maewBiw52Z8t4HYF3DCwuuuC4T8DRjvY2wQnkBaiNwdF5uoKxs3T",
+      "explorer": "https://explorer.solana.com/tx/2jJd8XD87Dd7ThjzFscxZDExdX5KqArHo482maewBiw52Z8t4HYF3DCwuuuC4T8DRjvY2wQnkBaiNwdF5uoKxs3T?cluster=devnet"
+    },
+    {
+      "what": "mint test USDC",
+      "signature": "s9DLSE5aiRgFGDZXX8u3sEPDox5yvFgFdUETJGRu1KvXEEK6gTXrQjfWMP3vwNBbGZZJXrdKWaKTHFiUJ56Aoes",
+      "explorer": "https://explorer.solana.com/tx/s9DLSE5aiRgFGDZXX8u3sEPDox5yvFgFdUETJGRu1KvXEEK6gTXrQjfWMP3vwNBbGZZJXrdKWaKTHFiUJ56Aoes?cluster=devnet"
+    },
+    {
+      "what": "mint 20 test USDC to the treasury",
+      "signature": "NiNkEWVaJjo7B17QKHqeDUJGFf1pV6rXcpj9tYMbWfrSRr573qBcjZmQANUtz4iW1kpcJTQ59Jx7tdvJrQySeZF",
+      "explorer": "https://explorer.solana.com/tx/NiNkEWVaJjo7B17QKHqeDUJGFf1pV6rXcpj9tYMbWfrSRr573qBcjZmQANUtz4iW1kpcJTQ59Jx7tdvJrQySeZF?cluster=devnet"
+    },
+    {
+      "what": "buyer opens a channel (2 test USDC)",
+      "signature": "2uB9CcPtJ3GYHDncpPuPSEJNRLA4U7THNizn3DcDucG7NdAVmDZNnDCpdnnvwVsFJ2u1cowwz8j6ysgfXEAiXoVX",
+      "explorer": "https://explorer.solana.com/tx/2uB9CcPtJ3GYHDncpPuPSEJNRLA4U7THNizn3DcDucG7NdAVmDZNnDCpdnnvwVsFJ2u1cowwz8j6ysgfXEAiXoVX?cluster=devnet"
+    },
+    {
+      "what": "first pass: opened",
+      "signature": "4aUJyhNaMBMYUw9rsEDqmTXXQsDsMYSQNBDbprLoPachbPg1zv3P5PuadPCvVZ9JqDTyDQ4jeEW2nn4NRB8PZkD2",
+      "explorer": "https://explorer.solana.com/tx/4aUJyhNaMBMYUw9rsEDqmTXXQsDsMYSQNBDbprLoPachbPg1zv3P5PuadPCvVZ9JqDTyDQ4jeEW2nn4NRB8PZkD2?cluster=devnet"
+    },
+    {
+      "what": "first pass: settled",
+      "signature": "45RUnXSGg2KJhocwp3JUGGM5ibSmieGDxPzUu8njf3MABgFZBMDAr42di5bfkSRT1ZpmqDd7QRxZ1gPPMZKkWo5s",
+      "explorer": "https://explorer.solana.com/tx/45RUnXSGg2KJhocwp3JUGGM5ibSmieGDxPzUu8njf3MABgFZBMDAr42di5bfkSRT1ZpmqDd7QRxZ1gPPMZKkWo5s?cluster=devnet"
+    },
+    {
+      "what": "first pass: distributed",
+      "signature": "3xPPtc6o1chM8sk5DhkRkE51eA7DW5Qh1h4QVz5pMEwjpeVgNw9c5D2dMunvBt3LojKNTpkp2Ln6EFbud2AFfMRV",
+      "explorer": "https://explorer.solana.com/tx/3xPPtc6o1chM8sk5DhkRkE51eA7DW5Qh1h4QVz5pMEwjpeVgNw9c5D2dMunvBt3LojKNTpkp2Ln6EFbud2AFfMRV?cluster=devnet"
+    },
+    {
+      "what": "provider settles + distributes its voucher",
+      "signature": "4eyeSf55USpvWUfEcWLTVG4rsRZDynKq8W9ApEKdBnvWocwy1cMciB8GDPohBy3jTuoW8SnupdBAFjxrBoriT3Xz",
+      "explorer": "https://explorer.solana.com/tx/4eyeSf55USpvWUfEcWLTVG4rsRZDynKq8W9ApEKdBnvWocwy1cMciB8GDPohBy3jTuoW8SnupdBAFjxrBoriT3Xz?cluster=devnet"
+    },
+    {
+      "what": "provider withdraws: settle_and_seal + distribute",
+      "signature": "4S6uBpqfPakLUhfW5CXqt769hGPtJDj4eeWueNuVBo7UqUxpQQYp4CBGbGkrwd257h1VQu98Hv1SE9hWf8xmYHmS",
+      "explorer": "https://explorer.solana.com/tx/4S6uBpqfPakLUhfW5CXqt769hGPtJDj4eeWueNuVBo7UqUxpQQYp4CBGbGkrwd257h1VQu98Hv1SE9hWf8xmYHmS?cluster=devnet"
+    },
+    {
+      "what": "buyer request_close",
+      "signature": "3soDEPSB8UsuHEVoRC9FKjimvqDayYcsBQDcStfuPKbixmxLXUxkN3jqBu6gWFtgEkwaDxyWMQUHe4byLi3TArcp",
+      "explorer": "https://explorer.solana.com/tx/3soDEPSB8UsuHEVoRC9FKjimvqDayYcsBQDcStfuPKbixmxLXUxkN3jqBu6gWFtgEkwaDxyWMQUHe4byLi3TArcp?cluster=devnet"
+    },
+    {
+      "what": "answer request_close: sealed_with_voucher",
+      "signature": "3azbxw4SXYLVNAtuKYKMwrFgJ2EPWUeV1Lsd2h67TBQtvXVEzSQ9ag6Q2EZyezdxxtyWjHrfG6PnPkBBUoYx1jQT",
+      "explorer": "https://explorer.solana.com/tx/3azbxw4SXYLVNAtuKYKMwrFgJ2EPWUeV1Lsd2h67TBQtvXVEzSQ9ag6Q2EZyezdxxtyWjHrfG6PnPkBBUoYx1jQT?cluster=devnet"
+    },
+    {
+      "what": "answer request_close: distributed",
+      "signature": "3azbxw4SXYLVNAtuKYKMwrFgJ2EPWUeV1Lsd2h67TBQtvXVEzSQ9ag6Q2EZyezdxxtyWjHrfG6PnPkBBUoYx1jQT",
+      "explorer": "https://explorer.solana.com/tx/3azbxw4SXYLVNAtuKYKMwrFgJ2EPWUeV1Lsd2h67TBQtvXVEzSQ9ag6Q2EZyezdxxtyWjHrfG6PnPkBBUoYx1jQT?cluster=devnet"
+    },
+    {
+      "what": "return lifecycle SOL to the funder",
+      "signature": "ehAXVv2kHFtcVUqx3ZPWyrNp7eHeXVvfCBtkU6U4strHMNHJcRhbaydNpZJBc6wRCgZUHZ7mpg97zm2sU63s6Lp",
+      "explorer": "https://explorer.solana.com/tx/ehAXVv2kHFtcVUqx3ZPWyrNp7eHeXVvfCBtkU6U4strHMNHJcRhbaydNpZJBc6wRCgZUHZ7mpg97zm2sU63s6Lp?cluster=devnet"
+    },
+    {
+      "what": "return treasury SOL to the funder",
+      "signature": "9Nez42x6L9Fb2TK16CiqG4XJC7PjZcZcGQohAhPkXshEjYSPtVRfkfDMsYwG1YzktbGAEjDaaJmKwMHambHUQfu",
+      "explorer": "https://explorer.solana.com/tx/9Nez42x6L9Fb2TK16CiqG4XJC7PjZcZcGQohAhPkXshEjYSPtVRfkfDMsYwG1YzktbGAEjDaaJmKwMHambHUQfu?cluster=devnet"
+    },
+    {
+      "what": "return provider SOL to the funder",
+      "signature": "2HJTctyCCHZVvjNjbRxkcq4jh5tyAjjPe9TqctW9CwWxwtg2mBCKXgi7orMDTyhySPRssZKsLDuAEP2QF9pEp6kH",
+      "explorer": "https://explorer.solana.com/tx/2HJTctyCCHZVvjNjbRxkcq4jh5tyAjjPe9TqctW9CwWxwtg2mBCKXgi7orMDTyhySPRssZKsLDuAEP2QF9pEp6kH?cluster=devnet"
+    },
+    {
+      "what": "return buyer SOL to the funder",
+      "signature": "4t2pYvunJ42m2CNX7kaCTGgEbsgv4J6ouSqGKmBshfRc16QFf4SV6dqxbzn5EvJxAEYKittbum491NvnreBHut8Y",
+      "explorer": "https://explorer.solana.com/tx/4t2pYvunJ42m2CNX7kaCTGgEbsgv4J6ouSqGKmBshfRc16QFf4SV6dqxbzn5EvJxAEYKittbum491NvnreBHut8Y?cluster=devnet"
+    },
+    {
+      "what": "return mintAuth SOL to the funder",
+      "signature": "4gA9ieqdvo6bkBSdQGsL2DN7rLHdJzznw5Dw9BxEDU9dGes2Uh5HD8nPDxKxvkj2sUAehsC48bhaW7NWXeyeyd8P",
+      "explorer": "https://explorer.solana.com/tx/4gA9ieqdvo6bkBSdQGsL2DN7rLHdJzznw5Dw9BxEDU9dGes2Uh5HD8nPDxKxvkj2sUAehsC48bhaW7NWXeyeyd8P?cluster=devnet"
+    }
+  ],
+  "seconds": 44
+}

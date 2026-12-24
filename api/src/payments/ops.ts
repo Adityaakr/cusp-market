@@ -1,0 +1,160 @@
+/**
+ * `PaymentsOps`: the one Durable Object that moves money on chain (`idFromName("ops")`). It runs `OpsCore` on its own
+ * alarm, so no request waits for a transaction. `ProviderLedger` calls `wantProvider` when a credit finds no channel
+ * or low headroom; `AccountLedger` calls `trackChannel` when it attaches a buyer channel.
+ *
+ * Secrets (hex 32-byte ed25519 seeds): `TREASURY_KEY` funds leg-2 channels and pays their fees; `LIFECYCLE_KEY` is
+ * the leg-1 payee (signs `settle_and_seal`) and pays leg-1 fees; `ROUTER_KEY` (or `GATEWAY_KEY`) is the leg-2 voucher
+ * signer, whose public key the channels name. Vars: `SOLANA_RPC_URL`, `LEG2_MINT`, `PAYMENTS_CLUSTER` (`devnet`),
+ * `LEG2_MAX_DEPOSIT_MICRO`, `PAYMENTS_OPS_INTERVAL_SECS` (default 60), `PC_TREASURY_OWNER` (default: the cluster's).
+ * Missing keys or RPC: each pass is a dry run that keeps the work list and sends nothing.
+ */
+import { DurableObject } from "cloudflare:workers";
+
+import { publicKeyOf } from "@cusp/sdk/receipt-v1";
+
+import { TREASURY_OWNER, type SplitEntry } from "./channels";
+import { Leg2Operator, type Leg2Ledger } from "./leg2";
+import { doStorage, seedFromHex, type PaymentsEnv } from "./ledger";
+import { OpsCore, type OpsReport } from "./ops-core";
+import type { Leg2ChannelInfo, Leg2Status, LedgerSnapshot, TopUpPlan } from "./provider-ledger";
+import { Settler, type VoucherSource } from "./settler";
+import { JsonRpc, keySigner } from "./solana";
+import { prefixed } from "./storage";
+import type { ChannelVoucher, VoucherFrame } from "./types";
+
+interface ProviderLedgerRpc {
+  snapshot(provider: string): Promise<LedgerSnapshot>;
+  topUpPlan(provider: string): Promise<TopUpPlan>;
+  attachChannel(provider: string, info: Leg2ChannelInfo): Promise<{ ok: true; voucher: VoucherFrame | null } | { ok: false; reason: string }>;
+  markChannel(provider: string, status: Leg2Status, settledMicro?: string): Promise<void>;
+}
+interface AccountLedgerRpc {
+  bestVoucher(account: string, session?: string): Promise<ChannelVoucher | null>;
+  syncChannel(account: string, address: string, info: { depositMicro: string; settledMicro: string; status: "open" | "closing" | "closed" }, session?: string): Promise<boolean>;
+}
+interface Namespace<T> {
+  idFromName(name: string): DurableObjectId;
+  get(id: DurableObjectId): T;
+}
+
+export interface OpsEnv extends PaymentsEnv {
+  SOLANA_RPC_URL?: string;
+  PAYMENTS_CLUSTER?: string;
+  LEG2_MINT?: string;
+  TREASURY_KEY?: string;
+  LIFECYCLE_KEY?: string;
+  PC_TREASURY_OWNER?: string;
+  PAYMENTS_OPS_INTERVAL_SECS?: string;
+  PROVIDER_LEDGER?: unknown;
+  LEDGER?: unknown;
+}
+
+export const OPS_OBJECT = "ops";
+
+/** Where a `ChannelSession` key lives: `acct:<id>` in the object named `<id>`, `chan:<c>` in the object `chan:<c>`. */
+export function sessionLocation(session: string): { name: string; account: string; session?: string } {
+  if (session.startsWith("chan:")) return { name: session, account: session.slice(5), session };
+  if (session.startsWith("acct:")) return { name: session.slice(5), account: session.slice(5) };
+  return { name: session, account: session };
+}
+
+export function treasuryOwnerFor(env: Pick<OpsEnv, "PC_TREASURY_OWNER" | "PAYMENTS_CLUSTER">): string {
+  return env.PC_TREASURY_OWNER ?? (env.PAYMENTS_CLUSTER === "mainnet" ? TREASURY_OWNER.mainnet : TREASURY_OWNER.devnet);
+}
+
+export class PaymentsOps extends DurableObject<OpsEnv> {
+  private readonly core: OpsCore;
+
+  constructor(ctx: DurableObjectState, env: OpsEnv) {
+    super(ctx, env);
+    const store = doStorage(ctx.storage);
+    const rpc = env.SOLANA_RPC_URL ? new JsonRpc(env.SOLANA_RPC_URL) : null;
+    const treasury = seedFromHex(env.TREASURY_KEY, "TREASURY_KEY");
+    const lifecycle = seedFromHex(env.LIFECYCLE_KEY, "LIFECYCLE_KEY");
+    const router = seedFromHex(env.ROUTER_KEY ?? env.GATEWAY_KEY, "ROUTER_KEY");
+    const treasuryOwner = treasuryOwnerFor(env);
+    const maxDeposit = env.LEG2_MAX_DEPOSIT_MICRO && /^\d+$/.test(env.LEG2_MAX_DEPOSIT_MICRO) ? BigInt(env.LEG2_MAX_DEPOSIT_MICRO) : undefined;
+    let leg2: ConstructorParameters<typeof OpsCore>[1]["leg2"] = null;
+    if (rpc && treasury && router && env.LEG2_MINT && env.PROVIDER_LEDGER) {
+      const ledger = providerLedgers(env.PROVIDER_LEDGER as Namespace<ProviderLedgerRpc>);
+      const signer = keySigner(treasury.seed);
+      leg2 = { ledger, operator: new Leg2Operator(ledger, { rpc, treasury: signer, feePayer: signer, routerSigner: publicKeyOf(router), mint: env.LEG2_MINT, treasuryOwner, maxDepositMicro: maxDeposit }) };
+    }
+    let leg1: ConstructorParameters<typeof OpsCore>[1]["leg1"] = null;
+    if (rpc && lifecycle && env.LEDGER) {
+      const signer = keySigner(lifecycle.seed);
+      leg1 = { settler: new Settler(prefixed(store, "settler/"), { rpc, payee: signer, feePayer: signer, treasuryOwner }), source: accountVouchers(env.LEDGER as Namespace<AccountLedgerRpc>) };
+    }
+    this.core = new OpsCore(prefixed(store, "ops/"), { leg2, leg1 });
+  }
+
+  private intervalMs(): number {
+    const s = Number(this.env.PAYMENTS_OPS_INTERVAL_SECS ?? 60);
+    return (Number.isFinite(s) && s >= 10 ? s : 60) * 1000;
+  }
+
+  private async wake(inMs: number): Promise<void> {
+    const cur = await this.ctx.storage.getAlarm();
+    const at = Date.now() + inMs;
+    if (cur === null || cur > at) await this.ctx.storage.setAlarm(at);
+  }
+
+  async wantProvider(provider: string): Promise<void> {
+    await this.core.wantProvider(provider);
+    await this.wake(2_000);
+  }
+
+  async trackChannel(channel: string, session: string, splits: SplitEntry[]): Promise<void> {
+    await this.core.trackChannel(channel, session, splits);
+    await this.wake(this.intervalMs());
+  }
+
+  async status(): Promise<{ last: OpsReport | null; providers: string[]; nextAlarm: number | null }> {
+    return { last: await this.core.last(), providers: await this.core.providers(), nextAlarm: await this.ctx.storage.getAlarm() };
+  }
+
+  /** One pass now (admin endpoint). */
+  async runNow(): Promise<OpsReport> {
+    return this.core.pass();
+  }
+
+  async alarm(): Promise<void> {
+    try {
+      await this.core.pass();
+    } finally {
+      await this.ctx.storage.setAlarm(Date.now() + this.intervalMs());
+    }
+  }
+}
+
+function providerLedgers(ns: Namespace<ProviderLedgerRpc>): Leg2Ledger {
+  const stub = (p: string) => ns.get(ns.idFromName(p));
+  return {
+    providerLedger: (p) => stub(p).snapshot(p),
+    providerTopUpPlan: (p) => stub(p).topUpPlan(p),
+    attachProviderChannel: async (p, info) => {
+      const r = await stub(p).attachChannel(p, info);
+      if (!r.ok) throw new Error(r.reason);
+      return r.voucher;
+    },
+    markProviderChannel: (p, status, settled) => stub(p).markChannel(p, status, settled?.toString()),
+  };
+}
+
+function accountVouchers(ns: Namespace<AccountLedgerRpc>): VoucherSource {
+  const at = (session: string) => {
+    const loc = sessionLocation(session);
+    return { stub: ns.get(ns.idFromName(loc.name)), loc };
+  };
+  return {
+    best: (session) => {
+      const { stub, loc } = at(session);
+      return stub.bestVoucher(loc.account, loc.session);
+    },
+    update: async (session, channel, info) => {
+      const { stub, loc } = at(session);
+      await stub.syncChannel(loc.account, channel, info, loc.session);
+    },
+  };
+}

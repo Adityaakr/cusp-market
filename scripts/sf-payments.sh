@@ -90,3 +90,6 @@ say "Leg 1: operator-mode channels through the payments engine"
 
 say "Leg 2: CUSP-funded provider channels, router-key vouchers, the provider's own claims"
 (cd "$ROOT/api" && node_modules/.bin/tsx test/payments/localnet-leg2.ts --rpc "$RPC" --out "$OUT") 2>&1 | tee "$RUN_DIR/logs/leg2.log"
+
+say "Hub: both legs through the settlement loop, from serve to the provider's withdraw"
+(cd "$ROOT/api" && node_modules/.bin/tsx test/payments/hub-run.ts --rpc "$RPC" --out "$OUT") 2>&1 | tee "$RUN_DIR/logs/hub.log"
