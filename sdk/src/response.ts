@@ -9,6 +9,7 @@
  *
  * Depends only on @noble, so it runs in browsers, Node and Workers.
  */
+import { messagesFor, type ThinkingFields } from "./thinking";
 import { assembleChunks, assembledFromCompletion } from "./assemble";
 import {
   receiptV1Hash,
@@ -59,7 +60,7 @@ export function cuspOfChunks(chunks: unknown[]): CuspMeta | null {
 }
 
 /** The chat request as the buyer sent it (OpenAI shape). Only the fields in the request hash matter here. */
-export interface BuyerRequest {
+export interface BuyerRequest extends ThinkingFields {
   model: string;
   /** More models to try, in order, when `model` cannot answer. */
   models?: string[] | null;
@@ -106,7 +107,8 @@ export function hashedRequestFor(request: BuyerRequest, receipt: ReceiptV1, mode
   const pick = <T>(mine: T | null | undefined, signed: T | null): T | null => (mine === undefined || mine === null ? signed : mine);
   return {
     model,
-    messages: request.messages,
+    // A request that turns thinking off is sent to a model with a switch with the switch appended (./thinking).
+    messages: messagesFor(request, model),
     tools: request.tools ?? null,
     tool_choice: request.tool_choice ?? null,
     response_format: request.response_format ?? null,

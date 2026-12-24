@@ -89,7 +89,7 @@ curl https://api.cusp.fi/v1/models   # catalogue, live endpoints, prices, tiers 
 ```
 
 Streaming, tools and JSON mode work as in any standard chat-completions API, and provider preferences follow OpenRouter's `provider`
-object, plus `min_tier`. Agents can read [`llms.txt`](https://cusp.fi/llms.txt) and the
+object, plus `min_tier`. Qwen3 thinks before it answers; `"reasoning": {"effort": "none"}` turns that off for a quick answer. Agents can read [`llms.txt`](https://cusp.fi/llms.txt) and the
 [OpenAPI spec](https://cusp.fi/openapi.json), or use the MCP server and Agent Kit plugin in
 [`agents/`](agents/README.md).
 

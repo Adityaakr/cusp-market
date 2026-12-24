@@ -3,6 +3,7 @@
  * `max_tokens` the whole budget can go to thinking and the answer comes back empty, though the tokens were used.
  * These helpers let the app chat leave room for thinking, notice an answer cut off while thinking, and resume it.
  */
+import { hasThinkingSwitch, withThinkingOff } from "@cusp/sdk/thinking";
 import type { ChatRequest } from "./api";
 
 type Message = ChatRequest["messages"][number];
@@ -12,14 +13,17 @@ export const THINKING_ROOM = 1024;
 
 /**
  * Qwen3's hybrid thinking has a switch in the conversation itself (`/no_think`), so it works on every engine a
- * provider runs. gpt-oss always thinks; there is no switch the gateway passes on.
+ * provider runs. gpt-oss always thinks. The app applies the switch itself, by the same rule the gateway uses for
+ * `reasoning: { effort: "none" }` (@cusp/sdk/thinking), so the request it checks the receipt against is what it sent.
  */
 export function canTurnOffThinking(model: string | null | undefined): boolean {
-  return !!model && /^qwen\/qwen3-/i.test(model);
+  return !!model && hasThinkingSwitch(model);
 }
 
-/** The system message that turns Qwen3's thinking off for this request. */
-export const NO_THINK: Message = { role: "system", content: "/no_think" };
+/** The messages with thinking turned off, for a model with a switch. */
+export function thinkingOff(messages: Message[], model: string): Message[] {
+  return canTurnOffThinking(model) ? withThinkingOff(messages) : messages;
+}
 
 export interface Finished {
   text: string;
@@ -42,11 +46,13 @@ export function cutOffWhileThinking(a: Finished): boolean {
  * Where the model has a switch, thinking is turned off so the new budget goes to the answer.
  */
 export function resumeMessages(history: Message[], prompt: string, thinking: string, model: string): Message[] {
-  return [
-    ...(canTurnOffThinking(model) ? [NO_THINK] : []),
-    ...history,
-    { role: "user", content: prompt },
-    { role: "assistant", content: `My reasoning so far, cut off at the output limit:\n\n${thinking.trim()}` },
-    { role: "user", content: "Continue from that reasoning and give the final answer now." },
-  ];
+  return thinkingOff(
+    [
+      ...history,
+      { role: "user", content: prompt },
+      { role: "assistant", content: `My reasoning so far, cut off at the output limit:\n\n${thinking.trim()}` },
+      { role: "user", content: "Continue from that reasoning and give the final answer now." },
+    ],
+    model,
+  );
 }

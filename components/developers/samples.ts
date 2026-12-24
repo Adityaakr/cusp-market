@@ -3,6 +3,7 @@
  * these, so a sample is fixed once. Each one runs as written against the live API; scripts/test/samples-live.mts runs
  * them. Labels double as the remembered tab (tab-memory.ts), so keep them the same wherever a language appears.
  */
+import { hasThinkingSwitch } from "@cusp/sdk/thinking";
 import type { CodeSample } from "@/components/ui/code/CodeWindow";
 import { apiBase, repoUrl } from "@/lib/site";
 
@@ -16,11 +17,24 @@ export const agentPrompt = `Read ${publicSite}/agents/developers.md and set up C
 export type SampleOptions = { model?: string; prompt?: string; apiUrl?: string; provider?: Record<string, unknown> | null };
 
 const HELLO = "Say hello in five words.";
-const opts = (o: SampleOptions) => ({ model: o.model ?? exampleModel, prompt: o.prompt ?? HELLO, v1: o.apiUrl ? `${o.apiUrl.replace(/\/+$/, "")}/v1` : base, provider: o.provider && Object.keys(o.provider).length ? o.provider : null });
+/**
+ * Fields past the OpenAI shape: routing preferences, and thinking off for a model that thinks first unless told not
+ * to (Qwen3), so a copied example answers in seconds instead of thinking for a minute or two first.
+ */
+const extrasFor = (model: string, provider: Record<string, unknown> | null): Record<string, unknown> | null => {
+  const x = { ...(provider ? { provider } : {}), ...(hasThinkingSwitch(model) ? { reasoning: { effort: "none" } } : {}) };
+  return Object.keys(x).length ? x : null;
+};
+const opts = (o: SampleOptions) => {
+  const model = o.model ?? exampleModel;
+  const provider = o.provider && Object.keys(o.provider).length ? o.provider : null;
+  return { model, prompt: o.prompt ?? HELLO, v1: o.apiUrl ? `${o.apiUrl.replace(/\/+$/, "")}/v1` : base, provider, extras: extrasFor(model, provider) };
+};
+const tsExtras = (x: Record<string, unknown> | null, indent = "  ") => (x ? Object.entries(x).map(([k, v]) => `\n${indent}${k}: ${JSON.stringify(v)},`).join("") : "");
 const pyJson = (v: unknown) => JSON.stringify(v).replace(/\btrue\b/g, "True").replace(/\bfalse\b/g, "False").replace(/\bnull\b/g, "None");
 
 export function tsCall(o: SampleOptions = {}): string {
-  const { model, prompt, v1, provider } = opts(o);
+  const { model, prompt, v1, extras } = opts(o);
   return `import OpenAI from "openai";
 
 const cusp = new OpenAI({
@@ -30,25 +44,25 @@ const cusp = new OpenAI({
 
 const res: any = await cusp.chat.completions.create({
   model: "${model}",
-  messages: [{ role: "user", content: ${JSON.stringify(prompt)} }],${provider ? `\n  provider: ${JSON.stringify(provider)},` : ""}
-}${provider ? " as any" : ""});
+  messages: [{ role: "user", content: ${JSON.stringify(prompt)} }],${tsExtras(extras)}
+}${extras ? " as any" : ""});
 
 console.log(res.choices[0].message.content);
 console.log(res.cusp.provider, res.cusp.tier, res.cusp.costMicro);`;
 }
 
 export function tsStream(o: SampleOptions = {}): string {
-  const { model, prompt, v1 } = opts(o);
+  const { model, prompt, v1, extras } = opts(o);
   return `import OpenAI from "openai";
 
 const cusp = new OpenAI({ baseURL: "${v1}", apiKey: process.env.CUSP_API_KEY });
 
 const stream = await cusp.chat.completions.create({
   model: "${model}",
-  messages: [{ role: "user", content: ${JSON.stringify(prompt)} }],
+  messages: [{ role: "user", content: ${JSON.stringify(prompt)} }],${tsExtras(extras)}
   stream: true,
   stream_options: { include_usage: true },
-});
+}${extras ? " as any" : ""});
 
 for await (const chunk of stream as any) {
   process.stdout.write(chunk.choices[0]?.delta?.content ?? "");
@@ -57,7 +71,7 @@ for await (const chunk of stream as any) {
 }
 
 export function pyCall(o: SampleOptions = {}): string {
-  const { model, prompt, v1, provider } = opts(o);
+  const { model, prompt, v1, extras } = opts(o);
   return `import os
 from openai import OpenAI
 
@@ -68,7 +82,7 @@ cusp = OpenAI(
 
 res = cusp.chat.completions.create(
     model="${model}",
-    messages=[{"role": "user", "content": ${JSON.stringify(prompt)}}],${provider ? `\n    extra_body={"provider": ${pyJson(provider)}},` : ""}
+    messages=[{"role": "user", "content": ${JSON.stringify(prompt)}}],${extras ? `\n    extra_body=${pyJson(extras)},` : ""}
 )
 
 meta = res.model_extra["cusp"]
@@ -77,7 +91,7 @@ print(meta["provider"], meta["tier"], meta["costMicro"])`;
 }
 
 export function pyStream(o: SampleOptions = {}): string {
-  const { model, prompt, v1 } = opts(o);
+  const { model, prompt, v1, extras } = opts(o);
   return `import os
 from openai import OpenAI
 
@@ -85,7 +99,7 @@ cusp = OpenAI(base_url="${v1}", api_key=os.environ["CUSP_API_KEY"])
 
 stream = cusp.chat.completions.create(
     model="${model}",
-    messages=[{"role": "user", "content": ${JSON.stringify(prompt)}}],
+    messages=[{"role": "user", "content": ${JSON.stringify(prompt)}}],${extras ? `\n    extra_body=${pyJson(extras)},` : ""}
     stream=True,
     stream_options={"include_usage": True},
 )
@@ -102,8 +116,8 @@ for chunk in stream:
 const shellJson = (v: unknown, indent?: number) => JSON.stringify(v, null, indent).replace(/'/g, "'\\''");
 
 export function curlCall(o: SampleOptions & { stream?: boolean } = {}): string {
-  const { model, prompt, v1, provider } = opts(o);
-  const body = { model, messages: [{ role: "user", content: prompt }], ...(provider ? { provider } : {}), ...(o.stream ? { stream: true, stream_options: { include_usage: true } } : {}) };
+  const { model, prompt, v1, extras } = opts(o);
+  const body = { model, messages: [{ role: "user", content: prompt }], ...(extras ?? {}), ...(o.stream ? { stream: true, stream_options: { include_usage: true } } : {}) };
   const rows = Object.entries(body).map(([k, v]) => `    "${k}": ${shellJson(v)}`);
   return `curl ${o.stream ? "-N " : ""}${v1}/chat/completions \\
   -H "Authorization: Bearer $CUSP_API_KEY" \\

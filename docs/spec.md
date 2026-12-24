@@ -497,6 +497,14 @@ the authority; the mirror is for 8004 readers (`gateway/src/agent-registry/score
   switch; a buyer's client refuses one that is not declared (`answeringModel` in `sdk/src/response.ts`). Each model tried
   has its own hold at its own price, released before the next; a pay-per-request call stays within what was paid.
   With no `max_tokens`, the default is cut to an endpoint's max output and to the context left after the prompt.
+- **Thinking** (`sdk/src/thinking.ts`). `reasoning: { effort: "none" | "minimal" }`, `reasoning: { enabled: false }`,
+  `reasoning_effort: "none" | "minimal"` or `chat_template_kwargs: { enable_thinking: false }` turns thinking off for a
+  model with a switch in the conversation (Qwen3: `/no_think`). The gateway appends `\n\n/no_think` to the last user
+  message (a text part for array content; never twice) before it hashes and forwards the request, for each model it
+  tries that has the switch; other models get the buyer's messages. The rule is fixed, so a buyer rebuilds the hashed
+  messages (`hashedRequestFor`). `low`, `medium` and `high` leave thinking on; no engine-independent way caps how long a
+  model thinks, so there is no thinking budget and no server default: a request that says nothing gets the model's own
+  behaviour, with the model's default `max_tokens` (4,096 for Qwen3), which leaves room to answer. gpt-oss always thinks.
 - `GET /v1/models`. OpenAI shape plus `cusp` { manifestRoot, author, licence, pricing range, endpoints count, tiers }.
 - `POST /v1/messages` (Anthropic) later.
 

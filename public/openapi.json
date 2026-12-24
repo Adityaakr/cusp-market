@@ -217,6 +217,45 @@
           },
           "provider": {
             "$ref": "#/components/schemas/ProviderPrefs"
+          },
+          "reasoning": {
+            "type": "object",
+            "description": "Thinking. effort none or minimal (or enabled false) turns thinking off for a model with a switch (Qwen3): the gateway appends /no_think to the last user message, and the signed request includes it. low, medium and high leave it on. gpt-oss always thinks.",
+            "properties": {
+              "effort": {
+                "type": "string",
+                "enum": [
+                  "none",
+                  "minimal",
+                  "low",
+                  "medium",
+                  "high"
+                ]
+              },
+              "enabled": {
+                "type": "boolean"
+              }
+            }
+          },
+          "reasoning_effort": {
+            "type": "string",
+            "enum": [
+              "none",
+              "minimal",
+              "low",
+              "medium",
+              "high"
+            ],
+            "description": "Same as reasoning.effort."
+          },
+          "chat_template_kwargs": {
+            "type": "object",
+            "description": "enable_thinking false is the same as reasoning.effort none.",
+            "properties": {
+              "enable_thinking": {
+                "type": "boolean"
+              }
+            }
           }
         },
         "required": [

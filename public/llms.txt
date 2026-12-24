@@ -22,6 +22,7 @@ Add a `provider` object (OpenRouter's field names): `order`, `only`, `ignore`, `
 - Default: if no provider of `model` can take the request, or the ones tried fail before the first token, the closest live model answers (same family, then similar size, then the best of the rest). `provider` rules apply to every model tried.
 - `models: ["author/slug", ...]`: your own order, tried before any automatic choice. `route: "fallback"` is accepted.
 - `model: "cusp/auto"`: the best live model that fits the context, tools and JSON mode.
+- Thinking: Qwen3 thinks before it answers (a minute or more on a short question). `reasoning: { effort: "none" }` turns it off: the gateway appends `/no_think` to your last user message and the signed request includes it (the SDK knows the rule). gpt-oss always thinks; give it 1,024 tokens or more, or stream. Gemma does not think.
 - `fallbacks: false` (or `provider.allow_fallbacks: false`): only the models you named; otherwise 503 `no_provider_available` with `error.live_models`.
 - A switch is always declared: the response `model` and the signed receipt name the model that ran; `cusp.requested_model` and `cusp.fallback_reason` (null when there was no fallback) say what was asked for and why. Billed at the answering model's price; cap it with `max_price`.
 

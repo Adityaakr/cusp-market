@@ -14,6 +14,7 @@
     "./api": "./src/api.ts",
     "./assemble": "./src/assemble.ts",
     "./response": "./src/response.ts",
+    "./thinking": "./src/thinking.ts",
     "./session": "./src/session.ts",
     "./buyer": "./src/buyer.ts",
     "./mcp": "./src/mcp.ts",

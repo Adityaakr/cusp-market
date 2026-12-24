@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { ChatAssembler } from "./stream.ts";
-import { canTurnOffThinking, cutOffWhileThinking, NO_THINK, resumeMessages } from "./thinking.ts";
+import { canTurnOffThinking, cutOffWhileThinking, resumeMessages, thinkingOff } from "./thinking.ts";
 
 const finished = (a: ChatAssembler, maxTokens: number | null) => ({ text: a.text, thinking: a.thinking, finishReason: a.finishReason, completionTokens: a.usage?.completion_tokens ?? null, maxTokens });
 
@@ -43,12 +43,14 @@ test("thinking: only Qwen3 has a switch, and resuming carries the reasoning as p
     { role: "assistant", content: "hello" },
   ];
   const m = resumeMessages(history, "What does a receipt prove?", "  Let me think about receipts.  ", "qwen/qwen3-8b");
-  assert.deepEqual(m[0], NO_THINK);
-  assert.deepEqual(m.slice(1, 3), history);
-  assert.deepEqual(m[3], { role: "user", content: "What does a receipt prove?" });
-  assert.equal(m[4]!.role, "assistant");
-  assert.match(m[4]!.content, /Let me think about receipts\.$/);
-  assert.equal(m[5]!.role, "user");
+  assert.deepEqual(m.slice(0, 2), history);
+  assert.deepEqual(m[2], { role: "user", content: "What does a receipt prove?" });
+  assert.equal(m[3]!.role, "assistant");
+  assert.match(m[3]!.content, /Let me think about receipts\.$/);
+  assert.deepEqual(m[4], { role: "user", content: "Continue from that reasoning and give the final answer now.\n\n/no_think" });
   const g = resumeMessages([], "q", "t", "openai/gpt-oss-20b");
-  assert.equal(g[0]!.role, "user", "no switch message for a model without one");
+  assert.equal(g[2]!.content, "Continue from that reasoning and give the final answer now.", "no switch for a model without one");
+  // The same rule as the gateway's reasoning: { effort: "none" }: the last user message ends with the switch.
+  assert.deepEqual(thinkingOff([{ role: "user", content: "hey" }], "qwen/qwen3-8b"), [{ role: "user", content: "hey\n\n/no_think" }]);
+  assert.deepEqual(thinkingOff([{ role: "user", content: "hey" }], "google/gemma-4-26b-a4b-it"), [{ role: "user", content: "hey" }]);
 });

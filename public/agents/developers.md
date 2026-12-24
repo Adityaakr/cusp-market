@@ -116,10 +116,12 @@ Any chat-completions client works: change the base URL and the key.
 ```
 POST https://api.cusp.fi/v1/chat/completions
 Authorization: Bearer cusp_sk_...
-{ "model": "cusp/auto", "messages": [{ "role": "user", "content": "..." }], "max_tokens": 512 }
+{ "model": "cusp/auto", "messages": [{ "role": "user", "content": "..." }], "reasoning": { "effort": "none" } }
 ```
 
 - Model ids are `author/slug`. `cusp/auto` picks the best live model for the request.
+- `reasoning: { effort: "none" }` turns Qwen3's thinking off, so a short question answers in seconds instead of
+  thinking for a minute first. gpt-oss always thinks: leave `max_tokens` out or give it 1,024 or more, or stream.
 - Every response has a top-level `cusp` object (in a stream, on the final usage chunk): `requestId`, `provider`,
   `model`, `manifestRoot`, `tier`, `costMicro`, `receipt`, `countersignature`, `requested_model`, `fallback_reason`.
   The same values come as `cusp-*` response headers.

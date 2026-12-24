@@ -6,6 +6,7 @@
  * The body is checked with zod but the buyer's own objects are forwarded, not zod's copies: the receipt hashes them.
  */
 import type { HashedRequest } from "@cusp/sdk/receipt-v1";
+import { hasThinkingSwitch, wantsThinkingOff, withThinkingOff } from "@cusp/sdk/thinking";
 import { z } from "zod";
 
 import type { CatalogModel } from "../catalog/models";
@@ -23,6 +24,9 @@ export interface PreparedChat {
   /** The body the node receives; also what `requestHashV1` hashes (minus the stream fields). */
   forward: HashedRequest & { stream: true; stream_options: { include_usage: true } };
   hashed: HashedRequest;
+  /** The buyer's messages, and whether it turned thinking off: each model gets the switch only if it has one. */
+  buyerMessages: unknown[];
+  thinkingOff: boolean;
   clientStream: boolean;
   prefs: ProviderPrefs | undefined;
   needs: RouteNeeds;
@@ -80,6 +84,10 @@ const chatSchema = (maxOutput: number) =>
     tool_choice: z.union([z.enum(["none", "auto", "required"]), z.looseObject({ type: z.literal("function"), function: z.looseObject({ name: z.string().max(256) }) })], "must be none, auto, required or a function").nullish(),
     response_format: z.looseObject({ type: z.enum(["text", "json_object", "json_schema"]), json_schema: z.looseObject({}).nullish() }).nullish(),
     provider: prefsSchema.nullish(),
+    // Thinking (docs/spec.md section 9): off appends Qwen3's /no_think switch to the last user message (@cusp/sdk/thinking).
+    reasoning: z.looseObject({ effort: z.enum(["none", "minimal", "low", "medium", "high"], "reasoning.effort must be none, minimal, low, medium or high").nullish(), enabled: z.boolean().nullish(), max_tokens: z.number().int().min(0).nullish() }).nullish(),
+    reasoning_effort: z.enum(["none", "minimal", "low", "medium", "high"], "reasoning_effort must be none, minimal, low, medium or high").nullish(),
+    chat_template_kwargs: z.looseObject({ enable_thinking: z.boolean().nullish() }).nullish(),
   });
 
 function tooDeep(v: unknown, left = MAX_DEPTH): boolean {
@@ -94,11 +102,14 @@ const UNSUPPORTED = ["n", "logit_bias", "functions", "function_call", "audio", "
 /** The error code each field had before; anything else is `invalid_parameter`. */
 const codeFor = (field: unknown) => (field === "messages" ? "invalid_messages" : field === "tools" ? "invalid_tools" : "invalid_parameter");
 
+/** What a model is sent: the buyer's messages, with the thinking switch when the buyer turned thinking off and the model has one. */
+const messagesFor = (messages: unknown[], off: boolean, model: CatalogModel): unknown[] => (off && hasThinkingSwitch(model.id) ? withThinkingOff(messages) : messages);
+
 /** The same request for another model: its id, and its own `max_tokens` default. Null when it cannot output that many. */
 export function retarget(p: PreparedChat, model: CatalogModel): PreparedChat | null {
   if (!p.needs.maxTokensDefault && p.needs.maxTokens > model.maxOutput) return null;
   const maxTokens = p.needs.maxTokensDefault ? Math.min(model.defaultMaxTokens, model.maxOutput) : p.needs.maxTokens;
-  const own = { model: model.id, max_tokens: maxTokens };
+  const own = { model: model.id, max_tokens: maxTokens, messages: messagesFor(p.buyerMessages, p.thinkingOff, model) };
   return { ...p, forward: { ...p.forward, ...own }, hashed: { ...p.hashed, ...own }, needs: { ...p.needs, maxTokens, contextNeeded: p.promptEstimate + maxTokens } };
 }
 
@@ -116,7 +127,9 @@ export function prepareChat(raw: unknown, model: CatalogModel, seed: number, max
   const v = parsed.data;
   const maxTokensIn = v.max_completion_tokens ?? v.max_tokens ?? null;
   const maxTokens = maxTokensIn ?? Math.min(model.defaultMaxTokens, model.maxOutput);
-  const messages = b.messages as unknown[];
+  const thinkingOff = wantsThinkingOff(v);
+  const buyerMessages = b.messages as unknown[];
+  const messages = messagesFor(buyerMessages, thinkingOff, model);
   const tools = (b.tools as unknown[] | null | undefined) ?? null;
   const hashed: HashedRequest = {
     model: model.id,
@@ -136,6 +149,8 @@ export function prepareChat(raw: unknown, model: CatalogModel, seed: number, max
   return {
     forward: { ...hashed, stream: true, stream_options: { include_usage: true } },
     hashed,
+    buyerMessages,
+    thinkingOff,
     clientStream: v.stream === true,
     prefs: v.provider ? (JSON.parse(JSON.stringify(v.provider)) as ProviderPrefs) : undefined,
     needs: { tools: !!tools?.length, json, contextNeeded: promptEstimate + maxTokens, maxTokens, maxTokensDefault: maxTokensIn === null },

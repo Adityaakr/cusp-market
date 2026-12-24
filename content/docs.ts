@@ -182,6 +182,22 @@ print(res.model_extra["cusp"]["provider"], res.model_extra["cusp"]["costMicro"])
         p: "Without `sort` or `order`, CUSP draws endpoints at random, weighted by score × (cheapest price / price)². Cheap, reliable endpoints win most of the traffic, newer ones still get some, and independent operators get a 25% boost over CUSP's own house nodes. Busy endpoints are weighted down.",
       },
       { p: "Endpoints that cannot fit your context, tools or JSON mode are skipped. If an endpoint fails before the first token, the request moves to the next one, unless you turned fallbacks off." },
+      { h: "Thinking" },
+      { p: "Qwen3 thinks before it answers, and the thinking counts as output: a short question can spend a minute or more and a couple of thousand tokens thinking. Turn it off for quick answers with `reasoning: { effort: \"none\" }` (also accepted: `reasoning: { enabled: false }`, `reasoning_effort: \"none\"`, `chat_template_kwargs: { enable_thinking: false }`). CUSP then adds Qwen3's own `/no_think` switch to the end of your last user message, so it works on every engine a provider runs, and the signed request includes it; the SDK's checks know the rule. `low`, `medium` and `high` leave thinking on. gpt-oss always thinks: give it room (leave `max_tokens` out, or 1,024 or more) or stream. Gemma does not think." },
+      {
+        code: `curl -N ${apiBase}/v1/chat/completions \\
+  -H "Authorization: Bearer $CUSP_API_KEY" \\
+  -H "Content-Type: application/json" \\
+  -d '{
+    "model": "qwen/qwen3-8b",
+    "messages": [{"role": "user", "content": "Say hello in five words."}],
+    "reasoning": {"effort": "none"},
+    "stream": true
+  }'`,
+        lang: "sh",
+        title: "Qwen3 without thinking, streamed",
+        live: true,
+      },
       { h: "When a model is offline" },
       {
         p: "If no provider of your model can take the request, or the ones tried fail before the first token, CUSP sends it to another live model: the same family first, then a similar size, then the best of the rest. Your `provider` rules apply to every model tried.",
@@ -196,7 +212,8 @@ print(res.model_extra["cusp"]["provider"], res.model_extra["cusp"]["costMicro"])
   -d '{
     "model": "qwen/qwen3-8b",
     "models": ["google/gemma-4-26b-a4b-it", "openai/gpt-oss-20b"],
-    "messages": [{"role": "user", "content": "Say hello in five words."}]
+    "messages": [{"role": "user", "content": "Say hello in five words."}],
+    "reasoning": {"effort": "none"}
   }'`,
         lang: "sh",
         title: "Your own fallback order",
@@ -292,7 +309,7 @@ for (const c of result.checks) console.log(c.ok ? "ok  " : "FAIL", c.name);`,
       },
       { code: `curl -s "${apiBase}/v1/generation?id=01MAMK4F7FBS3RR7CVFYRMZYQK"`, lang: "sh", title: "Fetch a past receipt", live: true },
       { p: "`checkCompletion` covers steps 1, 2, 4 and 5 for the answer you hold. Step 3 reads one account on Solana. [Install the SDK](/docs/sdk) from the repository." },
-      { p: "`requestHash` covers `model`, `messages`, `tools`, `tool_choice`, `response_format`, `max_tokens`, `temperature`, `top_p`, `top_k`, `seed` and `stop`, after the gateway's defaults. The gateway sets a `seed` on every request where you did not, and forwards exactly the hashed body to the node." },
+      { p: "`requestHash` covers `model`, `messages` (with the `/no_think` switch when you turned a model's thinking off), `tools`, `tool_choice`, `response_format`, `max_tokens`, `temperature`, `top_p`, `top_k`, `seed` and `stop`, after the gateway's defaults. The gateway sets a `seed` on every request where you did not, and forwards exactly the hashed body to the node." },
       { h: "When a check fails" },
       {
         ul: [

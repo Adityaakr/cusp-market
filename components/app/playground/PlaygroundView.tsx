@@ -18,7 +18,7 @@ import { pickLiveModel } from "@/lib/cusp/live-model";
 import * as fx from "@/lib/cusp/fixtures";
 import { addr, microUsdc, ms } from "@/lib/cusp/format";
 import { ChatAssembler } from "@/lib/cusp/stream";
-import { canTurnOffThinking, cutOffWhileThinking, NO_THINK, resumeMessages, THINKING_ROOM } from "@/lib/cusp/thinking";
+import { canTurnOffThinking, cutOffWhileThinking, resumeMessages, thinkingOff, THINKING_ROOM } from "@/lib/cusp/thinking";
 import { TIERS } from "@/lib/cusp/tiers";
 import { ClaimCredits } from "../account/ClaimCredits";
 import { useApi, useQuery } from "../api";
@@ -121,8 +121,8 @@ export function PlaygroundView() {
       if (t.run.error || !t.run.assembler.text) continue;
       history.push({ role: "user", content: t.prompt }, { role: "assistant", content: t.run.assembler.text });
     }
-    const off = opts.noThink && canTurnOffThinking(model);
-    const messages = opts.resumeFrom ? resumeMessages(history, prompt, opts.resumeFrom, model) : [...(off ? [NO_THINK] : []), ...history, { role: "user", content: prompt }];
+    const asked = [...history, { role: "user", content: prompt }];
+    const messages = opts.resumeFrom ? resumeMessages(history, prompt, opts.resumeFrom, model) : opts.noThink ? thinkingOff(asked, model) : asked;
     const r: ChatRequest = { model, messages };
     const mt = Number(maxTokens);
     // Resuming gets room for the answer: a limit too small for it is left out, so the model's default applies.
