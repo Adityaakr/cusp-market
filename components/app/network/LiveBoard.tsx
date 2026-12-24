@@ -117,7 +117,9 @@ export function LiveBoard({ limit = 8 }: { limit?: number }) {
                         <span className={ui.muted}>not measured yet</span>
                       ) : (
                         <span className={styles.lane} aria-label={`${Math.round(t)} ms`}>
-                          <span className={cx(styles.streak, lead && styles.streakLead)} style={{ width: `${(t / scale) * 100}%` }} />
+                          <span className={styles.track}>
+                            <span className={cx(styles.streak, lead && styles.streakLead)} style={{ width: `${Math.min(1, Math.max(0, t / (scale || 1))) * 100}%` }} />
+                          </span>
                           <span className={styles.time}>
                             {Math.round(t)} ms
                             {fastest != null && t > fastest ? <span className={styles.gap}> +{Math.round(t - fastest)}</span> : null}
