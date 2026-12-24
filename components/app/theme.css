@@ -1,19 +1,43 @@
 /*
- * App themes. Light is the CUSP palette as the site uses it. Dark is the same palette inverted: black surfaces from
+ * App design layer and themes, scoped to html[data-app-theme] so it applies only while the app is mounted.
+ * The look (inbox 013): square corners, flat surfaces ruled by 1px lines, heavy uppercase titles, figures in mono,
+ * colour used as solid blocks (CUSP's deep brand green and its signal mint), no glows.
+ * Themes: Light is the CUSP palette as the site uses it. Dark is the same palette inverted: black surfaces from
  * --color-black, ink from --color-main-grey, status hues from the template accents lifted for dark. The theme is set
  * as data-app-theme on <html> (see ThemeController), so portals such as toasts and the wallet modal follow it.
- * Also: the app's premium layer, a type scale step up and a faint accent glow behind the content.
  */
-:root {
+html[data-app-theme] {
+  /* Shape: square, like printed matter. Round only where a thing is round (dots, avatars). */
+  --radius-xs: 0px;
+  --radius-sm: 0px;
+  --radius-md: 0px;
+  --radius-lg: 0px;
+  --radius-xl: 0px;
+  --r-card: 0px;
+  --r-control: 0px;
+  --r-tag: 0px;
+
+  /* Colour blocks: CUSP's brand green as the accent field, the template green lifted to a signal mint on it. */
+  --brand: #002816;
+  --brand-ink: oklch(0.9 0.16 150);
+  --signal: oklch(0.86 0.17 150);
+  --signal-ink: #002816;
+
+  /* Flat depth: a 1px rule is the edge; only popovers float. */
+  --elev-1: 0 0 0 1px var(--line-strong);
+  --elev-1-hover: 0 0 0 1px var(--ring-hover);
+
+  /* Type: display titles uppercase and heavy; figures in mono. */
+  --fs-app-title: 44px;
+  --fs-app-figure: 30px;
+  --display-weight: 700;
+  --display-tracking: -0.01em;
+
   --app-glass: rgb(249 249 249 / 0.82);
   --hover-fill: rgb(0 0 0 / 0.04);
   --ring-hover: rgb(0 0 0 / 0.24);
   --focus-halo: rgb(0 0 0 / 0.06);
   --app-logo: #002816;
-  --glow-a: color-mix(in oklch, var(--color-violet) 22%, transparent);
-  --glow-b: color-mix(in oklch, var(--color-green) 18%, transparent);
-  --glow-c: color-mix(in oklch, var(--color-blue) 26%, transparent);
-  --fs-app-title: 36px;
 }
 
 html[data-app-theme="dark"] {
@@ -39,14 +63,6 @@ html[data-app-theme="dark"] {
   --ink-3: rgb(133 133 133);
   --ink-disabled: rgb(88 88 88);
 
-  --elev-1:
-    0 0 0 1px rgb(255 255 255 / 0.07),
-    inset 0 1px 0 rgb(255 255 255 / 0.04),
-    0 8px 24px -12px rgb(0 0 0 / 0.6);
-  --elev-1-hover:
-    0 0 0 1px rgb(255 255 255 / 0.12),
-    inset 0 1px 0 rgb(255 255 255 / 0.06),
-    0 12px 32px -12px rgb(0 0 0 / 0.7);
   --elev-pop:
     0 0 0 1px rgb(255 255 255 / 0.1),
     0 16px 48px -12px rgb(0 0 0 / 0.8);
@@ -69,9 +85,8 @@ html[data-app-theme="dark"] {
   --ring-hover: rgb(255 255 255 / 0.28);
   --focus-halo: rgb(255 255 255 / 0.1);
   --app-logo: rgb(244 244 244);
-  --glow-a: color-mix(in oklch, var(--color-violet) 16%, transparent);
-  --glow-b: color-mix(in oklch, var(--color-green) 10%, transparent);
-  --glow-c: color-mix(in oklch, var(--color-blue) 12%, transparent);
+  --brand: oklch(0.86 0.17 150);
+  --brand-ink: #002816;
 }
 
 html[data-app-theme] body {
@@ -82,4 +97,11 @@ html[data-app-theme] body {
 /* Smooth theme switch, without animating every transition-less element on load. */
 html[data-app-theme-switching] * {
   transition: background-color 200ms ease, color 200ms ease, box-shadow 200ms ease !important;
+}
+
+@media (max-width: 809.98px) {
+  html[data-app-theme] {
+    --fs-app-title: 30px;
+    --fs-app-figure: 24px;
+  }
 }

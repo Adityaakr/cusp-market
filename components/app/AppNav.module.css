@@ -65,7 +65,7 @@
   flex-direction: column;
   gap: 1px;
   padding: 7px 10px;
-  border-radius: 8px;
+  border-radius: var(--r-control);
   color: var(--ink-2);
   transition: background-color var(--dur-hover) ease, color var(--dur-hover) ease;
 }
@@ -337,7 +337,7 @@
   height: 36px;
   padding: 0 6px 0 12px;
   border: 0;
-  border-radius: 8px;
+  border-radius: var(--r-control);
   background: var(--surface);
   box-shadow: 0 0 0 1px var(--line-strong);
   color: var(--ink-3);
@@ -384,7 +384,7 @@
   width: 36px;
   height: 36px;
   border: 0;
-  border-radius: 8px;
+  border-radius: var(--r-control);
   background: transparent;
   box-shadow: 0 0 0 1px var(--line-strong);
   color: var(--ink-2);
@@ -401,4 +401,120 @@
 .brand svg,
 .topBrand svg {
   color: var(--app-logo);
+}
+
+/* ---------- design layer (inbox 013): ruled cells, a brand block, flat surfaces ---------- */
+.sidebar {
+  padding-top: 0;
+  background: var(--surface);
+  border-right-color: var(--line-strong);
+}
+
+/* The logo sits in a solid brand block as tall as the top bar, across the sidebar. */
+.brand {
+  height: var(--app-topbar);
+  margin: 0 -14px;
+  padding: 0 22px;
+  background: var(--brand);
+  color: var(--brand-ink);
+}
+
+.brand svg {
+  color: var(--brand-ink);
+}
+
+.brand .appTag {
+  background: transparent;
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--brand-ink) 40%, transparent);
+  color: var(--brand-ink);
+}
+
+.groupLabel {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.linkActive {
+  background: var(--surface-sunken);
+  box-shadow: inset 2px 0 0 var(--ink);
+}
+
+.topbar {
+  background: var(--surface);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  border-bottom-color: var(--line-strong);
+}
+
+.topInner {
+  max-width: none;
+  padding-right: 0;
+}
+
+/* Right side: each control is a full-height cell divided by 1px rules. */
+.right {
+  align-self: stretch;
+  gap: 0;
+}
+
+.right > * {
+  align-self: stretch;
+}
+
+.command,
+.themeToggle {
+  height: auto;
+  border-radius: 0;
+  box-shadow: none;
+  border-left: 1px solid var(--line-strong);
+}
+
+.command {
+  padding: 0 16px;
+}
+
+.themeToggle {
+  width: var(--app-topbar);
+}
+
+.command:hover,
+.themeToggle:hover {
+  background: var(--hover-fill);
+}
+
+@media (max-width: 1199.98px) {
+  .brand {
+    margin: 0;
+  }
+
+  .topInner {
+    padding-right: var(--gutter);
+  }
+
+  .right {
+    gap: 8px;
+    align-self: center;
+  }
+
+  .right > * {
+    align-self: center;
+  }
+
+  .command,
+  .themeToggle {
+    height: 36px;
+    border: 0;
+    box-shadow: 0 0 0 1px var(--line-strong);
+  }
+
+  .themeToggle {
+    width: 36px;
+  }
+}
+
+/* Wordmark colour is inline (site component); in the brand block it takes the block's ink. */
+.brand .logo > span {
+  color: var(--brand-ink) !important;
 }

@@ -66,7 +66,7 @@
 .split {
   display: flex;
   height: 8px;
-  border-radius: 4px;
+  border-radius: var(--r-tag);
   overflow: hidden;
   background: var(--color-main-grey);
   min-width: 90px;
@@ -96,7 +96,7 @@
   display: inline-block;
   width: 8px;
   height: 8px;
-  border-radius: 2px;
+  border-radius: var(--r-tag);
   margin-right: 6px;
   vertical-align: 0;
 }

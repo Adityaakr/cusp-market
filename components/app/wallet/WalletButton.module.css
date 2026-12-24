@@ -15,7 +15,7 @@
   height: 38px;
   padding: 0 14px;
   border: 0;
-  border-radius: 8px;
+  border-radius: var(--r-control);
   background: var(--color-black);
   color: var(--color-white);
   font-size: 14px;
@@ -72,7 +72,7 @@
   height: 38px;
   padding: 0 12px 0 5px;
   border: 0;
-  border-radius: 8px;
+  border-radius: var(--r-control);
   background: var(--color-white);
   box-shadow: 0 0 0 1px var(--line-strong);
   cursor: pointer;
@@ -91,12 +91,12 @@
   justify-content: center;
   width: 28px;
   height: 28px;
-  border-radius: 6px;
+  border-radius: var(--r-control);
   background: var(--color-bg-alt);
 }
 
 .avatar img {
-  border-radius: 4px;
+  border-radius: var(--r-tag);
 }
 
 .connectedText {
@@ -128,7 +128,7 @@
   width: 280px;
   padding: 6px;
   background: var(--color-white);
-  border-radius: 12px;
+  border-radius: var(--r-card);
   box-shadow: var(--elev-pop);
   transform-origin: top right;
 }
@@ -238,7 +238,7 @@
 }
 
 .walletIcon {
-  border-radius: 6px;
+  border-radius: var(--r-control);
 }
 
 .walletName {
@@ -346,4 +346,31 @@
   flex: 1;
   height: 1px;
   background: var(--color-border);
+}
+
+/* Design layer: on desktop the wallet control is the top bar's last cell; Connect wallet is the accent block. */
+@media (min-width: 1200px) {
+  .wrap {
+    display: flex;
+    align-self: stretch;
+  }
+
+  .connect,
+  .connected {
+    height: auto;
+    min-width: 160px;
+    padding: 0 24px;
+    border-radius: 0;
+    box-shadow: none;
+    border-left: 1px solid var(--line-strong);
+  }
+
+  .connect {
+    background: var(--signal);
+    color: var(--signal-ink);
+  }
+
+  .connect:hover {
+    background: color-mix(in oklch, var(--signal) 88%, black);
+  }
 }
