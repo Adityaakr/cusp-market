@@ -15,6 +15,8 @@ cusp-node settle   settle and distribute the latest leg-2 vouchers on devnet
 cusp-node withdraw send the test USDC from the provider authority to your own wallet
 cusp-node checks   admission and canary results from the verifier, with what to fix
 cusp-node login    use an existing Solana wallet as the provider authority
+cusp-node plan     the memory math for this machine and the engine launch line, efficiency features on
+cusp-node bench    concurrency ramp: advertised capacity from measured throughput and gaps; --spec for speculation
 ```
 
 ## Quick start
@@ -122,6 +124,67 @@ node relays the engine's chunks byte for byte. If the engine answers 404 for a m
   - `/health`, `/status`;
   - `/v1/models`;
   - `/.well-known/cusp-node.json`.
+
+## Fast and cheap serving: `plan`, `bench`, replicas, metrics
+
+**`cusp-node plan` shows the memory math.** It covers every catalogue build whose architecture it knows. It picks
+the largest model that fits at least two streams, then the best quantization tier. It prints the launch command for
+your engine.
+
+```
+→ qwen/qwen3-8b Q4_K_M (Qwen/Qwen3-8B-GGUF Qwen3-8B-Q4_K_M.gguf): 8 streams
+    weights      8.19B parameters × 4.85 bits (Q4_K_M) / 8 = 4.97 GB
+    KV / token   2 × 36 layers × 8 KV heads × 128 dims × 2 B (bf16) = 147,456 B
+    memory       24.0 GB unified memory × 0.7 usable = 16.8 GB
+    KV budget    16.8 GB − weights 4.97 GB − runtime 1.00 GB = 10.8 GB, 10 % kept free → 9.75 GB
+    fits         66,130 tokens of KV → 8 streams × 8,192 context (1.21 GB each)
+```
+
+The launch line turns on whatever the engine supports:
+
+- continuous batching;
+- chunked prefill;
+- prefix caching (PagedAttention, RadixAttention, llama.cpp slot caches with `--cache-reuse`);
+- FlashAttention.
+
+It also enables the tool-call and reasoning parsers for the model family.
+
+To plan a machine you are about to rent, pass `--gpu "RTX 4090:24"` (repeatable), `--ram`, `--unified` or
+`--nvlink`. `init` prints the same math for the models it maps. On vLLM or SGLang, which do not report slots, the
+math sets the capacity.
+
+**Multi-GPU machines.** If the model fits on one GPU, `plan` launches one engine per GPU, and
+`init --engine-url A --engine-url B …` serves them as one node. Each request goes to the replica with the fewest in
+flight. If a replica dies, the node routes around it and advertises proportionally less capacity.
+
+Tensor parallelism is used only when the model does not fit on one GPU, and the plan warns when the GPUs are linked
+over PCIe. Mixture-of-experts models add expert parallelism.
+
+**`cusp-node bench` runs a concurrency ramp against the engine.** It runs 1, 2, 4, 8 … streams and records output
+tokens per second, TTFT p95 and the worst per-request p95 gap at each step. It stops at:
+
+- the first step that breaks the SLO (defaults: TTFT p95 ≤ 2 s, gap p95 ≤ 150 ms);
+- an error;
+- a step where throughput stops growing.
+
+The last step inside the SLO is the capacity. `--apply` writes it, and `init --bench` runs the ramp during setup.
+
+`bench --spec <url>` compares a speculative-decoding engine with the plain one, one request at a time, on final
+tokens per second including the draft's time. It recommends speculation only at +10 % or more. `plan` prints the
+speculative variant of the launch line, and the break-even acceptance rate comes from (1 − α^(k+1)) / ((1 − α)(k·c + 1)).
+
+**Every request is measured:**
+
+- TTFT;
+- mean, p95 and maximum inter-chunk gap;
+- decode tokens per second;
+- prompt tokens split into prefix-cache hits and prefill.
+
+TTFT and cache hits are in the signed receipt. The other numbers ride on the `done` frame as an unsigned `metrics`
+object, for routing. A rolling window over the last 500 requests gives TTFT p50/p95, gap p95, decode speed, the
+cache-hit ratio and goodput: the share of all requests, failed ones included, that succeeded within the SLO.
+
+`status` shows the window. `http://127.0.0.1:7470/metrics` serves it, with the counters, as Prometheus text.
 
 ## Stopping: graceful drain
 

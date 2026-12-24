@@ -51,6 +51,8 @@ test("init writes keys and a config mapped to the gateway catalogue", async () =
   assert.match(r.stdout, /engine\s+llama\.cpp b0000-fake/);
   assert.match(r.stdout, /qwen3-8b → qwen\/qwen3-8b int4/);
   assert.match(r.stdout, /capacity\s+3 at once \(llama\.cpp reports 3 parallel slots\)/);
+  assert.match(r.stdout, /memory\s+qwen\/qwen3-8b \(Q4_K_M\)/);
+  assert.match(r.stdout, /KV \/ token\s+2 × 36 layers × 8 KV heads × 128 dims × 2 B/);
   const cfg = JSON.parse(readFileSync(join(home, "config.json"), "utf8")) as NodeConfig;
   assert.equal(cfg.models[0]!.manifestRoot, QWEN8B_Q4);
   assert.equal(cfg.models[0]!.engineModel, "qwen3-8b");
@@ -170,4 +172,41 @@ test("init --expect configures a node before its engine is up, from the pinned c
   assert.equal(existsSync(join(dir, "authority.json")), false, "the wallet key never reaches a rented machine");
   const other = await run(["init", "--home", mkdtempSync(join(tmpdir(), "cusp-node-expect-")), "--api", gw.url, "--engine", "vllm", "--engine-url", down, "--expect", "someone/other-model"]);
   assert.equal(other.status, 1);
+});
+
+test("plan shows the memory math and an engine launch line with the efficiency features on", async () => {
+  const { CATALOGUE } = await import("./fixtures/catalogue");
+  const { writeFileSync } = await import("node:fs");
+  const file = join(mkdtempSync(join(tmpdir(), "cusp-node-cat-")), "catalogue.json");
+  writeFileSync(file, JSON.stringify(CATALOGUE));
+  const r = await cli("plan", "--catalogue", file, "--engine", "llama.cpp", "--unified", "--ram", "24");
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stdout, /→ qwen\/qwen3-8b Q4_K_M/);
+  assert.match(r.stdout, /KV budget/);
+  assert.match(r.stdout, /llama-server -hf Qwen\/Qwen3-8B-GGUF:Q4_K_M .*--flash-attn on/);
+  assert.match(r.stdout, /features\s+continuous batching on, chunked prefill no, prefix caching on, FlashAttention on/);
+  const j = JSON.parse((await cli("plan", "--catalogue", file, "--engine", "vllm", "--gpu", "RTX 4090:24", "--json")).stdout) as { best: { model: string; manifest: { file: string | null } } | null; preset: { commands: string[] } | null };
+  assert.equal(j.best?.manifest.file ?? null, null, "vLLM plans use safetensors builds");
+  assert.match(j.preset!.commands[0]!, /--enable-prefix-caching/);
+});
+
+test("bench --apply sets capacity from the ramp", async () => {
+  const r = await cli("bench", "--max", "2", "--max-tokens", "8", "--apply");
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stdout, /^\s+1 streams:/m);
+  assert.match(r.stdout, /^capacity\s+\d+ \(/m);
+  const cfg = JSON.parse(readFileSync(join(home, "config.json"), "utf8")) as NodeConfig;
+  assert.ok(cfg.capacity >= 1 && cfg.capacity <= 2);
+});
+
+test("plan for four PCIe GPUs: replicas, one engine per GPU", async () => {
+  const { CATALOGUE } = await import("./fixtures/catalogue");
+  const { writeFileSync } = await import("node:fs");
+  const file = join(mkdtempSync(join(tmpdir(), "cusp-node-cat-")), "catalogue.json");
+  writeFileSync(file, JSON.stringify(CATALOGUE));
+  const r = await cli("plan", "--catalogue", file, "--engine", "vllm", "--gpu", "A100:80", "--gpu", "A100:80", "--gpu", "A100:80", "--gpu", "A100:80");
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stdout, /launch \(4 replicas\)/);
+  assert.match(r.stdout, /CUDA_VISIBLE_DEVICES=3 vllm serve/);
+  assert.match(r.stdout, /then\s+cusp-node init --engine-url http:\/\/127\.0\.0\.1:8000 .*--engine-url http:\/\/127\.0\.0\.1:8003/);
 });

@@ -12,16 +12,17 @@
  * `main(argv)` resolves with an exit code and never calls process.exit, so the installer's single-file binary
  * (node/install/src/entry.ts) can wrap it.
  */
-import { existsSync, readFileSync, realpathSync } from "node:fs";
+import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
 import { parseArgs, type Args } from "./args";
 import { estimateCapacity } from "./capacity";
-import { fetchCatalogue, matchModels, verifyWeights, type CatalogueModel } from "./catalog";
-import { readConfig, writeConfig, type NodeConfig } from "./config";
+import { fetchCatalogue, ggufLabel, matchModels, verifyWeights, type CatalogueModel } from "./catalog";
+import { readConfig, writeConfig, type NodeConfig, type ServedModel } from "./config";
 import { probeEngine } from "./engines/adapters";
 import { DEFAULT_ENGINE_URLS, ENGINE_KINDS, type EngineKind, type EngineProbe } from "./engines/types";
-import { detectHardware } from "./hardware";
+import { detectHardware, gpuClassOf, type Hardware } from "./hardware";
+import { KNOWN_ARCH, planModel, type Plan } from "./sizing";
 import { nodeHome, type NodeHome } from "./home";
 import { loadOrCreateKey, readKeyFile } from "./keys";
 import { runNode } from "./runner";
@@ -45,6 +46,10 @@ Commands
   withdraw    Send test USDC from the provider authority to another wallet (--to PUBKEY [--amount 1.5])
   checks      Admission and canary results from the verifier, with what to fix
   login       Use an existing Solana wallet as the provider authority (--keypair PATH, or --pubkey PUBKEY)
+  plan        The memory math for this machine: which model and quantization fit, how many streams, and the
+              engine launch command with batching, chunked prefill, prefix caching and FlashAttention on
+  bench       Concurrency ramp against the engine: sets advertised capacity from measured throughput and gaps
+              (--apply writes it); --spec URL compares a speculative-decoding engine with the plain one
   version     Print the version
 
 Common options
@@ -53,7 +58,8 @@ Common options
   --json              Machine-readable output (status, earnings, settle, withdraw, checks)
 
 init options
-  --engine-url URL    Engine base URL (default: probe Ollama :11434, llama.cpp :8080, vLLM :8000, SGLang :30000, LM Studio :1234)
+  --engine-url URL    Engine base URL (default: probe Ollama :11434, llama.cpp :8080, vLLM :8000, SGLang :30000, LM Studio :1234);
+                      repeat it for replicas of the same engine (one per GPU): requests go to the least busy one
   --engine KIND|URL   ${ENGINE_KINDS.join(" | ")}, or the engine URL
   --provider PUBKEY   Provider authority (your wallet); default: generate authority.json in the node directory
   --authority PATH    Use this Solana keypair file as the provider authority
@@ -65,6 +71,15 @@ init options
   --verify-weights    Hash each local weights file and check it against the pinned manifest
   --catalogue FILE    Read the model catalogue from a file instead of <api>/v1/models
   --force             Overwrite an existing config (keys are always kept)
+  --context N         Context per stream for the memory math (default 8192)
+  --bench             Run the concurrency ramp and set capacity from it
+
+plan and bench options
+  --engine KIND       plan: engine to launch (default: the configured one, else vllm with a GPU, llama.cpp without)
+  --model ID          plan: one catalogue model; --quant LABEL: one build; --all: show every plan's math
+  --gpu NAME:GB       plan for another machine (repeatable), with --ram GB, --unified (Apple) and --nvlink
+  --slo-ttft MS       TTFT p95 limit (default 2000); --slo-gap MS: worst p95 inter-chunk gap limit (default 150)
+  --max N             bench: most streams to try; --apply: write the measured capacity to the config
 
 start options
   --drain-timeout S   On SIGINT/SIGTERM, stop taking requests and wait this long for in-flight ones (default 30);
@@ -110,6 +125,19 @@ async function detectEngine(args: Args): Promise<EngineProbe> {
   throw new Error("no local engine found. Start one (for example `ollama serve`, or `llama-server -m model.gguf --jinja`), or pass --engine-url");
 }
 
+/** The memory plan for a served model, when its architecture is known. */
+function planFor(m: Pick<ServedModel, "id" | "quantization" | "file" | "kvCacheDtype" | "contextLength">, hw: Hardware, o: { weightsPath?: string | null; context?: number } = {}): Plan | null {
+  const arch = KNOWN_ARCH[m.id];
+  if (!arch) return null;
+  let weightsBytes: number | null = null;
+  try {
+    if (o.weightsPath && existsSync(o.weightsPath)) weightsBytes = statSync(o.weightsPath).size;
+  } catch {
+    /* unreadable: plan from the parameter count */
+  }
+  return planModel({ model: m.id, arch: { ...arch, maxContext: m.contextLength || arch.maxContext }, quantization: ggufLabel(m.file) ?? m.quantization, weightsBytes, hw, kvDtype: m.kvCacheDtype, context: o.context });
+}
+
 async function cmdInit(args: Args, home: NodeHome): Promise<void> {
   if (existsSync(home.config) && !args.has("force")) throw new Error(`${home.config} exists; pass --force to redo it (keys are kept)`);
   const api = (args.get("api") ?? DEFAULT_API).replace(/\/+$/, "");
@@ -134,6 +162,15 @@ async function cmdInit(args: Args, home: NodeHome): Promise<void> {
 
   const probe = await detectEngine(args);
   say(`engine       ${probe.kind} ${probe.version ?? ""} at ${probe.url}, ${probe.models.length} model(s)`);
+  // More --engine-url flags: replicas of the same engine (one per GPU), served as one node.
+  const replicaProbes = [probe];
+  for (const u of args.all("engine-url").slice(1)) {
+    const p = await probeEngine(u, probe.kind);
+    if (!p) throw new Error(`no ${probe.kind} engine answers at ${u}`);
+    if (p.kind !== probe.kind) throw new Error(`${u} runs ${p.kind}, but ${probe.url} runs ${probe.kind}; replicas must be the same engine`);
+    replicaProbes.push(p);
+    say(`replica      ${p.kind} ${p.version ?? ""} at ${p.url}`);
+  }
 
   let catalogue: CatalogueModel[];
   const file = args.get("catalogue");
@@ -149,6 +186,10 @@ async function cmdInit(args: Args, home: NodeHome): Promise<void> {
   for (const r of matches) say(`  ${r.model ? "✓" : "·"} ${r.engineModel}${r.model ? ` → ${r.model.id} ${r.model.quantization} (manifest ${r.model.manifestRoot.slice(0, 12)}…)` : ""}: ${r.reason}`);
   const models = matches.flatMap((r) => (r.model ? [r.model] : []));
   if (!models.length) throw new Error("no local model maps to a CUSP model; see the lines above, then use --map");
+  for (const p of replicaProbes.slice(1)) {
+    const missing = models.filter((m) => !p.models.some((x) => x.name === m.engineModel));
+    if (missing.length) throw new Error(`replica ${p.url} does not serve ${missing.map((m) => m.engineModel).join(", ")}; every replica must serve the same models`);
+  }
 
   if (args.has("verify-weights")) {
     for (const m of models) {
@@ -165,9 +206,34 @@ async function cmdInit(args: Args, home: NodeHome): Promise<void> {
     }
   }
 
-  const est = estimateCapacity(probe, hw);
-  const capacity = args.num("capacity") ?? est.capacity;
-  say(`capacity     ${capacity} at once (${args.has("capacity") ? "set by --capacity" : est.why})`);
+  const ests = replicaProbes.map((p) => estimateCapacity(p, hw));
+  const est = { capacity: ests.reduce((a, e) => a + e.capacity, 0), why: ests.length > 1 ? `${ests.length} replicas: ${ests.map((e) => e.capacity).join(" + ")} (${ests[0]!.why})` : ests[0]!.why };
+  let capacity = args.num("capacity") ?? est.capacity;
+  let why = args.has("capacity") ? "set by --capacity" : est.why;
+  // The memory math, shown for each model whose architecture is known.
+  const plans = models.map((m) => planFor(m, hw, { weightsPath: probe.models.find((x) => x.name === m.engineModel)?.path, context: args.num("context") })).filter((p): p is Plan => !!p);
+  for (const p of plans) {
+    say(`memory       ${p.model} (${p.quantization})`);
+    for (const l of p.lines) say(`  ${l}`);
+  }
+  const fitStreams = plans.length ? Math.min(...plans.map((p) => p.streams)) : null;
+  if (!args.has("capacity") && fitStreams !== null) {
+    if (!probe.slots && (probe.kind === "vllm" || probe.kind === "sglang")) {
+      capacity = Math.max(1, fitStreams) * replicaProbes.length;
+      why = `memory fits ${fitStreams} streams at ${plans[0]!.contextPerStream} context${replicaProbes.length > 1 ? ` per replica, × ${replicaProbes.length}` : ""}`;
+    } else if (fitStreams >= 1 && fitStreams * replicaProbes.length < capacity) {
+      say(`  note: ${capacity} at once may run out of KV memory: the math fits ${fitStreams} at ${plans[0]!.contextPerStream} context`);
+    }
+  }
+  if (args.has("bench") && !args.has("capacity")) {
+    const { concurrencyRamp } = await import("./bench");
+    const m = models[0]!;
+    say(`bench        concurrency ramp on ${m.engineModel} (SLO: TTFT p95 ≤ ${args.num("slo-ttft") ?? 2000} ms, gap p95 ≤ ${args.num("slo-gap") ?? 150} ms)`);
+    const r = await concurrencyRamp({ url: probe.url, kind: probe.kind, engineModel: m.engineModel }, { max: args.num("max") ?? Math.max(capacity, fitStreams ?? 1, 1) * 2, slo: { ttftMs: args.num("slo-ttft") ?? 2000, gapP95Ms: args.num("slo-gap") ?? 150 }, onStep: (s) => say(`  ${fmtStep(s)}`) });
+    capacity = r.capacity;
+    why = `ramp test: ${r.stoppedBecause}`;
+  }
+  say(`capacity     ${capacity} at once (${why})`);
 
   const cfg: NodeConfig = {
     v: 1,
@@ -175,7 +241,7 @@ async function cmdInit(args: Args, home: NodeHome): Promise<void> {
     provider,
     authorityKeyPath,
     receiptKeyPath: home.receiptKey,
-    engine: { kind: probe.kind, url: probe.url, version: probe.version },
+    engine: { kind: probe.kind, url: probe.url, version: probe.version, ...(replicaProbes.length > 1 ? { replicas: replicaProbes.map((p) => p.url) } : {}) },
     gpuClass: hw.gpuClass,
     capacity,
     models,
@@ -248,11 +314,13 @@ async function cmdStatus(args: Args, home: NodeHome): Promise<void> {
   if (s?.link.lastClose && s.link.phase !== "connected") say(`last close   ${s.link.lastClose.code} ${s.link.lastClose.reason}`);
   say(`provider     ${cfg.provider}`);
   say(`receipt key  ${s?.signer ?? readKeyFile(cfg.receiptKeyPath).publicKey}`);
-  say(`engine       ${cfg.engine.kind} ${cfg.engine.version ?? ""} at ${cfg.engine.url}`);
+  say(`engine       ${cfg.engine.kind} ${cfg.engine.version ?? ""} at ${(cfg.engine.replicas ?? [cfg.engine.url]).join(", ")}`);
   for (const m of cfg.models) say(`  model      ${m.id} ${m.quantization} ← ${m.engineModel} (manifest ${m.manifestRoot.slice(0, 12)}…${m.weightsChecked ? ", weights checked" : ""})`);
   if (s) {
     say(`in flight    ${running ? s.inflight : 0} of ${s.capacity}`);
     say(`today        ${s.today.requests} served, ${s.today.failed} failed, ${s.today.promptTokens + s.today.completionTokens} tokens, earned ${fmtUsdc(s.today.earnedMicro)} test USDC`);
+    const w = s.window;
+    if (w && w.n) say(`serving      last ${w.n}: TTFT p50 ${w.ttftP50Ms ?? "?"} ms / p95 ${w.ttftP95Ms ?? "?"} ms, gap p95 ${w.gapP95Ms ?? "?"} ms, decode ${w.decodeTpsP50 ?? "?"} tok/s, cache hits ${w.cacheHitRatio === null ? "?" : `${Math.round(w.cacheHitRatio * 100)} %`}, goodput ${w.goodput === null ? "?" : `${Math.round(w.goodput * 100)} %`}`);
     for (const a of s.admission ?? []) say(`admission    ${a.model}: ${a.passed ? "passed" : `FAILED ${a.failed.join(", ")}`} (${new Date(a.at).toISOString()})${a.passed ? "" : "; see cusp-node checks"}`);
     say(`all time     ${s.total.requests} served, earned ${fmtUsdc(s.total.earnedMicro)} test USDC (${fmtUsdc(s.total.unsettledMicro)} not yet settled)`);
   }
@@ -296,6 +364,93 @@ async function cmdSettle(args: Args, home: NodeHome): Promise<void> {
     if (r.skipped) say(`  ${r.channel}: ${r.skipped}`);
     else say(`  ${r.channel}: settled ${fmtUsdc(r.settledBeforeMicro)} → ${fmtUsdc(r.settledAfterMicro)} test USDC, tx ${r.signature}`);
   }
+}
+
+function fmtStep(s: import("./bench").StepResult): string {
+  return `${String(s.concurrency).padStart(3)} streams: ${String(s.tokensPerSec).padStart(7)} tok/s, TTFT p95 ${s.ttftP95Ms === null ? "?" : Math.round(s.ttftP95Ms)} ms, worst gap p95 ${s.gapP95Ms === null ? "?" : Math.round(s.gapP95Ms)} ms${s.errors ? `, ${s.errors} errors` : ""}${s.withinSlo ? "" : `  ✗ ${s.why}`}`;
+}
+
+/** This machine, or one described with --gpu NAME:GB (repeatable), --ram GB, --unified and --nvlink, to plan a rental. */
+function hardwareFor(args: Args): Hardware {
+  const gpuArgs = args.all("gpu");
+  if (!gpuArgs.length && !args.get("ram") && !args.has("unified")) return detectHardware();
+  const gpus = gpuArgs.map((g) => {
+    const i = g.lastIndexOf(":");
+    const vramGb = Number(g.slice(i + 1));
+    if (i <= 0 || !Number.isFinite(vramGb) || vramGb <= 0) throw new Error(`--gpu ${g}: expected NAME:GB, e.g. "RTX 4090:24"`);
+    return { name: g.slice(0, i), vramGb };
+  });
+  const ramGb = args.num("ram") ?? Math.max(16, gpus.reduce((a, g) => a + g.vramGb, 0) * 2);
+  const unifiedMemory = args.has("unified");
+  const cpu = unifiedMemory ? "Apple (described)" : "described machine";
+  const h = { platform: process.platform, cpu, ramGb, gpus, unifiedMemory };
+  return { ...h, gpuClass: gpuClassOf(h), interconnect: gpus.length > 1 ? (args.has("nvlink") ? "nvlink" : "pcie") : null };
+}
+
+async function cmdPlan(args: Args, home: NodeHome): Promise<void> {
+  const hw = hardwareFor(args);
+  const { enginePreset } = await import("./presets");
+  const { recommend } = await import("./sizing");
+  const cfg = existsSync(home.config) ? readConfig(home.config) : null;
+  const engine = (args.get("engine") ?? cfg?.engine.kind ?? (hw.gpus.length ? "vllm" : "llama.cpp")) as EngineKind;
+  if (!ENGINE_KINDS.includes(engine)) throw new Error(`--engine must be one of ${ENGINE_KINDS.join(", ")}`);
+  const catalogue: CatalogueModel[] = args.get("catalogue") ? (JSON.parse(readFileSync(args.get("catalogue")!, "utf8")) as CatalogueModel[]) : await fetchCatalogue((args.get("api") ?? cfg?.api ?? DEFAULT_API).replace(/\/+$/, ""));
+  const want = args.get("model");
+  const cands = catalogue
+    .filter((m) => KNOWN_ARCH[m.id] && (!want || m.id === want))
+    .flatMap((m) =>
+      m.manifests
+        .filter((x) => !args.get("quant") || (ggufLabel(x.file) ?? x.quantization).toLowerCase() === args.get("quant")!.toLowerCase())
+        .filter((x) => (engine === "vllm" || engine === "sglang" ? !x.file : engine === "llama.cpp" || engine === "ollama" ? !!x.file : true))
+        .map((x) => ({ model: m.id, manifest: x, arch: { ...KNOWN_ARCH[m.id]!, maxContext: m.contextLength || KNOWN_ARCH[m.id]!.maxContext } })),
+    );
+  if (!cands.length) throw new Error(`no catalogue build with a known architecture matches${want ? ` ${want}` : ""} for ${engine}`);
+  const inputs = cands.map((c) => ({ model: c.model, arch: c.arch, quantization: ggufLabel(c.manifest.file) ?? c.manifest.quantization, hw, context: args.num("context") }));
+  const { best, plans } = recommend(inputs, args.num("min-streams") ?? 2);
+  const pick = best ? cands[plans.indexOf(best)]! : null;
+  const preset = best && pick ? enginePreset({ engine, model: pick.model, repo: pick.manifest.repo, commit: pick.manifest.commit, file: pick.manifest.file, servedName: pick.model.split("/")[1]!, plan: best, hw, experts: pick.arch.experts }) : null;
+  if (args.has("json")) return say(JSON.stringify({ hardware: hw, engine, plans: plans.map((p, k) => ({ ...p, manifest: cands[k]!.manifest })), best: best ? { ...best, manifest: pick!.manifest } : null, preset }, null, 2));
+  say(`machine      ${hw.cpu}, ${Math.round(hw.ramGb)} GB RAM${hw.gpus.length ? `, ${hw.gpus.map((g) => `${g.name} ${Math.round(g.vramGb)} GB`).join(", ")}${hw.interconnect ? ` (${hw.interconnect})` : ""}` : ""}`);
+  say(`engine       ${engine}\n`);
+  for (const [k, p] of plans.entries()) {
+    say(`${p === best ? "→" : " "} ${p.model} ${p.quantization} (${cands[k]!.manifest.repo}${cands[k]!.manifest.file ? ` ${cands[k]!.manifest.file}` : ""}): ${p.fits ? `${p.streams} streams` : "does not fit"}`);
+    if (p === best || args.has("all")) for (const l of p.lines) say(`    ${l}`);
+  }
+  if (!preset) return say("\nnothing fits this machine; try a smaller model or quantization");
+  say(`\nlaunch (${preset.replicas} replica${preset.replicas > 1 ? "s" : ""}${preset.tensorParallel > 1 ? `, tensor parallel ${preset.tensorParallel}` : ""}${preset.expertParallel ? ", expert parallel" : ""}):`);
+  for (const c of preset.commands) say(`  ${c}`);
+  const f = preset.features;
+  say(`features     continuous batching ${f.continuousBatching ? "on" : "no"}, chunked prefill ${f.chunkedPrefill ? "on" : "no"}, prefix caching ${f.prefixCaching ? "on" : "no"}, FlashAttention ${f.flashAttention ? "on" : "no"}`);
+  for (const n of preset.notes) say(`note         ${n}`);
+  if (preset.speculative) say(`speculative  measure first: cusp-node bench --spec <url of an engine started with the speculative flags>`);
+  say(`then         cusp-node init${preset.urls.length > 1 ? preset.urls.map((u) => ` --engine-url ${u}`).join("") : ` --engine-url ${preset.urls[0]}`}`);
+}
+
+async function cmdBench(args: Args, home: NodeHome): Promise<void> {
+  const cfg = readConfig(home.config);
+  const { concurrencyRamp, specCompare } = await import("./bench");
+  const m = cfg.models[0]!;
+  const target = { url: args.get("engine-url") ?? cfg.engine.url, kind: cfg.engine.kind as EngineKind, engineModel: m.engineModel };
+  const slo = { ttftMs: args.num("slo-ttft") ?? 2000, gapP95Ms: args.num("slo-gap") ?? 150 };
+  if (args.get("spec")) {
+    const { specBreakEven } = await import("./presets");
+    const r = await specCompare(target, { ...target, url: args.get("spec")! }, { requests: args.num("requests") ?? 8 });
+    if (args.has("json")) return say(JSON.stringify(r, null, 2));
+    say(`plain        ${r.baseline.tokensPerSec} tok/s (TTFT p50 ${r.baseline.ttftP50Ms} ms)`);
+    say(`speculative  ${r.speculative.tokensPerSec} tok/s (TTFT p50 ${r.speculative.ttftP50Ms} ms)`);
+    say(`verdict      ${r.recommend ? "turn it on" : "leave it off"}: ${r.why}`);
+    say(`break-even   with 4 draft tokens a draft costing 5 % of the target needs ${Math.round(specBreakEven(4, 0.05) * 100)} % acceptance, 20 % needs ${Math.round(specBreakEven(4, 0.2) * 100)} %`);
+    return;
+  }
+  say(`concurrency ramp on ${m.engineModel} at ${target.url} (SLO: TTFT p95 ≤ ${slo.ttftMs} ms, worst gap p95 ≤ ${slo.gapP95Ms} ms)`);
+  const r = await concurrencyRamp(target, { max: args.num("max") ?? Math.max(2, cfg.capacity * 2), slo, maxTokens: args.num("max-tokens"), onStep: (s) => !args.has("json") && say(`  ${fmtStep(s)}`) });
+  if (args.has("json")) return say(JSON.stringify(r, null, 2));
+  say(`capacity     ${r.capacity} (${r.stoppedBecause}); config says ${cfg.capacity}`);
+  if (args.has("apply") && r.capacity !== cfg.capacity) {
+    cfg.capacity = r.capacity;
+    writeConfig(home.config, cfg);
+    say(`wrote capacity ${r.capacity} to ${home.config}; restart the node to advertise it`);
+  } else if (r.capacity !== cfg.capacity) say("run with --apply to advertise it");
 }
 
 async function cmdChecks(args: Args, home: NodeHome): Promise<void> {
@@ -386,6 +541,10 @@ async function dispatch(cmd: string | undefined, args: Args, home: NodeHome): Pr
       return cmdChecks(args, home);
     case "login":
       return cmdLogin(args, home);
+    case "plan":
+      return cmdPlan(args, home);
+    case "bench":
+      return cmdBench(args, home);
     case "version":
     case "--version":
       return say(NODE_VERSION);
@@ -405,7 +564,7 @@ async function dispatch(cmd: string | undefined, args: Args, home: NodeHome): Pr
  * and maps a rejection to exit code 1).
  */
 export async function main(argv = process.argv.slice(2)): Promise<number> {
-  const args = normalize(parseArgs(argv, ["json", "force", "verify-weights", "help", "yes", "chain", "no-distribute"]));
+  const args = normalize(parseArgs(argv, ["json", "force", "verify-weights", "help", "yes", "chain", "no-distribute", "bench", "apply", "all", "unified", "nvlink"]));
   const home = nodeHome(args.get("home") || process.env.CUSP_NODE_HOME || process.env.CUSP_HOME || undefined);
   await dispatch(args._[0], args, home);
   return 0;
