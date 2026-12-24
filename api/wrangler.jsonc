@@ -42,6 +42,12 @@
     "FEE_BPS": "200",
     "DEV_SHARE_BPS": "100",
     "STARTER_CREDIT_MICRO": "2000000",
+    // The daily credit faucet (POST /v1/credits/faucet): 5 test USDC per wallet per day while it holds under 1, up to
+    // 10 wallets per network a day; the network-wide total is only a backstop.
+    "FAUCET_MICRO": "5000000",
+    "FAUCET_BELOW_MICRO": "1000000",
+    "FAUCET_PER_IP_PER_DAY": "10",
+    "FAUCET_DAILY_MICRO": "10000000000",
     // CUSP's devnet test USDC (classic SPL Token, 6 decimals): the leg-2 settlement and stake mint.
     "LEG2_MINT": "2Q1KG8qHz6xvzxcLCERcSRpUUKbnTnyLZmprzfXEYNum",
     // The settlement loop (PaymentsOps) and the leg-1 vault owner (a public key). The Solana RPC is the secret

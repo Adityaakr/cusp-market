@@ -19,12 +19,13 @@ const big = (v: string | undefined, d: bigint) => (v && /^\d+$/.test(v) ? BigInt
 
 export function faucetConfig(env: Env): FaucetConfig {
   const e = env as Env & { FAUCET_MICRO?: string; FAUCET_BELOW_MICRO?: string; FAUCET_PER_IP_PER_DAY?: string; FAUCET_DAILY_MICRO?: string };
-  const perIp = Number(e.FAUCET_PER_IP_PER_DAY ?? 3);
+  const perIp = Number(e.FAUCET_PER_IP_PER_DAY ?? 10);
   return {
-    amountMicro: big(e.FAUCET_MICRO, 500_000n),
-    belowMicro: big(e.FAUCET_BELOW_MICRO, 100_000n),
-    perIpPerDay: Number.isFinite(perIp) && perIp >= 0 ? perIp : 3,
-    dailyMicro: big(e.FAUCET_DAILY_MICRO, 100_000_000n),
+    // Generous for testers: the per-wallet day is the real limit; the network total is only a backstop.
+    amountMicro: big(e.FAUCET_MICRO, 5_000_000n),
+    belowMicro: big(e.FAUCET_BELOW_MICRO, 1_000_000n),
+    perIpPerDay: Number.isFinite(perIp) && perIp >= 0 ? perIp : 10,
+    dailyMicro: big(e.FAUCET_DAILY_MICRO, 10_000_000_000n),
   };
 }
 

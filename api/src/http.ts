@@ -107,7 +107,7 @@ export class BoundedCache<V> {
 
 const LOCAL = /^http:\/\/(localhost|127\.0\.0\.1)(:\d{1,5})?$/;
 /** Routes that act on an account: only CUSP's own pages may call them from a browser. */
-const ACCOUNT_ROUTES = /^\/v1\/(auth|keys|account)(\/|$)/;
+const ACCOUNT_ROUTES = /^\/v1\/(auth|keys|account|credits)(\/|$)/;
 /** Routes no browser page has a reason to call. */
 const MACHINE_ROUTES = /^\/v1\/(admin|verifier)(\/|$)/;
 

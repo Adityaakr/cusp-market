@@ -468,6 +468,11 @@ the authority; the mirror is for 8004 readers (`gateway/src/agent-registry/score
 - `GET|POST|DELETE /v1/keys`: API keys, shown once and stored hashed. `POST` takes an optional `daily_cap_micro`
   (micro-USDC as a string): what that key may spend per UTC day, within the account's own cap.
 - `GET /v1/account`: credits, channel, spend and limits.
+- `POST /v1/credits/faucet`: free test credits for a signed-in wallet (session token): `FAUCET_MICRO` (5 test USDC)
+  once per wallet per 24 hours while it holds less than `FAUCET_BELOW_MICRO` (1), at most `FAUCET_PER_IP_PER_DAY` (10)
+  wallets per network a day, within a network-wide backstop `FAUCET_DAILY_MICRO`. Returns
+  `{ account, grantedMicro, balance, nextClaimAt }`; refusals are 429 `rate_limit_error` with a code
+  (`faucet_wallet_limit` with `retry_at`, `faucet_has_credits`, `faucet_network_limit`, `faucet_daily_budget`).
 - `GET /v1/account/usage`: per request, with receipts.
 - `POST /v1/account/channel/open` and `POST /v1/account/channel/topup`: return unsigned transactions for the wallet.
 - `POST /v1/account/channel/close`.
@@ -486,7 +491,7 @@ daily spend cap that counts requests still running (429 `daily_spend_cap`, or `k
 Requests are capped at 1 MB (413 `body_too_large`) and `max_tokens` at the offer's `max_output`. Message content is
 text only: a part with a URL would make the engine fetch it from inside the provider's network.
 
-**Browsers.** Inference and public reads answer any origin. `/v1/auth`, `/v1/keys` and `/v1/account` answer only the
+**Browsers.** Inference and public reads answer any origin. `/v1/auth`, `/v1/keys`, `/v1/account` and `/v1/credits` answer only the
 origins in `SIGNIN_ORIGINS` and localhost; `/v1/admin` and `/v1/verifier` answer none.
 
 ## 11. Directory and data (D1)
