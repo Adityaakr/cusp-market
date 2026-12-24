@@ -17,6 +17,8 @@ export interface FakeEngineOptions {
   slots?: number;
   /** Still loading: every request answers 503, as vLLM and llama.cpp do before the weights are in memory. */
   loading?: boolean;
+  /** Extra milliseconds per chunk for each other stream in flight: a GPU that slows as the batch grows. */
+  contentionMs?: number;
   modelName?: string;
   modelPath?: string;
 }
@@ -32,6 +34,8 @@ export class FakeEngine {
   private server: Server | null = null;
   port = 0;
   requests: FakeRequest[] = [];
+  /** Streams in flight right now. */
+  active = 0;
 
   constructor(public o: FakeEngineOptions = {}) {}
 
@@ -64,6 +68,8 @@ export class FakeEngine {
     for await (const c of req) raw += c;
     const body = JSON.parse(raw) as Record<string, unknown>;
     const rec: FakeRequest = { body, aborted: false, chunksSent: 0, finished: false };
+    this.active++;
+    res.on("close", () => this.active--);
     this.requests.push(rec);
     if (this.o.failStatus) return json(this.o.failStatus, { error: { message: "fake failure" } });
     res.writeHead(200, { "content-type": "text/event-stream" });
@@ -92,7 +98,8 @@ export class FakeEngine {
       send({ ...base, choices: [{ index: 0, delta: { content: (i ? " " : "") + w } }] });
       n++;
       rec.chunksSent = n;
-      if (this.o.delayMs) await sleep(this.o.delayMs);
+      const wait = (this.o.delayMs ?? 0) + (this.o.contentionMs ?? 0) * Math.max(0, this.active - 1);
+      if (wait) await sleep(wait);
     }
     if (tools) {
       send({ ...base, choices: [{ index: 0, delta: { tool_calls: [{ index: 0, id: "call_1", type: "function", function: { name: "get_weather", arguments: "" } }] } }] });

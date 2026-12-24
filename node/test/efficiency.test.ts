@@ -128,3 +128,59 @@ test("speculative decoding: speed-up formula and break-even acceptance", () => {
   assert.ok(Math.abs(specSpeedup(be, 4, 0.05) - 1) < 0.01);
   assert.ok(specBreakEven(4, 0.2) > be, "a costlier draft needs more acceptance");
 });
+
+import { concurrencyRamp, specCompare } from "../src/bench";
+import { FakeEngine } from "./fake-engine";
+
+test("concurrency ramp: capacity is the last step inside the gap SLO on an engine that slows with load", async () => {
+  // 30 ms per chunk alone, +8 ms per other stream: 1 → 30 ms, 2 → 38, 4 → 54, 8 → 86, 16 → 150 ms per chunk, so
+  // throughput grows (33 → 53 → 74 → 93 → 107 tok/s) while the gap crosses a 118 ms SLO (midway, so timer jitter on
+  // a loaded machine does not flip a step) at 16 streams. 30 tokens make p95 the second-largest gap, not the largest.
+  const e = new FakeEngine({ delayMs: 30, contentionMs: 8 });
+  await e.start();
+  try {
+    const steps: number[] = [];
+    const r = await concurrencyRamp({ url: e.url, kind: "llama.cpp", engineModel: "qwen3-8b" }, { max: 32, perStream: 1, maxTokens: 30, slo: { ttftMs: 5000, gapP95Ms: 118 }, minGain: 0.01, onStep: (s) => steps.push(s.concurrency) });
+    assert.deepEqual(steps.slice(0, 5), [1, 2, 4, 8, 16], JSON.stringify(r.steps.map((s) => [s.concurrency, s.tokensPerSec, s.gapP95Ms, s.why])));
+    assert.equal(r.capacity, 8);
+    assert.match(r.stoppedBecause, /at 16 streams: worst p95 gap \d+ ms is over the 118 ms SLO/);
+    assert.ok(r.steps[3]!.tokensPerSec > r.steps[0]!.tokensPerSec, "batching raised throughput before the SLO broke");
+  } finally {
+    await e.stop();
+  }
+});
+
+test("concurrency ramp: stops when throughput stops growing, and on errors", async () => {
+  const flat = new FakeEngine({ delayMs: 1, contentionMs: 20 });
+  await flat.start();
+  const bad = new FakeEngine({ failStatus: 500 });
+  await bad.start();
+  try {
+    const r = await concurrencyRamp({ url: flat.url, kind: "llama.cpp", engineModel: "m" }, { max: 16, perStream: 1, maxTokens: 16, slo: { ttftMs: 60_000, gapP95Ms: 60_000 }, minGain: 0.5 });
+    assert.match(r.stoppedBecause, /saturated/);
+    const b = await concurrencyRamp({ url: bad.url, kind: "llama.cpp", engineModel: "m" }, { max: 4, perStream: 1 });
+    assert.equal(b.capacity, 1);
+    assert.match(b.stoppedBecause, /at 1 streams: 1 of 1 requests failed/);
+  } finally {
+    await flat.stop();
+    await bad.stop();
+  }
+});
+
+test("speculative decoding is recommended only when final tokens per second beat the plain engine", async () => {
+  const plain = new FakeEngine({ delayMs: 6 });
+  const fast = new FakeEngine({ delayMs: 2 });
+  await plain.start();
+  await fast.start();
+  try {
+    const t = (url: string) => ({ url, kind: "llama.cpp" as const, engineModel: "m" });
+    const yes = await specCompare(t(plain.url), t(fast.url), { requests: 2, maxTokens: 20 });
+    assert.equal(yes.recommend, true);
+    const no = await specCompare(t(fast.url), t(plain.url), { requests: 2, maxTokens: 20 });
+    assert.equal(no.recommend, false);
+    assert.match(no.why, /leave it off/);
+  } finally {
+    await plain.stop();
+    await fast.stop();
+  }
+});
