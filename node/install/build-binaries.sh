@@ -24,7 +24,9 @@ done
 
 command -v bun >/dev/null 2>&1 || { echo "bun is required (https://bun.sh)" >&2; exit 1; }
 [ -f "$ENTRY" ] || { echo "missing $ENTRY" >&2; exit 1; }
-VERSION="$(cd "$ROOT/node" && node -p 'require("./package.json").version' 2>/dev/null || echo 0.0.0)"
+# The version `cusp-node version` reports (node/src/version.ts), so `cusp-node update` compares like with like.
+VERSION="$(sed -n 's/^export const NODE_VERSION = "\(.*\)";$/\1/p' "$ROOT/node/src/version.ts")"
+[ -n "$VERSION" ] || VERSION=0.0.0
 COMMIT="$(git -C "$ROOT" rev-parse --short HEAD 2>/dev/null || echo unknown)"
 mkdir -p "$OUT"
 
@@ -49,8 +51,9 @@ done
 
 (
   cd "$OUT"
-  if command -v sha256sum >/dev/null 2>&1; then sha256sum cusp-node-* >SHA256SUMS
-  else shasum -a 256 cusp-node-* >SHA256SUMS
+  printf '%s %s\n' "$VERSION" "$COMMIT" >VERSION
+  if command -v sha256sum >/dev/null 2>&1; then sha256sum cusp-node-* VERSION >SHA256SUMS
+  else shasum -a 256 cusp-node-* VERSION >SHA256SUMS
   fi
 )
 echo "wrote $OUT/SHA256SUMS (version $VERSION, commit $COMMIT)"

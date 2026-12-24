@@ -98,3 +98,18 @@ serve the node from the Windows side: start it with `OLLAMA_HOST=0.0.0.0`, then 
 | WSL has no systemd | Add `[boot] systemd=true` to `/etc/wsl.conf` and restart WSL, or run `cusp-node start` in `tmux` |
 | Model too large | `cusp-node quickstart --model qwen/qwen3-8b`, the smallest pinned build (table in [README.md](README.md)) |
 | `init` says no local model maps | The engine serves a build the catalogue does not pin. Pull a pinned build, or map it with `--map` ([node/README.md](../../node/README.md)) |
+
+## Updating
+
+```sh
+cusp-node update --check      # is there a newer release?
+cusp-node update              # install it
+cusp-node update --auto on    # check every day (launchd job or systemd user timer); --auto off removes it
+```
+
+`update` reads the release's `VERSION`, downloads the binary for this machine and refuses it unless its SHA-256
+matches `SHA256SUMS`. It runs the new binary once to check the version it reports, swaps it in with a rename
+(keeping `~/.cusp/bin/cusp-node.old`) and restarts the login service. Stopping the service drains first: the node
+takes no new requests and finishes the ones in flight (30 s by default; launchd and systemd wait 45 s before
+they stop it by force). `--version X` installs a specific release, also an older one, to roll back. Installs from
+source update by running the installer again.

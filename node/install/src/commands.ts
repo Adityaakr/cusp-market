@@ -14,13 +14,14 @@ import { gatewayView, quickstartMain } from "./quickstart";
 import { installService, serviceStatus, startService, stopService, uninstallService } from "./service";
 import { fitting } from "./models";
 
-export const INSTALL_COMMANDS = ["quickstart", "service", "doctor", "backup", "engines", "cloud"] as const;
+export const INSTALL_COMMANDS = ["quickstart", "service", "doctor", "backup", "engines", "update", "cloud"] as const;
 export type InstallCommand = (typeof INSTALL_COMMANDS)[number];
 
 export const INSTALL_HELP = `  quickstart           set up an engine, init, optionally register, start, and wait until connected
   service <install|uninstall|start|stop|status>   run the node at login (launchd on macOS, systemd --user on Linux)
   doctor               check this machine, engines, the service and the gateway connection
   backup [--out dir]   copy the node's keys to a folder you choose (keep it offline)
+  update [--check] [--auto on|off]   install the latest release (checksum verified, service restarted with a drain)
   engines [--json]     running engines and their models, and the catalogue models that fit this machine
   cloud <up|list|down|gpus>   rent a GPU at Runpod, Vast.ai, Lambda, Modal, AWS, Google Cloud, Akash or io.net and run a node on it
 `;
@@ -147,6 +148,10 @@ export async function runInstallCommand(cmd: InstallCommand, args: string[]): Pr
       return backup(args);
     case "engines":
       return engines(args);
+    case "update": {
+      const { updateMain } = await import("./update");
+      return updateMain(args, cuspHome());
+    }
     case "cloud":
       return cloud(args);
   }
