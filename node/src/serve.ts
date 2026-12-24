@@ -7,7 +7,7 @@ import type { Ed25519Seed } from "@cusp/sdk/receipt-v1";
 
 import { Assembler } from "./assemble";
 import { ChunkBatcher } from "./batcher";
-import type { NodeConfig, ServedModel } from "./config";
+import { engineUrls, type NodeConfig, type ServedModel } from "./config";
 import { engineBody, streamChat } from "./engines/adapters";
 import { EngineError, type EngineKind, type Fetch } from "./engines/types";
 import { requestMetrics, type RequestMetrics } from "./request-metrics";
@@ -45,11 +45,38 @@ export class RequestServer {
   private inflight = new Map<string, Inflight>();
   /** Set by a graceful drain: new requests are refused (retryable), in-flight ones finish. */
   draining = false;
+  /** Engine replicas: in-flight count per URL, and the ones the health check found down. */
+  private perUrl = new Map<string, number>();
+  private down = new Set<string>();
 
   constructor(private readonly o: RequestServerOptions) {}
 
   get count(): number {
     return this.inflight.size;
+  }
+
+  /** Replicas that answer, as last reported by the health check. */
+  get upUrls(): string[] {
+    return engineUrls(this.o.config.engine).filter((u) => !this.down.has(u));
+  }
+
+  /** Capacity scaled to the replicas that are up. */
+  get effectiveCapacity(): number {
+    const all = engineUrls(this.o.config.engine).length;
+    const up = this.upUrls.length;
+    return up === all ? this.o.config.capacity : Math.floor((this.o.config.capacity * up) / all);
+  }
+
+  setReplicaUp(url: string, up: boolean): void {
+    if (up) this.down.delete(url);
+    else this.down.add(url);
+  }
+
+  /** The replica with the fewest requests in flight. */
+  private pick(): string | null {
+    let best: string | null = null;
+    for (const u of this.upUrls) if (best === null || (this.perUrl.get(u) ?? 0) < (this.perUrl.get(best) ?? 0)) best = u;
+    return best;
   }
 
   /** Abort one request (gateway `cancel`). Nothing more is sent for it except a final `error` with code `cancelled`. */
@@ -82,7 +109,11 @@ export class RequestServer {
       fail(503, "node_draining", "the node is shutting down", true);
       return Promise.resolve();
     }
-    if (this.inflight.size >= Math.max(1, this.o.config.capacity)) {
+    if (!this.upUrls.length) {
+      fail(503, "engine_unreachable", "no engine replica answers", true);
+      return Promise.resolve();
+    }
+    if (this.inflight.size >= Math.max(1, this.effectiveCapacity)) {
       fail(503, "node_busy", "the node is at capacity", true);
       return Promise.resolve();
     }
@@ -97,6 +128,8 @@ export class RequestServer {
     const batcher = new ChunkBatcher((data) => this.o.send({ t: "chunks", id: f.id, data }));
     const entry: Inflight = { ac, cancelled: false, batcher };
     this.inflight.set(f.id, entry);
+    const url = this.pick() ?? config.engine.url;
+    this.perUrl.set(url, (this.perUrl.get(url) ?? 0) + 1);
     const asm = new Assembler();
     const started = performance.now();
     let ttft: number | null = null;
@@ -114,7 +147,7 @@ export class RequestServer {
     });
     try {
       const body = engineBody(f.body, model.engineModel, config.engine.kind as EngineKind);
-      for await (const item of streamChat(config.engine.url, body, ac.signal, this.o.fetch)) {
+      for await (const item of streamChat(url, body, ac.signal, this.o.fetch)) {
         if (entry.cancelled) break;
         if (asm.push(item.chunk)) {
           const at = performance.now() - started;
@@ -163,6 +196,7 @@ export class RequestServer {
     } finally {
       clearTimeout(timer);
       this.inflight.delete(f.id);
+      this.perUrl.set(url, Math.max(0, (this.perUrl.get(url) ?? 1) - 1));
     }
   }
 }

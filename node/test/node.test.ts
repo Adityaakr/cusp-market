@@ -308,3 +308,33 @@ test("a request that fails on a dead engine withdraws the models at once, not at
     await e.stop();
   }
 });
+
+test("replicas: requests go to the least busy engine; a dead replica is routed around and capacity shrinks", async () => {
+  const g = new MockGateway({ heartbeatMs: 2000 });
+  await g.start();
+  const a = new FakeEngine({ delayMs: 10 });
+  const b = new FakeEngine({ delayMs: 10 });
+  await a.start();
+  await b.start();
+  const cfg = config(g.url, a.url, provider, 4);
+  cfg.engine.replicas = [a.url, b.url];
+  const n = runNode({ config: cfg, receiptKey: generateKey(), home: null, initialBackoffMs: 100, engineCheckMs: 150 });
+  try {
+    await g.waitConnected();
+    const words = Array.from({ length: 20 }, (_, i) => `r${i}`).join(" ");
+    const rs = await Promise.all([0, 1, 2, 3].map(() => g.request({ messages: [{ role: "user", content: words }] })));
+    assert.ok(rs.every((r) => r.check?.ok));
+    assert.equal(a.requests.length, 2, "two on each replica");
+    assert.equal(b.requests.length, 2);
+    await b.stop();
+    const statuses = g.statusFrames.length;
+    await until(() => g.statusFrames.slice(statuses).some((f) => f.t === "status" && f.capacity === 2), 3000, "capacity halved");
+    const more = await Promise.all([0, 1].map(() => g.request({ messages: [{ role: "user", content: "after the replica died" }] })));
+    assert.ok(more.every((r) => r.check?.ok));
+    assert.equal(a.requests.length, 4, "everything went to the live replica");
+  } finally {
+    await n.stop();
+    await g.stop();
+    await a.stop();
+  }
+});

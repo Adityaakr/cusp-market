@@ -19,8 +19,16 @@ export interface ServedModel extends NodeModel {
 
 export interface EngineConfig {
   kind: string;
+  /** The engine, or the first replica. */
   url: string;
   version: string | null;
+  /** Every replica's URL (url included) when the node fronts more than one engine, e.g. one per GPU. */
+  replicas?: string[];
+}
+
+/** The engine URLs requests are spread over. */
+export function engineUrls(e: EngineConfig): string[] {
+  return e.replicas && e.replicas.length ? e.replicas : [e.url];
 }
 
 export interface NodeConfig {

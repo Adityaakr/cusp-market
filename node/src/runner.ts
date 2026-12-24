@@ -4,7 +4,7 @@ import type { Server } from "node:http";
 import { makeHello, type NodeInfo, type NodeLoad, type NodeToGatewayFrame } from "@cusp/sdk/node-protocol";
 
 import { pullAdmission, summarize } from "./admission";
-import { announcedModels, connectUrl, type NodeConfig } from "./config";
+import { announcedModels, connectUrl, engineUrls, type NodeConfig } from "./config";
 import { keepModelLoaded, probeEngine } from "./engines/adapters";
 import type { EngineKind, Fetch } from "./engines/types";
 import type { NodeHome } from "./home";
@@ -121,7 +121,7 @@ export function runNode(o: RunOptions): RunningNode {
     const go = () => {
       statusTimer = null;
       lastStatusSent = Date.now();
-      const f: NodeToGatewayFrame = { t: "status", inflight: server.count, capacity: server.draining ? 0 : config.capacity, ...(withModels ? { models: server.draining ? [] : info().models, load: load() } : {}) };
+      const f: NodeToGatewayFrame = { t: "status", inflight: server.count, capacity: server.draining ? 0 : server.effectiveCapacity, ...(withModels ? { models: server.draining ? [] : info().models, load: load() } : {}) };
       link.send(f);
     };
     if (withModels) return go();
@@ -226,14 +226,28 @@ export function runNode(o: RunOptions): RunningNode {
   });
 
   // While the engine is loading, or if it stops answering, the models are withdrawn so the gateway routes nothing here;
-  // they are announced as soon as it answers.
+  // they are announced as soon as it answers. With replicas, a dead one is routed around and the advertised capacity
+  // shrinks; the models are withdrawn only when none answers.
   let stopped = false;
   let engineTimer: ReturnType<typeof setTimeout> | null = null;
+  const urls = engineUrls(config.engine);
+  const replicaUp = new Map(urls.map((u) => [u, true]));
   const checkEngine = async (first = false): Promise<void> => {
     engineTimer = null; // null while a check runs, so a burst of failures starts one check, not many
-    const p = await probeEngine(config.engine.url, config.engine.kind as EngineKind, o.fetch).catch(() => null);
+    const probes = await Promise.all(urls.map((u) => probeEngine(u, config.engine.kind as EngineKind, o.fetch).catch(() => null)));
     if (stopped) return;
-    const up = !!p && config.models.every((m) => p.models.some((x) => x.name === m.engineModel));
+    let replicasChanged = false;
+    probes.forEach((p, k) => {
+      const ok = !!p && config.models.every((m) => p.models.some((x) => x.name === m.engineModel));
+      if (ok !== replicaUp.get(urls[k]!)) {
+        replicaUp.set(urls[k]!, ok);
+        server.setReplicaUp(urls[k]!, ok);
+        replicasChanged = true;
+        if (urls.length > 1 && engineUp) log(ok ? `engine replica ${urls[k]} is back` : `engine replica ${urls[k]} stopped answering; routing around it`);
+      }
+    });
+    const up = [...replicaUp.values()].some(Boolean);
+    const p = probes.find((x) => x?.version) ?? null;
     if (up !== engineUp) {
       engineUp = up;
       engineSince = Date.now();
@@ -242,8 +256,13 @@ export function runNode(o: RunOptions): RunningNode {
       if (up && coldStartMs === null) {
         coldStartMs = engineSince - bootAt;
         log(`engine ready after ${(coldStartMs / 1000).toFixed(1)} s; announcing models`);
-      } else log(up ? "engine is back; announcing models again" : `engine at ${config.engine.url} stopped answering; withdrawing models`);
+      } else log(up ? "engine is back; announcing models again" : `engine at ${urls.join(", ")} stopped answering; withdrawing models`);
       s.load = load();
+      s.capacity = server.effectiveCapacity;
+      dirty = true;
+      sendStatus(true);
+    } else if (replicasChanged && up) {
+      s.capacity = server.effectiveCapacity;
       dirty = true;
       sendStatus(true);
     } else if (first) log(`engine at ${config.engine.url} is still loading; the gateway routes nothing here until it answers`);
