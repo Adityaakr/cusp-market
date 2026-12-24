@@ -124,8 +124,16 @@ export function ApiProvider({ children }: { children: ReactNode }) {
 
   // One signature on connect: a wallet that just connected to a live gateway signs in right away.
   const tried = useRef<string | null>(null);
+  // A session saved in this browser is used as is: a refresh, a reopened tab or the wallet reconnecting on load must
+  // not ask for a new signature. This reads storage directly because the effect that loads the session into state
+  // runs in the same commit and its update is not visible here yet.
   useEffect(() => {
     if (!ready || !wallet || !api.baseUrl || session || signingIn) return;
+    const saved = loadSession(api, wallet);
+    if (saved) {
+      setSession(saved);
+      return;
+    }
     const k = `${api.baseUrl}|${wallet}`;
     if (tried.current === k) return;
     tried.current = k;
