@@ -12,7 +12,7 @@
   },
   "servers": [
     {
-      "url": "https://cusp-api.08quant.workers.dev"
+      "url": "https://api.cusp.fi"
     }
   ],
   "tags": [

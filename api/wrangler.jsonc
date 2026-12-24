@@ -4,6 +4,9 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "cusp-api",
+  // api.cusp.fi is the public hostname; cusp-api.08quant.workers.dev keeps answering (routes would otherwise turn it off).
+  "workers_dev": true,
+  "routes": [{ "pattern": "api.cusp.fi", "custom_domain": true }],
   "main": "src/index.ts",
   "compatibility_date": "2026-12-01",
   "compatibility_flags": ["nodejs_compat"],
@@ -32,8 +35,8 @@
   "triggers": { "crons": ["*/5 * * * *"] },
   "vars": {
     "CLUSTER": "devnet",
-    "SIGNIN_ORIGINS": "https://cusp-app.08quant.workers.dev",
-    "PUBLIC_API_URL": "https://cusp-api.08quant.workers.dev",
+    "SIGNIN_ORIGINS": "https://cusp.fi,https://www.cusp.fi,https://cusp-app.08quant.workers.dev",
+    "PUBLIC_API_URL": "https://api.cusp.fi",
     // Public keys allowed on /v1/verifier/* (the CUSP-run verifier; comma-separated).
     "VERIFIER_KEYS": "65bKVE1XLKDmovuDmktJCa6HGxeK5Fs6CeBdHpc7fLTx",
     "FEE_BPS": "200",

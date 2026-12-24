@@ -15,7 +15,7 @@ import { checkCuspMeta, cuspOf, type BuyerRequest, type CuspMeta } from "./respo
 import type { AssembledResponse, CheckResult } from "./receipt-v1";
 
 /** The public devnet gateway (test tokens only). */
-export const CUSP_API_URL = "https://cusp-api.08quant.workers.dev";
+export const CUSP_API_URL = "https://api.cusp.fi";
 /** The gateway `npm run dev:stack` starts in `api/`. */
 export const DEV_STACK_URL = "http://127.0.0.1:8787";
 

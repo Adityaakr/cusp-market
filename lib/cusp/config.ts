@@ -3,7 +3,7 @@
  * one); a person can point their own browser at another gateway, or at sample data, from Settings. The choice is
  * kept in localStorage and never leaves the browser.
  */
-export const BUILD_API_URL: string = process.env.NEXT_PUBLIC_CUSP_API_URL ?? "https://cusp-api.08quant.workers.dev";
+export const BUILD_API_URL: string = process.env.NEXT_PUBLIC_CUSP_API_URL ?? "https://api.cusp.fi";
 
 export const API_URL_STORAGE_KEY = "cusp.api.url";
 

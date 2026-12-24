@@ -4,7 +4,7 @@ The TypeScript client for CUSP, the open marketplace for AI inference. One OpenA
 providers anyone can run: choose a provider, check which model served each request from its signed receipt, and pay
 per request. The contract between packages is [docs/spec.md](../docs/spec.md).
 
-The gateway runs on devnet with test tokens only: `https://cusp-api.08quant.workers.dev` (`CUSP_API_URL`).
+The gateway runs on devnet with test tokens only: `https://api.cusp.fi` (`CUSP_API_URL`).
 
 ## Entry points
 

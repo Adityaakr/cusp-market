@@ -21,7 +21,7 @@
   <a href="https://cusp-app.08quant.workers.dev/app">App</a> ·
   <a href="https://cusp-app.08quant.workers.dev/docs">Docs</a> ·
   <a href="https://cusp-app.08quant.workers.dev/status">Status</a> ·
-  <a href="https://cusp-api.08quant.workers.dev/v1/models">API</a> ·
+  <a href="https://api.cusp.fi/v1/models">API</a> ·
   <a href="docs/spec.md">Spec</a>
 </p>
 
@@ -69,23 +69,23 @@ flowchart LR
 
 ## Quickstart for developers
 
-Get a key: open the [playground](https://cusp-api.08quant.workers.dev/playground) and sign in with a Solana wallet.
+Get a key: open the [playground](https://api.cusp.fi/playground) and sign in with a Solana wallet.
 New accounts get starter credits and a `cusp_sk_` key. Then point any OpenAI SDK at CUSP:
 
 ```ts
 import OpenAI from "openai";
-const cusp = new OpenAI({ baseURL: "https://cusp-api.08quant.workers.dev/v1", apiKey: process.env.CUSP_API_KEY });
+const cusp = new OpenAI({ baseURL: "https://api.cusp.fi/v1", apiKey: process.env.CUSP_API_KEY });
 const res = await cusp.chat.completions.create({ model: "openai/gpt-oss-20b", messages: [{ role: "user", content: "Hello" }] });
 ```
 
 `res.cusp` holds the provider, tier, cost, receipt and countersignature. With curl:
 
 ```bash
-curl https://cusp-api.08quant.workers.dev/v1/chat/completions \
+curl https://api.cusp.fi/v1/chat/completions \
   -H "Authorization: Bearer $CUSP_API_KEY" -H "Content-Type: application/json" \
   -d '{"model":"openai/gpt-oss-20b","messages":[{"role":"user","content":"Hello"}],"provider":{"sort":"price"}}'
 
-curl https://cusp-api.08quant.workers.dev/v1/models   # catalogue, live endpoints, prices, tiers (no key needed)
+curl https://api.cusp.fi/v1/models   # catalogue, live endpoints, prices, tiers (no key needed)
 ```
 
 Streaming, tools and JSON mode work as in OpenAI's API, and provider preferences follow OpenRouter's `provider`

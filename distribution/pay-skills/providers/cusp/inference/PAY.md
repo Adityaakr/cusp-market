@@ -4,7 +4,7 @@ title: "CUSP — open marketplace for AI inference"
 description: "OpenAI-compatible chat completions from an open marketplace of inference providers anyone can run. Open-weight models (Qwen, Gemma, gpt-oss); each answer carries a provider-signed receipt and a gateway countersignature over the cost."
 use_case: "Use for LLM chat completions, summarization, extraction and coding with open-weight models, choosing providers by price, speed or reputation, when you want a signed receipt saying which model build served the request."
 category: ai_ml
-service_url: https://cusp-api.08quant.workers.dev
+service_url: https://api.cusp.fi
 version: v1
 openapi:
   path: openapi.json

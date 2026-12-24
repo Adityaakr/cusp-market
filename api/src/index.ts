@@ -24,6 +24,7 @@ import { allowedOrigin, API_CSP, bearerIs, BoundedCache, clientNetwork, playgrou
 import { randomU32, ulid } from "./ids";
 import { registerVerifierRoutes } from "./verifier/routes";
 import { frontDoor, paymentEngine } from "./payments/gateway";
+import { RpcError } from "./payments/solana";
 import { isFrontDoorRequest } from "./payments/front-door";
 import { CHANNEL_HEADER, isSessionRequest, sessionRequest } from "./payments/session-mode";
 import type { Hold } from "./payments/types";
@@ -63,6 +64,11 @@ app.use("*", async (c, next) => {
 
 app.onError((err, c) => {
   if (err instanceof ApiError) return errorResponse(err, typeof err.extra.retry_after_s === "number" ? { "retry-after": String(err.extra.retry_after_s) } : {});
+  // The Solana RPC refused or failed: payments that need chain (pay-per-request, session channels) wait for it.
+  if (err instanceof RpcError) {
+    console.error("rpc", err.message);
+    return errorResponse(new ApiError(503, "server_error", "chain_unavailable", "payments that need Solana are unavailable right now (the RPC did not answer); use an API key, or retry later", { retry_after_s: 30 }), { "retry-after": "30" });
+  }
   console.error("unhandled", err);
   return errorResponse(new ApiError(500, "server_error", "internal", "internal error"));
 });
@@ -706,7 +712,7 @@ export default {
     await updateCapacity(env);
     await env.DB.prepare("DELETE FROM prefix_routes WHERE at < ?").bind(Date.now() - 6 * PREFIX_TTL_MS).run();
     // Anchor the hours that have ended (kind Receipts, signed by the program's operator).
-    const anchored = await anchorReceipts(anchorDeps(env, env.PUBLIC_API_URL ?? "https://cusp-api.08quant.workers.dev")).catch((e: unknown) => [{ error: String(e) }]);
+    const anchored = await anchorReceipts(anchorDeps(env, env.PUBLIC_API_URL ?? "https://api.cusp.fi")).catch((e: unknown) => [{ error: String(e) }]);
     for (const a of anchored) if ("error" in a && a.error) console.log(`anchor: ${JSON.stringify(a)}`);
     // The verifier's feed bodies live 7 days; its nonces only need to outlast the 120 s clock skew.
     await env.DB.batch([env.DB.prepare("DELETE FROM request_bodies WHERE created_at < ?").bind(Date.now() - 7 * 86_400_000), env.DB.prepare("DELETE FROM verifier_nonces WHERE at < ?").bind(Date.now() - 600_000), env.DB.prepare("DELETE FROM signin_nonces WHERE at < ?").bind(Date.now() - 2 * SIGNIN_TTL_SECS * 1000)]);

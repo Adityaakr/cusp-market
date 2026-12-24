@@ -98,4 +98,4 @@ autoscaling:
   maxReplicas: 2
   # Your share of the network's wanted nodes: 1 follows the plan in full, 4 runs a quarter of it.
   networkNodesPerReplica: 1
-  capacityApi: https://cusp-api.08quant.workers.dev
+  capacityApi: https://api.cusp.fi

@@ -31,7 +31,7 @@ llama-server -m Qwen3-8B-Q4_K_M.gguf --jinja -np 4 --port 8080
 npm ci --prefix sdk && npm ci --prefix node
 
 # 3. Set up the node (keys go in ~/.cusp/node/, mode 0600)
-npx tsx src/cli.ts init --api https://cusp-api.08quant.workers.dev
+npx tsx src/cli.ts init --api https://api.cusp.fi
 
 # 4. Serve
 npx tsx src/cli.ts start

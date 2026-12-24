@@ -21,7 +21,7 @@ Spend limits are enforced before a request is sent: `maxTokensPerRequest` (defau
 The pay.sh listing, the agent skill and the Solana MCP source entry live in `../distribution/`. `../public/llms.txt`
 is served by the site and exposed by the MCP server as `cusp://llms.txt`.
 
-The gateway runs on devnet, test tokens only: `https://cusp-api.08quant.workers.dev`.
+The gateway runs on devnet, test tokens only: `https://api.cusp.fi`.
 
 ## MCP
 

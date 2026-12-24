@@ -33,7 +33,7 @@ export const siteUrl = (process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:30
  * The default is the live devnet gateway; set NEXT_PUBLIC_CUSP_API_URL at build time to point the site at another
  * one (for example `http://localhost:8787` from `npm --prefix api run dev:stack`).
  */
-export const apiBase = (process.env.NEXT_PUBLIC_CUSP_API_URL ?? "https://cusp-api.08quant.workers.dev").replace(/\/+$/, "");
+export const apiBase = (process.env.NEXT_PUBLIC_CUSP_API_URL ?? "https://api.cusp.fi").replace(/\/+$/, "");
 
 export const repoUrl = "https://github.com/Adityaakr/cusp-market";
 

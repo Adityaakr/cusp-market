@@ -14,7 +14,7 @@
 set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 RUN_DIR="${CUSP_RUN_DIR:-$(mktemp -d "${TMPDIR:-/tmp}/cusp-agents.XXXXXX")}"
-DEVNET_URL="https://cusp-api.08quant.workers.dev"
+DEVNET_URL="https://api.cusp.fi"
 MODE=local
 case "${1:-}" in -h|--help) sed -n '2,15p' "$0"; exit 0 ;; --devnet) MODE=devnet ;; "") ;; *) echo "unknown argument: $1" >&2; exit 2 ;; esac
 say() { printf '\n==> %s\n' "$*"; }

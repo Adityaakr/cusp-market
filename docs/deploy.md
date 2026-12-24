@@ -74,7 +74,7 @@ Plain `wrangler dev` skips that step and renders every page instead, so use the 
 ## Environment variables
 
 None are needed: with nothing set the app builds in local mode. `scripts/deploy-site.sh` sets
-`NEXT_PUBLIC_CUSP_API_URL=https://cusp-api.08quant.workers.dev` (the live devnet gateway, read through `apiBase` in
+`NEXT_PUBLIC_CUSP_API_URL=https://api.cusp.fi` (the live devnet gateway, read through `apiBase` in
 `lib/site.ts`); without it docs and samples point at a local `npm --prefix api run dev:stack` on port 8787. The other
 names below are optional.
 
@@ -97,7 +97,7 @@ Run time (Worker secrets via `npx wrangler secret put <NAME>`, or Vercel project
 | | |
 | --- | --- |
 | Worker | `cusp-api`, config in `api/wrangler.jsonc` |
-| URL | https://cusp-api.08quant.workers.dev (OpenAI base `/v1`, playground `/playground`, status `/v1/status`) |
+| URL | https://api.cusp.fi (OpenAI base `/v1`, playground `/playground`, status `/v1/status`) |
 | Durable Objects (SQLite) | `PROVIDERS` → `ProviderConnection` (one per node key), `LEDGER` → `AccountLedger` (one per payer), `PROVIDER_LEDGER` → `ProviderLedger` (one per provider) |
 | D1 | `cusp-api`: directory and request log, schema in `api/migrations/` |
 | Other bindings | `AI` (Workers AI house node), `RATE_LIMITER` (120 requests a minute per key), cron every 5 minutes |
@@ -123,8 +123,8 @@ npx wrangler d1 create cusp-api                     # put the id in wrangler.jso
 npx wrangler d1 migrations apply cusp-api --remote
 npx wrangler deploy
 npx wrangler secret bulk secrets.json               # the table above; delete the file afterwards
-curl -X POST https://cusp-api.08quant.workers.dev/v1/admin/house/publish -H "authorization: Bearer $ADMIN_TOKEN"
-npx tsx scripts/smoke.ts https://cusp-api.08quant.workers.dev
+curl -X POST https://api.cusp.fi/v1/admin/house/publish -H "authorization: Bearer $ADMIN_TOKEN"
+npx tsx scripts/smoke.ts https://api.cusp.fi
 ```
 
 After that a release is `npm run deploy` in `api/`, then the smoke script. `npm run deploy` applies new D1 migrations
@@ -134,7 +134,7 @@ previous version; `npx wrangler tail cusp-api` streams logs.
 Supply on the live gateway today is the CUSP-operated Workers AI node `cusp-cloud` (Gemma 4 26B A4B and gpt-oss-20b,
 spec section 12). Its receipts say `servedVia: "upstream"`, `upstream: "cloudflare-workers-ai"`, and its tier is
 `signed`: CUSP claims the model, and Cloudflare does not attest which build of the weights it runs. It is allowed
-only while payments are in test tokens. Outside nodes dial in to `wss://cusp-api.08quant.workers.dev/v1/node/connect`
+only while payments are in test tokens. Outside nodes dial in to `wss://api.cusp.fi/v1/node/connect`
 (spec section 5) and need no open port.
 
 ## Vercel (frozen)

@@ -3,7 +3,7 @@ import OpenAI from "openai";
 
 import { checkChunks } from "../src/response";
 
-const openai = new OpenAI({ baseURL: `${process.env.CUSP_API_URL ?? "https://cusp-api.08quant.workers.dev"}/v1`, apiKey: process.env.CUSP_API_KEY });
+const openai = new OpenAI({ baseURL: `${process.env.CUSP_API_URL ?? "https://api.cusp.fi"}/v1`, apiKey: process.env.CUSP_API_KEY });
 const request = { model: process.env.CUSP_MODEL ?? "openai/gpt-oss-20b", messages: [{ role: "user" as const, content: "Say hi in five words." }], max_tokens: 64 };
 const chunks: unknown[] = [];
 for await (const chunk of await openai.chat.completions.create({ ...request, stream: true, stream_options: { include_usage: true } })) {

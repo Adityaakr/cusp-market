@@ -2,7 +2,7 @@
  * Register every catalogue build on the CUSP program v2 (devnet), so providers' `cusp-node register` finds them
  * and never has to pass --register-models. CUSP is the canonical registrar: run once per catalogue change.
  *
- *   npx tsx scripts/register-catalogue.ts --payer KEYPAIR.json [--api https://cusp-api.08quant.workers.dev]
+ *   npx tsx scripts/register-catalogue.ts --payer KEYPAIR.json [--api https://api.cusp.fi]
  *       [--rpc https://api.devnet.solana.com] [--dry-run]
  *
  * Each entry is built from its pinned Hugging Face manifest and must hash to the catalogue's root; a derived build
@@ -32,7 +32,7 @@ const licenceClass = (c: string) => (c === "permissive" ? LICENCE.permissive : c
 async function main(): Promise<void> {
   const payerPath = arg("payer");
   if (!payerPath) throw new Error("--payer KEYPAIR.json is required");
-  const api = arg("api", "https://cusp-api.08quant.workers.dev")!;
+  const api = arg("api", "https://api.cusp.fi")!;
   const rpc = arg("rpc", "https://api.devnet.solana.com")!;
   const dry = process.argv.includes("--dry-run");
   const payer = Keypair.fromSecretKey(Uint8Array.from(JSON.parse(readFileSync(payerPath, "utf8")) as number[]));

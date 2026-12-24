@@ -11,7 +11,7 @@ Devnet facts the steps rely on:
 
 | What | Value |
 | --- | --- |
-| Gateway | `https://cusp-api.08quant.workers.dev` |
+| Gateway | `https://api.cusp.fi` |
 | Program v2 | `84DvD6Dz8e9JZFkGRassg9Bh1vL6t46bmM4ACBedFscE` (deployed; `init_config` pending) |
 | Settlement and stake mint | `2Q1KG8qHz6xvzxcLCERcSRpUUKbnTnyLZmprzfXEYNum`: a CUSP test USDC (classic SPL Token, 6 decimals), minted by the CUSP owner key for devnet only |
 | Payment channels | the Solana Foundation payment-channels program (pinned binary, see `docs/spot-payment-channels.md`) |

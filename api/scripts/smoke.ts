@@ -2,7 +2,7 @@
  * Smoke-test a running gateway as a new user would: wallet sign-in with a throwaway key, an API key, then one streamed
  * request per live model with the receipt and countersignature checked locally by the SDK.
  *
- *   npx tsx scripts/smoke.ts https://cusp-api.08quant.workers.dev
+ *   npx tsx scripts/smoke.ts https://api.cusp.fi
  *   CUSP_SMOKE_OUT=result.json npx tsx scripts/smoke.ts http://127.0.0.1:18787
  */
 import { writeFileSync } from "node:fs";

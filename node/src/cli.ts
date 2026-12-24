@@ -30,7 +30,7 @@ import { pidAlive, readState, type RuntimeState } from "./state";
 import { NODE_VERSION } from "./version";
 import { VoucherStore } from "./vouchers";
 
-export const DEFAULT_API = process.env.CUSP_API || process.env.CUSP_GATEWAY_URL || "https://cusp-api.08quant.workers.dev";
+export const DEFAULT_API = process.env.CUSP_API || process.env.CUSP_GATEWAY_URL || "https://api.cusp.fi";
 export const DEFAULT_STATUS_PORT = 7470;
 
 const HELP = `cusp-node ${NODE_VERSION}: run a CUSP provider node (devnet)

@@ -9,7 +9,7 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
 
-export NEXT_PUBLIC_CUSP_API_URL="${NEXT_PUBLIC_CUSP_API_URL:-https://cusp-api.08quant.workers.dev}"
+export NEXT_PUBLIC_CUSP_API_URL="${NEXT_PUBLIC_CUSP_API_URL:-https://api.cusp.fi}"
 SITE_URL="${CUSP_SITE_URL:-https://cusp-app.08quant.workers.dev}"
 FREE_LIMIT_KIB=3072
 
