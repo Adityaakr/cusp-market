@@ -34,6 +34,10 @@ export interface EndpointRow {
   phase: string;
   phase_since: number | null;
   cold_start_ms: number | null;
+  /** Router inputs measured by the gateway (migration 0004). */
+  prefill_tps?: number | null;
+  decode_gap_ms?: number | null;
+  gap_p95_ms?: number | null;
 }
 
 export function toEndpoint(r: EndpointRow): Endpoint {
@@ -63,6 +67,9 @@ export function toEndpoint(r: EndpointRow): Endpoint {
     inflight: r.inflight,
     ttftP50Ms: r.ttft_p50_ms,
     tpsP50: r.tps_p50,
+    prefillTps: r.prefill_tps ?? null,
+    decodeGapMs: r.decode_gap_ms ?? null,
+    nodeState: r.phase === "loading" || r.phase === "draining" ? r.phase : "ready",
   };
 }
 

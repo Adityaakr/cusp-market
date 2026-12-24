@@ -1,8 +1,11 @@
 /**
  * Provider routing: filter the live endpoints of a model by the buyer's `provider` preferences (OpenRouter's field
- * names, docs/spec.md section 10), then order them. Pure, so it is unit tested without Workers.
+ * names, docs/spec.md section 10), then order them by expected completion time (expected.ts), prefix-cache affinity
+ * and session stickiness (prefix.ts), price and reputation. Pure, so it is unit tested without Workers.
  */
 import { displayPrice, type Fees, type OfferPrice } from "../pricing";
+import { estimate, type Estimate } from "./expected";
+import { cachedTokensFor, SESSION_DEPTH } from "./prefix";
 
 export const TIERS = ["signed", "metered", "audited", "re-executed", "upstream-attested"] as const;
 export type Tier = (typeof TIERS)[number];
@@ -29,6 +32,14 @@ export interface Endpoint {
   inflight: number;
   ttftP50Ms: number | null;
   tpsP50: number | null;
+  /** Gateway-measured prefill throughput, prompt tokens per second. */
+  prefillTps?: number | null;
+  /** Gateway-measured per-token decode gap on an idle node, ms. */
+  decodeGapMs?: number | null;
+  /** The node's phase (`phase` column): never routed while loading a model or draining. */
+  nodeState?: "ready" | "loading" | "draining";
+  /** Requests waiting in the node's own queue, when the node reports it. */
+  queued?: number;
 }
 
 export interface ProviderPrefs {
@@ -41,6 +52,11 @@ export interface ProviderPrefs {
   quantizations?: string[];
   require_parameters?: boolean;
   min_tier?: Tier;
+  /** CUSP: soft latency targets. Endpoints expected to miss them are skipped while any endpoint meets them. */
+  max_ttft_ms?: number;
+  max_total_ms?: number;
+  /** CUSP: race a second endpoint after the first is slow to its first token (budget-capped; docs/spec.md section 10). */
+  hedge?: boolean;
 }
 
 export interface RouteNeeds {
@@ -49,18 +65,31 @@ export interface RouteNeeds {
   /** Prompt estimate plus max_tokens; endpoints with a smaller context are skipped. */
   contextNeeded: number;
   maxTokens: number;
+  /** The gateway's prompt token estimate. */
+  promptTokens?: number;
+}
+
+export interface RouteHints {
+  /** Deepest prefix-index depth each signer matched (prefix.ts); SESSION_DEPTH for the buyer's session. */
+  cachedDepth?: Map<string, number>;
 }
 
 export interface RouteResult {
   endpoints: Endpoint[];
   /** Why candidates were dropped, for the 503 message. */
   dropped: Record<string, number>;
+  /** Expected timing per routed signer. */
+  estimates: Map<string, Estimate>;
 }
+
+/** A prefix or session hit wins when its expected total is within this factor of the fastest endpoint. */
+export const AFFINITY_SLACK = 1.25;
+export const SESSION_SLACK = 1.5;
 
 /** max_price is in USD per 1M tokens (OpenRouter's unit); offers are micro-USDC per 1M. */
 const usdPerM = (micro: bigint) => Number(micro) / 1e6;
 
-export function routeEndpoints(all: Endpoint[], prefs: ProviderPrefs | undefined, needs: RouteNeeds, fees: Fees, rand: () => number = Math.random): RouteResult {
+export function routeEndpoints(all: Endpoint[], prefs: ProviderPrefs | undefined, needs: RouteNeeds, fees: Fees, rand: () => number = Math.random, hints: RouteHints = {}): RouteResult {
   const p = prefs ?? {};
   const dropped: Record<string, number> = {};
   const drop = (why: string) => {
@@ -71,6 +100,8 @@ export function routeEndpoints(all: Endpoint[], prefs: ProviderPrefs | undefined
 
   const live = all.filter((e) => {
     if (e.status === "suspended" || e.status === "unregistered") return drop("not routable");
+    if (e.nodeState === "loading") return drop("loading");
+    if (e.nodeState === "draining") return drop("draining");
     if (e.inflight >= e.capacity) return drop("at capacity");
     if (p.only?.length && !match(e, p.only)) return drop("not in only");
     if (p.ignore?.length && match(e, p.ignore)) return drop("ignored");
@@ -86,12 +117,30 @@ export function routeEndpoints(all: Endpoint[], prefs: ProviderPrefs | undefined
     return true;
   });
 
+  const depth = (e: Endpoint) => hints.cachedDepth?.get(e.signer) ?? 0;
+  const promptTokens = needs.promptTokens ?? Math.max(0, needs.contextNeeded - needs.maxTokens);
+  const estimates = new Map<string, Estimate>();
+  for (const e of live) {
+    estimates.set(e.signer, estimate({ capacity: e.capacity, inflight: e.inflight, queued: e.queued ?? 0, prefillTps: e.prefillTps ?? null, decodeGapMs: e.decodeGapMs ?? null, ttftP50Ms: e.ttftP50Ms, tpsP50: e.tpsP50 }, { promptTokens, cachedTokens: cachedTokensFor(depth(e), promptTokens), maxTokens: needs.maxTokens }));
+  }
+  const est = (e: Endpoint) => estimates.get(e.signer)!;
+
+  // Soft service-level targets: keep only the endpoints expected to meet them, unless none does.
+  let pool = live;
+  if (p.max_ttft_ms !== undefined || p.max_total_ms !== undefined) {
+    const meets = live.filter((e) => (p.max_ttft_ms === undefined || est(e).ttftMs <= p.max_ttft_ms) && (p.max_total_ms === undefined || est(e).totalMs <= p.max_total_ms));
+    if (meets.length) {
+      dropped["slo"] = live.length - meets.length;
+      pool = meets;
+    }
+  }
+
   const blended = (e: Endpoint) => Number(e.price.priceIn) + 3 * Number(e.price.priceOut);
   let ordered: Endpoint[];
-  if (p.sort === "price") ordered = [...live].sort((a, b) => blended(a) - blended(b) || b.scoreBps - a.scoreBps);
-  else if (p.sort === "throughput") ordered = [...live].sort((a, b) => (b.tpsP50 ?? 0) - (a.tpsP50 ?? 0));
-  else if (p.sort === "latency") ordered = [...live].sort((a, b) => (a.ttftP50Ms ?? 1e9) - (b.ttftP50Ms ?? 1e9));
-  else ordered = weightedOrder(live, rand);
+  if (p.sort === "price") ordered = [...pool].sort((a, b) => blended(a) - blended(b) || b.scoreBps - a.scoreBps);
+  else if (p.sort === "throughput") ordered = [...pool].sort((a, b) => est(a).decodeMs - est(b).decodeMs);
+  else if (p.sort === "latency") ordered = [...pool].sort((a, b) => est(a).ttftMs - est(b).ttftMs);
+  else ordered = affinityOrder(pool, est, depth, rand);
 
   if (p.order?.length) {
     const rank = (e: Endpoint) => {
@@ -101,19 +150,36 @@ export function routeEndpoints(all: Endpoint[], prefs: ProviderPrefs | undefined
     ordered = [...ordered].sort((a, b) => rank(a) - rank(b));
   }
   if (p.allow_fallbacks === false) ordered = ordered.slice(0, 1);
-  return { endpoints: ordered, dropped };
+  return { endpoints: ordered, dropped, estimates };
 }
 
 /**
- * Default order: a weighted draw without replacement. Weight is score × (cheapest blended price / price)², so cheap,
- * reliable endpoints get most traffic while others still get some (to keep their measurements fresh). Independent
- * operators win ties against CUSP's house nodes.
+ * Default order. The buyer's session node comes first while it is within SESSION_SLACK of the fastest endpoint; then
+ * endpoints that hold the prompt's prefix, deepest first, while within AFFINITY_SLACK (a deep queue erases the saving,
+ * and the estimate already credits the cached tokens); the rest by a weighted draw that favours fast, cheap, reliable
+ * endpoints. Affinity is deterministic so a fan-out burst lands on the same node.
  */
-export function weightedOrder(eps: Endpoint[], rand: () => number): Endpoint[] {
+export function affinityOrder(eps: Endpoint[], est: (e: Endpoint) => Estimate, depth: (e: Endpoint) => number, rand: () => number): Endpoint[] {
+  if (eps.length <= 1) return [...eps];
+  const fastest = Math.min(...eps.map((e) => est(e).totalMs));
+  const sticky = eps.filter((e) => depth(e) >= SESSION_DEPTH && est(e).totalMs <= fastest * SESSION_SLACK);
+  const warm = eps
+    .filter((e) => !sticky.includes(e) && depth(e) > 0 && depth(e) < SESSION_DEPTH && est(e).totalMs <= fastest * AFFINITY_SLACK)
+    .sort((a, b) => depth(b) - depth(a) || est(a).totalMs - est(b).totalMs);
+  const rest = eps.filter((e) => !sticky.includes(e) && !warm.includes(e));
+  return [...sticky, ...warm, ...weightedOrder(rest, rand, (e) => fastest / Math.max(1, est(e).totalMs))];
+}
+
+/**
+ * A weighted draw without replacement. Weight is score × (cheapest blended price / price)² × speed (fastest expected
+ * total / this endpoint's), so fast, cheap, reliable endpoints get most traffic while others still get some (to keep
+ * their measurements fresh). Independent operators win ties against CUSP's house nodes.
+ */
+export function weightedOrder(eps: Endpoint[], rand: () => number, speed: (e: Endpoint) => number = () => 1): Endpoint[] {
   if (eps.length <= 1) return [...eps];
   const blended = (e: Endpoint) => Math.max(1, Number(e.price.priceIn) + 3 * Number(e.price.priceOut));
   const cheapest = Math.min(...eps.map(blended));
-  const pool = eps.map((e) => ({ e, w: Math.max(0.01, e.scoreBps / 10_000) * (cheapest / blended(e)) ** 2 * (e.operator === "independent" ? 1.25 : 1) * (1 - e.inflight / Math.max(1, e.capacity) / 2) }));
+  const pool = eps.map((e) => ({ e, w: Math.max(0.01, e.scoreBps / 10_000) * (cheapest / blended(e)) ** 2 * (e.operator === "independent" ? 1.25 : 1) * (1 - e.inflight / Math.max(1, e.capacity) / 2) * Math.max(0.05, speed(e)) }));
   const out: Endpoint[] = [];
   while (pool.length) {
     const total = pool.reduce((s, x) => s + x.w, 0);
