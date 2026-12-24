@@ -11,6 +11,7 @@
  * config holds another mint and --payer is its admin); `set-usdc-mint` does nothing when the mint already matches.
  */
 import { readFileSync } from "node:fs";
+import { pathToFileURL } from "node:url";
 
 import { Connection, Keypair, PublicKey, Transaction, sendAndConfirmTransaction } from "@solana/web3.js";
 
@@ -117,7 +118,9 @@ async function main() {
   throw new Error(`unknown command ${cmd ?? ""}: use status, init-config or set-usdc-mint`);
 }
 
-main().catch((e) => {
-  console.error(e instanceof Error ? e.message : e);
-  process.exit(1);
-});
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  main().catch((e) => {
+    console.error(e instanceof Error ? e.message : e);
+    process.exit(1);
+  });
+}

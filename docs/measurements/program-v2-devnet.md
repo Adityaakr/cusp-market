@@ -20,3 +20,19 @@ the owner key until `set_role` hands them out.
 
 Rerunning `scripts/deploy-devnet.sh` changes nothing: it compares the deployed bytes with the build and reads the
 config first. `scripts/deploy-devnet.sh --check` reports the state without a key.
+
+## SDK integration test
+
+`sdk/src/program/program.devnet.test.ts` (`CUSP_IT_PAYER=<funded keypair> npx tsx --test src/program/program.devnet.test.ts`)
+creates a fresh provider wallet and, through `CuspProgramClient`, registers it with the minimum stake, its receipt
+key and one offer in a single transaction, reprices the offer (version 1 to 2), and checks that a stake below the
+minimum and a second provider claiming the same receipt key are both refused. First run:
+
+| Step | Transaction |
+|---|---|
+| Test model entry `cusp-test/stub-model` | [4y3GRTpK…oe6jde](https://explorer.solana.com/tx/4y3GRTpKo9nwypptfAvNTBZKX7daaW5zDk3CqCbdLbPUvwZSWtnpfuuJ6jQuv2aqFnLoMtdeRmLdGFYq6Foe6jde?cluster=devnet) |
+| `register_provider` + `add_receipt_key` + `upsert_offer` | [5djMcwTh…oU93RXf](https://explorer.solana.com/tx/5djMcwThixem5hr6itjhG5G3YfVrZh5iLktTG5fRJzWcG9AHF3Jq31P1dPoqtaK7MUMts3NZ19bBfzkCaoU93RXf?cluster=devnet) |
+| `upsert_offer` reprice (version 2) | [3Fv5DY1d…4ToGyF](https://explorer.solana.com/tx/3Fv5DY1dHMPnR22oDoV2n5tJ2RLJeQavaSh7wUB4nYjhMCVc9Rxh4fCjn3XUwzYvJQv7rjNQHheYY1iZU54ToGyF?cluster=devnet) |
+
+Provider [DfSUL3tm…LcHg](https://explorer.solana.com/address/DfSUL3tmR7ezZC3uQHfn4Wn9h2zUQY2PRANJQinSLcHg?cluster=devnet), offer
+[5N6uwGwX…2k51](https://explorer.solana.com/address/5N6uwGwXtnssqQ4u5HrqEomQmH7SLvZuuZ9KSCiZ2k51?cluster=devnet).
