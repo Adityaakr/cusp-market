@@ -19,7 +19,7 @@ import { Button } from "@/components/ui/Button";
 import { Eyebrow } from "@/components/ui/Eyebrow";
 import { CircleStarIcon } from "@/components/ui/Icons";
 import { EdgeLines } from "@/components/layout/EdgeLines";
-import { primaryCta, sectionIds } from "@/lib/site";
+import { sectionIds } from "@/lib/site";
 import { springAppearBouncy } from "@/lib/tokens";
 import { ChatCard } from "./hero/ChatCard";
 import { CloudSequence } from "./hero/CloudSequence";
@@ -29,11 +29,11 @@ import styles from "./hero/Hero.module.css";
 
 export const heroCopy = {
   eyebrow: "open inference marketplace",
-  titleLines: ["Any open model,", "with a receipt"],
+  titleLines: ["The open market", "for AI inference."],
   description:
-    "One OpenAI-compatible endpoint in front of providers anyone can run. Choose by price, speed or reputation, see which model served each request, and pay per request in USDC.",
-  primary: primaryCta,
-  secondary: { label: "Read the docs", href: "/docs" },
+    "One API to every open model. Any provider can join, every response carries a signed receipt of the model that served it, and payments settle on Solana.",
+  primary: { label: "Start building", href: "/docs/quickstart" },
+  secondary: { label: "Run a node", href: "/docs/run-a-node" },
 } as const;
 
 export function Hero() {
