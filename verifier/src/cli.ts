@@ -13,6 +13,9 @@
  *   cusp-verifier usage     [--db FILE] [--epoch N] [--exclude FILE] [--out FILE]   the day's usage root (fund_dev_vaults)
  *   cusp-verifier difr-calibrate --scorer URL --manifest ROOT --quantization bf16|fp8|int8|awq --engine vllm --engine-version V --gpu-class C
  *                           --honest URL@MODEL [--challenger NAME=URL@MODEL ...] [--n 400] [--db FILE] [--out FILE]
+ *                           or --honest-items FILE [--challenger NAME=items:FILE ...]   items from difr-collect
+ *   cusp-verifier difr-collect --deployment URL@MODEL --manifest ROOT --n N --out FILE [--temperatures 0,0.7]
+ *                           [--seedless] [--max-tokens 128]   one deployment at a time (one model process per machine)
  *
  * --keys is a JSON array of ordinary API keys (`cusp_sk_...`) of the verifier's buyer accounts. --verifier-key is a
  * Solana keypair JSON (only the first 32 bytes, the seed, are used) for the signed `/v1/verifier/*` routes; without
@@ -34,8 +37,8 @@ import { ModelRegistry, readCatalogue } from "./models";
 import { Store } from "./store";
 import { Verifier, type EndpointInfo } from "./verifier";
 import { cryptoRandom } from "./canary/prompts";
-import { calibrateClass, type Deployment } from "./difr/calibrate";
-import { HttpDifrScorer } from "./difr/scorer";
+import { calibrateClass, calibrateFromItems, collect, type Deployment } from "./difr/calibrate";
+import { HttpDifrScorer, type ScoreItem } from "./difr/scorer";
 import { checkClaim } from "./claims/claim";
 import { HubClient } from "@cusp/gateway/src/registry/hub";
 import { deploymentKey } from "./difr/stats";
@@ -204,17 +207,42 @@ async function main() {
     return;
   }
   if (cmd === "difr-calibrate") {
-    const dep = (s: string, name: string): Deployment => {
-      const m = /^(.+)@([^@]+)$/.exec(s);
-      if (!m) throw new Error(`expected URL@MODEL, got ${s}`);
-      return { name, url: m[1]!, engineModel: m[2]! };
-    };
+    const root = need(f, "manifest");
+    const key = deploymentKey(root, need(f, "quantization"), need(f, "engine"), need(f, "engine-version"), need(f, "gpu-class"));
+    const itemsFile = one(f, "honest-items");
+    const readItems = (file: string) => JSON.parse(readFileSync(file, "utf8")) as ScoreItem[];
+    const run = itemsFile
+      ? await calibrateFromItems({
+          key,
+          honest: readItems(itemsFile),
+          challengers: (f.challenger ?? []).map((c) => {
+            const [name, rest] = [c.slice(0, c.indexOf("=")), c.slice(c.indexOf("=") + 1)];
+            if (!rest.startsWith("items:")) throw new Error(`with --honest-items, challengers are NAME=items:FILE, got ${c}`);
+            return { name, items: readItems(rest.slice("items:".length)) };
+          }),
+          scorer: new HttpDifrScorer(need(f, "scorer"), 600_000),
+          log: (s) => console.log(s),
+        })
+      : await calibrateLive();
+    const store = new Store(one(f, "db", join(homedir(), ".cusp", "verifier", "verifier.sqlite")));
+    store.putCalibration(run.calibration);
+    const file = one(f, "out");
+    if (file) writeFileSync(file, JSON.stringify(run, null, 2));
+    console.log(JSON.stringify({ key, mu: run.calibration.mu, tau2: run.calibration.tau2, holdout: run.holdout, challengers: run.challengers.map((c) => ({ name: c.name, verdict: c.decision.verdict, z: c.decision.z })) }, null, 2));
+    return;
+  }
+  async function calibrateLive() {
     const root = need(f, "manifest");
     const key = deploymentKey(root, need(f, "quantization"), need(f, "engine"), need(f, "engine-version"), need(f, "gpu-class"));
     const registry = new ModelRegistry(readCatalogue(one(f, "catalogue")), one(f, "tokenizer-cache", join(homedir(), ".cache", "cusp", "tokenizers"))!);
     const tok = await registry.tokenizer(root);
     if (!tok) throw new Error(`no pinned tokenizer for ${root}`);
-    const run = await calibrateClass({
+    const dep = (s: string, name: string): Deployment => {
+      const m = /^(.+)@([^@]+)$/.exec(s);
+      if (!m) throw new Error(`expected URL@MODEL, got ${s}`);
+      return { name, url: m[1]!, engineModel: m[2]! };
+    };
+    return calibrateClass({
       key,
       honest: dep(need(f, "honest"), "honest"),
       challengers: (f.challenger ?? []).map((c) => {
@@ -226,11 +254,23 @@ async function main() {
       n: Number(one(f, "n", "400")),
       log: (s) => console.log(s),
     });
-    const store = new Store(one(f, "db", join(homedir(), ".cusp", "verifier", "verifier.sqlite")));
-    store.putCalibration(run.calibration);
-    const file = one(f, "out");
-    if (file) writeFileSync(file, JSON.stringify(run, null, 2));
-    console.log(JSON.stringify({ key, mu: run.calibration.mu, tau2: run.calibration.tau2, holdout: run.holdout, challengers: run.challengers.map((c) => ({ name: c.name, verdict: c.decision.verdict, z: c.decision.z })) }, null, 2));
+  }
+  if (cmd === "difr-collect") {
+    const m = /^(.+)@([^@]+)$/.exec(need(f, "deployment"));
+    if (!m) throw new Error("expected --deployment URL@MODEL");
+    const root = need(f, "manifest");
+    const registry = new ModelRegistry(readCatalogue(one(f, "catalogue")), one(f, "tokenizer-cache", join(homedir(), ".cache", "cusp", "tokenizers"))!);
+    const tok = await registry.tokenizer(root);
+    if (!tok) throw new Error(`no pinned tokenizer for ${root}`);
+    const items = await collect({ name: m[2]!, url: m[1]!, engineModel: m[2]! }, tok, {
+      n: Number(need(f, "n")),
+      maxTokens: Number(one(f, "max-tokens", "128")),
+      temperatures: one(f, "temperatures") ? one(f, "temperatures")!.split(",").map(Number) : undefined,
+      seeded: !("seedless" in f),
+      log: (s) => console.log(s),
+    });
+    writeFileSync(need(f, "out"), JSON.stringify(items));
+    console.log(`${items.length} items, ${items.reduce((a, x) => a + x.output_token_ids.length, 0)} output tokens -> ${need(f, "out")}`);
     return;
   }
   if (cmd === "score") {

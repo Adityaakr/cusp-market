@@ -6,7 +6,7 @@ import { publicKeyOf } from "@cusp/sdk/receipt-v1";
 import { GatewayClient, ReferenceEngine } from "../src/api/client";
 import { cachedReference } from "../src/canary/runner";
 import { epochSecret, inSample, samplePoint, secretCommitment } from "../src/difr/sample";
-import type { DifrScorer, ScoreItem, ScoredItem } from "../src/difr/scorer";
+import { reproducibleSampler, scoreItemFor, type DifrScorer, type ScoreItem, type ScoredItem } from "../src/difr/scorer";
 import { decideDifr, DEFAULT_DIFR_POLICY, deploymentKey, fitCalibration, holdoutFalseFail, summarize, type MarginSummary } from "../src/difr/stats";
 import { dayEpoch } from "../src/leaves";
 import { Store } from "../src/store";
@@ -165,4 +165,20 @@ test("V2 path: a quantized provider passes canaries but not re-scoring; honest a
   const disclosed = store.reports("sample");
   assert.equal(disclosed.length, 2);
   assert.ok(disclosed.every((r) => r.kind === "sample" && (r.epoch === today + 1 ? r.secret === null : r.secret === c.secret)));
+});
+
+test("scoring: vLLM requests keep their seed; llama.cpp and MLX requests are scored seedless, at any temperature", () => {
+  const tok = stubTokenizer();
+  const base = { request: { messages: [{ role: "user" as const, content: STUB_WORDS.slice(0, 3).join(" ") }], tools: null }, response: { content: STUB_WORDS.slice(3, 8).join(" ") } };
+  const receipt = (engine: string, temperature: number, seed: number | null) => ({ engine, sampling: { temperature, top_k: null, top_p: null, seed } }) as never;
+  const vllm = scoreItemFor(tok, base.request, base.response as never, receipt("vllm", 0.7, 42));
+  assert.ok(vllm.ok && vllm.item.seed === 42);
+  assert.deepEqual(scoreItemFor(tok, base.request, base.response as never, receipt("vllm", 0.7, null)), { ok: false, reason: "sampled without a seed" });
+  for (const engine of ["llama.cpp", "mlx"]) {
+    const r = scoreItemFor(tok, base.request, base.response as never, receipt(engine, 0.7, 42));
+    assert.ok(r.ok && r.item.seed === null && r.item.temperature === 0.7, engine);
+    assert.ok(scoreItemFor(tok, base.request, base.response as never, receipt(engine, 0.7, null)).ok);
+  }
+  assert.equal(reproducibleSampler("vllm"), true);
+  assert.equal(reproducibleSampler("llama.cpp"), false);
 });

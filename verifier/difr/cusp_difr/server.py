@@ -2,6 +2,10 @@
 
     uv run --extra vllm python -m cusp_difr.server --model /models/qwen3-8b --port 8765 [--top-k 64]
 
+For a GGUF build (the Mac / llama.cpp class) the reference is the pinned file itself on llama.cpp, with full logits:
+
+    uv run --extra llamacpp python -m cusp_difr.server --engine llamacpp --model Qwen3-8B-Q4_K_M.gguf --port 8765
+
 POST /score
   {"items": [{"prompt_token_ids": [...], "output_token_ids": [...], "temperature": 0.7, "top_k": null,
               "top_p": null, "seed": 123}]}
@@ -17,6 +21,7 @@ from __future__ import annotations
 import argparse
 import json
 import math
+import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import torch
@@ -60,7 +65,43 @@ class Reference:
         return out
 
 
-def serve(ref: Reference, host: str, port: int) -> None:
+class LlamaCppReference:
+    """The pinned GGUF on llama.cpp (Metal on Apple silicon): one forward pass over prompt + output, full logit rows."""
+
+    def __init__(self, model: str, manifest_root: str | None, n_ctx: int) -> None:
+        import llama_cpp
+
+        self.llm = llama_cpp.Llama(model_path=model, n_ctx=n_ctx, n_gpu_layers=-1, logits_all=True, verbose=False, seed=0)
+        self.lock = threading.Lock()  # llama.cpp contexts are not thread-safe
+        self.info = {
+            "engine": "llama.cpp",
+            "engineVersion": f"llama-cpp-python {llama_cpp.__version__}",
+            "device": "metal" if llama_cpp.llama_supports_gpu_offload() else "cpu",
+            "dtype": "gguf",
+            "topK": None,
+            "model": model.rsplit("/", 1)[-1],
+            "manifestRoot": manifest_root,
+        }
+
+    def score(self, items: list[Item]) -> list[dict]:
+        out = []
+        for it in items:
+            if not it.output_token_ids:
+                out.append({"margins": [], "exact": [], "probs": []})
+                continue
+            toks = it.prompt_token_ids + it.output_token_ids
+            n = len(it.prompt_token_ids)
+            with self.lock:
+                self.llm.reset()
+                self.llm.eval(toks)
+                # Row i predicts token i + 1: the rows predicting the output are n - 1 .. n + J - 2.
+                rows = torch.from_numpy(self.llm.scores[n - 1 : n - 1 + len(it.output_token_ids)].copy())
+            s = token_stats(rows, it.output_token_ids, it.temperature, it.top_k, it.top_p, it.seed)
+            out.append({"margins": [m if math.isfinite(m) else None for m in s.margins], "exact": s.exact, "probs": s.probs})
+        return out
+
+
+def serve(ref: Reference | LlamaCppReference, host: str, port: int) -> None:
     class H(BaseHTTPRequestHandler):
         def _send(self, code: int, body: dict) -> None:
             data = json.dumps(body).encode()
@@ -100,8 +141,11 @@ def main() -> None:
     a.add_argument("--port", type=int, default=8765)
     a.add_argument("--top-k", type=int, default=64)
     a.add_argument("--dtype", default="bfloat16")
+    a.add_argument("--engine", choices=["vllm", "llamacpp"], default="vllm")
+    a.add_argument("--n-ctx", type=int, default=4096)
     o = a.parse_args()
-    serve(Reference(o.model, o.top_k, o.dtype, o.manifest_root), o.host, o.port)
+    ref = LlamaCppReference(o.model, o.manifest_root, o.n_ctx) if o.engine == "llamacpp" else Reference(o.model, o.top_k, o.dtype, o.manifest_root)
+    serve(ref, o.host, o.port)
 
 
 if __name__ == "__main__":

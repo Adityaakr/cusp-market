@@ -44,13 +44,21 @@ export class HttpDifrScorer implements DifrScorer {
   }
 }
 
+/**
+ * Engines whose seeded sampler the reference reproduces (vLLM's per-request generator). Requests served on any other
+ * engine (llama.cpp, MLX) are scored seedless: each token's margin behind the reference's own top choice, against the
+ * calibration of that engine class, which absorbs the sampling spread.
+ */
+export const reproducibleSampler = (engine: string | null | undefined) => engine === "vllm";
+
 /** The item to score for a served request, or why it cannot be scored. */
 export function scoreItemFor(tok: PinnedTokenizer, request: Pick<FeedRecord["request"], "messages" | "tools">, response: NonNullable<FeedRecord["response"]>, receipt: ReceiptV1): { ok: true; item: ScoreItem } | { ok: false; reason: string } {
   if (response.tool_calls?.length || request.tools?.length) return { ok: false, reason: "tool calls are not re-scored" };
   const s = receipt.sampling;
   const temperature = s.temperature ?? 1;
-  if (temperature > 0 && s.seed === null) return { ok: false, reason: "sampled without a seed" };
+  const seeded = reproducibleSampler(receipt.engine);
+  if (seeded && temperature > 0 && s.seed === null) return { ok: false, reason: "sampled without a seed" };
   const output = tok.encode(generatedText(tok, response));
   if (!output.length) return { ok: false, reason: "empty output" };
-  return { ok: true, item: { prompt_token_ids: tok.promptIds(request.messages as never), output_token_ids: output, temperature, top_k: s.top_k, top_p: s.top_p, seed: s.seed } };
+  return { ok: true, item: { prompt_token_ids: tok.promptIds(request.messages as never), output_token_ids: output, temperature, top_k: s.top_k, top_p: s.top_p, seed: seeded ? s.seed : null } };
 }

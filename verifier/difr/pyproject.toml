@@ -9,6 +9,8 @@ dependencies = ["torch>=2.4", "numpy>=1.26"]
 [project.optional-dependencies]
 # The reference itself: vLLM on the GPU class being calibrated. Not needed for the tests.
 vllm = ["vllm>=0.10"]
+# The reference for a GGUF build (the Mac / llama.cpp class): the pinned file itself on llama.cpp, full logits.
+llamacpp = ["llama-cpp-python>=0.3.16"]
 
 [dependency-groups]
 dev = ["pytest>=8"]

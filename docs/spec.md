@@ -234,6 +234,9 @@ section 8.
   `max_v(logit_v + T·G_v) − (logit_gold + T·G_gold)`, with the Gumbel noise `G` re-drawn from the request's seed the
   way vLLM's sampler draws it, after vLLM's top-k/top-p masking. At `T = 0` the margin is the logit gap to the argmax.
   Margins are clipped at 5. A token outside the reference's top 64 counts as 5.
+- Engines whose sampler the reference does not reproduce (llama.cpp, MLX) are scored seedless: each token's margin is
+  the logit gap to the reference's own argmax, at any temperature, against the calibration of that engine class. For
+  a GGUF build the reference is the pinned file itself on llama.cpp, with full logits.
 - Calibration is per deployment class: manifest, quantization tier class (16-bit, fp8, int8, 4-bit, from the
   receipt's `quantization`), engine, engine minor version and GPU class, as the receipt names them. An honest deployment of the class answers at least 200 seeded requests. The first half fits the per-token mean
   `mu` and the per-request dispersion `tau² = Σ(S_i − mu·N_i)² / ΣN_i`. The second half is cut into 20-request
@@ -241,7 +244,8 @@ section 8.
 - An endpoint's sampled requests over 7 days give `z = (ΣS − mu·ΣN) / sqrt(max(tau², 0.001)·ΣN)`. It fails above
   4.75 (`difr_band`, a statistical incident) and is suspect above 2.33. A decision needs at least 20 requests and
   1,000 tokens, unless `z > 9.5`. `re-executed` is `audited` plus a pass.
-- Tool-call answers, and sampled answers without a seed, are not re-scored. The gateway sets a seed on every request.
+- Tool-call answers, and sampled answers without a seed on a seed-reproducing engine (vLLM), are not re-scored. The
+  gateway sets a seed on every request.
 
 **Developer claims and usage** (`verifier/src/claims/`):
 - Before the claim verifier signs `attest_model_claim`, the model entry's own HF repo, at its current main, must hold

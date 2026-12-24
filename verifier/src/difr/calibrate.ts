@@ -26,7 +26,10 @@ export interface CollectOptions {
   maxTokens?: number;
   temperatures?: number[];
   topP?: number | null;
+  /** False for an engine whose sampler the reference cannot reproduce: the seed still goes to the engine, not to scoring. */
+  seeded?: boolean;
   rand?: () => number;
+  log?: (s: string) => void;
 }
 
 /** N seeded requests to a deployment, as the items the reference scores. */
@@ -42,7 +45,8 @@ export async function collect(dep: Deployment, tok: PinnedTokenizer, o: CollectO
     if (!r.ok || !r.assembled) continue;
     const output = tok.encode(generatedText(tok, r.assembled));
     if (!output.length) continue;
-    items.push({ prompt_token_ids: tok.promptIds(prompt.messages as never), output_token_ids: output, temperature, top_k: null, top_p: o.topP ?? null, seed });
+    items.push({ prompt_token_ids: tok.promptIds(prompt.messages as never), output_token_ids: output, temperature, top_k: null, top_p: o.topP ?? null, seed: o.seeded === false ? null : seed });
+    if (o.log && items.length % 25 === 0) o.log(`${dep.name}: ${items.length}/${o.n}`);
   }
   return items;
 }
@@ -62,22 +66,34 @@ export interface CalibrationRun {
   challengers: { name: string; requests: number; decision: DifrDecision }[];
 }
 
-export async function calibrateClass(o: { key: string; honest: Deployment; challengers: Deployment[]; scorer: DifrScorer; tok: PinnedTokenizer; n: number; maxTokens?: number; policy?: DifrPolicy; log?: (s: string) => void }): Promise<CalibrationRun> {
+/**
+ * Calibration from items collected beforehand (`collect`), so the deployments and the reference never run at the same
+ * time: on one machine, one model process at a time.
+ */
+export async function calibrateFromItems(o: { key: string; honest: ScoreItem[]; challengers: { name: string; items: ScoreItem[] }[]; scorer: DifrScorer; policy?: DifrPolicy; log?: (s: string) => void }): Promise<CalibrationRun> {
   const policy = o.policy ?? DEFAULT_DIFR_POLICY;
   const log = o.log ?? (() => undefined);
   const reference = await o.scorer.health();
-  log(`collecting ${o.n} honest requests from ${o.honest.name}`);
-  const honest = await scoreAll(o.scorer, await collect(o.honest, o.tok, { n: o.n, maxTokens: o.maxTokens }), policy.clip);
+  const honest = await scoreAll(o.scorer, o.honest, policy.clip);
   const half = Math.floor(honest.length / 2);
   const calibration = fitCalibration(o.key, honest.slice(0, half), policy.clip, reference);
   const holdout = { ...holdoutFalseFail(calibration, honest.slice(half), policy), requests: honest.length - half };
   log(`calibrated mu ${calibration.mu.toFixed(4)} tau2 ${calibration.tau2.toFixed(4)}; holdout ${holdout.failed}/${holdout.windows} windows failed`);
   const challengers: CalibrationRun["challengers"] = [];
   for (const c of o.challengers) {
-    const rows = await scoreAll(o.scorer, await collect(c, o.tok, { n: policy.minRequests * 2, maxTokens: o.maxTokens }), policy.clip);
+    const rows = await scoreAll(o.scorer, c.items, policy.clip);
     const decision = decideDifr(calibration, rows, policy);
     log(`challenger ${c.name}: ${decision.verdict} (z ${decision.z?.toFixed(1)})`);
     challengers.push({ name: c.name, requests: rows.length, decision });
   }
   return { calibration, holdout, challengers };
+}
+
+export async function calibrateClass(o: { key: string; honest: Deployment; challengers: Deployment[]; scorer: DifrScorer; tok: PinnedTokenizer; n: number; maxTokens?: number; policy?: DifrPolicy; log?: (s: string) => void }): Promise<CalibrationRun> {
+  const policy = o.policy ?? DEFAULT_DIFR_POLICY;
+  o.log?.(`collecting ${o.n} honest requests from ${o.honest.name}`);
+  const honest = await collect(o.honest, o.tok, { n: o.n, maxTokens: o.maxTokens });
+  const challengers = [];
+  for (const c of o.challengers) challengers.push({ name: c.name, items: await collect(c, o.tok, { n: policy.minRequests * 2, maxTokens: o.maxTokens }) });
+  return calibrateFromItems({ key: o.key, honest, challengers, scorer: o.scorer, policy, log: o.log });
 }
