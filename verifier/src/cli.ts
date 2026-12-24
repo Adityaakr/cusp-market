@@ -14,6 +14,8 @@
  *   cusp-verifier difr-calibrate --scorer URL --manifest ROOT --quantization bf16|fp8|int8|awq --engine vllm --engine-version V --gpu-class C
  *                           --honest URL@MODEL [--challenger NAME=URL@MODEL ...] [--n 400] [--db FILE] [--out FILE]
  *                           or --honest-items FILE [--challenger NAME=items:FILE ...]   items from difr-collect
+ *   cusp-verifier anchor-scores --keypair FILE [--epoch E] [--rpc URL] [--uri U] [--leaf-file OUT] [--no-post]
+ *                           anchor the day's score root (attestor) and post_score every leaf; devnet by default
  *   cusp-verifier difr-collect --deployment URL@MODEL --manifest ROOT --n N --out FILE [--temperatures 0,0.7]
  *                           [--seedless] [--max-tokens 128]   one deployment at a time (one model process per machine)
  *
@@ -37,6 +39,9 @@ import { ModelRegistry, readCatalogue } from "./models";
 import { Store } from "./store";
 import { Verifier, type EndpointInfo } from "./verifier";
 import { cryptoRandom } from "./canary/prompts";
+import { Connection, Keypair } from "@solana/web3.js";
+
+import { anchorScores, scoreLeafFile } from "./chain/anchor";
 import { calibrateClass, calibrateFromItems, collect, type Deployment } from "./difr/calibrate";
 import { HttpDifrScorer, type ScoreItem } from "./difr/scorer";
 import { checkClaim } from "./claims/claim";
@@ -271,6 +276,21 @@ async function main() {
     });
     writeFileSync(need(f, "out"), JSON.stringify(items));
     console.log(`${items.length} items, ${items.reduce((a, x) => a + x.output_token_ids.length, 0)} output tokens -> ${need(f, "out")}`);
+    return;
+  }
+  if (cmd === "anchor-scores") {
+    const store = new Store(one(f, "db", join(homedir(), ".cusp", "verifier", "verifier.sqlite")));
+    const epoch = Number(one(f, "epoch", String(dayEpoch(Date.now()) - 1)));
+    const v = new Verifier({ gateway: new GatewayClient("http://unused.invalid"), keys: [], store, reference: { output: () => Promise.reject(new Error("unused")) } as never, tokenizer: () => undefined, listedManifests: () => [] });
+    const day = v.scoreDay(epoch);
+    if (!day.leaves.length) throw new Error(`no outcomes in the window ending at epoch ${epoch}`);
+    const file = scoreLeafFile(day);
+    const leafFile = one(f, "leaf-file");
+    if (leafFile) writeFileSync(leafFile, file.text);
+    const rpc = one(f, "rpc", "https://api.devnet.solana.com")!;
+    const attestor = Keypair.fromSecretKey(Uint8Array.from(JSON.parse(readFileSync(need(f, "keypair"), "utf8")) as number[]));
+    const result = await anchorScores(new Connection(rpc, "confirmed"), attestor, day, { uri: one(f, "uri", `cusp:scores:${epoch}`)!, post: !("no-post" in f), log: (s) => console.log(s) });
+    console.log(JSON.stringify(result, null, 2));
     return;
   }
   if (cmd === "score") {

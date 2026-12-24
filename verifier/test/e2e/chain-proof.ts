@@ -27,6 +27,7 @@ import { gitBlobId, HubClient } from "@cusp/gateway/src/registry/hub";
 import { publicKeyOf } from "@cusp/sdk/receipt-v1";
 
 import { GatewayClient } from "../../src/api/client";
+import { anchorScores, decodeStats } from "../../src/chain/anchor";
 import { anchorEpochIx, AnchorKind, assertNotMainnet, attestModelClaimIx, CUSP_PROGRAM_V2, finalizeModelClaimIx, fundDevVaultsIx, initConfigIx, pdas, postScoreIx, readClaimState, registerModelIx, withdrawRoyaltyIx } from "../../src/chain/program";
 import { checkClaim } from "../../src/claims/claim";
 import { shareRows, usageTree } from "../../src/claims/usage";
@@ -99,18 +100,22 @@ async function main() {
       store.addOutcome(`o${i}`, { epoch, provider: p, manifestRoot: STUB_MANIFEST, kind: i % 5 === 0 ? "canary" : "organic", buyer: i % 5 === 0 ? null : `b${i % 11}`, spentMicro: 200_000n, ok: p === providers[2] ? i % 7 !== 0 : true, canaryPass: true, usageOk: true, ttftMs: p === providers[1] ? 2500 : 400, tps: p === providers[1] ? 12 : 60 });
     }
     const day = v.scoreDay(epoch);
-    const leafFile = JSON.stringify(day.leaves.map((l) => ({ leaf: l.leaf, hash: l.hash, proof: l.proof })));
-    const anchorSig = await send(c, verifierKey, [anchorEpochIx({ poster: verifierKey.publicKey, kind: AnchorKind.Score, epoch, root: day.root, leavesHash: sha(leafFile), uri: `cusp:scores:${epoch}`, count: day.leaves.length })]);
+    const anchored = await anchorScores(c, verifierKey, day, { uri: `cusp:scores:${epoch}` });
+    assert.equal(anchored.posted.length, day.leaves.length);
     const posted = [];
-    for (const l of day.leaves) {
-      const sig = await send(c, verifierKey, [postScoreIx({ payer: verifierKey.publicKey, epoch, leaf: l.leaf, proof: l.proof })]);
-      const stats = await c.getAccountInfo(pdas.stats(new PublicKey(l.leaf.provider), l.leaf.manifestRoot), "confirmed");
+    for (const p of anchored.posted) {
+      const stats = await c.getAccountInfo(pdas.stats(new PublicKey(p.provider), p.manifestRoot), "confirmed");
       assert.ok(stats, "stats account written");
-      // ProviderModelStats: discriminator, provider, manifest_root, then score_bps u16.
-      const onChain = stats.data.readUInt16LE(8 + 32 + 32);
-      assert.equal(onChain, l.leaf.scoreBps);
-      posted.push({ provider: l.leaf.provider, scoreBps: l.leaf.scoreBps, onChain, signature: sig });
+      const s = decodeStats(Buffer.from(stats.data));
+      assert.equal(s.scoreBps, p.scoreBps);
+      assert.equal(s.epoch, epoch);
+      posted.push({ ...p, onChain: s.scoreBps });
     }
+    // Re-running is a no-op: the anchor is reused and every leaf is skipped.
+    const again = await anchorScores(c, verifierKey, day, { uri: `cusp:scores:${epoch}` });
+    assert.ok(again.anchor.reused && again.posted.length === 0 && again.skipped.length === day.leaves.length);
+    // A different root for the same epoch is refused before anything is sent.
+    await assert.rejects(anchorScores(c, verifierKey, { ...day, root: "00".repeat(32) }, { uri: "x" }), /immutable/);
     let forgedRefused = false;
     try {
       const l = day.leaves[0]!;
@@ -119,7 +124,7 @@ async function main() {
       forgedRefused = /InvalidProof|custom program error/.test(String(e));
     }
     assert.ok(forgedRefused, "a forged leaf is refused");
-    out.v3 = { epoch, root: day.root, anchor: { signature: anchorSig, pda: pdas.anchor(AnchorKind.Score, epoch).toBase58() }, posted, forgedRefused };
+    out.v3 = { epoch, root: day.root, leavesHash: anchored.leavesHash, anchor: anchored.anchor, posted, rerun: { reused: again.anchor.reused, skipped: again.skipped.length }, forgedRefused };
 
     // ---- V4: a model with cusp.json evidence, attested, finalized; its vault funded from a usage root; withdrawn.
     const manifestRoot = devnetKeys ? sha(`cusp v4 proof model ${Date.now()}`) : STUB_MANIFEST;

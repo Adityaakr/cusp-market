@@ -432,6 +432,12 @@ f64 results may differ by an ulp between languages. The vectors carry every comp
 The design's worked-example table (report 3.6) was computed from rounded components, and it took `V = R` in some
 rows. The vectors give the exact results for the same scenarios next to the table's values.
 
+**Anchoring.** Each day the attestor anchors the root of the day that just ended (`anchor_epoch` kind Score) with
+`leaves_hash` = sha256 of the published leaf file: canonical JSON (section 8) of
+`{ schema: "cusp.scores/1", epoch, root, leaves: [{ leaf, bytes, hash, proof, gate }] }`, leaves sorted by hash. Then
+it posts every leaf through `post_score`; anyone may repeat that from the file. An anchor already present with the
+same root is reused; a different root is an error (`verifier/src/chain/anchor.ts`, `cusp-verifier anchor-scores`).
+
 **8004 mirror.** After the day's root is anchored, CUSP's attestor writes each leaf to the provider's Solana Agent
 Registry agent as feedback. tag1 is `cusp.score.v1` and tag2 is `e<epoch>`. The value is `score_bps` with 2 decimals,
 and the score is the same rounded to 0-100, so ATOM counts it. `feedbackFileHash` is the leaf's tree hash
