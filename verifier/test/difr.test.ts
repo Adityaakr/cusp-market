@@ -98,7 +98,9 @@ test("stats: clipping bounds a tokenization mismatch; filtered tokens count at t
   const s = summarize([0, 0, 1e9, null, 0.5], [true, true, false, false, false], 5);
   assert.equal(s.sum, 10.5);
   assert.equal(s.outside, 1);
-  assert.equal(deploymentKey("aa", "vllm", "0.11.2", "nvidia-l40s"), "aa|vllm|0.11|nvidia-l40s");
+  assert.equal(deploymentKey("aa", "bf16", "vllm", "0.11.2", "nvidia-l40s"), "aa|16bit|vllm|0.11|nvidia-l40s");
+  assert.equal(deploymentKey("aa", "AWQ", "vllm", "0.11.2", "nvidia-l40s"), "aa|4bit|vllm|0.11|nvidia-l40s");
+  assert.equal(deploymentKey("aa", "fp8", "vllm", null, null), "aa|fp8|vllm|unknown|unknown");
 });
 
 let gw: TestGateway;
@@ -131,7 +133,7 @@ test("V2 path: a quantized provider passes canaries but not re-scoring; honest a
     difr: { scorer: sc, master: new Uint8Array(32).fill(3), rate: 1 },
   });
   // Calibrate the class the test gateway's receipts name: honest and drifting hardware, 200 requests.
-  const key = deploymentKey(STUB_MANIFEST, "llama.cpp", "stub", "test");
+  const key = deploymentKey(STUB_MANIFEST, "int4", "llama.cpp", "stub", "test");
   store.putCalibration(fitCalibration(key, [...(await summaries("honest", pool(0, 100), sc)), ...(await summaries("drifty", pool(100, 100), sc))], DEFAULT_DIFR_POLICY.clip, { engine: "stub" }));
 
   for (const p of providers) for (let i = 0; i < 24; i++) await v.canary(info(p), "audit");

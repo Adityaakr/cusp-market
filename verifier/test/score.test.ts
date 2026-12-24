@@ -81,15 +81,23 @@ test("window: a buyer counts for at most 10% of organic, dust buyers not at all"
   assert.equal(c.organic.ok, 19);
 });
 
-test("scoreEpoch compares latency and throughput with the model's median provider", () => {
+test("scoreEpoch compares latency and goodput per dollar with the model's median provider", () => {
   const out: Outcome[] = [];
-  for (const [p, ttft, tps] of [["A", 100, 60], ["B", 200, 40], ["C", 400, 20]] as const) {
-    for (let i = 0; i < 20; i++) out.push(o({ provider: p, kind: "canary", buyer: null, canaryPass: true, ttftMs: ttft, tps }));
+  // A, B, D answer well at rising prices; C is as cheap as A but decodes below the SLO, so none of its answers is good.
+  for (const [p, ttft, tps, spent] of [["A", 100, 60, 1000n], ["B", 200, 40, 2000n], ["C", 400, 5, 1000n], ["D", 200, 40, 4000n]] as const) {
+    for (let i = 0; i < 20; i++) out.push(o({ provider: p, kind: "canary", buyer: null, canaryPass: true, ttftMs: ttft, tps, spentMicro: spent }));
   }
   const s = Object.fromEntries(scoreEpoch(out, 100, () => "ok").map((e) => [e.provider, e]));
   assert.equal(s.A.L, 1);
   assert.equal(s.C.L, 0.5);
-  assert.equal(s.C.T, 0.5);
+  const near = (a: number | null, b: number) => assert.ok(a !== null && Math.abs(a - b) < 1e-9 * Math.max(1, b), `${a} vs ${b}`);
+  near(s.A.counts.goodputPerUsd, 1000);
+  assert.equal(s.C.counts.goodputPerUsd, 0);
+  // Median goodput/$ of [1000, 500, 0, 250] is 375.
+  assert.equal(s.B.T, 1);
+  near(s.D.T, 250 / 375);
+  assert.equal(s.C.T, 0);
+  assert.ok(s.C.scoreBps < s.D.scoreBps && s.D.scoreBps < s.A.scoreBps);
   assert.equal(leafOf(s.C).lBps, 5000);
   assert.equal(percentile([1, 2, 3, 4, 5, 6, 7, 8, 9, 10], 0.9), 9);
 });

@@ -268,7 +268,7 @@ export class Verifier {
     const [scored] = await d.scorer.score([prepared.item]);
     if (!scored) return;
     const policy = d.policy ?? DEFAULT_DIFR_POLICY;
-    const key = deploymentKey(r.manifestRoot, r.engine, r.engineVersion, r.gpuClass);
+    const key = deploymentKey(r.manifestRoot, r.quantization, r.engine, r.engineVersion, r.gpuClass);
     const sum = summarize(scored.margins, scored.exact, policy.clip);
     const at = this.now();
     this.store.addDifr({ requestId: rec.requestId, at, provider: rec.provider, manifestRoot: rec.manifestRoot, key, ...sum });

@@ -9,7 +9,7 @@
  *   cusp-verifier canary    --api URL --keys FILE --reference ROOT=URL@MODEL --model ID --provider PUBKEY [--n 1]
  *   cusp-verifier verdicts  [--db FILE] --api URL --model ID
  *   cusp-verifier score     [--db FILE] [--epoch N] [--out FILE]   the day's score leaves, root and proofs
- *   cusp-verifier difr-calibrate --scorer URL --manifest ROOT --engine vllm --engine-version V --gpu-class C
+ *   cusp-verifier difr-calibrate --scorer URL --manifest ROOT --quantization bf16|fp8|int8|awq --engine vllm --engine-version V --gpu-class C
  *                           --honest URL@MODEL [--challenger NAME=URL@MODEL ...] [--n 400] [--db FILE] [--out FILE]
  *
  * --keys is a JSON array of ordinary API keys (`cusp_sk_...`) of the verifier's buyer accounts. --verifier-key is a
@@ -184,7 +184,7 @@ async function main() {
       return { name, url: m[1]!, engineModel: m[2]! };
     };
     const root = need(f, "manifest");
-    const key = deploymentKey(root, need(f, "engine"), need(f, "engine-version"), need(f, "gpu-class"));
+    const key = deploymentKey(root, need(f, "quantization"), need(f, "engine"), need(f, "engine-version"), need(f, "gpu-class"));
     const registry = new ModelRegistry(readCatalogue(one(f, "catalogue")), one(f, "tokenizer-cache", join(homedir(), ".cache", "cusp", "tokenizers"))!);
     const tok = await registry.tokenizer(root);
     if (!tok) throw new Error(`no pinned tokenizer for ${root}`);

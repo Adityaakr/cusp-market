@@ -39,8 +39,8 @@ interface Daily {
   days?: number;
   p90TtftMs?: number | null;
   modelMedianP90TtftMs?: number | null;
-  p50Tps?: number | null;
-  modelMedianP50Tps?: number | null;
+  goodputPerUsd?: number | null;
+  modelMedianGoodputPerUsd?: number | null;
   gate: Gate;
 }
 
@@ -53,8 +53,8 @@ function inputsOf(d: Daily): ScoreInputs {
     usage: { ok: all * d.usageOkShare, n: all },
     p90TtftMs: d.p90TtftMs ?? null,
     modelMedianP90TtftMs: d.modelMedianP90TtftMs ?? null,
-    p50Tps: d.p50Tps ?? null,
-    modelMedianP50Tps: d.modelMedianP50Tps ?? null,
+    goodputPerUsd: d.goodputPerUsd ?? null,
+    modelMedianGoodputPerUsd: d.modelMedianGoodputPerUsd ?? null,
     gate: d.gate,
   };
 }
@@ -70,7 +70,7 @@ const scenarios: { name: string; description: string; reportBps?: number; daily:
     name: "healthy-slower",
     description: "99% organic, 98% canaries, L = 0.8, T = 0.9",
     reportBps: 8504,
-    daily: { organic: 1000, organicOk: 990, canary: 200, canaryOk: 196, canaryPass: 196, usageOkShare: 0.999, p90TtftMs: 1000, modelMedianP90TtftMs: 800, p50Tps: 45, modelMedianP50Tps: 50, gate: "ok" },
+    daily: { organic: 1000, organicOk: 990, canary: 200, canaryOk: 196, canaryPass: 196, usageOkShare: 0.999, p90TtftMs: 1000, modelMedianP90TtftMs: 800, goodputPerUsd: 900, modelMedianGoodputPerUsd: 1000, gate: "ok" },
   },
   {
     name: "fails-10pct-canaries",
@@ -116,12 +116,12 @@ const scenarios: { name: string; description: string; reportBps?: number; daily:
   {
     name: "fast-but-unverified",
     description: "twice the model's speed cannot buy back failing canaries (70% pass)",
-    daily: { organic: 1000, organicOk: 999, canary: 200, canaryOk: 200, canaryPass: 140, usageOkShare: 1, p90TtftMs: 200, modelMedianP90TtftMs: 400, p50Tps: 100, modelMedianP50Tps: 50, gate: "ok" },
+    daily: { organic: 1000, organicOk: 999, canary: 200, canaryOk: 200, canaryPass: 140, usageOkShare: 1, p90TtftMs: 200, modelMedianP90TtftMs: 400, goodputPerUsd: 2000, modelMedianGoodputPerUsd: 1000, gate: "ok" },
   },
   {
     name: "slow-but-correct",
     description: "every check passes, but p90 TTFT is 4x the model median and decode is a quarter of it",
-    daily: { organic: 1000, organicOk: 1000, canary: 200, canaryOk: 200, canaryPass: 200, usageOkShare: 1, p90TtftMs: 4000, modelMedianP90TtftMs: 1000, p50Tps: 10, modelMedianP50Tps: 40, gate: "ok" },
+    daily: { organic: 1000, organicOk: 1000, canary: 200, canaryOk: 200, canaryPass: 200, usageOkShare: 1, p90TtftMs: 4000, modelMedianP90TtftMs: 1000, goodputPerUsd: 250, modelMedianGoodputPerUsd: 1000, gate: "ok" },
   },
 ];
 

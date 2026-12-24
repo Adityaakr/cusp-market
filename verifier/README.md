@@ -30,7 +30,7 @@ The re-scoring service runs next to a vLLM reference on the GPU class being judg
 ```
 cd verifier/difr && uv sync --extra vllm
 uv run python -m cusp_difr.server --model /models/qwen3-8b --manifest-root <root> --port 8765
-npx tsx src/cli.ts difr-calibrate --scorer http://127.0.0.1:8765 --manifest <root> --engine vllm \
+npx tsx src/cli.ts difr-calibrate --scorer http://127.0.0.1:8765 --manifest <root> --quantization bf16 --engine vllm \
   --engine-version 0.11.2 --gpu-class nvidia-rtx-4090 --honest http://<honest vllm>@qwen3-8b \
   --challenger awq-4bit=http://<awq vllm>@qwen3-8b-awq --challenger wrong-model=http://<other>@qwen3-4b
 ```

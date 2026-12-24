@@ -6,7 +6,8 @@
  *   R = min(LB(organic_ok, organic_n), LB(canary_ok, canary_n))
  *   V = min(LB(canary_pass, canary_n), LB(usage_ok, all_n))
  *   L = min(1, median_p90_ttft(model) / p90_ttft(provider))
- *   T = min(1, p50_tps(provider) / median_p50_tps(model))
+ *   T = min(1, goodput_per_usd(provider) / median_goodput_per_usd(model))   (goodput: answered, met the SLO and
+ *       passed quality, per dollar spent; window.ts. Score v1 used decode throughput here; goodput replaced it.)
  *   r = clamp((R - 0.80) / 0.19, 0, 1);  v = clamp((V - 0.90) / 0.09, 0, 1)
  *   G = 0 after an upheld fault in 30 days; 0.5 on probation; 1 otherwise
  *   score_bps = round(10000 * G * max(r,.01)^0.4 * max(v,.01)^0.4 * max(L,.01)^0.1 * max(T,.01)^0.1)
@@ -55,9 +56,9 @@ export interface ScoreInputs {
   /** Provider p90 time to first token on the fixed canary workloads, and the median of that across the model's providers. */
   p90TtftMs: number | null;
   modelMedianP90TtftMs: number | null;
-  /** Provider p50 decode tokens per second on all traffic, and the median of that across the model's providers. */
-  p50Tps: number | null;
-  modelMedianP50Tps: number | null;
+  /** Good requests (answered, inside the SLO, quality passed) per USD spent, and the median across the model's providers. */
+  goodputPerUsd: number | null;
+  modelMedianGoodputPerUsd: number | null;
   gate: Gate;
 }
 
@@ -73,7 +74,7 @@ export interface ScoreComponents {
 }
 
 /**
- * Latency and throughput ratios. With no measurement on either side the ratio is 1: a provider with no traffic is
+ * Latency and goodput ratios. With no measurement on either side the ratio is 1: a provider with no traffic is
  * already held near zero by r and v, and speed cannot buy back verification in a geometric mean.
  */
 export function latencyRatio(p90TtftMs: number | null, modelMedianP90TtftMs: number | null): number {
@@ -81,9 +82,9 @@ export function latencyRatio(p90TtftMs: number | null, modelMedianP90TtftMs: num
   return Math.min(1, modelMedianP90TtftMs / p90TtftMs);
 }
 
-export function throughputRatio(p50Tps: number | null, modelMedianP50Tps: number | null): number {
-  if (p50Tps === null || modelMedianP50Tps === null || !(modelMedianP50Tps > 0)) return 1;
-  return Math.min(1, p50Tps / modelMedianP50Tps);
+export function goodputRatio(goodputPerUsd: number | null, modelMedianGoodputPerUsd: number | null): number {
+  if (goodputPerUsd === null || modelMedianGoodputPerUsd === null || !(modelMedianGoodputPerUsd > 0)) return 1;
+  return Math.min(1, goodputPerUsd / modelMedianGoodputPerUsd);
 }
 
 /** The score from the band values; exposed so the vectors can pin each step. */
@@ -100,7 +101,7 @@ export function computeScore(i: ScoreInputs): ScoreComponents {
   const R = Math.min(wilsonLower(i.organic.ok, i.organic.n), wilsonLower(i.canary.ok, i.canary.n));
   const V = Math.min(wilsonLower(i.canary.pass, i.canary.n), wilsonLower(i.usage.ok, allN));
   const L = latencyRatio(i.p90TtftMs, i.modelMedianP90TtftMs);
-  const T = throughputRatio(i.p50Tps, i.modelMedianP50Tps);
+  const T = goodputRatio(i.goodputPerUsd, i.modelMedianGoodputPerUsd);
   return scoreFromComponents(R, V, L, T, GATE_VALUE[i.gate]);
 }
 

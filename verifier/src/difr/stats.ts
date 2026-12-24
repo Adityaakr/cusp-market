@@ -1,6 +1,6 @@
 /**
  * Token-DiFR decisions: per-request summaries of the reference's per-token margins, a calibrated honest band per
- * deployment class (manifest, engine and minor version, GPU class), and a one-sided test per endpoint.
+ * deployment class (manifest, quantization tier class, engine and minor version, GPU class), and a one-sided test per endpoint.
  *
  * A margin is how far the provider's token fell behind the reference's choice under the request's seed (verifier/difr
  * computes them). Margins are clipped so a single tokenization mismatch cannot dominate; a token the reference filtered
@@ -51,9 +51,22 @@ export function summarize(margins: (number | null)[], exact: boolean[], clip: nu
   return { tokens: margins.length, sum, sumSq, exact: exact.filter(Boolean).length, outside };
 }
 
-export function deploymentKey(manifestRoot: string, engine: string, engineVersion: string | null, gpuClass: string | null): string {
+/**
+ * The quantization tier class a receipt's `quantization` falls in: the offer and the receipt name the tier, and each
+ * class is calibrated on its own (16-bit, fp8, int8, 4-bit).
+ */
+export function quantClass(quantization: string | null): string {
+  const q = (quantization ?? "").toLowerCase();
+  if (!q || /bf16|fp16|f16|16/.test(q)) return "16bit";
+  if (/fp8|f8|e4m3|e5m2/.test(q)) return "fp8";
+  if (/int8|q8|w8a8|8bit/.test(q)) return "int8";
+  if (/int4|q4|awq|gptq|4bit|nf4|w4a16|mxfp4/.test(q)) return "4bit";
+  return q.replace(/[^a-z0-9]+/g, "-");
+}
+
+export function deploymentKey(manifestRoot: string, quantization: string | null, engine: string, engineVersion: string | null, gpuClass: string | null): string {
   const minor = (engineVersion ?? "unknown").split(".").slice(0, 2).join(".");
-  return `${manifestRoot}|${engine}|${minor}|${gpuClass ?? "unknown"}`;
+  return `${manifestRoot}|${quantClass(quantization)}|${engine}|${minor}|${gpuClass ?? "unknown"}`;
 }
 
 export interface Calibration {

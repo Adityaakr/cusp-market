@@ -9,6 +9,10 @@
  * - Latency (p90 TTFT on canaries) and throughput (p50 decode tokens per second, all traffic) are percentiles over
  *   the window's samples, unweighted (nearest rank). The model's reference value is the median across every
  *   provider of that manifest with samples.
+ * - Goodput: a request is good when it answered, met the SLO (TTFT at most SLO_TTFT_MS and, when measured, decode
+ *   speed at least SLO_TPS) and passed quality (a canary passed every check; an organic request was not
+ *   over-billed on recount). Goodput per USD = weighted good requests / weighted USD spent, over canaries and the
+ *   capped, dust-filtered organic traffic. The model's reference is the median across its providers.
  */
 import { computeScore, toBps, type Gate, type ScoreComponents, type ScoreInputs } from "./score";
 
@@ -16,6 +20,17 @@ export const WINDOW_DAYS = 14;
 export const HALF_LIFE_DAYS = 7;
 export const BUYER_CAP_SHARE = 0.1;
 export const DUST_MICRO = 100_000n;
+export const SLO_TTFT_MS = 3000;
+export const SLO_TPS = 10;
+
+/** Answered, inside the SLO, and quality passed. Missing timings do not fail the SLO. */
+export function isGood(o: Outcome): boolean {
+  if (!o.ok) return false;
+  if (o.ttftMs !== null && o.ttftMs > SLO_TTFT_MS) return false;
+  if (o.tps !== null && o.tps < SLO_TPS) return false;
+  if (o.kind === "canary") return o.canaryPass === true;
+  return o.usageOk !== false;
+}
 
 export const decayWeight = (ageDays: number) => Math.pow(2, -ageDays / HALF_LIFE_DAYS);
 
@@ -61,6 +76,8 @@ export interface WindowCounts {
   usage: { ok: number; n: number };
   p90TtftMs: number | null;
   p50Tps: number | null;
+  /** Weighted good requests per USD spent; null when nothing was spent. */
+  goodputPerUsd: number | null;
   /** Weighted count of requests with a recount (the leaf's n, rounded). */
   nEffective: number;
 }
@@ -68,8 +85,10 @@ export interface WindowCounts {
 /** Weighted counts for one endpoint's outcomes over the window ending at `epoch`. */
 export function windowCounts(outcomes: Outcome[], epoch: number): WindowCounts {
   const inWindow = outcomes.filter((o) => o.epoch <= epoch && o.epoch > epoch - WINDOW_DAYS);
-  const buyers = new Map<string, { ok: number; n: number; spent: bigint }>();
+  const buyers = new Map<string, { ok: number; n: number; spent: bigint; good: number; usd: number }>();
   const canary = { ok: 0, pass: 0, n: 0 };
+  let good = 0;
+  let usd = 0;
   const usage = { ok: 0, n: 0 };
   const ttft: number[] = [];
   const tps: number[] = [];
@@ -80,10 +99,14 @@ export function windowCounts(outcomes: Outcome[], epoch: number): WindowCounts {
       if (o.ok) canary.ok += w;
       if (o.ok && o.canaryPass) canary.pass += w;
       if (o.ttftMs !== null) ttft.push(o.ttftMs);
+      if (isGood(o)) good += w;
+      usd += (w * Number(o.spentMicro)) / 1e6;
     } else {
-      const b = buyers.get(o.buyer ?? "") ?? { ok: 0, n: 0, spent: 0n };
+      const b = buyers.get(o.buyer ?? "") ?? { ok: 0, n: 0, spent: 0n, good: 0, usd: 0 };
       b.n += w;
       if (o.ok) b.ok += w;
+      if (isGood(o)) b.good += w;
+      b.usd += (w * Number(o.spentMicro)) / 1e6;
       b.spent += o.spentMicro;
       buyers.set(o.buyer ?? "", b);
     }
@@ -101,8 +124,10 @@ export function windowCounts(outcomes: Outcome[], epoch: number): WindowCounts {
     const scale = b.n > cap ? cap / b.n : 1;
     organic.n += b.n * scale;
     organic.ok += b.ok * scale;
+    good += b.good * scale;
+    usd += b.usd * scale;
   }
-  return { organic, canary, usage, p90TtftMs: percentile(ttft, 0.9), p50Tps: percentile(tps, 0.5), nEffective: Math.round(usage.n) };
+  return { organic, canary, usage, p90TtftMs: percentile(ttft, 0.9), p50Tps: percentile(tps, 0.5), goodputPerUsd: usd > 0 ? good / usd : null, nEffective: Math.round(usage.n) };
 }
 
 export interface EndpointScore extends ScoreComponents {
@@ -128,12 +153,12 @@ export function scoreEpoch(outcomes: Outcome[], epoch: number, gateOf: (provider
   }
   const counts = new Map<string, WindowCounts>();
   for (const [k, list] of byEndpoint) counts.set(k, windowCounts(list, epoch));
-  const byModel = new Map<string, { ttft: number[]; tps: number[] }>();
+  const byModel = new Map<string, { ttft: number[]; gpd: number[] }>();
   for (const [k, c] of counts) {
     const m = k.slice(k.indexOf(":") + 1);
-    const agg = byModel.get(m) ?? { ttft: [], tps: [] };
+    const agg = byModel.get(m) ?? { ttft: [], gpd: [] };
     if (c.p90TtftMs !== null) agg.ttft.push(c.p90TtftMs);
-    if (c.p50Tps !== null) agg.tps.push(c.p50Tps);
+    if (c.goodputPerUsd !== null) agg.gpd.push(c.goodputPerUsd);
     byModel.set(m, agg);
   }
   const out: EndpointScore[] = [];
@@ -146,8 +171,8 @@ export function scoreEpoch(outcomes: Outcome[], epoch: number, gateOf: (provider
       usage: c.usage,
       p90TtftMs: c.p90TtftMs,
       modelMedianP90TtftMs: median(model.ttft),
-      p50Tps: c.p50Tps,
-      modelMedianP50Tps: median(model.tps),
+      goodputPerUsd: c.goodputPerUsd,
+      modelMedianGoodputPerUsd: median(model.gpd),
       gate: gateOf(provider, manifestRoot),
     };
     out.push({ ...computeScore(inputs), provider, manifestRoot, epoch, counts: c, inputs });

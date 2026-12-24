@@ -216,8 +216,8 @@ section 8.
   `max_v(logit_v + T·G_v) − (logit_gold + T·G_gold)`, with the Gumbel noise `G` re-drawn from the request's seed the
   way vLLM's sampler draws it, after vLLM's top-k/top-p masking. At `T = 0` the margin is the logit gap to the argmax.
   Margins are clipped at 5. A token outside the reference's top 64 counts as 5.
-- Calibration is per deployment class: manifest, engine, engine minor version and GPU class, as the receipt names
-  them. An honest deployment of the class answers at least 200 seeded requests. The first half fits the per-token mean
+- Calibration is per deployment class: manifest, quantization tier class (16-bit, fp8, int8, 4-bit, from the
+  receipt's `quantization`), engine, engine minor version and GPU class, as the receipt names them. An honest deployment of the class answers at least 200 seeded requests. The first half fits the per-token mean
   `mu` and the per-request dispersion `tau² = Σ(S_i − mu·N_i)² / ΣN_i`. The second half is cut into 20-request
   windows, and none of them may fail.
 - An endpoint's sampled requests over 7 days give `z = (ΣS − mu·ΣN) / sqrt(max(tau², 0.001)·ΣN)`. It fails above
@@ -360,7 +360,7 @@ LB(s, n) = one-sided 95% Wilson lower bound on (s + 8, n + 10)
 R = min(LB(organic_ok, organic_n), LB(canary_ok, canary_n))   organic counts capped at 10% per buyer
 V = min(LB(canary_pass, canary_n), LB(usage_ok, all_n))
 L = min(1, median_p90_ttft(model) / p90_ttft(provider))
-T = min(1, p50_tps(provider) / median_p50_tps(model))
+T = min(1, goodput_per_usd(provider) / median_goodput_per_usd(model))
 r = clamp((R - 0.80) / 0.19, 0, 1);  v = clamp((V - 0.90) / 0.09, 0, 1)
 G = 0 after an upheld fault in 30 days; 0.5 on probation; 1 otherwise
 score_bps = round(10000 * G * max(r,.01)^0.4 * max(v,.01)^0.4 * max(L,.01)^0.1 * max(T,.01)^0.1)
@@ -377,6 +377,13 @@ Probation ends after 7 days, 1,000 organic requests and 5 distinct buyers. On pr
   scaled down to at most 10% of the weighted organic attempts.
 - `p90_ttft` is over canary samples and `p50_tps` over all samples in the window, unweighted, nearest rank. The model
   median is across every provider of the manifest with samples. With no samples, `L` or `T` is 1.
+- Goodput (owner direction, 2026-12-24: reputation uses goodput, not raw throughput). A request is good when it
+  answered, met the SLO (TTFT at most 3,000 ms and, where measured, decode speed at least 10 tokens/s) and passed
+  quality: a canary passed every check, or an organic request was not over-billed on recount. `goodput_per_usd` is
+  the weighted good requests over weighted USD spent, on canaries plus the capped, dust-filtered organic traffic.
+  It is null when nothing was spent. The model median is across the manifest's providers with a value. `T` is 1
+  when either side is null. `p50_tps` still feeds the SLO and the stats pages. The leaf layout is unchanged: `t`
+  now holds the goodput ratio.
 - The score leaf's `r`, `v`, `l`, `t` are `round(10000 × value)`. Its `n` is `round(all_n)`.
 
 **Score tree.** Leaf hashes are sorted ascending and de-duplicated. Each level pairs neighbours left to right, and an
