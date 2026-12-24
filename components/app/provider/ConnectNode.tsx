@@ -42,7 +42,7 @@ export function ConnectNode({ reason }: { reason: "no-wallet" | "not-registered"
               <h2>Already run a node?</h2>
               <p>
                 {reason === "not-registered"
-                  ? "This wallet is not a provider on the gateway yet. It appears once your node has registered or served."
+                  ? "This wallet is not a provider on the gateway yet. It appears once your node connects. A node that was running before cusp-node login keeps announcing its old wallet until you run cusp-node restart."
                   : "Sign in with your provider wallet to see your nodes, checks and earnings, or look one up by address."}
               </p>
             </div>

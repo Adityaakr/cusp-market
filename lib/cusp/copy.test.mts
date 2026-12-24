@@ -127,7 +127,9 @@ const rules: Rule[] = [
     pattern: /devnet|testnet|test (?:tokens?|usdc|credits?|value)/i,
     // The app screens too (owner, 2026-12-24: no "Devnet wallet" pill or similar); cluster config is code, not copy.
     scope: [...siteSources, ...["app/app", "components/app"].flatMap(files).filter(isSource)],
-    allow: (_f, line) => /process\.env|workers\.dev|\bcluster\b\s*[:=?]|===?\s*"devnet"|clusterApiUrl|\.solana\.com/.test(line),
+    // One exception, on the owner's request the same day: the step that tells a provider to send coins to a wallet says
+    // which network they are for.
+    allow: (f, line) => (f.endsWith("components/app/provider/NextSteps.tsx") && line.includes("Send only devnet SOL and devnet USDC")) || /process\.env|workers\.dev|\bcluster\b\s*[:=?]|===?\s*"devnet"|clusterApiUrl|\.solana\.com/.test(line),
   },
   {
     // Owner, 2026-12-24: the word OpenAI stays out of prose, labels and tabs; code that must run keeps it.

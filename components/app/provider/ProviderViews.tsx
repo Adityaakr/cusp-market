@@ -12,6 +12,7 @@ import { addr, dateTime, day, microUsdc, ms, num, perM, relTime, score, tps } fr
 import { useCopy, useNow, useQuery } from "../api";
 import { CheckList, CodeBlock, Empty, ErrorNote, MiniLink, PageHeader, Panel, Skeleton, SourceTag, Stat, StatGrid, StatusTag, TierTag, cx, ui } from "../ui";
 import { ConnectNode } from "./ConnectNode";
+import { NextSteps } from "./NextSteps";
 import { PricesPanel } from "./Registration";
 import { NotAProvider, ProviderFrame, useProviderAuthority, type ProviderCtx } from "./useProvider";
 import pages from "../pages.module.css";
@@ -99,6 +100,7 @@ function ActivityBody({ ctx, source }: { ctx: ProviderCtx; source: "live" | "sam
   return (
     <>
       <Header title="Activity" ctx={ctx} source={source} description={`Requests, errors and earnings across ${ctx.mine ? "your" : "this provider's"} nodes. Updated every 30 seconds.`} />
+      <NextSteps ctx={ctx} />
       <section className={pages.section}>
         <StatGrid cols={4}>
           <Stat label="Requests, 24h" value={d.last_24h ? num(d.last_24h.requests) : "—"} hint={d.last_24h ? `${num(d.last_24h.ok)} answered` : "Not reported yet"} />
@@ -228,6 +230,7 @@ function NodesBody({ ctx }: { ctx: ProviderCtx }) {
   return (
     <>
       <Header title="Nodes" ctx={ctx} source={ctx.detail.source} description="Each node dials out to the gateway, so it needs no open port. Admission runs when an endpoint first connects; canaries keep checking it after." />
+      <NextSteps ctx={ctx} />
       <section className={pages.section}>
         <Panel title="Connections" actions={<SourceTag source={act.source} />} flush>
           {act.error ? (

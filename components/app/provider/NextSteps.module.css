@@ -1,0 +1,194 @@
+/* Next steps: numbered squares joined by a line, as in the buyer quickstart. State is a word and a colour. */
+.section {
+  scroll-margin-top: 80px;
+}
+
+.steps {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.step {
+  position: relative;
+  display: grid;
+  grid-template-columns: 40px minmax(0, 1fr);
+  gap: 16px;
+  padding-bottom: 24px;
+}
+
+.step::before {
+  content: "";
+  position: absolute;
+  top: 44px;
+  bottom: 4px;
+  left: 19px;
+  width: 2px;
+  background: var(--line);
+}
+
+.step:last-child {
+  padding-bottom: 0;
+}
+
+.step:last-child::before {
+  display: none;
+}
+
+.done::before {
+  background: var(--pos);
+  opacity: 0.5;
+}
+
+.mark {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: var(--r-tag);
+  background: var(--surface-sunken);
+  box-shadow: inset 0 0 0 1px var(--line-strong);
+  font-family: var(--display-font);
+  font-stretch: var(--display-stretch);
+  font-size: 17px;
+  font-style: italic;
+  font-weight: 900;
+  color: var(--ink-2);
+}
+
+.active .mark {
+  background: var(--ink);
+  box-shadow: inset -5px 0 0 var(--now);
+  color: var(--surface);
+}
+
+.done .mark {
+  background: var(--pos);
+  box-shadow: 0 0 0 4px var(--pos-tint);
+  color: var(--color-white);
+}
+
+.body {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  padding-top: 8px;
+}
+
+.active .body {
+  margin-top: -8px;
+  padding: 16px;
+  border-radius: var(--radius-md);
+  background: var(--surface-sunken);
+}
+
+.title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 12px;
+  font-size: var(--fs-app-panel);
+  font-weight: 500;
+  color: var(--ink);
+}
+
+.state {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--ink-2);
+}
+
+.done .state {
+  color: var(--pos);
+}
+
+.todo .state {
+  color: var(--ink);
+  text-decoration: underline;
+  text-decoration-color: var(--now);
+  text-decoration-thickness: 2px;
+  text-underline-offset: 4px;
+}
+
+.detail,
+.why {
+  max-width: 68ch;
+  margin: 0;
+  font-size: var(--fs-app-small);
+  line-height: 1.55;
+  color: var(--ink);
+}
+
+.why {
+  color: var(--ink-2);
+}
+
+.nodePick {
+  max-width: 420px;
+  margin-bottom: 20px;
+}
+
+.address {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 640px;
+  min-width: 0;
+  padding: 6px 6px 6px 12px;
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  box-shadow: 0 0 0 1px var(--line-strong);
+}
+
+.address code {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: var(--ink);
+}
+
+.balances {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 28px;
+  margin: 0;
+}
+
+.balances dt {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--ink-2);
+}
+
+.balances dd {
+  margin: 2px 0 0;
+  font-size: var(--fs-app-body);
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+}
+
+@media (max-width: 640px) {
+  .step {
+    grid-template-columns: 32px minmax(0, 1fr);
+    gap: 12px;
+  }
+  .step::before {
+    left: 15px;
+  }
+  .mark {
+    width: 32px;
+    height: 32px;
+    font-size: 14px;
+  }
+  .active .body {
+    padding: 12px;
+  }
+}
