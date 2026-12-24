@@ -27,6 +27,8 @@ export const RECEIPT_FIELDS: Record<keyof ReceiptV1, string> = {
   reasoningTokens: "Output tokens spent on hidden reasoning, when the model reports them.",
   finishReason: "Why generation stopped: stop, length, tool_calls and so on.",
   ttftMs: "Milliseconds from the node receiving the request to its first token.",
+  queueMs: "Milliseconds the request waited in the node's queue before the engine started on it. Optional: older receipts leave it out.",
+  prefillMs: "Milliseconds the engine spent reading the prompt before it began generating. Optional: older receipts leave it out.",
   latencyMs: "Milliseconds from the node receiving the request to its last token.",
   servedAt: "When the node finished, in unix milliseconds.",
   offerVersion: "The version of the provider's on-chain price offer that was billed.",
