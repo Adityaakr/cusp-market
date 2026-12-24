@@ -21,6 +21,9 @@
 #   CUSP_ROOT            install root (default ~/.cusp)
 #   CUSP_NO_QUICKSTART   set to 1 to install only
 #   CUSP_NO_MODIFY_PATH  set to 1 to leave shell startup files alone
+#   CUSP_RELEASE_PUBKEY  PEM of the Ed25519 key that signs SHA256SUMS (default: the built-in release key)
+#   CUSP_REQUIRE_SIGNATURE  set to 1 to refuse a release whose signature cannot be checked here (no openssl with
+#                        Ed25519); `cusp-node update` always checks it
 #
 # Devnet only: CUSP runs on Solana devnet with test USDC. Nothing here touches mainnet or real money.
 
@@ -97,6 +100,31 @@ sha256_of() {
   fi
 }
 
+# The Ed25519 public key that signs releases' SHA256SUMS (SHA256SUMS.sig, base64). Empty until signed releases are
+# published; then every download is checked against it. node/install/src/update.ts carries the same key.
+BUILTIN_RELEASE_PUBKEY=""
+
+verify_signature() { # verify_signature SUMSFILE: SHA256SUMS must carry a valid signature by the release key
+  key="${CUSP_RELEASE_PUBKEY:-$BUILTIN_RELEASE_PUBKEY}"
+  if [ -z "$key" ]; then
+    [ "${CUSP_REQUIRE_SIGNATURE:-0}" = 1 ] && die "CUSP_REQUIRE_SIGNATURE=1 but no release key is configured"
+    return 0
+  fi
+  dir="$(dirname "$1")"
+  fetch "$CUSP_DOWNLOAD_BASE/SHA256SUMS.sig" "$dir/SHA256SUMS.sig" 2>/dev/null || die "the release has no SHA256SUMS.sig; refusing an unsigned release"
+  printf '%s\n' "$key" >"$dir/release-key.pem"
+  if has openssl && openssl pkey -pubin -in "$dir/release-key.pem" -noout 2>/dev/null; then
+    openssl base64 -d -A -in "$dir/SHA256SUMS.sig" -out "$dir/SHA256SUMS.sig.bin" 2>/dev/null || die "SHA256SUMS.sig is not base64"
+    if openssl pkeyutl -verify -pubin -inkey "$dir/release-key.pem" -rawin -in "$1" -sigfile "$dir/SHA256SUMS.sig.bin" >/dev/null 2>&1; then
+      SIGNED=" and signature"
+      return 0
+    fi
+    die "SHA256SUMS signature does not match the release key; refusing the download"
+  fi
+  [ "${CUSP_REQUIRE_SIGNATURE:-0}" = 1 ] && die "cannot check the release signature here (needs openssl with Ed25519) and CUSP_REQUIRE_SIGNATURE=1"
+  warn "no openssl with Ed25519 here: the release signature is not checked now (HTTPS and SHA-256 are); cusp-node update checks it"
+}
+
 verify_sum() { # verify_sum FILE NAME SUMSFILE
   want="$(grep " \*\{0,1\}$2\$" "$3" | head -n1 | cut -d' ' -f1)"
   [ -n "$want" ] || die "no checksum for $2 in SHA256SUMS"
@@ -117,13 +145,15 @@ install_binary() {
     rm -rf "$tmp"
     return 1
   fi
+  SIGNED=""
+  verify_signature "$tmp/SHA256SUMS"
   verify_sum "$tmp/$name" "$name" "$tmp/SHA256SUMS"
   mkdir -p "$BIN_DIR"
   mv "$tmp/$name" "$BIN_DIR/cusp-node"
   chmod 755 "$BIN_DIR/cusp-node"
   rm -rf "$tmp"
   if [ "$OS" = darwin ]; then xattr -d com.apple.quarantine "$BIN_DIR/cusp-node" 2>/dev/null || true; fi
-  ok "installed the $name binary from $CUSP_DOWNLOAD_BASE (checksum verified)"
+  ok "installed the $name binary from $CUSP_DOWNLOAD_BASE (checksum${SIGNED} verified)"
 }
 
 # ---------- Node.js runtime for the source method ----------

@@ -113,3 +113,17 @@ matches `SHA256SUMS`. It runs the new binary once to check the version it report
 takes no new requests and finishes the ones in flight (30 s by default; launchd and systemd wait 45 s before
 they stop it by force). `--version X` installs a specific release, also an older one, to roll back. Installs from
 source update by running the installer again.
+
+## How downloads are checked
+
+Every release carries `SHA256SUMS`, and the installer and `cusp-node update` refuse a binary whose SHA-256 does not
+match it. Signed releases also carry `SHA256SUMS.sig`, an Ed25519 signature by the CUSP release key:
+
+- `cusp-node update` always checks it (Node's built-in crypto) once the release key is set, and refuses unsigned or
+  wrongly signed releases. This covers the daily automatic update.
+- `install.sh` checks it with `openssl` (OpenSSL 3 or later). Where `openssl` is missing, as in a bare Ubuntu or
+  Debian image, it says so and relies on HTTPS and the checksum. `CUSP_REQUIRE_SIGNATURE=1` makes the check
+  mandatory instead.
+- Maintainers sign a build with `sh node/install/sign-release.sh node/install/dist <key.pem>`; the private key never
+  enters this repository. Release signing turns on when the public key is published in `install.sh` and
+  `node/install/src/update.ts` (`BUILTIN_RELEASE_PUBKEY`). Until then downloads are checked by checksum only.

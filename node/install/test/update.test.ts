@@ -1,22 +1,23 @@
 import assert from "node:assert/strict";
-import { createHash } from "node:crypto";
+import { createHash, generateKeyPairSync, sign } from "node:crypto";
 import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 
-import { assetName, autoUpdatePlist, autoUpdateUnits, compareVersions, installedBinary, parseSums, releaseBase, selfUpdate, type UpdateDeps } from "../src/update";
+import { assetName, autoUpdatePlist, autoUpdateUnits, compareVersions, installedBinary, parseSums, releaseBase, selfUpdate, signatureValid, type UpdateDeps } from "../src/update";
 
 const sha = (b: Buffer | string) => createHash("sha256").update(b).digest("hex");
 
 /** A release directory served from memory: VERSION, SHA256SUMS and one binary. */
-function release(version: string, bin: Buffer, opts: { badSum?: boolean; missing?: string[] } = {}) {
+function release(version: string, bin: Buffer, opts: { badSum?: boolean; missing?: string[]; signWith?: ReturnType<typeof keys>["privateKey"] } = {}) {
   const name = assetName();
   const files: Record<string, Buffer | string> = {
     VERSION: `${version} abc1234\n`,
     SHA256SUMS: `${opts.badSum ? "0".repeat(64) : sha(bin)}  ${name}\n${sha(`${version} abc1234\n`)}  VERSION\n`,
     [name]: bin,
   };
+  if (opts.signWith) files["SHA256SUMS.sig"] = `${sign(null, Buffer.from(files.SHA256SUMS as string), opts.signWith).toString("base64")}\n`;
   for (const m of opts.missing ?? []) delete files[m];
   const got: string[] = [];
   const fetch = (async (url: string) => {
@@ -29,12 +30,17 @@ function release(version: string, bin: Buffer, opts: { badSum?: boolean; missing
   return { fetch, got };
 }
 
+function keys() {
+  const { publicKey, privateKey } = generateKeyPairSync("ed25519");
+  return { publicKey, privateKey, pem: publicKey.export({ type: "spki", format: "pem" }).toString() };
+}
+
 function setup(current = "0.1.0") {
   const dir = mkdtempSync(join(tmpdir(), "cusp-update-"));
   const binary = join(dir, "cusp-node");
   writeFileSync(binary, "old binary", { mode: 0o755 });
   const lines: string[] = [];
-  return { dir, binary, lines, base: { say: (s: string) => lines.push(s), binary, current, restart: async () => "restarted the launchd service on the new version" } };
+  return { dir, binary, lines, base: { say: (s: string) => lines.push(s), binary, current, releaseKey: null as string | null, restart: async () => "restarted the launchd service on the new version" } };
 }
 
 test("versions compare numerically, and a pre-release sorts before its release", () => {
@@ -128,4 +134,31 @@ test("daily update jobs run `update --yes` and log next to the node", () => {
   assert.match(u.service, /^ExecStart="\/home\/u\/\.cusp\/bin\/cusp-node" update --yes$/m);
   assert.match(u.timer, /^OnCalendar=daily$/m);
   assert.match(u.timer, /^Persistent=true$/m);
+});
+
+test("with a release key, SHA256SUMS must carry a valid Ed25519 signature", async () => {
+  const k = keys();
+  const other = keys();
+  const ok = setup();
+  const signed = await selfUpdate({ base: "http://dl" }, { ...ok.base, releaseKey: k.pem, fetch: release("0.2.0", Buffer.from("new"), { signWith: k.privateKey }).fetch, probe: () => "0.2.0" });
+  assert.equal(signed.code, 0, ok.lines.join("\n"));
+  assert.ok(ok.lines.some((l) => l.includes("release signature verified")));
+  const unsigned = setup();
+  const u = await selfUpdate({ base: "http://dl" }, { ...unsigned.base, releaseKey: k.pem, fetch: release("0.2.0", Buffer.from("new")).fetch, probe: () => "0.2.0" });
+  assert.equal(u.code, 1);
+  assert.match(unsigned.lines.join("\n"), /unsigned release/);
+  assert.equal(readFileSync(unsigned.binary, "utf8"), "old binary");
+  const forged = setup();
+  const f = await selfUpdate({ base: "http://dl" }, { ...forged.base, releaseKey: k.pem, fetch: release("0.2.0", Buffer.from("evil"), { signWith: other.privateKey }).fetch, probe: () => "0.2.0" });
+  assert.equal(f.code, 1);
+  assert.match(forged.lines.join("\n"), /not signed by the release key/);
+  assert.equal(readFileSync(forged.binary, "utf8"), "old binary");
+});
+
+test("signature check rejects garbage and wrong-length signatures", () => {
+  const k = keys();
+  const data = Buffer.from("x");
+  assert.ok(signatureValid(data, sign(null, data, k.privateKey).toString("base64"), k.pem));
+  assert.ok(!signatureValid(data, "bm90IGEgc2ln", k.pem));
+  assert.ok(!signatureValid(Buffer.from("y"), sign(null, data, k.privateKey).toString("base64"), k.pem));
 });

@@ -2,7 +2,8 @@
  * `cusp-node update`: replace the installed single-file binary with the latest release, safely.
  *
  *   1. read `<base>/VERSION` ("<version> <commit>") and stop if it is not newer (unless --force or --version);
- *   2. download `cusp-node-<os>-<arch>` and `SHA256SUMS`, and refuse the file unless its SHA-256 matches;
+ *   2. download `SHA256SUMS`, check its Ed25519 signature (`SHA256SUMS.sig`) against the release key once one is
+ *      configured, download `cusp-node-<os>-<arch>` and refuse it unless its SHA-256 matches;
  *   3. write it next to the current binary, run `<new> version` and check it reports the expected version;
  *   4. swap it in with a rename (the old one is kept as `cusp-node.old`), then restart the login service, whose stop
  *      drains in-flight requests first.
@@ -11,7 +12,7 @@
  * Releases come from the same place install.sh uses: $CUSP_DOWNLOAD_BASE, else the repository's latest GitHub
  * release; `--version X` pins `releases/download/vX`.
  */
-import { createHash } from "node:crypto";
+import { createHash, verify as verifySignature } from "node:crypto";
 import { spawnSync } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { homedir, userInfo } from "node:os";
@@ -24,6 +25,27 @@ import { serviceKind, serviceStatus, startService, stopService, type ServiceKind
 export const DEFAULT_REPO = "https://github.com/Adityaakr/cusp-market";
 export const UPDATE_LABEL = "network.cusp.node.update";
 export const UPDATE_UNIT = "cusp-node-update";
+
+/**
+ * PEM of the Ed25519 public key that signs each release's SHA256SUMS; install.sh carries the same key. Empty until
+ * signed releases are published. $CUSP_RELEASE_PUBKEY overrides it (for a mirror or a test release).
+ */
+export const BUILTIN_RELEASE_PUBKEY = "";
+
+export function releaseKey(env: NodeJS.ProcessEnv = process.env): string | null {
+  const k = (env.CUSP_RELEASE_PUBKEY ?? BUILTIN_RELEASE_PUBKEY).trim();
+  return k ? k : null;
+}
+
+/** Whether `sigB64` (base64 of a raw 64-byte Ed25519 signature) signs `data` under the PEM public key. */
+export function signatureValid(data: Buffer, sigB64: string, keyPem: string): boolean {
+  try {
+    const sig = Buffer.from(sigB64.trim(), "base64");
+    return sig.length === 64 && verifySignature(null, data, keyPem, sig);
+  } catch {
+    return false;
+  }
+}
 
 type Fetch = (url: string, init?: RequestInit) => Promise<Response>;
 
@@ -106,6 +128,8 @@ export interface UpdateDeps {
   arch?: string;
   /** Runs `<file> version` and returns its first line, or null if it does not run. */
   probe?: (file: string) => string | null;
+  /** Release signing key (PEM); undefined means the built-in key or $CUSP_RELEASE_PUBKEY, null means none. */
+  releaseKey?: string | null;
   /** Restart the login service if it runs; returns what it did. */
   restart?: () => Promise<string | null>;
 }
@@ -159,12 +183,29 @@ export async function selfUpdate(o: UpdateOptions, d: UpdateDeps): Promise<Updat
 
   const name = assetName(d.platform, d.arch);
   let expected: string | undefined;
+  let sums: string;
   try {
-    expected = parseSums(await getText(d.fetch, `${base}/SHA256SUMS`)).get(name);
+    sums = await getText(d.fetch, `${base}/SHA256SUMS`);
   } catch (e) {
     d.say(`could not read ${base}/SHA256SUMS: ${(e as Error).message}`);
     return res;
   }
+  const key = d.releaseKey === undefined ? releaseKey() : d.releaseKey;
+  if (key) {
+    let sig: string;
+    try {
+      sig = await getText(d.fetch, `${base}/SHA256SUMS.sig`);
+    } catch {
+      d.say(`${base} has no SHA256SUMS.sig; refusing an unsigned release`);
+      return res;
+    }
+    if (!signatureValid(Buffer.from(sums), sig, key)) {
+      d.say("SHA256SUMS is not signed by the release key; not updating");
+      return res;
+    }
+    d.say("  ✓ release signature verified");
+  }
+  expected = parseSums(sums).get(name);
   if (!expected) {
     d.say(`${base}/SHA256SUMS has no entry for ${name}; not updating`);
     return res;
