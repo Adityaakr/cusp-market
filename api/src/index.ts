@@ -36,6 +36,7 @@ import { isFrontDoorRequest } from "./payments/front-door";
 import { CHANNEL_HEADER, isSessionRequest, sessionRequest } from "./payments/session-mode";
 import type { Hold, HoldResult } from "./payments/types";
 import { anchorDeps, anchorFor, anchorReceipts, leafFile } from "./anchor/receipts";
+import { checkFeePayers, feePayerStatus, type FeeEnv } from "./fee-payers";
 import type { CuspMeta, ServeInput } from "./node/connection";
 import playground from "./playground/playground.html";
 import { displayPrice, worstCase } from "./pricing";
@@ -853,7 +854,7 @@ app.get("/v1/status", async (c) => {
   const anchoring = sinceAnchor === null ? "not yet live" : sinceAnchor < 3 * 3_600_000 ? "hourly roots on Solana" : `delayed: last root ${Math.round(sinceAnchor / 3_600_000)} h ago`;
   return c.json({
     status: db === "ok" && models.some((m) => m.endpoints > 0) ? "operational" : db === "ok" ? "degraded" : "down",
-    components: { api: "ok", directory: db, payments: doorConfigured(c.env) ? "credits, pay per request, sessions" : "credits", anchoring },
+    components: { api: "ok", directory: db, payments: doorConfigured(c.env) ? "credits, pay per request, sessions" : "credits", anchoring, fee_payers: await feePayerStatus(c.env.DB) },
     models,
     last_hour: recent,
     checked_in_ms: Date.now() - t0,
@@ -938,6 +939,8 @@ export default {
     // Providers registered on the program: status, receipt keys and offers (a node's next hello or status picks them up).
     await syncRegistry(env as Env & { SOLANA_RPC_URL?: string; CUSP_PROGRAM_ID?: string }).catch((e: unknown) => console.log(`chain registry: ${String(e)}`));
     await updateCapacity(env);
+    // SOL of the keys that pay the gateway's fees: alert when low, and on devnet ask for an airdrop (A6).
+    await checkFeePayers(env as FeeEnv).catch((e: unknown) => console.log(`fee payers: ${String(e)}`));
     await env.DB.prepare("DELETE FROM prefix_routes WHERE at < ?").bind(Date.now() - 6 * PREFIX_TTL_MS).run();
     // Anchor the hours that have ended (kind Receipts, signed by the program's operator).
     const anchored = await anchorReceipts(anchorDeps(env, env.PUBLIC_API_URL ?? "https://api.cusp.fi")).catch((e: unknown) => [{ error: String(e) }]);
