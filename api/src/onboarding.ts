@@ -21,6 +21,7 @@ import { hexSeed, type Env } from "./env";
 import { ApiError, badRequest, notFound } from "./errors";
 import { DAY_MS } from "./faucet";
 import { readJson } from "./http";
+import { followSettlement } from "./live";
 import { mintName, primaryMint } from "./payments/mints";
 import { associatedTokenAddress, buildTransaction, concat, createAtaIdempotentIx, JsonRpc, keySigner, RpcError, SYSTEM_PROGRAM, TOKEN_PROGRAM, u32le, u64le, u8, type Instruction } from "./payments/solana";
 
@@ -205,7 +206,9 @@ export function registerOnboardingRoutes<E extends { Bindings: Env }>(app: Hono<
     const chain = await chainProvider(c.env.DB, provider);
     const { results } = await c.env.DB.prepare(`${CONNECTED} AND provider = ?`).bind(provider).all<Row>();
     const refreshed = auth.houseProviders(c.env).has(provider) ? 0 : await refreshStale(c.env, results, async () => chain);
-    return c.json({ provider, registered: !!chain, status: chain?.status ?? null, signers: chain?.signers ?? [], refreshed }, 200, { "cache-control": "no-store" });
+    // The same call follows `cusp-node settle`: read the payout channel too, so Earnings shows it now.
+    if (chain) await followSettlement(c.env as OnboardEnv, provider).catch((e: unknown) => console.log(`settlement ${provider}: ${String(e)}`));
+    return c.json({ provider, registered: !!chain, status: chain?.status ?? null, signers: chain?.signers ?? [], offers: chain?.offers ?? {}, refreshed }, 200, { "cache-control": "no-store" });
   });
 
   app.post("/v1/providers/:provider/nodes/:signer/cosign", async (c) => {

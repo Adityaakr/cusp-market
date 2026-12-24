@@ -10,7 +10,7 @@ import { DurableObject } from "cloudflare:workers";
 import { verifyHello, parseFrame, type DoneFrame, type CosignedFrame, type ErrorFrame, type GatewayToNodeFrame, type HelloFrame, type VoucherFrame, type NodeInfo, type NodeLoad, type NodeModel, type NodeToGatewayFrame, type ProviderStatus, type RequestFrame } from "@cusp/sdk/node-protocol";
 import { countersign, publicKeyOf, randomNonceHex, receiptV1Hash, requestHashV1, responseHashV1, signReceiptV1, verifyReceiptV1, type Countersignature, type HashedRequest, type ReceiptV1, type SignedReceiptV1 } from "@cusp/sdk/receipt-v1";
 
-import { chainProvider, gatewayStatus, syncRegistry } from "../chain/registry";
+import { chainProvider, chainWatchMs, gatewayStatus, latestProviderTx, syncRegistry, type RegistryEnv } from "../chain/registry";
 import { acceptedManifest, findModel } from "../catalog/models";
 import { StreamAssembler } from "../chat/assemble";
 import { fees as feesOf, hexSeed, houseProviders, type Env } from "../env";
@@ -28,6 +28,8 @@ import { buyerChunk, buyerUsage, cleanError, cleanLoad, cleanNodeInfo, cleanText
 const HELLO_TIMEOUT_MS = 5_000;
 const HEARTBEAT_MS = 20_000;
 const NONCE_TTL_MS = 10 * 60_000;
+/** A node that sends nothing for two heartbeats is gone, even when its connection never closed (sleep, lost Wi-Fi). */
+const SILENT_MS = 2 * HEARTBEAT_MS;
 const LAST_SEEN_WRITE_MS = 5 * 60_000;
 /** At most one router-input write (inflight and moving averages) per node this often. */
 const PERF_WRITE_MS = 2_000;
@@ -46,8 +48,13 @@ const MAX_COSIGNS = 4;
 const MAX_AWAITING_HELLO = 8;
 
 export interface Attachment {
-  phase: "await-hello" | "ready";
+  phase: "await-hello" | "ready" | "gone";
   connectedAt: number;
+  /** When the node's last ping arrived. */
+  heardAt?: number;
+  /** The provider's newest transaction when its registration was last read, and when that was checked. */
+  chainTx?: string;
+  chainAt?: number;
   expectSigner: string;
   provider?: string;
   signer?: string;
@@ -389,12 +396,31 @@ export class ProviderConnection extends DurableObject<Env> {
     return new Response(null, { status: 101, webSocket: client, headers });
   }
 
+  /** Closes connections that never said hello, and nodes that went silent. Runs while any connection is open. */
   async alarm(): Promise<void> {
     const now = Date.now();
+    let next = Infinity;
+    let ready = false;
     for (const ws of this.ctx.getWebSockets()) {
       const a = ws.deserializeAttachment() as Attachment | null;
-      if (a?.phase === "await-hello" && now - a.connectedAt >= HELLO_TIMEOUT_MS) ws.close(4001, "hello timeout");
+      if (!a || a.phase === "gone") continue;
+      if (a.phase === "ready") ready = true;
+      const until = a.phase === "ready" ? (a.heardAt ?? a.connectedAt) + SILENT_MS : a.connectedAt + HELLO_TIMEOUT_MS;
+      if (until > now) next = Math.min(next, until);
+      else if (a.phase === "ready") {
+        ws.close(4009, "heartbeat timeout");
+        await this.nodeLeft(ws, a);
+      } else ws.close(4001, "hello timeout");
     }
+    // A gateway restart drops the socket without a close event; a node that did not come back is offline.
+    const signer = ready ? undefined : await this.ctx.storage.get<string>("signer");
+    if (signer) await this.markOffline(signer);
+    if (next !== Infinity) await this.ctx.storage.setAlarm(next);
+  }
+
+  private async markOffline(signer: string): Promise<void> {
+    await this.ctx.storage.delete("signer");
+    await this.env.DB.prepare("UPDATE endpoints SET connected = 0, inflight = 0, last_seen = ? WHERE signer = ?").bind(Date.now(), signer).run();
   }
 
   private send(ws: WebSocket, f: GatewayToNodeFrame): void {
@@ -404,6 +430,7 @@ export class ProviderConnection extends DurableObject<Env> {
   async webSocketMessage(ws: WebSocket, message: string | ArrayBuffer): Promise<void> {
     const a = ws.deserializeAttachment() as Attachment;
     const f = parseFrame<NodeToGatewayFrame>(message);
+    if (a.phase === "gone") return;
     if (!f) return ws.close(4002, "bad frame");
     if (a.phase === "await-hello") {
       if (f.t !== "hello") return ws.close(4002, "hello first");
@@ -421,7 +448,9 @@ export class ProviderConnection extends DurableObject<Env> {
         return;
       case "ping":
         this.send(ws, { t: "pong", ts: Date.now() });
-        return this.heartbeat(a);
+        ws.serializeAttachment({ ...a, heardAt: Date.now() } satisfies Attachment);
+        await this.heartbeat(a);
+        return this.watchChain(ws);
       case "status":
         if (f.stats && Number.isFinite(f.stats.waiting) && Number.isFinite(f.stats.running)) {
           // The engine's queue and KV use feed routing (expected queue time; a nearly full KV cache counts as busy).
@@ -442,14 +471,18 @@ export class ProviderConnection extends DurableObject<Env> {
 
   async webSocketClose(ws: WebSocket): Promise<void> {
     const a = ws.deserializeAttachment() as Attachment | null;
+    if (a?.phase === "ready") await this.nodeLeft(ws, a);
+  }
+
+  /** This connection is over: fail what it was serving and list the node as offline, unless a newer one took over. */
+  private async nodeLeft(ws: WebSocket, a: Attachment): Promise<void> {
+    ws.serializeAttachment({ ...a, phase: "gone" } satisfies Attachment);
     const live = this.ctx.getWebSockets().some((o) => o !== ws && (o.deserializeAttachment() as Attachment | null)?.phase === "ready");
-    if (a?.phase !== "ready" || live) return;
+    if (live) return;
     for (const id of [...this.pending.keys()]) {
       this.onError({ t: "error", id, status: 502, code: "node_disconnected", message: "the provider node disconnected", retryable: true });
     }
-    if (a.signer) {
-      await this.env.DB.prepare("UPDATE endpoints SET connected = 0, inflight = 0, last_seen = ? WHERE signer = ?").bind(Date.now(), a.signer).run();
-    }
+    if (a.signer) await this.markOffline(a.signer);
   }
 
   async webSocketError(ws: WebSocket): Promise<void> {
@@ -470,8 +503,9 @@ export class ProviderConnection extends DurableObject<Env> {
     // One live connection per node key: a new hello replaces the old socket.
     for (const other of this.ctx.getWebSockets()) if (other !== ws) other.close(4000, "replaced by a newer connection");
     const sessionId = crypto.randomUUID();
-    const next: Attachment = { ...a, phase: "ready", provider: h.provider, signer: h.signer, status: reg.status, name: reg.name, operator: reg.operator, node, sessionId };
+    const next: Attachment = { ...a, phase: "ready", heardAt: now, provider: h.provider, signer: h.signer, status: reg.status, name: reg.name, operator: reg.operator, node, sessionId };
     ws.serializeAttachment(next);
+    await this.ctx.storage.put("signer", h.signer);
     // `gateway` is the key the node accepts leg-2 vouchers from: ROUTER_KEY when it is set apart from GATEWAY_KEY.
     const gateway = publicKeyOf(hexSeed(this.env.ROUTER_KEY ?? this.env.GATEWAY_KEY));
     this.send(ws, { t: "welcome", sessionId, status: reg.status, heartbeatMs: HEARTBEAT_MS, gateway, countersigner: publicKeyOf(hexSeed(this.env.GATEWAY_KEY)) });
@@ -512,7 +546,11 @@ export class ProviderConnection extends DurableObject<Env> {
     const load: NodeLoad | undefined = a.node.load;
     const phase = load?.phase ?? "ready";
     const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) && v >= 0 ? Math.floor(v) : null);
-    const stmts: D1PreparedStatement[] = [this.env.DB.prepare("UPDATE endpoints SET connected = 0 WHERE signer = ?").bind(a.signer)];
+    const stmts: D1PreparedStatement[] = [
+      // Every row of this key follows the node, also when it moved to another provider (cusp-node login). A row keeps its
+      // faults and score but never the standing it had under the old provider, which would vouch for this key here.
+      this.env.DB.prepare("UPDATE endpoints SET connected = 0, routable = 0, provider = ?2, name = ?3, operator = ?4, status = ?5 WHERE signer = ?1").bind(a.signer, a.provider, reg.name, reg.operator, reg.status),
+    ];
     const listed: NodeModel[] = phase === "loading" && Array.isArray(load?.pending) ? load.pending : a.node.models;
     for (const m of listed) {
       const cat = findModel(m.id);
@@ -986,6 +1024,30 @@ export class ProviderConnection extends DurableObject<Env> {
       if (voucher) this.link()?.send(voucher);
     } catch (e) {
       console.error("leg2", op, provider, requestId, String(e));
+    }
+  }
+
+  /**
+   * Notice a change on chain (a registration signed in a wallet, a new price, stake, a suspension) while the node stays
+   * connected, without anyone telling the gateway. One signature lookup per check; the registry is read only when the
+   * provider's account has a transaction this connection has not seen.
+   */
+  private async watchChain(ws: WebSocket): Promise<void> {
+    const a = ws.deserializeAttachment() as Attachment;
+    const now = Date.now();
+    if (a.phase !== "ready" || !a.provider || !a.signer || this.houseRegistration(a.provider, a.signer)) return;
+    if (now - (a.chainAt ?? 0) < chainWatchMs(a.status, now - a.connectedAt)) return;
+    // Taken before the calls, so the pings that arrive meanwhile do not start another.
+    ws.serializeAttachment({ ...a, chainAt: now } satisfies Attachment);
+    const env = this.env as Env & RegistryEnv;
+    try {
+      const tx = await latestProviderTx(env, a.provider);
+      if (!tx || tx === a.chainTx) return;
+      if (!(await syncRegistry(env, a.provider))) return;
+      ws.serializeAttachment({ ...(ws.deserializeAttachment() as Attachment), chainTx: tx } satisfies Attachment);
+      await this.refreshRegistration();
+    } catch (e) {
+      console.log(`chain watch ${a.provider}: ${String(e)}`);
     }
   }
 

@@ -119,3 +119,48 @@ export function withoutImpostors<T extends { status: unknown }>(rows: T[]): T[] 
   const registered = rows.filter((r) => r.status !== "unregistered");
   return registered.length ? registered : rows;
 }
+
+export interface NodeView {
+  node: string;
+  version: null;
+  status: string;
+  connected: boolean;
+  last_seen: number;
+  engine: string | null;
+  gpu_class: string | null;
+  models: string[];
+  /** Per model: whether requests are routed to it, and why not. */
+  routes: { model: string; routable: boolean; reason: string | null }[];
+  in_flight: number;
+  capacity: number;
+  /** `serving`, `loading`, `draining` or `offline`. */
+  phase: string;
+}
+
+type NodeRow = Pick<EndpointRow, "signer" | "model" | "status" | "connected" | "last_seen" | "engine" | "gpu_class" | "inflight" | "capacity" | "phase" | "routable" | "reason">;
+
+/** A provider's rows as nodes. A connected node's rows for models it no longer announces are left out. */
+export function nodesOf(rows: NodeRow[], now = Date.now()): NodeView[] {
+  const by = new Map<string, NodeRow[]>();
+  for (const r of withoutImpostors(rows)) by.set(r.signer, [...(by.get(r.signer) ?? []), r]);
+  return [...by.entries()].map(([node, all]) => {
+    // A node that leaves is marked at once, or within 2 heartbeats when it just goes silent (ProviderConnection.alarm).
+    const live = all.filter((r) => r.connected === 1 && now - r.last_seen < STALE_MS);
+    const mine = live.length ? live : all;
+    const phase = mine.find((r) => r.phase !== "ready")?.phase ?? "ready";
+    return {
+      node,
+      version: null,
+      status: mine[0]!.status,
+      connected: live.length > 0,
+      last_seen: Math.max(...all.map((r) => r.last_seen)),
+      engine: mine[0]!.engine ?? null,
+      gpu_class: mine[0]!.gpu_class ?? null,
+      models: mine.map((r) => r.model),
+      routes: mine.map((r) => ({ model: r.model, routable: live.length > 0 && r.routable === 1, reason: r.reason })),
+      in_flight: live.length ? Math.max(0, ...mine.map((r) => r.inflight ?? 0)) : 0,
+      capacity: Math.max(0, ...mine.map((r) => r.capacity ?? 0)),
+      phase: !live.length ? "offline" : phase === "ready" ? "serving" : phase,
+    };
+  });
+}

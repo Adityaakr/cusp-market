@@ -174,8 +174,10 @@ it signs only a legacy message whose fee payer is its own provider, whose two si
 key (read-only), and which holds nothing but `register_provider`, exactly one `add_receipt_key` and `upsert_offer` for
 that provider, plus compute budget (`node/src/cosign.ts`).
 
-**Registration changes.** The gateway re-reads a provider when its page asks (`POST /v1/providers/{authority}/sync`) and
-all of them on its schedule. A connected node whose status, key or offers changed is updated at once, without
+**Registration changes.** The gateway re-reads a provider when its page or `cusp-node register`, `offer`, `stake` or
+`settle` asks (`POST /v1/providers/{authority}/sync`), and all of them on its schedule. While a node is connected it also
+looks up the newest transaction on its provider's account, every 20 s in an unregistered node's first 15 minutes and
+every 60 s after that, so a change signed elsewhere is found too. A connected node whose status, key or offers changed is updated at once, without
 reconnecting, and gets a `provider` frame when its status changed.
 
 Rules:
@@ -183,7 +185,9 @@ Rules:
 - The node maps the CUSP model id to its local engine model name using its own config.
 - The node must return the engine's own usage numbers, not its own counts.
 - `cancel` aborts the engine request.
-- A missing heartbeat for 2 × `heartbeatMs` drops the connection, and in-flight requests fail over.
+- A missing heartbeat for 2 × `heartbeatMs` drops the connection, and in-flight requests fail over. The node is listed as
+  offline from then on, also when its connection never closed (a sleeping machine, a lost network).
+- A receipt key that connects for another provider (`cusp-node login`) moves to it; the earlier provider no longer lists it.
 
 **Warm capacity.** Loading a large model takes minutes, so a node reports its engine's state and the gateway plans
 ahead of the traffic.
@@ -504,7 +508,13 @@ the authority; the mirror is for 8004 readers (`gateway/src/agent-registry/score
 - `GET /v1/providers/{authority}/onboarding`: what the dashboard's "Next steps" reads: the address's nodes (connected,
   version, whether they can `cosign`, each model with `accepted`, `routable` and `reason`), its registration as last read
   from chain, and what `fund` hands out (null when off).
-- `POST /v1/providers/{authority}/sync`: read this provider from chain now and update its connected nodes.
+- `POST /v1/providers/{authority}/sync`: read this provider and its payout channel from chain now
+  and update its connected nodes. It answers what it read, with the active offer per model.
+- `GET /v1/providers/{authority}/live`: what a dashboard polls every few seconds: the provider's nodes, its earnings and
+  `rev`, which changes when anything on its pages would. It reads a few rows by index however busy the provider is, and
+  answers for any address. `GET /v1/providers/{authority}/activity`: its nodes, the last 24 hours, failed requests and
+  earnings per day; counts over many requests may be up to a minute old. Answers are `no-store` unless a route sets its
+  own lifetime.
 - `GET /v1/generation?id=`: receipt, countersignature, anchor proof, audit.
 - `GET /v1/network/stats`, `GET /v1/status` (components, incidents, last anchor, settler lag).
 - `GET /v1/capacity`, `GET /v1/capacity/{author}/{slug}`: warm nodes wanted, ready and loading per model (section 5).

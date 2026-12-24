@@ -315,6 +315,22 @@ async function main(): Promise<void> {
     assert.ok(act.nodes.some((n) => n.node === houseNode.publicKey.toBase58() && n.connected), JSON.stringify(act.nodes));
     assert.ok(act.hours.reduce((a, h) => a + h.requests, 0) >= 2 && BigInt(act.earnings.week_micro) > 0n, JSON.stringify(act.earnings));
     assert.ok(BigInt(act.earnings.withheld_micro) > 0n && BigInt(act.earnings.withheld_micro) <= billedMicro, act.earnings.withheld_micro);
+    // The dashboard's poll: a few rows, never cached, with a `rev` that moves when the provider's pages would.
+    type Live = { rev: string; registered: boolean; nodes: { node: string; connected: boolean; phase: string; routes: { routable: boolean }[] }[]; last_request_at: number | null; admission_at: number | null; earnings: { earned_micro: string } };
+    const liveOf = async (p: Keypair) => {
+      const r = await fetch(`${BASE}/v1/providers/${p.publicKey.toBase58()}/live`);
+      assert.deepEqual([r.status, r.headers.get("cache-control")], [200, "no-store"]);
+      return (await r.json()) as Live;
+    };
+    const live1 = await liveOf(house);
+    assert.ok(live1.nodes[0]!.connected && live1.nodes[0]!.routes[0]!.routable && live1.last_request_at && live1.admission_at && BigInt(live1.earnings.earned_micro) > 0n, JSON.stringify(live1));
+    assert.equal((await liveOf(house)).rev, live1.rev, "nothing happened, so rev holds");
+    await client.chat.completions.create({ model: "qwen/qwen3-8b", messages: [{ role: "user", content: "one more" }], max_tokens: 8, provider: { only: ["cusp-house"] } } as never);
+    await new Promise((r) => setTimeout(r, 300));
+    assert.notEqual((await liveOf(house)).rev, live1.rev, "a served request moves rev");
+    const nobody = await liveOf(Keypair.generate());
+    assert.deepEqual([nobody.registered, nobody.nodes.length], [false, 0], "an address nobody serves is an empty answer, not an error");
+    assert.equal((await fetch(`${BASE}/v1/providers/nope/live`)).status, 400);
     step("verifier feed, reports, admission and activity", { feed: feed.records.length, admission: adm.reports[0]!.passed, activity: { nodes: act.nodes.length, earnings: act.earnings.week_micro } });
 
     // Hourly receipts anchor: run as if two hours later; with no operator key here the root is recorded, not posted.

@@ -201,7 +201,7 @@ export async function chainProvider(db: D1Database, provider: string): Promise<C
   return { provider: row.provider, name: row.name, status: row.status, stakeMicro: row.stake_micro, stakeMint: row.stake_mint, signers: JSON.parse(row.signers) as string[], offers: JSON.parse(row.offers) as Record<string, ChainOffer> };
 }
 
-interface RegistryEnv {
+export interface RegistryEnv {
   DB: D1Database;
   SOLANA_RPC_URL?: string;
   CUSP_PROGRAM_ID?: string;
@@ -215,4 +215,26 @@ export async function syncRegistry(env: RegistryEnv, authority?: string, rpc?: J
   // One account read first: a hello from a key with no Provider account costs no program-wide scan.
   if (authority && !(await r.getAccountInfo(findProgramAddress([new TextEncoder().encode("provider"), pubkeyBytes(authority)], programId)[0]))) return 0;
   return storeRegistry(env.DB, await readRegistry(r, programId, authority), !authority);
+}
+
+/**
+ * The newest transaction that touched a provider's account, or null when there is none. Every instruction that changes
+ * a provider, its receipt keys, stake or offers names that account, so an unchanged signature means nothing changed:
+ * one cheap call instead of a program scan.
+ */
+export async function latestProviderTx(env: RegistryEnv, authority: string, rpc?: JsonRpc): Promise<string | null> {
+  if (!env.SOLANA_RPC_URL && !rpc) return null;
+  const r = rpc ?? new JsonRpc(env.SOLANA_RPC_URL!, { retries: 1 });
+  const account = findProgramAddress([new TextEncoder().encode("provider"), pubkeyBytes(authority)], env.CUSP_PROGRAM_ID ?? CUSP_V2_PROGRAM)[0];
+  const rows = await r.call<{ signature: string }[]>("getSignaturesForAddress", [account, { limit: 1, commitment: r.commitment }]);
+  return rows[0]?.signature ?? null;
+}
+
+/**
+ * How often a connected node's provider is looked up: often while someone is likely registering it (unregistered and
+ * just connected), rarely otherwise. `POST /v1/providers/:provider/sync` covers the changes made with CUSP's own tools
+ * at once; this catches the rest.
+ */
+export function chainWatchMs(status: ProviderStatus | undefined, connectedForMs: number): number {
+  return status === "unregistered" && connectedForMs < 15 * 60_000 ? 20_000 : 60_000;
 }

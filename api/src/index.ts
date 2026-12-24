@@ -23,6 +23,7 @@ import { ApiError, badRequest, errorResponse, noProvider, notFound, paymentRequi
 import { allowedOrigin, API_CSP, bearerIs, BoundedCache, clientNetwork, playgroundPage, readBody, readJson, SECURITY_HEADERS } from "./http";
 import { randomU32, ulid } from "./ids";
 import { registerVerifierRoutes } from "./verifier/routes";
+import { registerLiveRoutes, totalsOf } from "./live";
 import { serveMcp } from "./mcp";
 import { checkFaucet, faucetStatus, refreshChangedNodes, registerOnboardingRoutes } from "./onboarding";
 import { readTotals, registerNetworkRoutes, ttftMedian } from "./network";
@@ -70,6 +71,8 @@ app.use("*", async (c, next) => {
   await next();
   if (c.res.status === 101) return; // a node's WebSocket upgrade: its response cannot be rebuilt
   for (const [k, v] of Object.entries(SECURITY_HEADERS)) c.header(k, v);
+  // Answers are live unless a route says how long it may be kept: no browser or proxy may show an old one.
+  if (!c.res.headers.has("cache-control")) c.header("cache-control", "no-store");
   if (!c.res.headers.has("content-security-policy")) c.header("content-security-policy", API_CSP);
 });
 
@@ -512,8 +515,9 @@ app.get("/v1/providers/:provider", async (c) => {
   const provider = c.req.param("provider");
   const rows = withoutImpostors(await allEndpoints(c.env.DB, { provider, includeOffline: true }));
   if (!rows.length) throw notFound("provider_not_found", "no such provider");
-  const day = Date.now() - 86_400_000;
-  const stats = await c.env.DB.prepare("SELECT COUNT(*) AS requests, SUM(CASE WHEN status = 'ok' THEN 1 ELSE 0 END) AS ok, SUM(CAST(provider_micro AS INTEGER)) AS earned_micro, SUM(completion_tokens) AS completion_tokens FROM requests WHERE provider = ? AND created_at > ?").bind(provider, day).first();
+  const { hours } = await totalsOf(c.env.DB, provider);
+  const sum = (k: "requests" | "ok" | "earned" | "completion_tokens") => hours.reduce((n, h) => n + h[k], 0);
+  const stats = { requests: sum("requests"), ok: sum("ok"), earned_micro: sum("earned"), completion_tokens: sum("completion_tokens") };
   // Stake as last read from chain (chain sync); null for a provider the sync has not seen.
   const chain = await c.env.DB.prepare("SELECT stake_micro, stake_mint FROM chain_providers WHERE provider = ?").bind(provider).first<{ stake_micro: string; stake_mint: string | null }>();
   return c.json({ provider, name: rows[0]!.name, operator: rows[0]!.operator, status: rows[0]!.status, stake_micro: chain?.stake_micro ?? null, stake_mint: chain?.stake_mint ?? null, stake_mint_name: chain?.stake_mint ? mintName(chain.stake_mint) : null, endpoints: rows.map((r) => endpointView(r, c.env)), last_24h: stats });
@@ -545,6 +549,7 @@ app.get("/v1/generation", async (c) => {
 });
 
 registerVerifierRoutes(app);
+registerLiveRoutes(app);
 registerNetworkRoutes(app);
 
 /* ---------- chat ---------- */

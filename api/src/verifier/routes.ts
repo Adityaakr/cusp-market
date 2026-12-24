@@ -14,7 +14,8 @@
 import type { Hono } from "hono";
 import { sha256Hex, verifyDetached } from "@cusp/sdk/receipt-v1";
 import { fees as feesOf, type Env } from "../env";
-import { withoutImpostors } from "../directory/endpoints";
+import { nodesOf, type EndpointRow } from "../directory/endpoints";
+import { earningsOf, errorsOf, totalsOf } from "../live";
 import { ApiError, badRequest, notFound } from "../errors";
 import { readBody } from "../http";
 import type { LedgerSnapshot } from "../payments/provider-ledger";
@@ -205,55 +206,22 @@ export function registerVerifierRoutes<E extends { Bindings: Env }>(app: Hono<E>
     const provider = c.req.param("provider");
     const db = c.env.DB;
     const now = Date.now();
-    const [eps, hours, errors, days, sums] = await Promise.all([
-      db.prepare("SELECT signer, model, status, connected, last_seen, engine, gpu_class, inflight, capacity, phase FROM endpoints WHERE provider = ? ORDER BY signer, model").bind(provider).all<Record<string, unknown>>(),
-      db
-        .prepare(
-          `SELECT CAST(created_at / ${HOUR} AS INTEGER) * ${HOUR} AS hour, COUNT(*) AS requests, SUM(CASE WHEN status = 'ok' THEN 1 ELSE 0 END) AS ok,
-                  SUM(CASE WHEN status = 'ok' THEN 0 ELSE 1 END) AS errors, SUM(CAST(provider_micro AS INTEGER)) AS earned
-             FROM requests WHERE provider = ? AND created_at > ? GROUP BY hour ORDER BY hour`,
-        )
-        .bind(provider, now - DAY)
-        .all<Record<string, number>>(),
-      db.prepare("SELECT id, created_at, signer, model, status, error FROM requests WHERE provider = ? AND status != 'ok' ORDER BY created_at DESC LIMIT 50").bind(provider).all<Record<string, unknown>>(),
-      db
-        .prepare(
-          `SELECT date(created_at / 1000, 'unixepoch') AS day, COUNT(*) AS requests, SUM(CAST(provider_micro AS INTEGER)) AS earned
-             FROM requests WHERE provider = ? AND created_at > ? GROUP BY day ORDER BY day`,
-        )
-        .bind(provider, now - 7 * DAY)
-        .all<Record<string, unknown>>(),
-      db
-        .prepare(
-          `SELECT SUM(CASE WHEN created_at > ? THEN CAST(provider_micro AS INTEGER) ELSE 0 END) AS today,
-                  SUM(CAST(provider_micro AS INTEGER)) AS week FROM requests WHERE provider = ? AND created_at > ?`,
-        )
-        .bind(now - (now % DAY), provider, now - 7 * DAY)
-        .first<{ today: number | null; week: number | null }>(),
+    const [eps, { hours, days: before }] = await Promise.all([
+      db.prepare("SELECT signer, model, status, connected, last_seen, engine, gpu_class, inflight, capacity, phase, routable, reason FROM endpoints WHERE provider = ? ORDER BY signer, model").bind(provider).all<EndpointRow>(),
+      totalsOf(db, provider, now),
     ]);
-    if (!eps.results.length && !hours.results.length) throw notFound("provider_not_found", "no such provider");
+    if (!eps.results.length && !hours.length) throw notFound("provider_not_found", "no such provider");
+    const errors = await errorsOf(db, provider, hours, now);
+    const midnight = Math.floor(now / DAY) * DAY;
+    const today = hours.filter((h) => h.hour >= midnight).reduce((t, h) => ({ ...t, requests: t.requests + h.requests, earned: t.earned + h.earned }), { day: new Date(midnight).toISOString().slice(0, 10), requests: 0, earned: 0 });
+    const days = [...before, ...(today.requests ? [today] : [])];
 
-    const nodes = new Map<string, { node: string; version: null; connected: boolean; last_seen: number; engine: string | null; gpu_class: string | null; models: string[]; in_flight: number; capacity: number; phase: string }>();
-    for (const e of withoutImpostors(eps.results as { status: unknown; [k: string]: unknown }[])) {
-      const signer = e.signer as string;
-      const live = e.connected === 1 && now - (e.last_seen as number) < 120_000;
-      const n = nodes.get(signer) ?? { node: signer, version: null, connected: live, last_seen: e.last_seen as number, engine: (e.engine as string) ?? null, gpu_class: (e.gpu_class as string) ?? null, models: [], in_flight: 0, capacity: 0, phase: "offline" };
-      n.models.push(e.model as string);
-      n.in_flight = Math.max(n.in_flight, (e.inflight as number) ?? 0);
-      n.capacity = Math.max(n.capacity, (e.capacity as number) ?? 0);
-      n.last_seen = Math.max(n.last_seen, e.last_seen as number);
-      n.connected ||= live;
-      const phase = (e.phase as string) ?? "ready";
-      n.phase = !n.connected ? "offline" : phase === "ready" ? "serving" : phase;
-      nodes.set(signer, n);
-    }
-
-    const byHour = new Map(hours.results.map((h) => [h.hour, h]));
+    const byHour = new Map(hours.map((h) => [h.hour, h]));
     const first = Math.floor((now - DAY) / HOUR) * HOUR + HOUR;
     const hourRows = Array.from({ length: 24 }, (_, i) => {
       const t = first + i * HOUR;
       const h = byHour.get(t);
-      return { hour: t, requests: h?.requests ?? 0, ok: h?.ok ?? 0, errors: h?.errors ?? 0, earned_micro: microSum(h?.earned) };
+      return { hour: t, requests: h?.requests ?? 0, ok: h?.ok ?? 0, errors: h ? h.requests - h.ok : 0, earned_micro: microSum(h?.earned) };
     });
 
     let snap: LedgerSnapshot | null = null;
@@ -265,19 +233,19 @@ export function registerVerifierRoutes<E extends { Bindings: Env }>(app: Hono<E>
     const ch = snap?.channel;
     return c.json({
       provider,
-      nodes: [...nodes.values()],
+      nodes: nodesOf(eps.results, now),
       hours: hourRows,
-      errors: errors.results.map((e) => {
+      errors: errors.map((e) => {
         const msg = (e.error as string) ?? "";
         return { at: e.created_at as number, node: (e.signer as string) ?? "", model: e.model as string, code: FEED_STATUS.has(e.status as string) ? (e.status as string) : "error", message: msg.slice(0, 300), request_id: (e.id as string) ?? null };
       }),
       earnings: {
-        today_micro: microSum(sums?.today),
-        week_micro: microSum(sums?.week),
-        unsettled_micro: ch ? (BigInt(ch.signedMicro) - BigInt(ch.settledMicro) + BigInt(snap!.unvoucheredMicro)).toString() : (snap?.unvoucheredMicro ?? "0"),
+        today_micro: microSum(today.earned),
+        week_micro: microSum(days.reduce((n, d) => n + d.earned, 0)),
+        unsettled_micro: earningsOf(snap).unsettled_micro,
         // Held back from the provider: failed checks (withheld) and verifier recounts of credited requests (clawed back).
         withheld_micro: (BigInt(snap?.withheldMicro ?? "0") + BigInt(snap?.clawedBackMicro ?? "0")).toString(),
-        days: days.results.map((d) => ({ day: d.day as string, requests: (d.requests as number) ?? 0, earned_micro: microSum(d.earned) })),
+        days: days.map((d) => ({ day: d.day, requests: d.requests, earned_micro: microSum(d.earned) })),
         vouchers: snap?.last ? [{ channel: snap.last.channel, cumulativeMicro: snap.last.cumulative, settledMicro: ch?.settledMicro ?? "0", issued_at: null }] : [],
       },
     });
