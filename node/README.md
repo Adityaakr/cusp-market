@@ -257,6 +257,12 @@ one step.
 `cusp-node status --chain` shows the provider account and each offer as the program holds them: status, stake,
 whether this node's receipt key is registered, and prices.
 
+`test/live/journey-localnet.ts` runs the whole journey on a throwaway local validator, through the real CLI and a
+stub engine: init, register, `status --chain`, admission, paid requests with leg-2 vouchers, settle, withdraw and
+unstake. The validator loads the CUSP v2 binary dumped from devnet (with a local upgrade authority, so the test can
+run `init_config`) and the pinned mainnet payment-channels binary. CI runs it on every change (`.github/workflows/node.yml`).
+It needs no secrets and sends nothing to devnet or mainnet.
+
 `test/live/e2e-devnet.ts` continues from there on devnet: it opens a leg-2 channel to the provider in the program's test
 USDC, serves paid requests through a gateway stand-in that checks each receipt and signs vouchers at the on-chain
 offer prices, then runs `cusp-node settle --cluster devnet` and `cusp-node withdraw`.

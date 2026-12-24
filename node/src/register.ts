@@ -36,10 +36,13 @@ export function offerTerms(m: ServedModel, p: Prices): OfferTerms {
 
 const licenceClass = (c: string) => (c === "permissive" ? LICENCE.permissive : c === "copyleft" || c === "custom" ? LICENCE.openRestricted : c === "non-commercial" ? LICENCE.nonCommercial : LICENCE.unknown);
 
+const MAINNET_GENESIS_HASH = "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dKmh4L";
+
+/** Devnet, or (allowLocal) a validator on this machine; mainnet never. */
 export async function assertDevnet(conn: Connection, allowLocal = false): Promise<void> {
   const g = await conn.getGenesisHash();
   if (g === DEVNET_GENESIS_HASH) return;
-  if (allowLocal && !["5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dKmh4L"].includes(g)) return;
+  if (allowLocal && g !== MAINNET_GENESIS_HASH) return;
   throw new Error(`the RPC is not devnet (genesis ${g}); CUSP runs on devnet only`);
 }
 

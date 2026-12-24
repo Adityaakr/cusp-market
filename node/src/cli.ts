@@ -487,6 +487,12 @@ async function cmdBench(args: Args, home: NodeHome): Promise<void> {
   } else if (r.capacity !== cfg.capacity) say("run with --apply to advertise it");
 }
 
+/** The RPC for program writes: devnet by default; a validator on this machine is allowed too (still never mainnet). */
+function chainRpc(args: Args, cfg: NodeConfig, devnet: string): { rpc: string; allowLocalValidator: boolean } {
+  const rpc = args.get("rpc") ?? cfg.rpc ?? process.env.CUSP_RPC ?? devnet;
+  return { rpc, allowLocalValidator: /^https?:\/\/(127\.0\.0\.1|localhost)(:\d+)?(\/|$)/.test(rpc) };
+}
+
 async function pricesFrom(args: Args, models: { id: string }[]): Promise<Map<string, import("./register").Prices>> {
   const { usdcPerMillion } = await import("./register");
   const out = new Map<string, import("./register").Prices>();
@@ -512,7 +518,7 @@ async function cmdRegister(args: Args, home: NodeHome): Promise<void> {
   const prices = await pricesFrom(args, cfg.models);
   const stake = args.get("stake");
   const r = await register({
-    rpc: args.get("rpc") ?? cfg.rpc ?? process.env.CUSP_RPC ?? DEVNET_RPC,
+    ...chainRpc(args, cfg, DEVNET_RPC),
     config: cfg,
     receiptKey: readKeyFile(cfg.receiptKeyPath),
     authorityKey: cfg.authorityKeyPath ? readKeyFile(cfg.authorityKeyPath) : null,
@@ -537,7 +543,7 @@ async function cmdStake(args: Args, home: NodeHome): Promise<void> {
   const { DEVNET_RPC } = await import("./settle");
   const amount = args._[2] ? (await import("./withdraw")).parseAmount(args._[2]) : null;
   const r = await stake({
-    rpc: args.get("rpc") ?? cfg.rpc ?? process.env.CUSP_RPC ?? DEVNET_RPC,
+    ...chainRpc(args, cfg, DEVNET_RPC),
     config: cfg,
     receiptKey: readKeyFile(cfg.receiptKeyPath),
     authorityKey: cfg.authorityKeyPath ? readKeyFile(cfg.authorityKeyPath) : null,
@@ -556,7 +562,7 @@ async function cmdOffer(args: Args, home: NodeHome): Promise<void> {
   const { DEVNET_RPC } = await import("./settle");
   const only = args.all("model");
   const r = await offer({
-    rpc: args.get("rpc") ?? cfg.rpc ?? process.env.CUSP_RPC ?? DEVNET_RPC,
+    ...chainRpc(args, cfg, DEVNET_RPC),
     config: cfg,
     receiptKey: readKeyFile(cfg.receiptKeyPath),
     authorityKey: cfg.authorityKeyPath ? readKeyFile(cfg.authorityKeyPath) : null,
