@@ -331,8 +331,31 @@ async function cmdStatus(args: Args, home: NodeHome): Promise<void> {
     say(`today        ${s.today.requests} served, ${s.today.failed} failed, ${s.today.promptTokens + s.today.completionTokens} tokens, earned ${fmtUsdc(s.today.earnedMicro)} test USDC`);
     const w = s.window;
     if (w && w.n) say(`serving      last ${w.n}: TTFT p50 ${w.ttftP50Ms ?? "?"} ms / p95 ${w.ttftP95Ms ?? "?"} ms, gap p95 ${w.gapP95Ms ?? "?"} ms, decode ${w.decodeTpsP50 ?? "?"} tok/s, cache hits ${w.cacheHitRatio === null ? "?" : `${Math.round(w.cacheHitRatio * 100)} %`}, goodput ${w.goodput === null ? "?" : `${Math.round(w.goodput * 100)} %`}`);
+    const es = s.engineStats;
+    if (running && es) say(`engine load  ${es.running ?? "?"} running, ${es.waiting ?? "?"} waiting, KV cache ${es.kvUsage === null ? "?" : `${Math.round(es.kvUsage * 100)} %`} full`);
     for (const a of s.admission ?? []) say(`admission    ${a.model}: ${a.passed ? "passed" : `FAILED ${a.failed.join(", ")}`} (${new Date(a.at).toISOString()})${a.passed ? "" : "; see cusp-node checks"}`);
-    say(`all time     ${s.total.requests} served, earned ${fmtUsdc(s.total.earnedMicro)} test USDC (${fmtUsdc(s.total.unsettledMicro)} not yet settled)`);
+    // The voucher book is the source of truth: `settle` updates it while the node may be stopped.
+    const book = existsSync(home.vouchers) ? new VoucherStore(home.vouchers) : null;
+    const unsettled = book ? book.unsettled() : s.total.unsettledMicro;
+    say(`all time     ${s.total.requests} served, earned ${fmtUsdc(book ? book.total() : s.total.earnedMicro)} test USDC (${fmtUsdc(unsettled)} not yet settled)`);
+  }
+  if (args.has("chain")) await printChain(args, cfg);
+}
+
+/** The provider's account and offers on the CUSP program (devnet). */
+async function printChain(args: Args, cfg: NodeConfig): Promise<void> {
+  const { Connection, PublicKey } = await import("@solana/web3.js");
+  const { CuspProgramClient } = await import("@cusp/sdk/program");
+  const { DEVNET_RPC } = await import("./settle");
+  const client = new CuspProgramClient(new Connection(args.get("rpc") ?? cfg.rpc ?? process.env.CUSP_RPC ?? DEVNET_RPC, "confirmed"));
+  const authority = new PublicKey(cfg.provider);
+  const p = await client.fetchProvider(authority);
+  if (!p) return say("on chain     not registered: run cusp-node register");
+  const keyOwner = await client.receiptKeyOwner(new PublicKey(readKeyFile(cfg.receiptKeyPath).publicKey));
+  say(`on chain     ${p.status}${p.statusReason && p.statusReason !== "0".repeat(64) ? ` (${p.statusReason.slice(0, 12)}…)` : ""}, stake ${fmtUsdc(p.stake)} test USDC${p.unbondingAmount ? `, ${fmtUsdc(p.unbondingAmount)} unbonding` : ""}, ${p.receiptKeys} receipt key(s)${keyOwner?.equals(authority) ? " incl. this node's" : "; this node's key is NOT registered"}`);
+  for (const m of cfg.models) {
+    const o = await client.fetchOffer(authority, m.manifestRoot);
+    say(`  offer      ${m.id}: ${o ? `${o.active ? "active" : "closed"} v${o.version}, ${fmtUsdc(o.priceIn)} in / ${fmtUsdc(o.priceOut)} out / ${fmtUsdc(o.priceCached)} cached USDC per 1M, ${o.quantization}, context ${o.contextLength}` : "none: run cusp-node register or offer"}`);
   }
 }
 
