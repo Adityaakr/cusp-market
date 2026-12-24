@@ -59,19 +59,23 @@ test("ollama pull reads the NDJSON stream to success and fails on an error line"
   assert.equal(formatProgress(lines[1]), "pulling 3f2a9c1d7e4b  1.3 GB / 5.2 GB  25%");
 });
 
-const spec: ServiceSpec = { bin: "/Users/a b/.cusp/bin/cusp-node", home: "/Users/a b/.cusp/node", logDir: "/Users/a b/.cusp/node/logs", env: { CUSP_HOME: "/Users/a b/.cusp/node", CUSP_GATEWAY_URL: "wss://api.example/?x=1&y=2" } };
+const spec: ServiceSpec = { bin: "/Users/a b/.cusp/bin/cusp-node", home: "/Users/a b/.cusp/node", logDir: "/Users/a b/.cusp/node/logs", env: { CUSP_NODE_HOME: "/Users/a b/.cusp/node", CUSP_API: "https://api.example/?x=1&y=2" } };
 
-test("launchd plist runs `cusp-node start` with the env, escaped", () => {
+test("launchd plist runs `cusp-node start` with the env, escaped, and waits out the drain on stop", () => {
   const p = launchdPlist(spec);
-  assert.match(p, /<string>\/Users\/a b\/\.cusp\/bin\/cusp-node<\/string>\n {4}<string>start<\/string>/);
-  assert.match(p, /<string>wss:\/\/api\.example\/\?x=1&amp;y=2<\/string>/);
+  assert.match(p, /<string>\/Users\/a b\/\.cusp\/bin\/cusp-node<\/string>\n {4}<string>start<\/string>\n {4}<string>--drain-timeout<\/string>\n {4}<string>30<\/string>/);
+  assert.match(p, /<string>https:\/\/api\.example\/\?x=1&amp;y=2<\/string>/);
+  assert.match(p, /<key>ExitTimeOut<\/key>\n {2}<integer>45<\/integer>/);
+  assert.match(launchdPlist({ ...spec, drainSeconds: 120 }), /<key>ExitTimeOut<\/key>\n {2}<integer>135<\/integer>/);
   assert.match(p, /<key>RunAtLoad<\/key>\n {2}<true\/>/);
   assert.match(p, /<key>SuccessfulExit<\/key>\n {4}<false\/>/);
 });
 
 test("systemd unit quotes paths with spaces and escapes $ and %", () => {
-  const u = systemdUnit({ ...spec, env: { CUSP_HOME: "/home/u/.cusp/node", WEIRD: "a$b%c" }, prefixArgs: ["/repo/node/src/cli.ts"] });
-  assert.match(u, /^ExecStart="\/Users\/a b\/\.cusp\/bin\/cusp-node" "\/repo\/node\/src\/cli\.ts" "start"$/m);
+  const u = systemdUnit({ ...spec, env: { CUSP_NODE_HOME: "/home/u/.cusp/node", WEIRD: "a$b%c" }, prefixArgs: ["/repo/node/src/cli.ts"] });
+  assert.match(u, /^ExecStart="\/Users\/a b\/\.cusp\/bin\/cusp-node" "\/repo\/node\/src\/cli\.ts" "start" "--drain-timeout" "30"$/m);
+  assert.match(u, /^KillSignal=SIGTERM$/m);
+  assert.match(u, /^TimeoutStopSec=45$/m);
   assert.match(u, /^Environment="WEIRD=a\$\$b%%c"$/m);
   assert.match(u, /^Restart=on-failure$/m);
   assert.match(u, /^WantedBy=default\.target$/m);

@@ -19,16 +19,24 @@ export interface ServiceSpec {
   prefixArgs?: string[];
   home: string;
   logDir: string;
-  /** Environment passed to the node: CUSP_HOME, CUSP_GATEWAY_URL and friends. */
+  /** Environment passed to the node: CUSP_NODE_HOME, PATH and friends. */
   env: Record<string, string>;
+  /** On stop the node takes no new requests and waits this long for in-flight ones (`--drain-timeout`). Default 30. */
+  drainSeconds?: number;
 }
+
+export const DEFAULT_DRAIN_SECONDS = 30;
+/** `cusp-node start --drain-timeout N`, so a stop or restart finishes the requests in flight first. */
+const startArgs = (s: ServiceSpec) => ["start", "--drain-timeout", String(s.drainSeconds ?? DEFAULT_DRAIN_SECONDS)];
+/** How long the service manager waits after SIGTERM before it kills the node: the drain plus margin. */
+export const stopTimeout = (s: ServiceSpec) => (s.drainSeconds ?? DEFAULT_DRAIN_SECONDS) + 15;
 
 export type ServiceKind = "launchd" | "systemd-user" | "none";
 
 const xml = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 
 export function launchdPlist(s: ServiceSpec): string {
-  const args = [s.bin, ...(s.prefixArgs ?? []), "start"].map((a) => `    <string>${xml(a)}</string>`).join("\n");
+  const args = [s.bin, ...(s.prefixArgs ?? []), ...startArgs(s)].map((a) => `    <string>${xml(a)}</string>`).join("\n");
   const env = Object.entries(s.env)
     .map(([k, v]) => `    <key>${xml(k)}</key>\n    <string>${xml(v)}</string>`)
     .join("\n");
@@ -55,6 +63,8 @@ ${env}
   </dict>
   <key>ThrottleInterval</key>
   <integer>10</integer>
+  <key>ExitTimeOut</key>
+  <integer>${stopTimeout(s)}</integer>
   <key>ProcessType</key>
   <string>Background</string>
   <key>StandardOutPath</key>
@@ -70,7 +80,7 @@ ${env}
 const sdq = (s: string) => `"${s.replace(/\\/g, "\\\\").replace(/"/g, '\\"').replace(/\$/g, "$$$$").replace(/%/g, "%%")}"`;
 
 export function systemdUnit(s: ServiceSpec): string {
-  const exec = [s.bin, ...(s.prefixArgs ?? []), "start"].map(sdq).join(" ");
+  const exec = [s.bin, ...(s.prefixArgs ?? []), ...startArgs(s)].map(sdq).join(" ");
   const env = Object.entries(s.env)
     .map(([k, v]) => `Environment=${sdq(`${k}=${v}`)}`)
     .join("\n");
@@ -86,6 +96,8 @@ ExecStart=${exec}
 ${env}
 Restart=on-failure
 RestartSec=10
+KillSignal=SIGTERM
+TimeoutStopSec=${stopTimeout(s)}
 StandardOutput=append:${join(s.logDir, "node.log")}
 StandardError=append:${join(s.logDir, "node.log")}
 
