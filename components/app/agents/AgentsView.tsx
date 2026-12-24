@@ -137,7 +137,7 @@ export function AgentsView() {
                 <p className={pages.fine}>
                   The MCP server and the Agent Kit plugin run from the{" "}
                   <a className={ui.linkish} href={REPO_URL} target="_blank" rel="noreferrer">
-                    open-source repo
+                    CUSP repository on GitHub
                   </a>{" "}
                   for now; a published package is coming.
                 </p>
