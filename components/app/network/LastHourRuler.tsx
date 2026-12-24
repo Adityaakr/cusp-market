@@ -17,7 +17,7 @@ export function LastHourRuler() {
     <TimingRuler
       label="Median time to first token, last hour"
       marks={[{ at: lh.ttft_ms, label: "first token p50", finish: true }]}
-      caption={`Last hour${st.source === "sample" ? " (sample data)" : " on the live network"}: ${num(lh.n)} requests, ${num(lh.ok)} answered, median first token ${Math.round(lh.ttft_ms)} ms.`}
+      caption={`Last hour${st.source === "sample" ? " (sample data)" : " on the live network"}: ${num(lh.n)} ${lh.n === 1 ? "request" : "requests"}, ${num(lh.ok)} answered, median first token ${Math.round(lh.ttft_ms)} ms.`}
     />
   );
 }

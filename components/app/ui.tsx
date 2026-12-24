@@ -194,12 +194,12 @@ export function TierTag({ tier, link = true }: { tier: string | null | undefined
 export function SourceTag({ source }: { source: Source | undefined }) {
   if (!source) return null;
   return source === "live" ? (
-    <Badge variant="tag" tone="neutral" mono icon={<span className={cx(styles.tagDot, styles.liveDot)} />}>
-      live
+    <Badge variant="tag" tone="neutral" mono className={styles.liveTag}>
+      Live
     </Badge>
   ) : (
     <Badge variant="tag" tone="yellow" mono>
-      sample data
+      Sample data
     </Badge>
   );
 }
@@ -208,7 +208,7 @@ const STATUS_TONE: Record<string, BadgeTone> = { active: "green", probation: "ye
 
 export function StatusTag({ status, label }: { status: string; label?: string }) {
   return (
-    <Badge variant="tag" tone={STATUS_TONE[status] ?? "neutral"} mono icon={<span className={styles.tagDot} />}>
+    <Badge variant="tag" tone={STATUS_TONE[status] ?? "neutral"} mono>
       {label ?? status}
     </Badge>
   );

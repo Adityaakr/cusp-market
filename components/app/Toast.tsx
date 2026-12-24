@@ -46,7 +46,6 @@ export function ToastProvider({ children }: { children: ReactNode }) {
               transition={springAppear}
               role={t.tone === "error" ? "alert" : "status"}
             >
-              <span className={styles.dot} aria-hidden="true" />
               <span className={styles.body}>
                 <span className={styles.title}>{t.title}</span>
                 {t.detail ? <span className={`${styles.detail} t-mono`}>tx {addr(t.detail, 6)}</span> : null}

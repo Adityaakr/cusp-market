@@ -203,13 +203,7 @@
   color: var(--ink-2);
 }
 
-.networkDot {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: var(--bar-pos);
-  box-shadow: 0 0 0 3px var(--pos-tint);
-}
+
 
 .networkChain {
   background: var(--sealed);

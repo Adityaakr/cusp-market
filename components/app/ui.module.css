@@ -11,7 +11,7 @@
   display: flex;
   flex-direction: column;
   min-width: 0;
-  max-width: 720px;
+  max-width: 860px;
 }
 
 .eyebrowRow {
@@ -257,13 +257,6 @@
 }
 
 /* ---------- tags / meter ---------- */
-.tagDot {
-  display: inline-block;
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: currentColor;
-}
 
 .meter {
   position: relative;
@@ -1368,26 +1361,15 @@ th.num {
   color: var(--now);
 }
 
-/* The live marker is "now": timing red. */
-.liveDot {
-  background: var(--now);
-  animation: livePulse 1.6s ease-out infinite;
-}
-
-@keyframes livePulse {
-  0% {
-    box-shadow: 0 0 0 0 color-mix(in oklch, var(--now) 50%, transparent);
-  }
-  70%,
-  100% {
-    box-shadow: 0 0 0 5px transparent;
-  }
+/* Live data: the word itself in timing red, never a dot. */
+.liveTag {
+  color: var(--now);
+  font-weight: 600;
 }
 
 @media (prefers-reduced-motion: reduce) {
   .pageTitle,
-  .rulerMark,
-  .liveDot {
+  .rulerMark {
     animation: none;
   }
 }

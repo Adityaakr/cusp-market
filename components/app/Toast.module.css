@@ -21,18 +21,14 @@
   box-shadow: var(--elev-pop);
 }
 
-.dot {
-  flex: none;
-  width: 8px;
-  height: 8px;
-  margin-top: 6px;
-  border-radius: 50%;
-  background: var(--color-text-muted);
+/* The tone is a rule along the toast's left edge, not a dot. */
+.toast {
+  border-left: 3px solid var(--color-text-muted);
 }
 
-.success .dot { background: var(--bar-pos); }
-.error .dot { background: var(--color-red); }
-.info .dot { background: var(--bar-info); }
+.success { border-left-color: var(--bar-pos); }
+.error { border-left-color: var(--color-red); }
+.info { border-left-color: var(--bar-info); }
 
 .body {
   flex: 1;

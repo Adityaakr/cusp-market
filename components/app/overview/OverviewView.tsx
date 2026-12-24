@@ -19,8 +19,16 @@ export function OverviewView() {
     <>
       <PageHeader
         eyebrow="developer"
-        title="Open models, one API, a receipt for every answer"
-        description="Point any OpenAI-compatible SDK or agent at CUSP. The network routes each request to a provider by price, speed and score, and the node that answers signs a receipt your browser can check."
+        title={
+          <>
+            {["Every open model.", "One API.", "Proof with every answer."].map((line) => (
+              <span key={line} style={{ display: "block" }}>
+                {line}
+              </span>
+            ))}
+          </>
+        }
+        description="Point any OpenAI-compatible SDK or agent at CUSP. Each request goes to the provider that best fits your price, speed and reputation, and comes back with a receipt signed by the node that answered. Verify it right in your browser."
         actions={
           <>
             <MiniLink href="/app/playground" solid>
