@@ -56,8 +56,9 @@ init_once() {
 }
 
 health() {
-  # `cusp-node start` serves its live state on 127.0.0.1:7470 (node/src/status-server.ts).
-  if curl -fsS --max-time 5 http://127.0.0.1:7470/status | grep -q '"phase": *"connected"'; then
+  # `cusp-node start` serves its live state on 127.0.0.1:7470 (node/src/status-server.ts); /health is 200 only
+  # while the gateway link is connected.
+  if curl -fsS --max-time 5 -o /dev/null http://127.0.0.1:7470/health; then
     echo "connected"
     exit 0
   fi
