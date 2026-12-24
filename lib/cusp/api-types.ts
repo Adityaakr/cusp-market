@@ -113,6 +113,8 @@ export interface ApiProviderSummary {
   name: string;
   operator: string;
   status: ProviderStatus | string;
+  /** On-chain status; null for a provider that is not registered on the program. */
+  chain_status?: string | null;
   nodes: number;
   models: string[];
   connected: boolean;
@@ -148,6 +150,8 @@ export interface ApiProviderDetail {
   name: string;
   operator: string;
   status: ProviderStatus | string;
+  /** On-chain status; `status` says "probation" for both registered and probation, which are routed alike. */
+  chain_status?: string | null;
   endpoints: ApiEndpoint[];
   last_24h: { requests: number | null; ok: number | null; earned_micro: number | null; completion_tokens: number | null } | null;
   /** Not served yet: on-chain stake in micro-USDC. */
@@ -511,6 +515,7 @@ export interface ApiProviderLive {
   rev: string;
   registered: boolean;
   status: string | null;
+  chain_status?: string | null;
   nodes: NodeRow[];
   last_request_at: number | null;
   admission_at: number | null;

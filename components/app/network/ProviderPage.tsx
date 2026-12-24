@@ -6,6 +6,7 @@
  */
 import Link from "next/link";
 import { ApiError } from "@/lib/cusp/api";
+import { standing } from "@/lib/cusp/onboarding";
 import { addr, dateTime, microUsdc, ms, num, perM, score, tps } from "@/lib/cusp/format";
 import { useCopy, useQuery } from "../api";
 import { CheckList, Empty, ErrorNote, MiniButton, MiniLink, PageHeader, Panel, Skeleton, SourceTag, Stat, StatGrid, StatusTag, TierTag, ui } from "../ui";
@@ -37,6 +38,7 @@ export function ProviderPage() {
   const eps = d?.endpoints ?? [];
   const routable = eps.filter((e) => e.routable).length;
   const best = eps.length ? Math.max(...eps.map((e) => e.score_bps)) : null;
+  const place = standing(live.data?.chain_status ?? d?.chain_status);
   const online = eps.some((e) => e.connected);
 
   return (
@@ -59,7 +61,7 @@ export function ProviderPage() {
         <StatGrid cols={4}>
           <Stat
             label="Status"
-            value={d ? (online ? d.status : "offline") : null}
+            value={d ? (online ? (place?.label ?? d.status) : "offline") : null}
             hint={d ? <StatusTag status={online ? (d.status === "active" ? "active" : "probation") : "suspended"} label={online ? "online" : "no node connected"} /> : undefined}
           />
           <Stat label="Best score" value={d ? (best == null ? "—" : score(best)) : null} hint="Out of 100: reliability, checks and speed" />
@@ -135,7 +137,7 @@ export function ProviderPage() {
             ) : !adm.data ? (
               <Skeleton h={60} />
             ) : adm.data.length === 0 ? (
-              <Empty title="No checks have run yet">Admission starts when a node first connects with a model it offers.</Empty>
+              <Empty title="No checks have run yet">The checks start on their own once a registered node is online with a model CUSP has reference answers for.</Empty>
             ) : (
               <div className={pages.stack}>
                 {adm.data.map((r) => (

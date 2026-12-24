@@ -3,6 +3,7 @@
 /** Leaderboard: every provider ranked by score (reliability, passed checks, speed), with what they serve. */
 import Link from "next/link";
 import { useMemo, useState } from "react";
+import { standing } from "@/lib/cusp/onboarding";
 import { addr, num, score } from "@/lib/cusp/format";
 import { useQuery } from "../api";
 import { Empty, ErrorNote, Input, Meter, PageHeader, Panel, Segmented, Skeleton, SourceTag, StatusTag, cx, ui } from "../ui";
@@ -102,7 +103,7 @@ export function LeaderboardView() {
                         </Link>
                       </td>
                       <td>
-                        <StatusTag status={p.connected ? (p.status === "active" ? "active" : "probation") : "suspended"} label={p.connected ? p.status : "offline"} />
+                        <StatusTag status={p.connected ? (standing(p.chain_status)?.status ?? (p.status === "active" ? "active" : "probation")) : "suspended"} label={p.connected ? (standing(p.chain_status)?.label ?? p.status) : "offline"} />
                       </td>
                       <td className={ui.muted}>{p.models.length ? p.models.join(", ") : "—"}</td>
                       <td className={ui.num}>{p.nodes}</td>

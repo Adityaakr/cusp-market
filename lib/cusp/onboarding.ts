@@ -26,6 +26,26 @@ export interface Balances {
   micro: Record<string, bigint>;
 }
 
+/**
+ * Where a registered provider stands with admission, from its status on chain: the verifier moves it to probation when
+ * its models pass, and to active when probation ends. Null when there is no on-chain status (house providers).
+ */
+export function standing(chainStatus: string | null | undefined): { status: string; label: string; detail: string } | null {
+  switch (chainStatus) {
+    case "registered":
+      return { status: "registered", label: "awaiting admission", detail: "Admission has not passed yet. The checks run on their own while the node is online." };
+    case "probation":
+      return { status: "probation", label: "admission passed", detail: "Admission passed. On probation until 7 days, 1,000 requests and 5 different buyers; then full traffic." };
+    case "active":
+      return { status: "active", label: "active", detail: "Admission passed and probation is over: full traffic." };
+    case "suspended":
+    case "exiting":
+      return { status: chainStatus, label: chainStatus, detail: chainStatus === "suspended" ? "Suspended: no requests are routed to it." : "Leaving: its stake is unbonding." };
+    default:
+      return null;
+  }
+}
+
 /** The node to set up: the one asked for, else a registered one (connected first), else a connected one. */
 export function pickNode(o: ApiOnboarding, wanted: string | null): OnboardingNode | null {
   const rank = (n: OnboardingNode) => (n.signer === wanted ? 0 : n.registered ? (n.connected ? 1 : 2) : n.connected ? 3 : 4);
@@ -80,8 +100,8 @@ export function nextSteps(o: ApiOnboarding, node: OnboardingNode | null, linked:
 
   const reports = accepted.map((m) => latestReport(admission, m, node?.signer ?? null));
   const failed = reports.filter((r) => r && !r.passed);
-  if (failed.length) add("admission", "todo", `${failed.map((r) => r!.model).join(", ")} did not pass. Fix what is listed, then restart the node to run the checks again.`);
-  else if (accepted.length && (chain?.status === "active" || reports.every((r) => r?.passed))) add("admission", "done", chain?.status === "active" ? "Admitted, with full traffic." : "Every model passed its canaries.");
+  if (failed.length) add("admission", "todo", `${failed.map((r) => r!.model).join(", ")} did not pass. Fix what is listed; the checks run again on their own, within an hour at first.`);
+  else if (accepted.length && (chain?.status === "active" || reports.every((r) => r?.passed))) add("admission", "done", chain?.status === "active" ? "Admitted, with full traffic." : chain?.status === "probation" ? "Admission passed. On probation now." : "Every model passed its canaries.");
   else if (!node?.connected) add("admission", "blocked", "The canaries run while the node is online.");
   else add("admission", "waiting", "Canaries run on their own while the node is online.");
   return out;

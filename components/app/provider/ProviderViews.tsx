@@ -8,6 +8,7 @@
 import Link from "next/link";
 import { useMemo, type ReactNode } from "react";
 import type { ApiProviderActivity, ApiProviderDetail } from "@/lib/cusp/api-types";
+import { standing } from "@/lib/cusp/onboarding";
 import { addr, dateTime, day, microUsdc, ms, num, perM, relTime, score, tps } from "@/lib/cusp/format";
 import { Updated, useCopy, useNow, useQuery } from "../api";
 import { CheckList, CodeBlock, Empty, ErrorNote, MiniLink, PageHeader, Panel, Skeleton, SourceTag, Stat, StatGrid, StatusTag, TierTag, cx, ui } from "../ui";
@@ -102,6 +103,7 @@ function ActivityBody({ ctx }: { ctx: ProviderCtx }) {
   const now = useNow(30_000);
   const d = ctx.detail.data!;
   const a = act.data;
+  const place = standing(ctx.live.data?.chain_status ?? d.chain_status);
   const best = Math.max(0, ...d.endpoints.map((e) => e.score_bps));
   const routable = d.endpoints.filter((e) => e.routable).length;
   return (
@@ -112,7 +114,7 @@ function ActivityBody({ ctx }: { ctx: ProviderCtx }) {
         <StatGrid cols={4}>
           <Stat label="Requests, 24h" value={d.last_24h ? num(d.last_24h.requests) : "—"} hint={d.last_24h ? `${num(d.last_24h.ok)} answered` : "Not reported yet"} />
           <Stat label="Earned, 24h" value={d.last_24h?.earned_micro != null ? microUsdc(d.last_24h.earned_micro) : a ? microUsdc(a.earnings.today_micro) : null} hint={d.last_24h?.earned_micro != null ? ctx.mine ? "Credited to your payment channel" : "Credited to its payment channel" : "From the activity feed"} />
-          <Stat label="Endpoints routable" value={`${routable} of ${d.endpoints.length}`} hint={<StatusTag status={d.status} />} />
+          <Stat label="Endpoints routable" value={`${routable} of ${d.endpoints.length}`} hint={<StatusTag status={place?.status ?? d.status} label={place?.label} />} />
           <Stat label="Best score" value={score(best)} hint="0 to 100, from reliability, checks and latency" />
         </StatGrid>
       </section>
@@ -231,6 +233,7 @@ export function ProviderNodesView() {
 
 function NodesBody({ ctx }: { ctx: ProviderCtx }) {
   const act = useActivity(ctx);
+  const place = standing(ctx.live.data?.chain_status ?? ctx.detail.data?.chain_status);
   const checks = useQuery((a) => a.admission(ctx.authority), [ctx.authority], { refreshMs: BACKSTOP_MS, rev: ctx.live.data?.rev });
   const now = useNow(30_000);
   const copy = useCopy();
@@ -303,7 +306,7 @@ function NodesBody({ ctx }: { ctx: ProviderCtx }) {
       <PricesPanel ctx={ctx} />
 
       <section className={pages.section} id="admission">
-        <Panel title="Admission and canary checks" subtitle="The verifier's latest report per model. A failed check says what to fix; admission runs again when the node reconnects." actions={<SourceTag source={checks.source} />}>
+        <Panel title="Admission and canary checks" subtitle={place?.detail ?? "The verifier's latest report per model. A failed check says what to fix."} actions={place ? <StatusTag status={place.status} label={place.label} /> : <SourceTag source={checks.source} />}>
           {checks.error ? (
             <div className={pages.stack}>
               <ErrorNote error={checks.error} onRetry={checks.reload} />
@@ -313,7 +316,7 @@ function NodesBody({ ctx }: { ctx: ProviderCtx }) {
           ) : !checks.data ? (
             <Skeleton h={160} />
           ) : checks.data.length === 0 ? (
-            <Empty title="No checks have run yet">Admission starts when a node first connects with a model you offer. Unregistered nodes get canaries only, so you can see results before you stake.</Empty>
+            <Empty title="No checks have run yet">They start on their own within minutes of a registered node coming online. CUSP has reference answers for the 4-bit Qwen3 8B build so far; other builds are checked once theirs are added.</Empty>
           ) : (
             <div className={styles.reports}>
               {checks.data.map((r) => (

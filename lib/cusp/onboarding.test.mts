@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { ApiAdmission, ApiOnboarding, OnboardingNode } from "./api-types.ts";
-import { isRoutable, nextSteps, onboardingMessage, pickNode, registerCommand, unpricedModels, type Balances } from "./onboarding.ts";
+import { isRoutable, nextSteps, onboardingMessage, pickNode, registerCommand, standing, unpricedModels, type Balances } from "./onboarding.ts";
 
 const model = { id: "qwen/qwen3-8b", manifest_root: "aa", accepted: true, quantization: "int4", context_length: 1, max_output: 1, supports: { tools: true, json: true, reasoning: false }, routable: false, reason: null, phase: "ready" };
 const node = (o: Partial<OnboardingNode> = {}): OnboardingNode => ({ signer: "N1", connected: true, last_seen: 5, version: "0.1.4", cosign: true, registered: false, models: [model], ...o });
@@ -53,6 +53,15 @@ test("hidden once fully routable, on probation or active, judged by the newest r
   assert.ok(!routable(o, rich, [report(true, 1), report(false, 2)]));
   assert.ok(routable(o, rich, [report(false, 2, "N9")]), "another node's report");
   assert.ok(routable(rec({ chain: chain({ status: "active" }), nodes: [routed] })));
+});
+
+test("awaiting admission and admission passed are told apart by the status on chain", () => {
+  assert.equal(standing("registered")!.label, "awaiting admission");
+  assert.equal(standing("probation")!.label, "admission passed");
+  assert.equal(standing("active")!.label, "active");
+  assert.equal(standing(null), null, "a house provider has none");
+  const o = rec({ chain: chain({ status: "probation" }), nodes: [routed] });
+  assert.match(nextSteps(o, pickNode(o, null), true, rich, [report(true)]).at(-1)!.detail, /^Admission passed/);
 });
 
 test("a stranger's node claiming this wallet does not reopen the list; the node's own link picks it", () => {
