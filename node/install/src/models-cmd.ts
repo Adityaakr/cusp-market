@@ -206,6 +206,7 @@ async function unpublishMain(id: string, d: ModelsDeps): Promise<number> {
   }
   // The offer first: closing it needs the model in the config.
   if (cfg.authorityKeyPath && (await d.cli.attached(["offer", "--model", id, "--close"])) !== 0) out("its offer was not closed; close it on the dashboard, or run this again");
+  if (!cfg.authorityKeyPath) out("if it has a price on chain, close that offer with your wallet: https://cusp.fi/app/provider/nodes#prices");
   const home = nodeHome(d.home);
   writeConfig(home.config, { ...cfg, models: cfg.models.filter((x) => x !== m) });
   out(appliedLine(await applyConfig(home)) ?? "the node is not running");

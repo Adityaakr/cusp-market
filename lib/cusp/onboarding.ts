@@ -8,8 +8,8 @@ import type { ApiAdmission, ApiOnboarding, OnboardingNode } from "./api-types";
 export const MIN_STAKE_MICRO = 10_000_000n;
 /** SOL to register: rent for the provider, stake, receipt key and offer accounts, and the fees. */
 export const REGISTER_LAMPORTS = 10_000_000n;
-/** Rent for the on-chain entry of a community model that has no price yet. */
-export const COMMUNITY_LAMPORTS = 5_000_000n;
+/** Rent for what a community model without a price still needs on chain: its entry, the developer vault and the offer. */
+export const COMMUNITY_LAMPORTS = 13_000_000n;
 /** SOL a registered provider keeps for fees (repricing, settling). */
 export const FEE_LAMPORTS = 1_000_000n;
 

@@ -164,8 +164,10 @@ async function upsertOffers(c: Ctx, models: ServedModel[], prices: Map<string, P
     if (!p) throw new Error(`no price for ${m.id}: pass --price-in and --price-out (USDC per 1M tokens)`);
     offers.push({ ...offerSpec(m, p), ...(m.community && !(await c.client.fetchModel(m.manifestRoot)) ? { newModel: true } : {}) });
   }
+  // A new entry opens a vault in the program's settlement mint.
+  const mint = offers.some((x) => x.newModel) ? (await c.client.fetchConfig()).usdcMint : undefined;
   const out: Step[] = [];
-  for (const t of builder(c).plan({ offers })) out.push(await send(c, `upsert_offer ${t.models.map((id) => `${id} (${models.find((m) => m.id === id)!.quantization})`).join(", ")}`, transaction(t)));
+  for (const t of builder(c, mint).plan({ offers })) out.push(await send(c, `upsert_offer ${t.models.map((id) => `${id} (${models.find((m) => m.id === id)!.quantization})`).join(", ")}`, transaction(t)));
   return out;
 }
 

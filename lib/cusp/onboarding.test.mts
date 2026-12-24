@@ -92,7 +92,7 @@ test("a model published under the provider's own name: no canaries to pass, and 
   const own = { ...model, id: "ada/tiny-27b", manifest_root: "cc", community: true };
   const fresh = rec({ nodes: [node({ models: [own] })] });
   assert.equal(states(fresh, rich), "done done done todo done");
-  assert.equal(states(fresh, { ...rich, lamports: 12_000_000n }), "done done todo blocked done", "registering needs rent for one more account");
+  assert.equal(states(fresh, { ...rich, lamports: 20_000_000n }), "done done todo blocked done", "registering needs rent for one more account");
   const live = rec({ chain: chain({ offers: { [own.id]: { ...offerFor("cc")[model.id]! } } }), nodes: [node({ registered: true, models: [{ ...own, routable: true }] })] });
   assert.equal(states(live, { ...rich, lamports: 2_000_000n }), "done done done done done");
   assert.ok(routable(live));

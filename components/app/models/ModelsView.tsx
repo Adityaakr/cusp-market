@@ -188,7 +188,7 @@ function Community({ rows, any }: { rows: ApiModel[]; any: boolean }) {
                       </span>
                     </td>
                     <td className={ui.num}>{contextLen(m.context_length)}</td>
-                    <td className={ui.num}>{m.cusp.pricing.prompt ? `${perM(m.cusp.pricing.prompt)} / ${perM(m.cusp.pricing.completion)}` : "No price yet"}</td>
+                    <td className={ui.num}>{m.cusp.pricing.prompt ? `${perM(m.cusp.pricing.prompt)} / ${perM(m.cusp.pricing.completion)}` : "—"}</td>
                     <td className={ui.mono} title={m.cusp.fingerprint}>
                       {hexShort(m.cusp.fingerprint)}
                     </td>

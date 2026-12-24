@@ -1,6 +1,6 @@
 {
   "name": "@cusp/node-install",
-  "version": "0.1.4",
+  "version": "0.1.5",
   "description": "One-command setup for a CUSP provider node: install.sh, cusp-node quickstart, login service, single-file binaries.",
   "license": "Apache-2.0",
   "private": true,

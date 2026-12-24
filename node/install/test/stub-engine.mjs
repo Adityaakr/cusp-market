@@ -87,6 +87,8 @@ const server = createServer(async (req, res) => {
   if (req.method === "POST" && path === "/v1/chat/completions") {
     const body = await readBody(req);
     if (!body) return json(res, 400, { error: { message: "invalid JSON" } });
+    // As Ollama answers when a model does not fit: a file whose name says so cannot load.
+    if (created.get(body.model)?.from.includes("cannot-load")) return json(res, 500, { error: { message: "model requires more system memory (15.2 GiB) than is available (9.8 GiB)" } });
     const { out, usage } = reply(body);
     const model = body.model || MODEL;
     if (!body.stream) {

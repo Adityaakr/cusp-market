@@ -100,7 +100,7 @@ $N models publish <the same> --as <handle>/<model> --yes --json
 
 Success: exit 0 and one JSON object with `id`, `fingerprint` (sha256 of the weights) and the measured speed. It hashes the file, loads the model and times a real answer, so a large model takes minutes. The node then takes one request at a time. With no node set up yet, use `$N quickstart ... --model-path <file> --as <handle>/<model>` in steps 3 and 4 instead.
 
-Exit 1 with `it does not run on this machine`: report the reason and the smaller quantization it suggests. `/v1/models` lists the model as a community model. Buyers use it once it has a price (step 6). It gets no canary prompts, so step 5 has nothing to show for it. To take it off: `$N models unpublish <handle>/<model>`.
+Exit 1 with `it does not run on this machine`: report the reason and the smaller quantization it suggests. `/v1/models` lists it, as a community model, once it has a price (step 6; on a registered provider: `$N offer --model <handle>/<model> --price-in <n> --price-out <n>`). It gets no canary prompts, so step 5 has nothing to show for it. To take it off: `$N models unpublish <handle>/<model>`.
 
 ## Step 5. Admission checks
 

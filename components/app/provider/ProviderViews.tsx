@@ -404,7 +404,7 @@ function PublishedPanel({ ctx }: { ctx: ProviderCtx }) {
           </div>
         ) : (
           <div className={pages.stack}>
-            <p className={pages.fine}>Any chat model that runs on your machine can be served, however slowly. This hashes the file, loads it, times a real answer and adds it to your node.</p>
+            <p className={pages.fine}>Any chat model that runs on your machine can be served, however slowly. This hashes the file, loads it, times a real answer and adds it to your node. It is listed here, and for buyers, once it has a price.</p>
             <CodeBlock code={"cusp-node models list             # what is on this machine\ncusp-node models publish <name>   # or the path of a model file"} label="shell" onCopy={(c) => copy(c, "Commands copied")} />
           </div>
         )}
