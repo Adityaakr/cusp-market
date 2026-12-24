@@ -21,7 +21,7 @@
   },
   "dependencies": {
     "@cusp/sdk": "file:../sdk",
-    "@modelcontextprotocol/sdk": "1.32.2",
+    "@modelcontextprotocol/sdk": "1.32.3",
     "zod": "3.25.76"
   },
   "peerDependencies": {
@@ -35,7 +35,7 @@
   "devDependencies": {
     "@types/node": "^22.20.8",
     "solana-agent-kit": "2.0.10",
-    "tsx": "^4.23.15",
+    "tsx": "^4.23.16",
     "typescript": "~5.9.3",
     "@solana/web3.js": "1.99.0"
   },

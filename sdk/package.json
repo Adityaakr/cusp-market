@@ -39,7 +39,7 @@
     "@types/bn.js": "^5.2.0",
     "@types/node": "^22.20.8",
     "openai": "^5.23.2",
-    "tsx": "^4.23.15",
+    "tsx": "^4.23.16",
     "typescript": "~5.9.3"
   },
   "overrides": {

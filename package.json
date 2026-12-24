@@ -20,24 +20,24 @@
   "dependencies": {
     "@anchor-lang/core": "^1.2.2",
     "@cusp/sdk": "file:sdk",
-    "@noble/curves": "^2.5.0",
+    "@noble/curves": "^2.5.1",
     "@noble/hashes": "^2.5.0",
     "@solana/wallet-adapter-base": "^0.9.28",
     "@solana/wallet-adapter-react": "^0.15.40",
     "@solana/web3.js": "^3.2.1",
     "bs58": "^6.0.0",
-    "motion": "^15.0.2",
-    "next": "^16.5.1",
+    "motion": "^15.0.3",
+    "next": "^16.5.3",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
   },
   "devDependencies": {
-    "@opennextjs/cloudflare": "^1.21.0",
+    "@opennextjs/cloudflare": "^1.21.2",
     "@types/node": "^22.20.8",
-    "@types/react": "^19.3.3",
+    "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
     "typescript": "~5.9.3",
-    "wrangler": "^4.173.1"
+    "wrangler": "^4.176.0"
   },
   "overrides": {
     "jayson": "5.1.0",
