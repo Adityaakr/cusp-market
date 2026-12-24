@@ -7,8 +7,13 @@
  * Not accepted (fail closed): address lookup tables, version-1 messages, smart-wallet CPIs (Path 2), splits, ATA
  * creation, any program other than Compute Budget, SPL Token `TransferChecked`, Memo and Lighthouse assertions.
  */
+import { decodeBase58 } from "@cusp/sdk/base58";
+import { bytesToHex } from "@noble/hashes/utils";
+
+import { channelAddress, OPEN_SLOT_WINDOW } from "./channels";
 import { associatedTokenAddress, COMPUTE_BUDGET_PROGRAM, decodeTransaction, MAX_TX_BYTES, TOKEN_PROGRAM, verifySignatureAt, type DecodedTransaction } from "./solana";
-import { b64, fromB64, utf8 } from "./wire";
+import type { ChannelVoucher } from "./types";
+import { b64, decodeOpenTx, fromB64, OpenTxError, utf8, type DecodedOpen } from "./wire";
 
 export const X402_PAYMENT_REQUIRED = "payment-required";
 export const X402_PAYMENT_SIGNATURE = "payment-signature";
@@ -170,4 +175,146 @@ function encodeSig(sig: Uint8Array): string {
 
 export function settlementResponse(success: boolean, payer: string, transaction: string, network: string, amount: bigint, errorReason?: string): string {
   return encodeHeader({ success, payer, transaction, network, amount: amount.toString(), ...(errorReason ? { errorReason } : {}) });
+}
+
+// ---------------------------------------------------------------- batch-settlement (client mode)
+//
+// x402-foundation specs/schemes/batch-settlement/scheme_batch_settlement_svm.md, client voucher mode. The channel is
+// the hub's leg-1 shape: payee and rent payer = CUSP's sponsor (the lifecycle key, zero share), one distribution entry
+// of 10000 bps to payTo (the vault), authorized signer = the client's voucher key, grace = withdrawDelay. Each request
+// costs exactly `amount` (the ceiling), so the front door books it as a session channel with fixed-price holds and no
+// credit: the client's voucher must cover what was charged plus this request before CUSP serves.
+
+export interface BatchTerms {
+  network: string;
+  asset: string;
+  decimals: number;
+  payTo: string;
+  feePayer: string;
+  receiverAuthorizer: string;
+  withdrawDelay: number;
+  minDeposit: bigint;
+  maxTimeoutSeconds: number;
+  programId?: string;
+}
+
+export function batchRequirements(t: BatchTerms, amount: bigint, hints?: { blockhash: string; lastValidBlockHeight: number; slot: number }) {
+  return {
+    scheme: "batch-settlement" as const,
+    network: t.network,
+    amount: amount.toString(),
+    asset: t.asset,
+    payTo: t.payTo,
+    maxTimeoutSeconds: t.maxTimeoutSeconds,
+    extra: {
+      feePayer: t.feePayer,
+      receiverAuthorizer: t.receiverAuthorizer,
+      withdrawDelay: t.withdrawDelay,
+      tokenProgram: TOKEN_PROGRAM,
+      minDeposit: (t.minDeposit > amount ? t.minDeposit : amount).toString(),
+      ...(hints ? { recentBlockhash: hints.blockhash, lastValidBlockHeight: String(hints.lastValidBlockHeight), recentSlot: hints.slot } : {}),
+      transactionVersions: [0],
+      maxClaimChannels: 4,
+      maxSettleChannels: 4,
+    },
+  };
+}
+
+export interface BatchChannelConfig {
+  payer: string;
+  payerAuthorizer: string;
+  receiver: string;
+  receiverAuthorizer?: string;
+  token: string;
+  withdrawDelay: number;
+  salt: string;
+  openSlot: number;
+  voucherSigner?: string;
+}
+
+export interface BatchVoucherWire {
+  channelId: string;
+  maxClaimableAmount: string;
+  expiresAt: number;
+  signature: string;
+}
+
+/** The checks every batch payload shares: the accepted terms are CUSP's, and the channel config binds them. */
+export function checkBatchConfig(p: PaymentPayload, t: BatchTerms, amount: bigint): { cc: BatchChannelConfig; channel: string } {
+  const a = p.accepted;
+  const ex = (a.extra ?? {}) as Record<string, unknown>;
+  if (a.scheme !== "batch-settlement") throw new X402Error("unsupported_scheme", `scheme ${a.scheme} is not batch-settlement`);
+  if (a.network !== t.network || a.asset !== t.asset || a.payTo !== t.payTo || ex.feePayer !== t.feePayer || ex.receiverAuthorizer !== t.receiverAuthorizer || ex.withdrawDelay !== t.withdrawDelay) {
+    throw new X402Error("invalid_batch_settlement_svm_requirements_mismatch", "the accepted requirements are not the ones CUSP offers");
+  }
+  if (p.payload.type !== "refund" && a.amount !== amount.toString()) throw new X402Error("invalid_batch_settlement_svm_requirements_mismatch", `amount ${a.amount} is not this request's price ${amount}`);
+  const cc = p.payload.channelConfig as BatchChannelConfig | undefined;
+  if (!cc || typeof cc.payer !== "string" || typeof cc.payerAuthorizer !== "string" || typeof cc.salt !== "string" || typeof cc.openSlot !== "number") throw new X402Error("invalid_batch_settlement_svm_payload", "channelConfig is missing or incomplete");
+  if (cc.voucherSigner !== undefined && cc.voucherSigner !== "client") throw new X402Error("invalid_batch_settlement_svm_voucher_signer", "only client voucher mode is offered");
+  if (cc.receiver !== t.payTo || cc.token !== t.asset || cc.withdrawDelay !== t.withdrawDelay || (cc.receiverAuthorizer !== undefined && cc.receiverAuthorizer !== t.receiverAuthorizer)) {
+    throw new X402Error("invalid_batch_settlement_svm_channel_config", "channelConfig does not bind CUSP's terms");
+  }
+  if (cc.payer === t.feePayer || cc.payerAuthorizer === t.feePayer) throw new X402Error("invalid_batch_settlement_svm_fee_payer_mismatch", "payer and voucher signer must not be the sponsor");
+  if (!/^\d+$/.test(cc.salt)) throw new X402Error("invalid_batch_settlement_svm_channel_config", "salt must be a decimal u64");
+  const [channel] = channelAddress({ payer: cc.payer, payee: t.feePayer, mint: t.asset, authorizedSigner: cc.payerAuthorizer, salt: BigInt(cc.salt), openSlot: BigInt(cc.openSlot) }, t.programId);
+  return { cc, channel };
+}
+
+/** A wire voucher as the ledger's ChannelVoucher (hex signature), after the scheme's own shape rules. */
+export function batchVoucher(v: unknown, channel: string, signer: string): ChannelVoucher {
+  const w = v as Partial<BatchVoucherWire> | undefined;
+  if (!w || w.channelId !== channel || typeof w.maxClaimableAmount !== "string" || !/^\d+$/.test(w.maxClaimableAmount) || typeof w.signature !== "string") throw new X402Error("invalid_batch_settlement_svm_voucher", "voucher is missing or not for this channel");
+  if (w.expiresAt !== 0) throw new X402Error("invalid_batch_settlement_svm_voucher_expiry", "vouchers must not expire (expiresAt 0)");
+  let sig: Uint8Array;
+  try {
+    sig = decodeBase58(w.signature);
+  } catch {
+    throw new X402Error("invalid_batch_settlement_svm_voucher_signature", "voucher signature is not base58");
+  }
+  return { channel, cumulative: w.maxClaimableAmount, expiresAt: "0", signer, signature: bytesToHex(sig) };
+}
+
+/** Phase 1 checks for a `deposit` that opens a channel (top-ups are not offered yet). */
+export function verifyBatchOpen(p: PaymentPayload, t: BatchTerms, amount: bigint, currentSlot: bigint): { cc: BatchChannelConfig; channel: string; open: DecodedOpen; deposit: bigint; voucher: ChannelVoucher } {
+  const { cc, channel } = checkBatchConfig(p, t, amount);
+  const dep = p.payload.deposit as { amount?: string; transaction?: string } | undefined;
+  if (!dep || typeof dep.amount !== "string" || !/^\d+$/.test(dep.amount) || typeof dep.transaction !== "string") throw new X402Error("invalid_batch_settlement_svm_payload", "deposit is missing or incomplete");
+  const deposit = BigInt(dep.amount);
+  let open: DecodedOpen;
+  try {
+    open = decodeOpenTx(dep.transaction, { feePayer: t.feePayer, programId: t.programId });
+  } catch (e) {
+    if (e instanceof OpenTxError) throw new X402Error("invalid_batch_settlement_svm_deposit_transaction", `${e.code}: ${e.message}`);
+    throw e;
+  }
+  const checks: [boolean, string][] = [
+    [open.channel === channel, "the open's channel is not the PDA of channelConfig"],
+    [open.payer === cc.payer && open.payee === t.feePayer && open.rentPayer === t.feePayer, "payer, payee or rent payer is not as configured"],
+    [open.mint === t.asset && open.authorizedSigner === cc.payerAuthorizer, "mint or authorized signer is not as configured"],
+    [open.salt === BigInt(cc.salt) && open.openSlot === BigInt(cc.openSlot) && open.gracePeriod === t.withdrawDelay, "salt, open slot or grace is not as configured"],
+    [open.deposit === deposit, "deposit.amount does not match the transaction"],
+    [deposit >= amount, "the deposit does not cover one request"],
+    [open.splits.length === 1 && open.splits[0]!.recipient === t.payTo && open.splits[0]!.bps === 10_000, "the distribution is not 100% to payTo"],
+    [open.openSlot <= currentSlot && currentSlot - open.openSlot <= OPEN_SLOT_WINDOW, "openSlot is outside the window of the current slot"],
+  ];
+  for (const [ok, why] of checks) if (!ok) throw new X402Error("invalid_batch_settlement_svm_deposit_transaction", why);
+  const voucher = batchVoucher(p.payload.voucher, channel, cc.payerAuthorizer);
+  if (BigInt(voucher.cumulative) !== amount) throw new X402Error("invalid_batch_settlement_svm_cumulative_amount_mismatch", `a new channel's first voucher must be ${amount}`);
+  return { cc, channel, open, deposit, voucher };
+}
+
+export function batchResponse(f: { success: boolean; payer: string; transaction: string; network: string; amount: string; charged: bigint; channel: string; deposit: bigint; settled: bigint; cumulative: bigint; errorReason?: string }): string {
+  return encodeHeader({
+    success: f.success,
+    ...(f.errorReason ? { errorReason: f.errorReason } : {}),
+    payer: f.payer,
+    transaction: f.transaction,
+    network: f.network,
+    amount: f.amount,
+    extra: {
+      commitmentId: `${f.channel}:${f.cumulative}`,
+      chargedAmount: f.charged.toString(),
+      channelState: { channelId: f.channel, balance: f.deposit.toString(), totalClaimed: f.settled.toString(), withdrawRequestedAt: 0, chargedCumulativeAmount: f.cumulative.toString() },
+    },
+  });
 }

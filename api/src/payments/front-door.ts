@@ -24,7 +24,28 @@ import { Settler, type VoucherSource } from "./settler";
 import { cosignTransaction, type SolanaRpc, type TxSigner } from "./solana";
 import { MemoryStorage } from "./storage";
 import type { AccountRef, Hold } from "./types";
-import { encodeHeader, exactRequirements, parsePaymentHeader, paymentRequired, settlementResponse, verifyExact, X402_PAYMENT_REQUIRED, X402_PAYMENT_RESPONSE, X402_PAYMENT_SIGNATURE, X402Error, type ExactTerms } from "./x402";
+import {
+  batchRequirements,
+  batchResponse,
+  batchVoucher,
+  checkBatchConfig,
+  encodeHeader,
+  exactRequirements,
+  parsePaymentHeader,
+  paymentRequired,
+  settlementResponse,
+  verifyBatchOpen,
+  verifyExact,
+  X402_PAYMENT_REQUIRED,
+  X402_PAYMENT_RESPONSE,
+  X402_PAYMENT_SIGNATURE,
+  X402Error,
+  type BatchTerms,
+  type ExactTerms,
+  type PaymentPayload,
+} from "./x402";
+
+export type X402Scheme = "exact" | "batch-settlement";
 
 export interface FrontDoorConfig {
   engine: CuspPaymentEngine;
@@ -48,6 +69,10 @@ export interface FrontDoorConfig {
   realm: string;
   treasuryOwner: string;
   programId?: string;
+  /** The x402 schemes offered (default both; clients such as pay prefer batch-settlement when it is offered). */
+  x402Schemes?: X402Scheme[];
+  /** The batch-settlement deposit target CUSP suggests (default 1 USDC). */
+  batchMinDepositMicro?: bigint;
   /** The settlement loop: claims MPP channels and answers their close. */
   ops?: { trackChannel(channel: string, session: string, splits: SplitEntry[]): Promise<void> };
   now?: () => number;
@@ -106,6 +131,25 @@ export class FrontDoor {
     };
   }
 
+  private schemes(): X402Scheme[] {
+    return this.cfg.x402Schemes ?? ["batch-settlement", "exact"];
+  }
+
+  batchTerms(): BatchTerms {
+    return {
+      network: this.cfg.x402Network,
+      asset: this.cfg.mint,
+      decimals: this.cfg.decimals ?? 6,
+      payTo: this.cfg.vault,
+      feePayer: this.cfg.lifecycle.publicKey,
+      receiverAuthorizer: this.cfg.operator,
+      withdrawDelay: this.grace(),
+      minDeposit: this.cfg.batchMinDepositMicro ?? 1_000_000n,
+      maxTimeoutSeconds: 300,
+      programId: this.cfg.programId,
+    };
+  }
+
   exactTerms(): ExactTerms {
     return { network: this.cfg.x402Network, asset: this.cfg.mint, decimals: this.cfg.decimals ?? 6, payTo: this.cfg.vault, feePayer: this.cfg.lifecycle.publicKey, maxTimeoutSeconds: 60 };
   }
@@ -114,7 +158,8 @@ export class FrontDoor {
   async challenge(url: string, ceilingMicro: bigint, why?: { problem?: ReturnType<typeof problem>; x402Error?: string }): Promise<Response> {
     const [bh, slot] = await Promise.all([this.cfg.rpc.getLatestBlockhash(), this.cfg.rpc.getSlot()]);
     const mpp = makeChallenge(this.cfg.challengeSecret, this.sessionTerms(), { blockhash: bh.blockhash, slot }, this.now());
-    const pr = paymentRequired(url, "CUSP inference", [exactRequirements(this.exactTerms(), ceilingMicro, bh)], why?.x402Error);
+    const accepts = this.schemes().map((s) => (s === "exact" ? exactRequirements(this.exactTerms(), ceilingMicro, bh) : batchRequirements(this.batchTerms(), ceilingMicro, { ...bh, slot })));
+    const pr = paymentRequired(url, "CUSP inference", accepts, why?.x402Error);
     return json(402, { ...pr, ...(why?.problem ? { problem: why.problem } : {}) }, { "www-authenticate": wwwAuthenticate(mpp), [X402_PAYMENT_REQUIRED]: encodeHeader(pr), "cache-control": "no-store" });
   }
 
@@ -122,7 +167,7 @@ export class FrontDoor {
   async handle(req: Request, ceilingMicro: bigint, serve: Serve): Promise<Response> {
     const sig = req.headers.get(X402_PAYMENT_SIGNATURE);
     const auth = req.headers.get("authorization") ?? "";
-    if (sig) return this.exact(req.url, sig, ceilingMicro, serve);
+    if (sig) return this.x402(req.url, sig, ceilingMicro, serve);
     if (auth.startsWith("Payment ")) return this.mpp(req.url, auth, ceilingMicro, serve);
     return this.challenge(req.url, ceilingMicro);
   }
@@ -267,18 +312,103 @@ export class FrontDoor {
     );
   }
 
-  // ---------------------------------------------------------------- x402 exact
+  // ---------------------------------------------------------------- x402
 
-  private async exact(url: string, header: string, ceilingMicro: bigint, serve: Serve): Promise<Response> {
-    const terms = this.exactTerms();
+  private async x402(url: string, header: string, ceilingMicro: bigint, serve: Serve): Promise<Response> {
     const refuse = (code: string, detail: string) => this.challenge(url, ceilingMicro, { x402Error: `${code}: ${detail}`, problem: problem("verification-failed", `${code}: ${detail}`) });
-    let v;
     try {
-      v = verifyExact(parsePaymentHeader(header), terms, ceilingMicro);
+      const p = parsePaymentHeader(header);
+      if (!this.schemes().includes(p.accepted.scheme as X402Scheme)) throw new X402Error("unsupported_scheme", `scheme ${p.accepted.scheme} is not offered`);
+      if (p.accepted.scheme === "exact") return await this.exact(p, ceilingMicro, serve, refuse);
+      return await this.batch(p, ceilingMicro, serve, refuse);
     } catch (e) {
       if (e instanceof X402Error) return refuse(e.code, e.message);
       throw e;
     }
+  }
+
+  // ---------------------------------------------------------------- x402 batch-settlement (client vouchers)
+
+  private async batch(p: PaymentPayload, ceilingMicro: bigint, serve: Serve, refuse: (code: string, detail: string) => Promise<Response>): Promise<Response> {
+    const t = this.batchTerms();
+    const type = p.payload.type;
+    if (type === "deposit") {
+      const v = verifyBatchOpen(p, t, ceilingMicro, BigInt(await this.cfg.rpc.getSlot()));
+      const account: AccountRef = { id: v.channel, session: { channel: v.channel, voucher: v.voucher, flat: true } };
+      if (!(await this.cfg.engine.useNonce(account, "batch-open", v.channel))) return refuse("duplicate_settlement", "a deposit for this channel is already in flight");
+      if (await this.cfg.rpc.getAccountInfo(v.channel)) return refuse("invalid_batch_settlement_svm_channel_already_open", "top-ups are not offered; open a new channel");
+      let signature: string;
+      try {
+        signature = await this.sendCosigned(v.open.tx);
+      } catch (e) {
+        return refuse("invalid_batch_settlement_svm_deposit_transaction", `broadcast failed: ${e instanceof Error ? e.message : String(e)}`);
+      }
+      const acct = await this.cfg.rpc.getAccountInfo(v.channel);
+      if (!acct) return refuse("invalid_batch_settlement_svm_channel_state", "channel not found after the deposit");
+      const state = decodeChannel(acct.data);
+      const adm = admitChannel(state, { owner: acct.owner, address: v.channel, splits: this.splits }, {
+        payee: t.feePayer,
+        vault: this.cfg.vault,
+        mint: this.cfg.mint,
+        minGraceSecs: this.grace(),
+        expectedSigner: v.cc.payerAuthorizer,
+        minDeposit: ceilingMicro,
+        programId: this.cfg.programId ?? PAYMENT_CHANNELS_PROGRAM,
+      });
+      if (!adm.ok) {
+        await this.closeNow(v.channel).catch(() => undefined);
+        return refuse("invalid_batch_settlement_svm_channel_state", `admission refused: ${adm.detail.join("; ")}`);
+      }
+      await this.cfg.engine.attachChannel(account, { address: v.channel, kind: "session", signer: v.cc.payerAuthorizer, depositMicro: state.deposit.toString(), settledMicro: "0", status: "open", creditMicro: "0", payer: v.cc.payer });
+      await this.cfg.ops?.trackChannel(v.channel, `chan:${v.channel}`, this.splits);
+      return this.batchServe(account, v.cc.payer, ceilingMicro, serve, refuse, { signature, amount: v.deposit.toString() });
+    }
+    const { cc, channel } = checkBatchConfig(p, t, ceilingMicro);
+    const base: AccountRef = { id: channel, session: { channel, voucher: null } };
+    const view = await this.cfg.engine.view(base);
+    if (!view.channel || view.channel.address !== channel || view.channel.payer !== cc.payer) return refuse("invalid_batch_settlement_svm_channel_not_found", "no channel CUSP knows for this channelConfig");
+    if (type === "voucher") {
+      const voucher = batchVoucher(p.payload.voucher, channel, cc.payerAuthorizer);
+      const want = BigInt(view.channel.spentMicro) + ceilingMicro;
+      if (BigInt(voucher.cumulative) !== want) return refuse("invalid_batch_settlement_svm_cumulative_amount_mismatch", `expected maxClaimableAmount ${want} (charged ${view.channel.spentMicro} + ${ceilingMicro})`);
+      return this.batchServe({ ...base, session: { channel, voucher, flat: true } }, cc.payer, ceilingMicro, serve, refuse, null);
+    }
+    if (type === "refund") {
+      const deposit = BigInt(view.channel.depositMicro);
+      const closed = await this.closeNow(channel);
+      return json(200, { refunded: (deposit - closed.settled).toString(), channel }, {
+        [X402_PAYMENT_RESPONSE]: batchResponse({ success: true, payer: cc.payer, transaction: closed.signature ?? "", network: t.network, amount: (deposit - closed.settled).toString(), charged: 0n, channel, deposit, settled: closed.settled, cumulative: BigInt(view.channel.spentMicro) }),
+      });
+    }
+    return refuse("invalid_batch_settlement_svm_payload", `payload type ${String(type)} is not accepted in client voucher mode`);
+  }
+
+  private async batchServe(account: AccountRef, payer: string, ceilingMicro: bigint, serve: Serve, refuse: (code: string, detail: string) => Promise<Response>, deposit: { signature: string; amount: string } | null): Promise<Response> {
+    const r = await this.serveOn(account, ceilingMicro, serve, true);
+    if ("refused" in r) return refuse("invalid_batch_settlement_svm_voucher", r.refused);
+    const view = await this.cfg.engine.view(account);
+    const ch = view.channel!;
+    const header = batchResponse({
+      success: r.billed > 0n,
+      ...(r.billed > 0n ? {} : { errorReason: "the request was not served; nothing was charged" }),
+      payer,
+      transaction: deposit?.signature ?? "",
+      network: this.cfg.x402Network,
+      amount: deposit?.amount ?? "",
+      charged: r.billed,
+      channel: ch.address,
+      deposit: BigInt(ch.depositMicro),
+      settled: BigInt(ch.settledMicro),
+      cumulative: BigInt(ch.spentMicro),
+    });
+    return json(r.served.status, r.served.json, { ...r.served.headers, [X402_PAYMENT_RESPONSE]: header, "x-cusp-charged": r.billed.toString(), "x-cusp-channel": ch.address });
+  }
+
+  // ---------------------------------------------------------------- x402 exact
+
+  private async exact(p: PaymentPayload, ceilingMicro: bigint, serve: Serve, refuse: (code: string, detail: string) => Promise<Response>): Promise<Response> {
+    const terms = this.exactTerms();
+    const v = verifyExact(p, terms, ceilingMicro);
     const account: AccountRef = { id: `x402:${v.payer}` };
     // Duplicate-settlement guard (spec "Duplicate Settlement Mitigation"): one settle per client signature.
     if (!(await this.cfg.engine.useNonce(account, "x402-exact", v.clientSignature))) return refuse("duplicate_settlement", "this payment is already being settled");

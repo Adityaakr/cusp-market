@@ -2,21 +2,22 @@
   "ok": true,
   "mint": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
   "keys": {
-    "lifecycle": "8LGMFDpUjCfBYBxcp7rcgqp6qaiio98jBQ4qm3N7SJg6",
-    "operator": "9db3txFJVH46Q4G9cmgtuwr9edZ9583F4F9indiYFAKY",
-    "router": "DcrXDWqxgP79nnpwrsG1ks6nboicMggZqsmeovb3A8Hg",
-    "treasury": "4YkYM5vUe6aDtAciWCjQEWTdNMrv46PEgt29qr6zzuct",
-    "vault": "6E1mWFw7t4zRkDXGE5czYsymmSXEM1m5zh7W5q5kP7zP",
-    "provider": "B3YDq1xZDiiwYBkGe5RqGUuhHNPaKAwEYVFc592Zf4Ft",
-    "mintAuth": "bqTPAV7b9RrdFSQaKjscbXe52hB7ARuXgVgfh4Gabvz",
-    "mppPayer": "F95hurvDcWCjue6R7CxnofUiSQ8RSQDz1max2WKnmh77",
-    "x402Payer": "9nomVVnYxXrcD9W9bZXeqUWNB9PYQhhapSBbPUoEEAcs"
+    "lifecycle": "8fPx1uzeNo2ZXXap7b8s3YdM9VXKwpvRFtSbRmeKJ2zT",
+    "operator": "2JcWQZdumEYnspBxpQuU3XmjNBah9rF75egivM3XknCK",
+    "router": "6vdLRukjtcvjKZPA66Anj3H4iiGfG6DAocXYUcFh72jn",
+    "treasury": "XG4EXsFgJuemzMYVaL4qy6Tb1znwSdw2kTynMGpyyf8",
+    "vault": "B9oRNQkXnVAWRNLejEWuZ2qkpZVVdcujocTzjXqxmgCW",
+    "provider": "4ekzzJdzWkxMxZkfD1rATYqo61EXe42yntMs42nTq5eh",
+    "mintAuth": "E9Q38ukmaQmRU7Nc6DwSnT6Y4NGmzhPca6FeQCFg5w5Y",
+    "mppPayer": "AHJjt8DB6ppFB5LMLfEE9C9dpDmucbGdpHGwBxjR2ck6",
+    "x402Payer": "9HKMKWsZs93tjTHw84TEjeJ6UcdpruYDBJ1WhorA3FT6",
+    "batchPayer": "2ZtFo9i2FsgFKZFPQumL7tycBRn6v336U9goA8TWJnUC"
   },
   "checks": [
     {
-      "name": "a bare request gets a 402 with an MPP session and an x402 exact offer",
+      "name": "a bare request gets a 402 with MPP session, x402 exact and x402 batch-settlement offers",
       "ok": true,
-      "detail": "MPP recipient 8LGMFDpUjCfBYBxcp7rcgqp6qaiio98jBQ4qm3N7SJg6, grace 3600s, splits [{\"recipient\":\"6E1mWFw7t4zRkDXGE5czYsymmSXEM1m5zh7W5q5kP7zP\",\"shareBps\":10000}]; x402 exact 1700 to 6E1mWFw7t4zRkDXGE5czYsymmSXEM1m5zh7W5q5kP7zP"
+      "detail": "MPP recipient 8fPx1uzeNo2ZXXap7b8s3YdM9VXKwpvRFtSbRmeKJ2zT, grace 3600s, splits [{\"recipient\":\"B9oRNQkXnVAWRNLejEWuZ2qkpZVVdcujocTzjXqxmgCW\",\"shareBps\":10000}]; exact 1700 and batch 1700 (withdrawDelay 3600) to B9oRNQkXnVAWRNLejEWuZ2qkpZVVdcujocTzjXqxmgCW"
     },
     {
       "name": "pay --mpp opens a session and gets the completion with a Payment-Receipt",
@@ -26,27 +27,37 @@
     {
       "name": "the MPP channel on chain has CUSP's terms",
       "ok": true,
-      "detail": "channel DUD57zR3my3coxg9Rqf3ZEmDKjsSh2UQavqw4CoycwDP: deposit 1.000000, payee lifecycle, signer operator, grace 3600s, splits 100% to the vault"
+      "detail": "channel 3ts1V1EE7KXCao7stvdW6JwnDcK2GqHtv8PoYSEgSrPa: deposit 1.000000, payee lifecycle, signer operator, grace 3600s, splits 100% to the vault"
     },
     {
       "name": "pay --x402 pays exact and gets the completion with a PAYMENT-RESPONSE",
       "ok": true,
-      "detail": "HTTP 200, paid 1800, tx 2NSU1XTjm3CBMoeaZ4oLHbS9d9Gun6A7wWsYHo3CtBTqxKBMbczAY38ZmMrHGFCLrJaEUmeXJV8zWYZgKtpvS9eu"
+      "detail": "HTTP 200, paid 1800, tx 3guxGmHBXLnybBAvLBT6qBHfJoHirtZ1EnZZz9soEvSwzPj3TutKZuUC8wSNRtyTZjZqZsZJTG5ZGBWnTMvfVEZG"
     },
     {
-      "name": "the loop claims the MPP channel and opens the provider's leg-2 channel",
+      "name": "pay --x402 opens a batch-settlement channel with a deposit and gets the completion",
       "ok": true,
-      "detail": "leg1 [settled, distributed], leg2 [opened]"
+      "detail": "HTTP 200, charged 1950, channel CEXCccurUnLVQWwoJZQVAyknpQLdsYnDrqpGpY2nodEL, deposit tx 31NEnyoSP7CfAWiS5ayQab6PRU6W4MYDp6xSysKWtd5w7x7rhVbuMHUTy3bnqLzV4CQXgJJhqzmLbdRExF1wyJoW"
+    },
+    {
+      "name": "the loop claims the MPP and batch channels and opens the provider's leg-2 channel",
+      "ok": true,
+      "detail": "leg1 [settled, distributed], leg2 [opened, provider_closed]"
     },
     {
       "name": "the provider pulls its voucher and claims it into its wallet",
       "ok": true,
-      "detail": "provider 0.002401, credited 0.002401"
+      "detail": "provider 0.003626, credited 0.003626"
     },
     {
-      "name": "books: vault = MPP billed + x402 paid",
+      "name": "books: vault = MPP billed + x402 exact paid + batch charged",
       "ok": true,
-      "detail": "vault +0.003150 = MPP 0.001350 + x402 0.001800"
+      "detail": "vault +0.005100 = MPP 0.001350 + exact 0.001800 + batch 0.001950"
+    },
+    {
+      "name": "books: the batch payer's deposit is escrowed and exactly the charged amount was claimed from it",
+      "ok": true,
+      "detail": "deposit 1.000000, settled 0.001950, charged 0.001950"
     },
     {
       "name": "books: the x402 payer paid exactly the price; the MPP payer's deposit is in escrow less what was claimed",
@@ -57,32 +68,36 @@
   "transactions": [
     {
       "what": "create token accounts",
-      "signature": "4qkatmzV1UPv4aLBYAx6CTPD45AtdotwmCymez8sQzZPxEGTJdKvrcLvSXgur7pvvrRUR53hqD489AncbhF8tNq7"
+      "signature": "MmEjZoeVHJyBBpStAnJBeicoveYMAorYi11G6TgyKh1vE9d9sJok8UwU4DMhFcDaNHdBZrBc6poDqr8meGpR3LZ"
     },
     {
       "what": "mint local USDC",
-      "signature": "b185udQnShG6wDLkgiztjZ56HY2BMgHGpDnchCDAYirTk9z9VsxHkh2q5QoqzLQvZafsr1ya6B95Qsvz2csygJm"
+      "signature": "5vcq7dywTRGcMSm3UxNttgStfsNip4aWCStimhdz7SaErGXRqLD9Nz6tPeYF3jfvAdmerm6y2QJubZWEaaR9gpPW"
     },
     {
       "what": "x402 exact payment (co-signed by CUSP)",
-      "signature": "2NSU1XTjm3CBMoeaZ4oLHbS9d9Gun6A7wWsYHo3CtBTqxKBMbczAY38ZmMrHGFCLrJaEUmeXJV8zWYZgKtpvS9eu"
+      "signature": "3guxGmHBXLnybBAvLBT6qBHfJoHirtZ1EnZZz9soEvSwzPj3TutKZuUC8wSNRtyTZjZqZsZJTG5ZGBWnTMvfVEZG"
+    },
+    {
+      "what": "x402 batch-settlement deposit (open co-signed by CUSP)",
+      "signature": "31NEnyoSP7CfAWiS5ayQab6PRU6W4MYDp6xSysKWtd5w7x7rhVbuMHUTy3bnqLzV4CQXgJJhqzmLbdRExF1wyJoW"
     },
     {
       "what": "loop: opened",
-      "signature": "2E61QjEYyaxc31JSYjUtWAc9QJihY8bfHwKEiPUTM7vXHvxvRXBSWZAjk7i62e7cWNoC4mSETNcSjo43g9fVSeT6"
+      "signature": "2jzuyNe333Baz8B6ZXjebkgWft9AN5PWHjfMBA7RTYGT5E4rPHhWjzmxa55fgXwjpokXtD7QsbanA1mq7R4oLV6z"
     },
     {
       "what": "loop: settled",
-      "signature": "2zCExueJa3fWFGijZCzGQTZ18P7MVJ7N94GBsL8CwzJad4GbpvkLdTdofj98TEuGRCR2nj9X7LdT76JxLQ9oSQk6"
+      "signature": "5rNh3773GgRLzK1MhuaSmmMBGwwRQaGzJUzpWw7Xr1TMAtAzqZBo42KMb2sPV7DcnQfoWDyHwzeC4BGhSzbeEUbo"
     },
     {
       "what": "loop: distributed",
-      "signature": "5mRgt3LLJNhuCcv2SVue3dGe5Qebur7jMVomeZaShFwciDCwvMFQ1rg2Vnbx1xHiw1bNb8uRFFMaJM5M6HxpeSDo"
+      "signature": "562FRk1W3Wj8Y8fFbFPuRVFLbwtuSn266SuhMcQARCiJe5tJPUmC62LNXMKmqvFQD5NTrdsBinVtU9uGaNZ6TawG"
     },
     {
       "what": "provider settles + distributes",
-      "signature": "5X8U6ugQxycNF4Qgn8ycJsvPSEXmAjMD2TkDvTJZnV7yeZxJ8R4W29k2gxtK9TxMdFJDNR645NcAGoxB3nsNqGGy"
+      "signature": "5Ro8o2BZTEnB4Fk27FZQ1twRhtTdwsKwv2UT16QbP3DwootVNqx9GFNXhMt2nXHu97wzhy9Ep8LgWrKP49SXXgXG"
     }
   ],
-  "seconds": 23
+  "seconds": 22
 }

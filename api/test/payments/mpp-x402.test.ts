@@ -139,3 +139,52 @@ test("x402 exact refuses what a sponsor must not sign", () => {
   assert.equal(code(exactPayment([transferChecked(srcAta, vaultAta, P, 300_000n)], { sign: false })), "invalid_exact_svm_payload_signature");
   assert.equal(code(exactPayment([transferChecked(srcAta, vaultAta, P, 300_000n)]), 400_000n), "invalid_exact_svm_payload_requirements_mismatch");
 });
+
+// ---------------------------------------------------------------- x402 batch-settlement
+
+import { voucherPayload } from "../../src/payments/voucher";
+import { batchRequirements, verifyBatchOpen, type BatchTerms } from "../../src/payments/x402";
+
+const bterms: BatchTerms = { network: "solana:localnet", asset: mint, decimals: 6, payTo: vault, feePayer: lifecycle.publicKey.toBase58(), receiverAuthorizer: operator, withdrawDelay: 3600, minDeposit: 1_000_000n, maxTimeoutSeconds: 300 };
+
+function batchDeposit(opts: { splits?: { recipient: string; bps: number }[]; cumulative?: bigint; deposit?: bigint } = {}): PaymentPayload {
+  const deposit = opts.deposit ?? 1_000_000n;
+  const { ix, channel } = openIx({ payer: P, rentPayer: bterms.feePayer, payee: bterms.feePayer, mint, authorizedSigner: P, salt: 77n, openSlot: 4990n, deposit, gracePeriod: 3600, splits: opts.splits ?? leg1Splits(vault) });
+  const tx = new VersionedTransaction(new TransactionMessage({ payerKey: lifecycle.publicKey, recentBlockhash: blockhash, instructions: [computeUnitLimitIx(200_000), ix, memo("binding"), memo("ab".repeat(16))].map(toWeb3) }).compileToV0Message());
+  tx.sign([payer]);
+  const cumulative = opts.cumulative ?? 2_000n;
+  const signature = encodeBase58(ed25519.sign(voucherPayload(channel, cumulative, 0n), payer.secretKey.slice(0, 32)));
+  return {
+    x402Version: 2,
+    accepted: batchRequirements(bterms, 2_000n),
+    payload: {
+      type: "deposit",
+      channelConfig: { payer: P, payerAuthorizer: P, receiver: vault, receiverAuthorizer: operator, token: mint, withdrawDelay: 3600, salt: "77", openSlot: 4990 },
+      voucher: { channelId: channel, maxClaimableAmount: cumulative.toString(), expiresAt: 0, signature },
+      deposit: { amount: deposit.toString(), transaction: Buffer.from(tx.serialize()).toString("base64") },
+    },
+  };
+}
+
+test("x402 batch-settlement: a client deposit opening the hub's channel shape verifies", () => {
+  const v = verifyBatchOpen(batchDeposit(), bterms, 2_000n, 5000n);
+  assert.equal(v.deposit, 1_000_000n);
+  assert.equal(v.voucher.cumulative, "2000");
+  assert.equal(v.voucher.signer, P);
+  assert.match(v.voucher.signature, /^[0-9a-f]{128}$/);
+});
+
+test("x402 batch-settlement refuses a deposit that pays someone else or over-claims", () => {
+  const code = (p: PaymentPayload, slot = 5000n) => {
+    try {
+      verifyBatchOpen(p, bterms, 2_000n, slot);
+      return "accepted";
+    } catch (e) {
+      return e instanceof X402Error ? `${e.code}: ${e.message}` : String(e);
+    }
+  };
+  assert.match(code(batchDeposit({ splits: [{ recipient: P, bps: 10000 }] })), /not 100% to payTo/);
+  assert.match(code(batchDeposit({ cumulative: 3_000n })), /first voucher must be 2000/);
+  assert.match(code(batchDeposit({ deposit: 1_000n })), /does not cover one request/);
+  assert.match(code(batchDeposit(), 9000n), /window of the current slot/);
+});

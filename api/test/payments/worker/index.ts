@@ -97,6 +97,8 @@ export default {
       realm: url.host,
       treasuryOwner: treasuryOwnerFor(env),
       ops,
+      // ?x402=exact or ?x402=batch-settlement narrows the x402 offer (pay prefers batch-settlement when both are offered).
+      ...(url.searchParams.get("x402") ? { x402Schemes: [url.searchParams.get("x402") as "exact" | "batch-settlement"] } : {}),
     });
     return door.handle(new Request(req.url, { method: "POST", headers: req.headers, body: raw }), ceiling, async ({ requestId, ceilingMicro }) => {
       const completionT = Math.min(maxT, tokens(REPLY));
