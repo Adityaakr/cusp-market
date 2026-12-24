@@ -11,7 +11,16 @@ export default {
       request.headers.delete("if-none-match");
     }
     const res = await openNext.fetch(request, env, ctx);
-    if (!res.headers.get("content-type")?.startsWith("text/html")) return res;
+    const type = res.headers.get("content-type") ?? "";
+    if (type.startsWith("text/x-component")) {
+      // Page data for client navigation and prefetch names the chunks of the build that made it. Next marks prerendered
+      // data cacheable for a year, and a browser that keeps it asks for chunks a later deploy no longer has. Revalidate
+      // every time instead (the etag keeps that a 304).
+      const data = new Response(res.body, res);
+      data.headers.set("cache-control", "private, no-cache");
+      return data;
+    }
+    if (!type.startsWith("text/html")) return res;
     const nonce = newNonce();
     const page = new Response(res.body, { status: res.status, statusText: res.statusText, headers: pageHeaders(res.headers, nonce) });
     return new HTMLRewriter().on("script", { element: (e) => void e.setAttribute("nonce", nonce) }).transform(page);
