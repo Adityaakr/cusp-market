@@ -27,7 +27,7 @@ command -v bun >/dev/null 2>&1 || { echo "bun is required (https://bun.sh)" >&2;
 # The version `cusp-node version` reports (node/src/version.ts), so `cusp-node update` compares like with like.
 VERSION="$(sed -n 's/^export const NODE_VERSION = "\(.*\)";$/\1/p' "$ROOT/node/src/version.ts")"
 [ -n "$VERSION" ] || VERSION=0.0.0
-COMMIT="$(git -C "$ROOT" rev-parse --short HEAD 2>/dev/null || echo unknown)"
+COMMIT="${CUSP_COMMIT:-$(git -C "$ROOT" rev-parse --short HEAD 2>/dev/null || echo unknown)}"
 mkdir -p "$OUT"
 
 # The outfile's base name becomes argv[1] inside the binary (/$bunfs/root/<name>). node/src/cli.ts starts itself
