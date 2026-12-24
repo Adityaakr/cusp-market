@@ -2,6 +2,8 @@
  * CUSP on the Solana Agent Registry (8004 on Solana), devnet or localnet only.
  *
  *   tsx src/agent-registry/cli.ts scenario --cluster localnet|devnet --rpc URL --keys DIR [--out FILE] [--logs FILE] [--airdrop]
+ *   tsx src/agent-registry/cli.ts mirror-scores --cluster localnet|devnet --rpc URL --keys DIR --scores FILE --assets FILE
+ *        [--endpoint URL] [--gateway URL] [--out FILE]
  *   tsx src/agent-registry/cli.ts read --cluster localnet|devnet --rpc URL --asset ASSET --attestors K1,K2
  *        [--owner OWNER --receipt-signers R1,R2] [--provider CUSP_PROVIDER --save FILE]
  *
@@ -10,6 +12,12 @@
  * checks that the owner cannot review itself, recomputes every SEAL hash locally, reads identity and reputation
  * back, and prints the evidence (signatures, reading, lamports spent per write) as JSON. `--logs` also saves the
  * program logs of the feedback, open review and revocation transactions (the SDK's decoder tests use such a file).
+ *
+ * `scenario` also mirrors one leaf of the shared score vectors (verifier/test/score-vectors.json) as a
+ * `cusp.score.v1` feedback, reads it back and checks the leaf against the vectors' score root.
+ *
+ * `mirror-scores` writes the day's scores (the file `cusp-verifier score --out` writes) as attestor feedback, one per
+ * leaf whose provider has an 8004 agent in --assets ({ "<cusp provider>": "<asset>" }); DIR holds attestor.json.
  *
  * `read` prints one agent's reading. With --owner and --receipt-signers (the provider's CUSP account, as read from
  * the CUSP program) it also runs the owner and agent-wallet checks; --save stores it under --provider in the file the
@@ -20,7 +28,8 @@
  * from the validator's faucet, localnet only. The client refuses mainnet by genesis hash.
  */
 import { readFileSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 
 import { Keypair, LAMPORTS_PER_SOL, PublicKey } from "@solana/web3.js";
 import { computeSealHash, createSealParams } from "8004-solana";
@@ -31,6 +40,9 @@ import { flags, need } from "../shared/http";
 import { AgentRegistryClient, withRetry, type RegistryCluster } from "./client";
 import { settlementOutcome } from "./outcomes";
 import { saveReading } from "./readings";
+import { leafProves, mirroredScores, scoreFeedback, type MirroredLeaf } from "./score";
+
+const VECTORS = join(dirname(fileURLToPath(import.meta.url)), "../../../verifier/test/score-vectors.json");
 
 const json = (v: unknown) => JSON.stringify(v, (_k, x) => (typeof x === "bigint" ? x.toString() : x instanceof Uint8Array ? Buffer.from(x).toString("hex") : x), 2);
 const loadKey = (dir: string, name: string) => Keypair.fromSecretKey(Uint8Array.from(JSON.parse(readFileSync(join(dir, `${name}.json`), "utf8")) as number[]));
@@ -121,6 +133,12 @@ async function scenario(f: Record<string, string>) {
   const written = [];
   for (const o of outcomes) written.push({ outcome: o, outcomeHash: outcomeHash(o), ...(await c.writeOutcome(attestor, asset, o, endpoint)) });
 
+  // A score mirrored from the verifier's tree: the shared vectors' first leaf, checkable against their root.
+  const vectors = JSON.parse(readFileSync(VECTORS, "utf8")) as { scoreTree: { root: string; leaves: MirroredLeaf[] } };
+  const scoreLeaf = vectors.scoreTree.leaves[0]!;
+  if (!leafProves(scoreLeaf, vectors.scoreTree.root)) throw new Error("the vector leaf does not prove against the vector root");
+  const scoreWritten = await c.writePlan(attestor, asset, scoreFeedback(scoreLeaf, endpoint));
+
   // One attestation written and then revoked, to show revocation is honoured on read.
   const extra = deliveryOutcome({ lane: "block", cuspProvider, from: now - 7200, to: now - 3600, tokensOwed: 1000, receipts: [signReceipt(rkey, receipt(3, 1000))], expect: { receiptSigners: [receiptKey.publicKey] } });
   const toRevoke = await c.writeOutcome(attestor, asset, extra.outcome, endpoint);
@@ -147,12 +165,17 @@ async function scenario(f: Record<string, string>) {
 
   // Every attestation's on-chain SEAL hash must equal the one computed here from the outcome bytes.
   const events = await c.events(asset);
-  const seal = [...written, { ...toRevoke, outcomeHash: outcomeHash(extra.outcome) }].map((w) => {
+  const seal = [...written, { ...toRevoke, outcomeHash: outcomeHash(extra.outcome) }, { ...scoreWritten, outcomeHash: scoreLeaf.hash }].map((w) => {
     const p = w.plan;
     const local = computeSealHash(createSealParams(p.value, p.valueDecimals, p.score ?? null, p.tag1, p.tag2, p.endpoint, p.feedbackUri, Buffer.from(p.feedbackFileHash))).toString("hex");
     const onChain = events.find((e): e is NewFeedbackEvent => e.kind === "feedback" && e.feedbackUri === p.feedbackUri);
     return { outcomeHash: w.outcomeHash, signature: w.signature, feedbackIndex: onChain?.feedbackIndex ?? null, local, onChain: onChain?.sealHash ?? null, fileHashOnChain: onChain?.feedbackFileHash ?? null, matches: local === onChain?.sealHash };
   });
+
+  const scores = mirroredScores(events, asset, [attestor.publicKey.toBase58()]);
+  const scoreBack = scores.find((x) => x.leafHash === scoreLeaf.hash);
+  const scoreMirror = { root: vectors.scoreTree.root, leaf: scoreLeaf.leaf, leafHash: scoreLeaf.hash, signature: scoreWritten.signature, readBack: scoreBack ?? null, provesAgainstRoot: leafProves(scoreLeaf, vectors.scoreTree.root) };
+  if (!scoreBack || scoreBack.scoreBps !== (scoreLeaf.leaf as { scoreBps: number }).scoreBps || scoreBack.epoch !== (scoreLeaf.leaf as { epoch: number }).epoch) throw new Error("the mirrored score did not read back");
 
   const reading = await c.read(asset, [attestor.publicKey.toBase58()], { owner: owner.publicKey.toBase58(), receiptSigners: [receiptKey.publicKey.toBase58()] });
 
@@ -183,6 +206,7 @@ async function scenario(f: Record<string, string>) {
     revoked: { signature: revoked.signature, feedbackIndex: revokeEv.feedbackIndex },
     openReview: open.signature,
     selfReview,
+    scoreMirror,
     seal,
     reading,
     costs,
@@ -206,6 +230,25 @@ async function main() {
   const [cmd] = process.argv.slice(2);
   const f = flags(process.argv.slice(3));
   if (cmd === "scenario") return scenario(f);
+  if (cmd === "mirror-scores") {
+    const c = client(f);
+    await c.guard();
+    const attestor = loadKey(need(f, "keys"), "attestor");
+    const day = JSON.parse(readFileSync(need(f, "scores"), "utf8")) as { epoch: number; root: string; leaves: (MirroredLeaf["leaf"] & { hash: string; proof: string[]; bytes?: string })[] };
+    const assets = JSON.parse(readFileSync(need(f, "assets"), "utf8")) as Record<string, string>;
+    const out = [];
+    for (const l of day.leaves) {
+      const asset = assets[l.provider];
+      if (!asset) continue;
+      const m: MirroredLeaf = { leaf: { provider: l.provider, manifestRoot: l.manifestRoot, epoch: l.epoch, scoreBps: l.scoreBps }, bytes: l.bytes ?? "", hash: l.hash, proof: l.proof };
+      const w = await c.writePlan(attestor, asset, scoreFeedback(m, f.endpoint ?? "https://api.cusp.market/v1", f.gateway));
+      out.push({ provider: l.provider, asset, epoch: l.epoch, scoreBps: l.scoreBps, leafHash: l.hash, signature: w.signature });
+    }
+    const text = json({ cluster: c.opts.cluster, epoch: day.epoch, root: day.root, attestor: attestor.publicKey.toBase58(), mirrored: out }) + "\n";
+    if (f.out) writeFileSync(f.out, text);
+    process.stdout.write(text);
+    return;
+  }
   if (cmd === "read") {
     const provider = f.owner ? { owner: f.owner, receiptSigners: (f["receipt-signers"] ?? "").split(",").filter(Boolean) } : undefined;
     const reading = await client(f).read(need(f, "asset"), need(f, "attestors").split(","), provider);
@@ -213,7 +256,7 @@ async function main() {
     process.stdout.write(json(reading) + "\n");
     return;
   }
-  process.stderr.write("usage: cli.ts scenario|read ... (see the header of src/agent-registry/cli.ts)\n");
+  process.stderr.write("usage: cli.ts scenario|mirror-scores|read ... (see the header of src/agent-registry/cli.ts)\n");
   process.exit(2);
 }
 

@@ -384,6 +384,13 @@ f64 results may differ by an ulp between languages. The vectors carry every comp
 The design's worked-example table (report 3.6) was computed from rounded components, and it took `V = R` in some
 rows. The vectors give the exact results for the same scenarios next to the table's values.
 
+**8004 mirror.** After the day's root is anchored, CUSP's attestor writes each leaf to the provider's Solana Agent
+Registry agent as feedback. tag1 is `cusp.score.v1` and tag2 is `e<epoch>`. The value is `score_bps` with 2 decimals,
+and the score is the same rounded to 0-100, so ATOM counts it. `feedbackFileHash` is the leaf's tree hash
+`sha256(0x00 ‖ leaf)`, and the URI is `cusp:score:<epoch>:<hash>` or the gateway's copy of the leaf and proof. A
+reader checks the leaf against the anchored root and does not have to trust the attestor. The program's record is
+the authority; the mirror is for 8004 readers (`gateway/src/agent-registry/score.ts`).
+
 ## 10. Public HTTP API (`api/`)
 
 **OpenAI-compatible**

@@ -212,7 +212,7 @@ async function main() {
     if (!scores.length) throw new Error(`no outcomes in the window ending at epoch ${epoch}`);
     const leaves = scores.map((s) => ({ leaf: leafOf(s), bytes: encodeScoreLeaf(leafOf(s)) }));
     const tree = buildTree(leaves.map((l) => hashLeaf(l.bytes)));
-    const out = { epoch, root: toHex(tree.root), count: leaves.length, leaves: leaves.map((l) => ({ ...l.leaf, hash: toHex(hashLeaf(l.bytes)), proof: proofFor(tree, hashLeaf(l.bytes)).map(toHex) })) };
+    const out = { epoch, root: toHex(tree.root), count: leaves.length, leaves: leaves.map((l) => ({ ...l.leaf, bytes: toHex(l.bytes), hash: toHex(hashLeaf(l.bytes)), proof: proofFor(tree, hashLeaf(l.bytes)).map(toHex) })) };
     const file = one(f, "out");
     if (file) writeFileSync(file, JSON.stringify(out, null, 2));
     else console.log(JSON.stringify(out, null, 2));

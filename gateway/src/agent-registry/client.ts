@@ -129,6 +129,23 @@ export class AgentRegistryClient {
     return { asset: asset.toBase58(), signatures: { register: reg.signature, metadata, wallet } };
   }
 
+  /** Writes a prepared feedback plan (a mirrored score, for one) signed by a CUSP attestor key. */
+  async writePlan(attestor: Keypair, asset: string, plan: FeedbackPlan): Promise<Written> {
+    await this.guard();
+    const r = (await this.sdk(attestor).giveFeedback(new PublicKey(asset), {
+      value: plan.value,
+      valueDecimals: plan.valueDecimals,
+      score: plan.score,
+      tag1: plan.tag1,
+      tag2: plan.tag2,
+      endpoint: plan.endpoint,
+      feedbackUri: plan.feedbackUri,
+      feedbackFileHash: Buffer.from(plan.feedbackFileHash),
+    })) as { signature: string; success: boolean; error?: string; feedbackIndex?: bigint };
+    if (!r.success) throw new Error(`giveFeedback failed: ${r.error}`);
+    return { signature: r.signature, plan, feedbackIndex: r.feedbackIndex ?? null };
+  }
+
   /** Writes one outcome as feedback signed by a CUSP attestor key. */
   async writeOutcome(attestor: Keypair, asset: string, outcome: CuspOutcome, endpoint: string, gatewayBase?: string): Promise<Written> {
     await this.guard();
