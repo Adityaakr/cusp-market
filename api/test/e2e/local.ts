@@ -314,6 +314,15 @@ async function main(): Promise<void> {
     assert.ok(g.anchor && verifyReceiptProof(g.anchor.root, receiptV1Hash(g.receipt.receipt), g.anchor.proof), JSON.stringify(g.anchor));
     step("hourly receipts anchor", { epoch: hour.epoch, receipts: hour.count, root: hour.root!.slice(0, 16) });
 
+    // The network ledger the app's Network page reads.
+    const ledgerRes = await fetch(`${BASE}/v1/network/ledger`);
+    assert.equal(ledgerRes.status, 200);
+    const ledgerJson = (await ledgerRes.json()) as { anchors: unknown[]; settlements: unknown[]; open_channels: { leg1: number; leg2: number }; totals: { settled_micro: string; dev_vaults_micro: string; fees_micro: string } };
+    assert.ok(Array.isArray(ledgerJson.anchors) && Array.isArray(ledgerJson.settlements));
+    assert.equal(typeof ledgerJson.open_channels.leg1, "number");
+    assert.ok(BigInt(ledgerJson.totals.fees_micro) > 0n, "paid requests leave CUSP fees in the ledger");
+    step("network ledger", { anchors: ledgerJson.anchors.length, totals: ledgerJson.totals });
+
     const models = (await (await fetch(`${BASE}/v1/models`)).json()) as { data: { id: string; cusp: { endpoints: number } }[] };
     const status = (await (await fetch(`${BASE}/v1/status`)).json()) as { status: string };
     assert.equal(models.data.find((m) => m.id === "qwen/qwen3-8b")?.cusp.endpoints, 2);

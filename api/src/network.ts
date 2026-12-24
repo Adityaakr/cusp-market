@@ -1,0 +1,84 @@
+/**
+ * The network ledger (GET /v1/network/ledger, ApiNetworkLedger in lib/cusp/api-types.ts): hourly receipt anchors,
+ * on-chain settlements, open channels and money totals, for the app's Network page.
+ *
+ * Settlements are what PaymentsOps sent: each pass records its transactions (recordSettlements). Totals are
+ * from the requests table: what buyers paid above the providers' share is split between CUSP's fee and the model
+ * developers' vaults by the configured basis points; `settled_micro` is what leg-1 claims moved on chain.
+ */
+import type { Hono } from "hono";
+
+import { fees as feesOf, type Env } from "./env";
+import type { OpsReport } from "./payments/ops-core";
+
+interface Row {
+  signature: string;
+  kind: string;
+  leg: 1 | 2;
+  at: number;
+  channels: number;
+  channel: string | null;
+  amount_micro: string;
+}
+
+const num = (v: unknown): string => (typeof v === "string" && /^\d+$/.test(v) ? v : typeof v === "number" && Number.isFinite(v) && v >= 0 ? String(Math.floor(v)) : "0");
+
+/** The transactions one PaymentsOps pass sent, as ledger rows (events without a signature sent nothing). */
+export function settlementRows(report: OpsReport): Row[] {
+  const rows: Row[] = [];
+  for (const e of report.leg1) {
+    if (!e.signature) continue;
+    if (e.kind === "settled") rows.push({ signature: e.signature, kind: e.kind, leg: 1, at: e.at, channels: e.channels.length, channel: e.channels.length === 1 ? e.channels[0]! : null, amount_micro: num(e.detail.total) });
+    else if (e.kind === "sealed_with_voucher" || e.kind === "sealed_without_voucher") rows.push({ signature: e.signature, kind: e.kind, leg: 1, at: e.at, channels: e.channels.length, channel: e.channels[0] ?? null, amount_micro: num(e.detail.settled) });
+  }
+  for (const e of report.leg2) {
+    if (!e.signature) continue;
+    const amount = e.kind === "opened" ? e.detail.deposit : e.kind === "topped_up" ? e.detail.added : e.kind === "distributed" ? e.detail.settled : null;
+    if (amount === null || amount === undefined) continue;
+    rows.push({ signature: e.signature, kind: e.kind, leg: 2, at: report.at, channels: 1, channel: e.channel, amount_micro: num(amount) });
+  }
+  return rows;
+}
+
+export async function recordSettlements(db: D1Database | undefined, report: OpsReport): Promise<void> {
+  const rows = settlementRows(report);
+  if (!db || !rows.length) return;
+  await db.batch(rows.map((r) => db.prepare("INSERT OR IGNORE INTO settlements (signature, kind, leg, at, channels, channel, amount_micro) VALUES (?, ?, ?, ?, ?, ?, ?)").bind(r.signature, r.kind, r.leg, r.at, r.channels, r.channel, r.amount_micro)));
+}
+
+/** Split what buyers paid above the providers' share into CUSP's fee and the developers' share. */
+export function splitMargin(marginMicro: bigint, fees: { feeBps: number; devShareBps: number; royaltyBps: number }): { fees: bigint; dev: bigint } {
+  const total = BigInt(fees.feeBps + fees.devShareBps + fees.royaltyBps);
+  if (total === 0n || marginMicro <= 0n) return { fees: 0n, dev: 0n };
+  const f = (marginMicro * BigInt(fees.feeBps)) / total;
+  return { fees: f, dev: marginMicro - f };
+}
+
+type OpsStatus = { last: { channels: number } | null };
+
+export function registerNetworkRoutes<E extends { Bindings: Env }>(app: Hono<E>): void {
+  app.get("/v1/network/ledger", async (c) => {
+    const db = c.env.DB;
+    const [anchors, settlements, money, leg2] = await Promise.all([
+      db.prepare("SELECT kind, epoch, root, count, posted_at, signature FROM anchors WHERE signature IS NOT NULL AND count > 0 ORDER BY posted_at DESC LIMIT 48").all<{ kind: string; epoch: number; root: string; count: number; posted_at: number; signature: string }>(),
+      db.prepare("SELECT signature, at, leg, channels, amount_micro FROM settlements ORDER BY at DESC LIMIT 50").all<{ signature: string; at: number; leg: number; channels: number; amount_micro: string }>(),
+      db.prepare("SELECT COALESCE(SUM(CAST(billed_micro AS INTEGER)), 0) AS billed, COALESCE(SUM(CAST(provider_micro AS INTEGER)), 0) AS provider, (SELECT COALESCE(SUM(CAST(amount_micro AS INTEGER)), 0) FROM settlements WHERE leg = 1) AS settled FROM requests WHERE status = 'ok'").first<{ billed: number; provider: number; settled: number }>(),
+      // A provider channel is open from its "opened" until it is distributed.
+      db.prepare("SELECT COUNT(DISTINCT channel) AS n FROM settlements WHERE leg = 2 AND kind = 'opened' AND channel NOT IN (SELECT channel FROM settlements WHERE leg = 2 AND kind = 'distributed' AND channel IS NOT NULL)").first<{ n: number }>(),
+    ]);
+    const ops = (c.env as unknown as { PAYMENTS_OPS?: DurableObjectNamespace }).PAYMENTS_OPS;
+    const status = ops ? await (ops.get(ops.idFromName("ops")) as unknown as { status(): Promise<OpsStatus> }).status().catch(() => null) : null;
+    const margin = BigInt(Math.floor(money?.billed ?? 0)) - BigInt(Math.floor(money?.provider ?? 0));
+    const split = splitMargin(margin, feesOf(c.env));
+    return c.json(
+      {
+        anchors: anchors.results.map((a) => ({ kind: a.kind, epoch: a.epoch, root: a.root, count: a.count, posted_at: a.posted_at, signature: a.signature })),
+        settlements: settlements.results.map((s) => ({ signature: s.signature, at: s.at, leg: s.leg === 2 ? 2 : 1, channels: s.channels, amount_micro: s.amount_micro })),
+        open_channels: { leg1: status?.last?.channels ?? 0, leg2: leg2?.n ?? 0 },
+        totals: { settled_micro: String(Math.floor(money?.settled ?? 0)), dev_vaults_micro: split.dev.toString(), fees_micro: split.fees.toString() },
+      },
+      200,
+      { "cache-control": "public, max-age=30" },
+    );
+  });
+}

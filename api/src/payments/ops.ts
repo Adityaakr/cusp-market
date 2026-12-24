@@ -17,6 +17,7 @@ import { TREASURY_OWNER, type SplitEntry } from "./channels";
 import { sessionLocation } from "./do-backends";
 import { Leg2Operator, type Leg2Ledger } from "./leg2";
 import { doStorage, seedFromHex, type PaymentsEnv } from "./ledger";
+import { recordSettlements } from "../network";
 import { OpsCore, type OpsReport } from "./ops-core";
 import type { Leg2ChannelInfo, Leg2Status, LedgerSnapshot, TopUpPlan } from "./provider-ledger";
 import { Settler, type VoucherSource } from "./settler";
@@ -116,18 +117,24 @@ export class PaymentsOps extends DurableObject<OpsEnv> {
     await this.wake(this.intervalMs());
   }
 
+  /** Keep the pass's transactions for GET /v1/network/ledger (D1 `settlements`); a failure never stops payments. */
+  private async record(report: OpsReport): Promise<OpsReport> {
+    await recordSettlements((this.env as { DB?: D1Database }).DB, report).catch((e: unknown) => console.error("record settlements", String(e)));
+    return report;
+  }
+
   async status(): Promise<{ last: OpsReport | null; providers: string[]; nextAlarm: number | null }> {
     return { last: await this.core.last(), providers: await this.core.providers(), nextAlarm: await this.ctx.storage.getAlarm() };
   }
 
   /** One pass now (admin endpoint). */
   async runNow(): Promise<OpsReport> {
-    return this.core.pass();
+    return this.record(await this.core.pass());
   }
 
   async alarm(): Promise<void> {
     try {
-      await this.core.pass();
+      await this.record(await this.core.pass());
     } finally {
       await this.ctx.storage.setAlarm(Date.now() + this.intervalMs());
     }

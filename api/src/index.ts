@@ -23,6 +23,7 @@ import { ApiError, badRequest, errorResponse, noProvider, notFound, paymentRequi
 import { allowedOrigin, API_CSP, bearerIs, BoundedCache, clientNetwork, playgroundPage, readBody, readJson, SECURITY_HEADERS } from "./http";
 import { randomU32, ulid } from "./ids";
 import { registerVerifierRoutes } from "./verifier/routes";
+import { registerNetworkRoutes } from "./network";
 import { frontDoor, paymentEngine } from "./payments/gateway";
 import { RpcError } from "./payments/solana";
 import { isFrontDoorRequest } from "./payments/front-door";
@@ -390,6 +391,7 @@ app.get("/v1/generation", async (c) => {
 });
 
 registerVerifierRoutes(app);
+registerNetworkRoutes(app);
 
 /* ---------- chat ---------- */
 
