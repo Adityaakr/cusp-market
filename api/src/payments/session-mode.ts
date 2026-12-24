@@ -7,9 +7,10 @@
  *   x-cusp-auth:    v1 signer=<session key> ts=… nonce=… sig=…   over (method, path, owner = channel, channel, body)
  *
  * Receipt before voucher: the buyer signs each new cumulative voucher only after checking the previous response's
- * receipt and cost. The voucher sent with request N covers everything billed so far plus headroom for request N;
- * the hold for N needs `voucher − spent ≥ worst case`, and the capture bills the actual cost (never more than the
- * hold). So at any time CUSP holds a signature for at most one request's worth of unbilled headroom.
+ * receipt and cost, for exactly what was billed. Request N carries the voucher through N−1; CUSP serves N on a
+ * per-channel credit (`creditMicro`, at least one request's worst case) and refuses N+1 until N is paid. The settler
+ * only ever claims a voucher at or below what was billed, so the buyer never pays for anything it did not receive,
+ * and CUSP's exposure is one request.
  *
  * The request signature must come from the same key as the voucher; the session then checks that key against the
  * channel's `authorized_signer` (from chain at first use, through `chainSessionAdmission`). Nonces are single use.
@@ -68,7 +69,7 @@ export async function sessionRequest(headers: Headers, method: string, path: str
  * The engine's `admitSessionChannel`: read the channel from chain and run leg-1 admission (payee = lifecycle key,
  * splits = [{vault, 10000}], grace ≥ policy). The voucher signer is whatever key the buyer bound at open.
  */
-export function chainSessionAdmission(rpc: SolanaRpc, policy: Omit<AdmissionPolicy, "expectedSigner">): (channel: string) => Promise<ChannelInfo | { refused: string }> {
+export function chainSessionAdmission(rpc: SolanaRpc, policy: Omit<AdmissionPolicy, "expectedSigner">, creditMicro = "0"): (channel: string) => Promise<ChannelInfo | { refused: string }> {
   return async (channel) => {
     const acct = await rpc.getAccountInfo(channel);
     if (!acct) return { refused: `channel ${channel} does not exist on chain` };
@@ -80,6 +81,6 @@ export function chainSessionAdmission(rpc: SolanaRpc, policy: Omit<AdmissionPoli
     }
     const adm = admitChannel(ch, { owner: acct.owner, address: channel, splits: leg1Splits(policy.vault) }, policy);
     if (!adm.ok) return { refused: adm.detail.join("; ") };
-    return { address: channel, kind: "session", signer: ch.authorizedSigner, depositMicro: ch.deposit.toString(), settledMicro: ch.settled.toString(), status: "open" };
+    return { address: channel, kind: "session", signer: ch.authorizedSigner, depositMicro: ch.deposit.toString(), settledMicro: ch.settled.toString(), status: "open", creditMicro };
   };
 }

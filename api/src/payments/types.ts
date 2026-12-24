@@ -36,7 +36,7 @@ export interface AccountRef {
   /** Account id: the wallet pubkey for wallet accounts. */
   id: string;
   /** Session mode only: the buyer's channel (`x-cusp-channel`) and the voucher sent with this request (`x-cusp-voucher`). */
-  session?: { channel: string; voucher: ChannelVoucher | null };
+  session?: { channel: string; voucher: ChannelVoucher | null; flat?: boolean };
 }
 
 export interface Hold {

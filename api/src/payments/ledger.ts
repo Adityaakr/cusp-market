@@ -78,8 +78,8 @@ export class AccountLedger extends DurableObject<PaymentsEnv> {
   }
 
   /** Reserve the worst case. Session mode passes the channel's session key and the request's voucher. */
-  async hold(account: string, requestId: string, amountMicro: string, opts: { session?: string; voucher?: ChannelVoucher | null } = {}): Promise<HoldResult> {
-    return (await this.ready(account, opts.session)).hold(requestId, amountMicro, opts.voucher ?? null);
+  async hold(account: string, requestId: string, amountMicro: string, opts: { session?: string; voucher?: ChannelVoucher | null; flat?: boolean } = {}): Promise<HoldResult> {
+    return (await this.ready(account, opts.session)).hold(requestId, amountMicro, opts.voucher ?? null, opts.flat ? { flat: true } : {});
   }
 
   /** Bill the actual cost (at most the hold). Replaying a capture returns the first one. */

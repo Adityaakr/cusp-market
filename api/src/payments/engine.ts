@@ -19,7 +19,7 @@ export interface ChannelSessionApi {
   grantCredits(amountMicro: string): Promise<BalanceView>;
   attachChannel(info: ChannelInfo): Promise<AttachResult>;
   quote(amountMicro: string, voucher?: ChannelVoucher | null): Promise<QuoteResult>;
-  hold(requestId: string, amountMicro: string, voucher?: ChannelVoucher | null): Promise<HoldResult>;
+  hold(requestId: string, amountMicro: string, voucher?: ChannelVoucher | null, opts?: { flat?: boolean }): Promise<HoldResult>;
   capture(requestId: string, actualMicro: string): Promise<CaptureResult>;
   release(requestId: string): Promise<boolean>;
   bestVoucher(): Promise<ChannelVoucher | null>;
@@ -78,7 +78,7 @@ export class CuspPaymentEngine implements PaymentEngine {
     if (!requestId) throw new PaymentError("bad_request", "requestId is required");
     const s = await this.open(account);
     if ("refused" in s) return { ok: false, availableMicro: "0", neededMicro: worstCaseMicro.toString(), code: s.refused.code, reason: s.refused.reason };
-    return s.hold(requestId, worstCaseMicro.toString(), account.session?.voucher ?? null);
+    return s.hold(requestId, worstCaseMicro.toString(), account.session?.voucher ?? null, account.session?.flat ? { flat: true } : {});
   }
 
   async capture(hold: Hold, actualMicro: bigint, receipt: SignedReceiptV1): Promise<Capture> {

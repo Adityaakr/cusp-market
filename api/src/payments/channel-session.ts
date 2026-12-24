@@ -47,6 +47,13 @@ export interface ChannelInfo {
   /** The on-chain `settled` watermark. */
   settledMicro?: string;
   status?: ChannelStatus;
+  /**
+   * Session mode: how far CUSP serves ahead of the buyer's vouchers. 0 (the default) is prepay: every hold must be
+   * covered by a voucher already held (x402 `batch-settlement` and MPP client mode). A positive credit is receipt
+   * before voucher: the buyer signs each voucher for exactly what was billed after checking the receipt, and CUSP
+   * extends at most this much for the request in flight.
+   */
+  creditMicro?: string;
 }
 
 interface StoredChannel {
@@ -58,8 +65,15 @@ interface StoredChannel {
   status: ChannelStatus;
   /** Cumulative billed on this channel. */
   spent: string;
-  /** The highest voucher held: the buyer's (session) or CUSP's operator voucher (operator). The settler claims it. */
+  /** The highest voucher held: the buyer's (session) or CUSP's operator voucher (operator). */
   best: ChannelVoucher | null;
+  /**
+   * The highest voucher whose cumulative is at most `spent`: the only one the settler may claim, so CUSP never
+   * settles headroom the buyer prepaid for requests that were not billed.
+   */
+  claimable: ChannelVoucher | null;
+  /** Session credit (see ChannelInfo.creditMicro). */
+  credit: string;
 }
 
 interface StoredState {
@@ -75,6 +89,8 @@ interface StoredState {
 
 interface StoredHold {
   amount: string;
+  /** Fixed-price hold (x402 `batch-settlement`, MPP client mode): a served request bills the whole amount. */
+  flat?: boolean;
   source: "credits" | "channel";
   mode: PaymentMode;
   channel: string | null;
@@ -172,7 +188,7 @@ export class ChannelSessionCore {
         if (cur && cur.status === "open" && (await this.liveHolds()).some((h) => h.source === "channel")) {
           return { ok: false, reason: "the current channel still has requests in flight" };
         }
-        s.channel = { address: info.address, kind: info.kind, signer: info.signer, deposit: deposit.toString(), settled: settled.toString(), status: info.status ?? "open", spent: settled.toString(), best: null };
+        s.channel = { address: info.address, kind: info.kind, signer: info.signer, deposit: deposit.toString(), settled: settled.toString(), status: info.status ?? "open", spent: settled.toString(), best: null, claimable: null, credit: info.creditMicro ?? "0" };
       }
       await this.storage.put(STATE, s);
       return { ok: true };
@@ -226,7 +242,7 @@ export class ChannelSessionCore {
   }
 
   /** Reserve `amount` for `requestId`. A session buyer's voucher for this request is checked and kept first. */
-  hold(requestId: string, amountMicro: string, voucher?: ChannelVoucher | null): Promise<HoldResult> {
+  hold(requestId: string, amountMicro: string, voucher?: ChannelVoucher | null, opts: { flat?: boolean } = {}): Promise<HoldResult> {
     const amount = big(amountMicro);
     if (amount < 0n) throw new RangeError("hold amount must not be negative");
     return this.lock.run(async (): Promise<HoldResult> => {
@@ -248,6 +264,7 @@ export class ChannelSessionCore {
           if (!v.ok) return refuse("invalid_voucher", v.reason, this.channelAvailable(ch, holds, ch.best));
           if (v.best !== ch.best) {
             ch.best = v.best;
+            this.updateClaimable(ch);
             await this.storage.put(STATE, s);
           }
         }
@@ -257,7 +274,7 @@ export class ChannelSessionCore {
           const most = credits > avail ? credits : avail;
           return refuse("payment_required", noFundsReason(most, amount, ch.kind === "session"), most);
         }
-        rec = { amount: amountMicro, source: "channel", mode: ch.kind, channel: ch.address, createdAt: this.now() };
+        rec = { amount: amountMicro, source: "channel", mode: ch.kind, channel: ch.address, createdAt: this.now(), ...(opts.flat ? { flat: true } : {}) };
       } else {
         return refuse("payment_required", noFundsReason(credits, amount), credits);
       }
@@ -277,7 +294,7 @@ export class ChannelSessionCore {
       if (!h) return { ok: false, code: "unknown_hold", reason: `no live hold for request ${requestId} (released, expired or never made)` };
       const s = await this.state();
       const limit = big(h.amount);
-      const billed = actual > limit ? limit : actual;
+      const billed = h.flat ? (actual > 0n ? limit : 0n) : actual > limit ? limit : actual;
       let cumulative: bigint | null = null;
       let voucher: ChannelVoucher | null = null;
       if (h.source === "credits") {
@@ -293,6 +310,7 @@ export class ChannelSessionCore {
           voucher = signChannelVoucher(this.operatorKey(), ch.address, spent);
           ch.best = voucher;
         }
+        this.updateClaimable(ch);
       }
       const rec: StoredCapture = { mode: h.mode, billed: billed.toString(), channel: h.channel, cumulative: cumulative?.toString() ?? null, capped: actual > limit, voucher };
       // State first, then the capture record, then drop the hold: a crash in between leaves a hold that expires,
@@ -309,9 +327,9 @@ export class ChannelSessionCore {
     return this.lock.run(async () => this.storage.delete(HOLD + requestId));
   }
 
-  /** The highest voucher held for the channel, for the settler. */
+  /** The highest voucher the settler may claim: at most what was billed (see `claimable`). */
   bestVoucher(): Promise<ChannelVoucher | null> {
-    return this.lock.run(async () => (await this.state()).channel?.best ?? null);
+    return this.lock.run(async () => (await this.state()).channel?.claimable ?? null);
   }
 
   view(): Promise<BalanceView> {
@@ -376,10 +394,19 @@ export class ChannelSessionCore {
 
   private channelAvailable(ch: StoredChannel, holds: StoredHold[], best: ChannelVoucher | null): bigint {
     // Operator mode spends up to the deposit (CUSP signs); session mode only up to what the buyer signed.
-    const cap = ch.kind === "operator" ? big(ch.deposit) : best ? big(best.cumulative) : 0n;
+    const deposit = big(ch.deposit);
+    const signed = (best ? big(best.cumulative) : 0n) + big(ch.credit ?? "0");
+    const cap = ch.kind === "operator" ? deposit : signed < deposit ? signed : deposit;
     const held = holds.filter((h) => h.source === "channel" && h.channel === ch.address).reduce((n, h) => n + big(h.amount), 0n);
     const left = cap - big(ch.spent) - held;
     return left > 0n ? left : 0n;
+  }
+
+  /** `best` becomes claimable once billing has caught up with it. */
+  private updateClaimable(ch: StoredChannel): void {
+    const b = ch.best;
+    if (!b || big(b.cumulative) > big(ch.spent)) return;
+    if (!ch.claimable || big(b.cumulative) > big(ch.claimable.cumulative)) ch.claimable = b;
   }
 
   /** A session voucher that verifies and does not go backwards becomes the best one. */

@@ -344,3 +344,120 @@ export function customErrorCode(err: unknown): number | null {
   if (!m) return null;
   return m[0].toLowerCase().startsWith("custom") ? parseInt(m[1]!, 16) : Number(m[1]);
 }
+
+// ---------------------------------------------------------------- decoding client-built transactions
+
+export interface DecodedInstruction {
+  programIndex: number;
+  accounts: number[];
+  data: Uint8Array;
+}
+
+export interface DecodedTransaction {
+  /** The exact wire bytes. */
+  wire: Uint8Array;
+  version: "legacy" | number;
+  signatures: Uint8Array[];
+  /** The message bytes the signatures cover. */
+  message: Uint8Array;
+  numRequiredSignatures: number;
+  numReadonlySigned: number;
+  numReadonlyUnsigned: number;
+  keys: string[];
+  recentBlockhash: string;
+  instructions: DecodedInstruction[];
+  lookupTables: number;
+  /** Offset of the first signature in `wire` (after the compact-u16 count). */
+  sigOffset: number;
+}
+
+class Reader {
+  at = 0;
+  constructor(readonly b: Uint8Array) {}
+  byte(): number {
+    if (this.at >= this.b.length) throw new RangeError("transaction truncated");
+    return this.b[this.at++]!;
+  }
+  bytes(n: number): Uint8Array {
+    if (this.at + n > this.b.length) throw new RangeError("transaction truncated");
+    const out = this.b.slice(this.at, this.at + n);
+    this.at += n;
+    return out;
+  }
+  compact(): number {
+    let v = 0;
+    for (let shift = 0; shift < 21; shift += 7) {
+      const x = this.byte();
+      v |= (x & 0x7f) << shift;
+      if (!(x & 0x80)) return v;
+    }
+    throw new RangeError("bad compact-u16");
+  }
+}
+
+/** Parse a legacy or versioned transaction. Throws on any malformed or trailing bytes. */
+export function decodeTransaction(wire: Uint8Array): DecodedTransaction {
+  const r = new Reader(wire);
+  const nSigs = r.compact();
+  const sigOffset = r.at;
+  const signatures = Array.from({ length: nSigs }, () => r.bytes(64));
+  const msgStart = r.at;
+  let version: "legacy" | number = "legacy";
+  const first = wire[r.at];
+  if (first !== undefined && first & 0x80) {
+    version = r.byte() & 0x7f;
+    if (version !== 0) throw new RangeError(`unsupported message version ${version}`);
+  }
+  const numRequiredSignatures = r.byte();
+  const numReadonlySigned = r.byte();
+  const numReadonlyUnsigned = r.byte();
+  const keys = Array.from({ length: r.compact() }, () => encodeBase58(r.bytes(32)));
+  const recentBlockhash = encodeBase58(r.bytes(32));
+  const instructions = Array.from({ length: r.compact() }, () => {
+    const programIndex = r.byte();
+    const accounts = Array.from(r.bytes(r.compact()));
+    const data = r.bytes(r.compact());
+    return { programIndex, accounts, data };
+  });
+  let lookupTables = 0;
+  if (version === 0) {
+    lookupTables = r.compact();
+    for (let i = 0; i < lookupTables; i++) {
+      r.bytes(32);
+      r.bytes(r.compact());
+      r.bytes(r.compact());
+    }
+  }
+  if (r.at !== wire.length) throw new RangeError("trailing bytes after the transaction message");
+  if (nSigs !== numRequiredSignatures) throw new RangeError(`${nSigs} signatures for ${numRequiredSignatures} required signers`);
+  for (const ix of instructions) {
+    if (ix.programIndex >= keys.length || ix.accounts.some((a) => a >= keys.length)) throw new RangeError("instruction references an account outside the static keys");
+  }
+  return { wire, version, signatures, message: wire.slice(msgStart), numRequiredSignatures, numReadonlySigned, numReadonlyUnsigned, keys, recentBlockhash, instructions, lookupTables, sigOffset };
+}
+
+export function isWritableIndex(tx: DecodedTransaction, i: number): boolean {
+  if (i < tx.numRequiredSignatures) return i < tx.numRequiredSignatures - tx.numReadonlySigned;
+  return i < tx.keys.length - tx.numReadonlyUnsigned;
+}
+
+/** Add `signer`'s signature in its slot and return the new wire bytes. */
+export async function cosignTransaction(tx: DecodedTransaction, signer: TxSigner): Promise<Uint8Array> {
+  const slot = tx.keys.slice(0, tx.numRequiredSignatures).indexOf(signer.publicKey);
+  if (slot < 0) throw new Error(`${signer.publicKey} is not a required signer of this transaction`);
+  const sig = await signer.sign(tx.message);
+  const out = tx.wire.slice();
+  out.set(sig, tx.sigOffset + 64 * slot);
+  return out;
+}
+
+export function verifySignatureAt(tx: DecodedTransaction, slot: number): boolean {
+  const sig = tx.signatures[slot];
+  const key = tx.keys[slot];
+  if (!sig || !key || sig.every((b) => b === 0)) return false;
+  try {
+    return ed25519.verify(sig, tx.message, pubkeyBytes(key));
+  } catch {
+    return false;
+  }
+}
