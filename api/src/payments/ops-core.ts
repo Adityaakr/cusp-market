@@ -64,7 +64,15 @@ export class OpsCore {
     return (await this.store.get<OpsReport>(LAST)) ?? null;
   }
 
-  async pass(): Promise<OpsReport> {
+  private running: Promise<OpsReport> | null = null;
+
+  /** One pass at a time: a manual run during the alarm's pass joins it, or both could open a channel for one provider. */
+  pass(): Promise<OpsReport> {
+    this.running ??= this.runPass().finally(() => (this.running = null));
+    return this.running;
+  }
+
+  private async runPass(): Promise<OpsReport> {
     const report: OpsReport = { at: this.now(), dryRun: !this.parts.leg2 && !this.parts.leg1, leg2: [], leg1: [], providers: [], channels: 0 };
     const leg2 = this.parts.leg2;
     if (leg2) {

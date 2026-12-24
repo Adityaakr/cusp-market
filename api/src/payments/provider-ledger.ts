@@ -169,8 +169,8 @@ export class ProviderLedgerCore {
       s.owed = (big(s.owed) + amount).toString();
       s.credits += 1;
       const voucher = this.signUpTo(s);
-      await this.storage.put(STATE, s);
-      await this.storage.put(CREDIT + requestId, amount.toString());
+      // One write: a crash between the two would credit the request again on a retry.
+      await this.storage.putAll({ [STATE]: s, [CREDIT + requestId]: amount.toString() });
       return { voucher, replay: false, withheld: false };
     });
   }
@@ -187,8 +187,7 @@ export class ProviderLedgerCore {
       const s = await this.state();
       s.withheld = (big(s.withheld) + amount).toString();
       s.withholds += 1;
-      await this.storage.put(STATE, s);
-      await this.storage.put(WITHHELD + requestId, { amount: amount.toString(), reason, at: (this.cfg.now ?? Date.now)() });
+      await this.storage.putAll({ [STATE]: s, [WITHHELD + requestId]: { amount: amount.toString(), reason, at: (this.cfg.now ?? Date.now)() } });
       return { withheld: true };
     });
   }

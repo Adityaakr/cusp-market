@@ -79,7 +79,7 @@ export class PaymentsOps extends DurableObject<OpsEnv> {
     if (rpc && treasury && router && env.LEG2_MINT && env.PROVIDER_LEDGER) {
       const ledger = providerLedgers(env.PROVIDER_LEDGER as Namespace<ProviderLedgerRpc>);
       const signer = keySigner(treasury.seed);
-      leg2 = { ledger, operator: new Leg2Operator(ledger, { rpc, treasury: signer, feePayer: signer, routerSigner: publicKeyOf(router), mint: env.LEG2_MINT, treasuryOwner, maxDepositMicro: maxDeposit }) };
+      leg2 = { ledger, operator: new Leg2Operator(ledger, { rpc, treasury: signer, feePayer: signer, routerSigner: publicKeyOf(router), mint: env.LEG2_MINT, treasuryOwner, maxDepositMicro: maxDeposit, store: prefixed(store, "leg2/") }) };
     }
     let leg1: ConstructorParameters<typeof OpsCore>[1]["leg1"] = null;
     if (rpc && lifecycle && env.LEDGER) {

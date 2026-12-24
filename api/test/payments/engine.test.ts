@@ -137,7 +137,12 @@ test("a hold that is never captured stops counting after its TTL", async () => {
   assert.ok((await core.hold("r", "2000000")).ok);
   assert.equal((await core.hold("r2", "1")).ok, false);
   now += 16 * 60_000;
-  assert.ok((await core.hold("r2", "1")).ok);
+  // Its amount may already back another request, so a late capture bills nothing.
+  assert.equal((await core.capture("r", "2000000")).ok, false);
+  assert.ok((await core.hold("r2", "2000000")).ok);
+  assert.equal((storage.dump() as Record<string, unknown>)["hold:r"], undefined, "swept by the next hold");
+  assert.equal((await core.view()).spentMicro, "0");
+  now += 16 * 60_000;
   assert.equal(await core.sweepExpiredHolds(), 1);
 });
 

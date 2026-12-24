@@ -17,7 +17,7 @@ import { leg1Splits } from "./admission";
 import { ChannelSessionCore, type AttachResult, type CaptureResult, type ChannelInfo } from "./channel-session";
 import { ProviderLedgerCore, type Leg2ChannelInfo, type Leg2Status, type LedgerSnapshot, type TopUpPlan } from "./provider-ledger";
 import type { PaymentStorage } from "./storage";
-import type { BalanceView, Capture, ChannelVoucher, Hold, HoldResult, QuoteResult, VoucherFrame } from "./types";
+import type { BalanceView, Capture, ChannelVoucher, Hold, HoldResult, QuoteResult, SpendCaps, VoucherFrame } from "./types";
 
 /** The Worker vars and secrets the payment objects read. */
 export interface PaymentsEnv {
@@ -57,6 +57,7 @@ export function doStorage(storage: DurableObjectStorage): PaymentStorage {
   return {
     get: <T>(key: string) => storage.get<T>(key),
     put: <T>(key: string, value: T) => storage.put(key, value),
+    putAll: (entries: Record<string, unknown>) => storage.put(entries),
     delete: (key: string) => storage.delete(key),
     list: <T>(o: { prefix: string }) => storage.list<T>({ prefix: o.prefix }),
   };
@@ -93,8 +94,8 @@ export class AccountLedger extends DurableObject<PaymentsEnv> {
   }
 
   /** Reserve the worst case. Session mode passes the channel's session key and the request's voucher. */
-  async hold(account: string, requestId: string, amountMicro: string, opts: { session?: string; voucher?: ChannelVoucher | null; flat?: boolean } = {}): Promise<HoldResult> {
-    return (await this.ready(account, opts.session)).hold(requestId, amountMicro, opts.voucher ?? null, opts.flat ? { flat: true } : {});
+  async hold(account: string, requestId: string, amountMicro: string, opts: { session?: string; voucher?: ChannelVoucher | null; flat?: boolean; caps?: SpendCaps } = {}): Promise<HoldResult> {
+    return (await this.ready(account, opts.session)).hold(requestId, amountMicro, opts.voucher ?? null, { ...(opts.flat ? { flat: true } : {}), ...(opts.caps ? { caps: opts.caps } : {}) });
   }
 
   /** Bill the actual cost (at most the hold). Replaying a capture returns the first one. */

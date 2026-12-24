@@ -9,7 +9,9 @@
  *   requests can never overspend the credits, the deposit or what a session buyer signed;
  * - every operation is idempotent by requestId: a second hold returns the first, a replayed capture changes nothing,
  *   a release after a capture is a no-op;
- * - capture bills at most the hold; release bills nothing;
+ * - capture bills at most the hold; release bills nothing; a hold past its TTL can no longer be captured, because its
+ *   amount may already back another request;
+ * - daily caps (account and API key) count live holds too, so parallel requests cannot pass them together;
  * - in operator mode CUSP's operator key signs a cumulative voucher equal to `spent`, never above the deposit;
  * - in session mode the gateway spends only up to the highest voucher the buyer signed, and a new voucher is
  *   accepted only when it verifies against the channel's signer and does not go backwards.
@@ -18,7 +20,7 @@ import type { Ed25519Seed } from "@cusp/sdk/receipt-v1";
 
 import { formatUsdc, MICRO_PER_USDC } from "./money";
 import { Mutex, type PaymentStorage, useNonceIn } from "./storage";
-import type { BalanceView, Capture, ChannelVoucher, Hold, HoldResult, PaymentMode, QuoteResult } from "./types";
+import type { BalanceView, Capture, ChannelVoucher, Hold, HoldResult, PaymentMode, QuoteResult, SpendCaps } from "./types";
 import { checkChannelVoucher, signChannelVoucher } from "./voucher";
 
 export type ChannelKind = "operator" | "session";
@@ -98,6 +100,15 @@ interface StoredHold {
   mode: PaymentMode;
   channel: string | null;
   createdAt: number;
+  /** The API key the request came with, for its daily cap. */
+  key?: string;
+}
+
+/** What was billed in one UTC day. */
+interface StoredDay {
+  day: string;
+  total: string;
+  keys: Record<string, string>;
 }
 
 interface StoredCapture {
@@ -117,6 +128,7 @@ const STATE = "state";
 const NONCE = "nonce:";
 const HOLD = "hold:";
 const CAP = "cap:";
+const DAY = "day";
 
 export class ChannelSessionCore {
   private readonly lock = new Mutex();
@@ -245,21 +257,25 @@ export class ChannelSessionCore {
   }
 
   /** Reserve `amount` for `requestId`. A session buyer's voucher for this request is checked and kept first. */
-  hold(requestId: string, amountMicro: string, voucher?: ChannelVoucher | null, opts: { flat?: boolean } = {}): Promise<HoldResult> {
+  hold(requestId: string, amountMicro: string, voucher?: ChannelVoucher | null, opts: { flat?: boolean; caps?: SpendCaps } = {}): Promise<HoldResult> {
     const amount = big(amountMicro);
     if (amount < 0n) throw new RangeError("hold amount must not be negative");
     return this.lock.run(async (): Promise<HoldResult> => {
       const s = await this.state();
       const refuse = (code: NonNullable<Extract<HoldResult, { ok: false }>["code"]>, reason: string, available: bigint): HoldResult => ({ ok: false, code, reason, availableMicro: available.toString(), neededMicro: amountMicro });
       const existing = await this.storage.get<StoredHold>(HOLD + requestId);
-      if (existing) return { ok: true, hold: this.toHold(s, requestId, existing) };
+      if (existing && !this.expired(existing)) return { ok: true, hold: this.toHold(s, requestId, existing) };
       if (await this.storage.get(CAP + requestId)) return refuse("request_done", `request ${requestId} was already captured`, 0n);
 
+      await this.dropExpired();
       const holds = await this.liveHolds();
+      const capped = opts.caps ? this.overCap(await this.today(), holds, amount, opts.caps) : null;
+      if (capped) return refuse(capped.code, capped.reason, capped.left);
       const credits = this.creditsAvailable(s, holds);
+      const extra = { ...(opts.flat ? { flat: true } : {}), ...(opts.caps?.key ? { key: opts.caps.key } : {}) };
       let rec: StoredHold;
       if (credits >= amount && credits > 0n) {
-        rec = { amount: amountMicro, source: "credits", mode: "credits", channel: null, createdAt: this.now(), ...(opts.flat ? { flat: true } : {}) };
+        rec = { amount: amountMicro, source: "credits", mode: "credits", channel: null, createdAt: this.now(), ...extra };
       } else if (s.channel) {
         const ch = s.channel;
         if (voucher && ch.kind === "session") {
@@ -277,7 +293,7 @@ export class ChannelSessionCore {
           const most = credits > avail ? credits : avail;
           return refuse("payment_required", noFundsReason(most, amount, ch.kind === "session"), most);
         }
-        rec = { amount: amountMicro, source: "channel", mode: ch.kind, channel: ch.address, createdAt: this.now(), ...(opts.flat ? { flat: true } : {}) };
+        rec = { amount: amountMicro, source: "channel", mode: ch.kind, channel: ch.address, createdAt: this.now(), ...extra };
       } else {
         return refuse("payment_required", noFundsReason(credits, amount), credits);
       }
@@ -294,7 +310,7 @@ export class ChannelSessionCore {
       const done = await this.storage.get<StoredCapture>(CAP + requestId);
       if (done) return fromStoredCapture(requestId, done, true);
       const h = await this.storage.get<StoredHold>(HOLD + requestId);
-      if (!h) return { ok: false, code: "unknown_hold", reason: `no live hold for request ${requestId} (released, expired or never made)` };
+      if (!h || this.expired(h)) return { ok: false, code: "unknown_hold", reason: `no live hold for request ${requestId} (released, expired or never made)` };
       const s = await this.state();
       const limit = big(h.amount);
       const billed = h.flat ? (actual > 0n ? limit : 0n) : actual > limit ? limit : actual;
@@ -316,10 +332,12 @@ export class ChannelSessionCore {
         this.updateClaimable(ch);
       }
       const rec: StoredCapture = { mode: h.mode, billed: billed.toString(), channel: h.channel, cumulative: cumulative?.toString() ?? null, capped: actual > limit, voucher };
-      // State first, then the capture record, then drop the hold: a crash in between leaves a hold that expires,
-      // never a double charge (the capture record makes a retry a replay).
-      await this.storage.put(STATE, s);
-      await this.storage.put(CAP + requestId, rec);
+      const day = await this.today();
+      day.total = (big(day.total) + billed).toString();
+      if (h.key) day.keys[h.key] = (big(day.keys[h.key] ?? "0") + billed).toString();
+      // The charge and its capture record are written as one, so a crash can never leave a charge that a retry repeats.
+      // A hold left behind by a crash just expires.
+      await this.storage.putAll({ [STATE]: s, [CAP + requestId]: rec, [DAY]: day });
       await this.storage.delete(HOLD + requestId);
       return fromStoredCapture(requestId, rec, false);
     });
@@ -341,15 +359,44 @@ export class ChannelSessionCore {
 
   /** Drop holds past their TTL. Safe on an alarm. Returns how many were dropped. */
   sweepExpiredHolds(): Promise<number> {
+    return this.lock.run(() => this.dropExpired());
+  }
+
+  /** Billed so far this UTC day. */
+  spentToday(): Promise<{ totalMicro: string; keys: Record<string, string> }> {
     return this.lock.run(async () => {
-      const all = await this.storage.list<StoredHold>({ prefix: HOLD });
-      let n = 0;
-      for (const [k, h] of all) if (this.expired(h)) n += (await this.storage.delete(k)) ? 1 : 0;
-      return n;
+      const d = await this.today();
+      return { totalMicro: d.total, keys: d.keys };
     });
   }
 
   // ---------------------------------------------------------------- internals
+
+  private async dropExpired(): Promise<number> {
+    let n = 0;
+    for (const [k, h] of await this.storage.list<StoredHold>({ prefix: HOLD })) if (this.expired(h)) n += (await this.storage.delete(k)) ? 1 : 0;
+    return n;
+  }
+
+  private async today(): Promise<StoredDay> {
+    const day = new Date(this.now()).toISOString().slice(0, 10);
+    const d = await this.storage.get<StoredDay>(DAY);
+    return d?.day === day ? d : { day, total: "0", keys: {} };
+  }
+
+  private overCap(d: StoredDay, holds: StoredHold[], amount: bigint, caps: SpendCaps): { code: "daily_cap" | "key_cap"; reason: string; left: bigint } | null {
+    const check = (code: "daily_cap" | "key_cap", who: string, cap: string, spent: bigint, held: bigint) => {
+      const left = big(cap) - spent - held;
+      if (amount <= left) return null;
+      return { code, left: left > 0n ? left : 0n, reason: `${who} has used ${formatUsdc(spent)} of its ${formatUsdc(big(cap))} test USDC daily cap${held > 0n ? ` with ${formatUsdc(held)} more in flight` : ""}; this request may cost up to ${formatUsdc(amount)}` };
+    };
+    const sum = (hs: StoredHold[]) => hs.reduce((n, h) => n + big(h.amount), 0n);
+    const { key } = caps;
+    return (
+      (caps.dailyMicro ? check("daily_cap", "this account", caps.dailyMicro, big(d.total), sum(holds)) : null) ??
+      (key && caps.keyDailyMicro ? check("key_cap", "this API key", caps.keyDailyMicro, big(d.keys[key] ?? "0"), sum(holds.filter((h) => h.key === key))) : null)
+    );
+  }
 
   private async state(): Promise<StoredState> {
     const s = await this.storage.get<StoredState>(STATE);

@@ -11,6 +11,8 @@
 export interface PaymentStorage {
   get<T = unknown>(key: string): Promise<T | undefined>;
   put<T = unknown>(key: string, value: T): Promise<void>;
+  /** Write several keys as one: after a crash either all of them are there or none. */
+  putAll(entries: Record<string, unknown>): Promise<void>;
   delete(key: string): Promise<boolean>;
   list<T = unknown>(options: { prefix: string }): Promise<Map<string, T>>;
 }
@@ -26,6 +28,10 @@ export class MemoryStorage implements PaymentStorage {
 
   async put<T>(key: string, value: T): Promise<void> {
     this.data.set(key, JSON.stringify(value));
+  }
+
+  async putAll(entries: Record<string, unknown>): Promise<void> {
+    for (const [k, v] of Object.entries(entries).map(([k, v]) => [k, JSON.stringify(v)] as const)) this.data.set(k, v);
   }
 
   async delete(key: string): Promise<boolean> {
@@ -49,6 +55,7 @@ export function prefixed(inner: PaymentStorage, prefix: string): PaymentStorage 
   return {
     get: (k) => inner.get(prefix + k),
     put: (k, v) => inner.put(prefix + k, v),
+    putAll: (e) => inner.putAll(Object.fromEntries(Object.entries(e).map(([k, v]) => [prefix + k, v]))),
     delete: (k) => inner.delete(prefix + k),
     async list<T>(o: { prefix: string }) {
       const m = await inner.list<T>({ prefix: prefix + o.prefix });

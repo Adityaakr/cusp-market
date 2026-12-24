@@ -50,7 +50,16 @@ export interface Hold {
   channel?: string | null;
 }
 
-export type HoldCode = "payment_required" | "invalid_voucher" | "channel_closing" | "request_done" | "unknown_channel" | "channel_refused";
+export type HoldCode = "payment_required" | "invalid_voucher" | "channel_closing" | "request_done" | "unknown_channel" | "channel_refused" | "daily_cap" | "key_cap";
+
+/** Limits on what may be billed in one UTC day, counting requests still in flight. Micro-USDC as decimal strings. */
+export interface SpendCaps {
+  /** For the whole account. */
+  dailyMicro?: string;
+  /** The API key paying, and its own limit when the owner set one. */
+  key?: string;
+  keyDailyMicro?: string | null;
+}
 
 export type HoldResult =
   | { ok: true; hold: Hold }

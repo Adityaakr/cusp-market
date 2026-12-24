@@ -16,10 +16,23 @@
 import { decodeChannel, distributeIx, openIx, PAYMENT_CHANNELS_PROGRAM, settleAndSealIxs, settleIxs, topUpIx, type PcChannel } from "./channels";
 import { computeUnitLimitIx, createAtaIdempotentIx, sendAndConfirm, type Instruction, type SolanaRpc, type TxSigner } from "./solana";
 import { DEFAULT_LEG2_MAX_DEPOSIT_MICRO, type Leg2ChannelInfo, type Leg2Status, type LedgerSnapshot, type TopUpPlan } from "./provider-ledger";
+import { MemoryStorage, type PaymentStorage } from "./storage";
 import type { ChannelVoucher } from "./types";
 import type { VoucherFrame } from "@cusp/sdk/node-protocol";
 
 export const LEG2_GRACE_SECS = 86_400;
+/** An `open` older than this can no longer land: its blockhash is valid for about 150 slots, a minute or so. */
+export const OPEN_EXPIRES_MS = 5 * 60_000;
+/** Passes in a row that must miss a channel before it counts as gone, so one bad RPC answer cannot reopen it. */
+export const GONE_AFTER_MISSES = 3;
+
+const OPENING = "opening:";
+const MISSING = "missing:";
+interface Opening {
+  channel: string;
+  deposit: string;
+  at: number;
+}
 
 /** What the operator needs from the engine (CuspPaymentEngine implements it). */
 export interface Leg2Ledger {
@@ -43,11 +56,14 @@ export interface Leg2Config {
   /** Router-key exposure bound: no leg-2 channel is opened or topped up past this deposit. Default 20 USDC. */
   maxDepositMicro?: bigint;
   programId?: string;
+  /** Remembers a channel being opened and how often one was missing. In production it must survive a restart. */
+  store?: PaymentStorage;
+  now?: () => number;
   /** Slot source for `open_slot` (defaults to the RPC). */
   slot?: () => Promise<bigint>;
 }
 
-export type Leg2EventKind = "opened" | "topped_up" | "provider_closed" | "distributed" | "error";
+export type Leg2EventKind = "opened" | "opening" | "missing" | "topped_up" | "provider_closed" | "distributed" | "error";
 
 export interface Leg2Event {
   kind: Leg2EventKind;
@@ -60,11 +76,15 @@ export interface Leg2Event {
 export class Leg2Operator {
   private readonly cfg: Leg2Config & { programId: string; maxDepositMicro: bigint };
   private readonly ledger: Leg2Ledger;
+  private readonly store: PaymentStorage;
+  private readonly now: () => number;
   private salt = BigInt(Date.now());
 
   constructor(ledger: Leg2Ledger, cfg: Leg2Config) {
     this.ledger = ledger;
     this.cfg = { ...cfg, programId: cfg.programId ?? PAYMENT_CHANNELS_PROGRAM, maxDepositMicro: cfg.maxDepositMicro ?? DEFAULT_LEG2_MAX_DEPOSIT_MICRO };
+    this.store = cfg.store ?? new MemoryStorage();
+    this.now = cfg.now ?? Date.now;
   }
 
   /** One pass for one provider. Safe to repeat: every step reads the chain and the ledger first. */
@@ -92,9 +112,18 @@ export class Leg2Operator {
     if (!ch || ch.status === "closed") return [];
     const acct = await this.cfg.rpc.getAccountInfo(ch.address);
     if (!acct || acct.owner !== this.cfg.programId) {
-      await this.ledger.markProviderChannel(provider, "closed");
-      return [{ kind: "provider_closed", provider, channel: ch.address, detail: { gone: true } }];
+      const misses = ((await this.store.get<number>(MISSING + ch.address)) ?? 0) + 1;
+      if (misses < GONE_AFTER_MISSES) {
+        await this.store.put(MISSING + ch.address, misses);
+        return [{ kind: "missing", provider, channel: ch.address, detail: { misses } }];
+      }
+      // Its final `settled` can no longer be read. The provider holds a voucher for everything signed and may have
+      // claimed it all, so all of it counts as paid: the next channel must not pay it a second time.
+      await this.ledger.markProviderChannel(provider, "closed", BigInt(ch.signedMicro) > BigInt(ch.settledMicro) ? BigInt(ch.signedMicro) : BigInt(ch.settledMicro));
+      await this.store.delete(MISSING + ch.address);
+      return [{ kind: "provider_closed", provider, channel: ch.address, detail: { gone: true, assumed_settled: ch.signedMicro, last_seen_settled: ch.settledMicro } }];
     }
+    await this.store.delete(MISSING + ch.address);
     const state = decodeChannel(acct.data);
     const events: Leg2Event[] = [];
     if (state.status === "open") {
@@ -118,6 +147,18 @@ export class Leg2Operator {
 
   private async open(provider: string, deposit: bigint): Promise<Leg2Event> {
     if (deposit > this.cfg.maxDepositMicro) throw new Error(`leg-2 deposit ${deposit} is above the ${this.cfg.maxDepositMicro} cap`);
+    // An earlier `open` whose confirmation was lost may still have landed. Adopt that channel instead of funding another.
+    const before = await this.store.get<Opening>(OPENING + provider);
+    if (before) {
+      const acct = await this.cfg.rpc.getAccountInfo(before.channel);
+      if (acct && acct.owner === this.cfg.programId) {
+        const state = decodeChannel(acct.data);
+        const voucher = await this.ledger.attachProviderChannel(provider, { address: before.channel, depositMicro: state.deposit.toString(), settledMicro: state.settled.toString(), status: "open" });
+        await this.store.delete(OPENING + provider);
+        return { kind: "opened", provider, channel: before.channel, detail: { deposit: state.deposit.toString(), adopted: true, voucher: voucher?.cumulative ?? null } };
+      }
+      if (this.now() - before.at < OPEN_EXPIRES_MS) return { kind: "opening", provider, channel: before.channel, detail: { waiting: true } };
+    }
     const openSlot = this.cfg.slot ? await this.cfg.slot() : BigInt(await this.cfg.rpc.getSlot());
     const salt = this.salt++;
     const { ix, channel } = openIx({
@@ -135,8 +176,10 @@ export class Leg2Operator {
     });
     // The provider's token account must exist for `distribute`; the treasury creates it if needed.
     const ixs: Instruction[] = [createAtaIdempotentIx(this.cfg.feePayer.publicKey, provider, this.cfg.mint), ix];
+    await this.store.put<Opening>(OPENING + provider, { channel, deposit: deposit.toString(), at: this.now() });
     const signature = await sendAndConfirm(this.cfg.rpc, this.cfg.feePayer, ixs, this.cosigners());
     const voucher = await this.ledger.attachProviderChannel(provider, { address: channel, depositMicro: deposit.toString(), settledMicro: "0", status: "open" });
+    await this.store.delete(OPENING + provider);
     return { kind: "opened", provider, channel, signature, detail: { deposit: deposit.toString(), salt: salt.toString(), voucher: voucher?.cumulative ?? null } };
   }
 
