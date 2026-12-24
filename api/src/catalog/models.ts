@@ -73,7 +73,7 @@ export const CATALOG: CatalogModel[] = [
     id: "openai/gpt-oss-20b",
     name: "gpt-oss 20B",
     author: "openai",
-    description: "OpenAI's open-weight 21B mixture-of-experts reasoning model, MXFP4. Apache-2.0.",
+    description: "Open-weight 21B mixture-of-experts reasoning model, MXFP4. Apache-2.0.",
     licence: "apache-2.0",
     hfRepo: "openai/gpt-oss-20b",
     family: "gpt-oss",
