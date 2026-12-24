@@ -188,3 +188,11 @@ test("sse helper assembles a recorded body in one call", () => {
   const a = assembleSse(ex.chunks.map((d) => `data: ${d}\n\n`).join(""));
   assert.ok(a.done && a.meta && a.text.length > 20);
 });
+
+test("every receipt field has an inline explanation, in the receipt's own key set", async () => {
+  const { RECEIPT_FIELDS, receiptRows } = await import("./receipt-fields.ts");
+  const g = Object.values(fx.generations)[0]!;
+  const keys = Object.keys(g.receipt!.receipt).sort();
+  assert.deepEqual(Object.keys(RECEIPT_FIELDS).sort(), keys);
+  for (const row of receiptRows(g.receipt!.receipt)) assert.ok(row.help.length > 10 && row.value.length > 0, row.key);
+});

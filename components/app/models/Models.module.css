@@ -1,48 +1,111 @@
-.note {
-  max-width: 420px;
-  white-space: normal;
-  text-wrap: pretty;
-}
-
-.filter {
-  max-width: 360px;
-  margin-bottom: 12px;
-}
-
-.none {
-  padding: 32px 20px;
-  font-size: var(--fs-app-small);
-  color: var(--ink-2);
-}
-
-.next {
+.toolbar {
   display: flex;
   align-items: center;
   gap: 10px;
-  white-space: nowrap;
+  flex-wrap: wrap;
 }
 
-@media (max-width: 809.98px) {
-  .wide {
-    display: none;
-  }
+.tiers {
+  display: inline-flex;
+  gap: 4px;
+  flex-wrap: wrap;
+}
 
-  .filter {
-    max-width: none;
-  }
+.tierGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 12px;
+}
 
-  .note {
-    display: none;
-  }
+.tierCard {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px;
+  border-radius: var(--radius-md);
+  background: var(--color-main-grey);
+  box-shadow: 0 0 0 1px var(--line);
+  scroll-margin-top: calc(var(--nav-height) + 24px);
+}
 
-  .nextSub {
-    display: none;
-  }
+.tierCard:target {
+  box-shadow: 0 0 0 2px var(--ink);
+}
 
-  .nextIdle {
-    display: inline-block;
-    white-space: normal;
-    max-width: 90px;
-    font-size: var(--fs-app-caption);
-  }
+.tierHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.tierApplies {
+  font-size: var(--fs-app-caption);
+  color: var(--ink-3);
+}
+
+.tierProves {
+  font-size: var(--fs-app-small);
+  line-height: 1.5;
+  color: var(--ink);
+}
+
+.tierNot {
+  font-size: var(--fs-app-caption);
+  line-height: 1.5;
+  color: var(--ink-2);
+}
+
+.tierNot span {
+  color: var(--ink);
+  font-weight: 500;
+}
+
+/* ---------- model page ---------- */
+.split {
+  display: flex;
+  height: 8px;
+  border-radius: 4px;
+  overflow: hidden;
+  background: var(--color-main-grey);
+  min-width: 90px;
+}
+
+.splitProvider {
+  background: var(--ink);
+}
+
+.splitCusp {
+  background: var(--color-blue);
+}
+
+.splitDev {
+  background: var(--color-green);
+}
+
+.legend {
+  display: flex;
+  gap: 14px;
+  flex-wrap: wrap;
+  font-size: var(--fs-app-caption);
+  color: var(--ink-2);
+}
+
+.legend i {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+  margin-right: 6px;
+  vertical-align: 0;
+}
+
+.offline td {
+  color: var(--ink-3);
+}
+
+.reason {
+  font-size: var(--fs-app-caption);
+  color: var(--ink-3);
 }

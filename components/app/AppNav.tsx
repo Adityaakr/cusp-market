@@ -1,89 +1,88 @@
 "use client";
 
 /**
- * App navigation. Desktop: a fixed sidebar with the product's sections in four
- * groups, the data source and its controls at the foot, and a slim top bar with
- * the page path and the account. Below desktop: a top bar with the logo, the
- * account and a drawer holding the same groups.
+ * App navigation. Desktop: a fixed sidebar with a Developer / Provider switch, that side's pages, the Network and
+ * Account groups, and the data source and account at the foot; a slim top bar with the page path, the command bar
+ * button and sign-in. Below desktop: a top bar with the logo, sign-in and a drawer holding the same groups.
  */
 import { AnimatePresence, motion } from "motion/react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
-import { useEffect, useId, useState, type ReactNode } from "react";
+import { usePathname, useRouter } from "next/navigation";
+import { useEffect, useId, useState } from "react";
 import { LogoMark, Wordmark } from "@/components/layout/Logo";
 import { CloseIcon, HamburgerIcon } from "@/components/ui/Icons";
-import { idFromPathname } from "@/lib/cusp/route-id";
 import { media, springDrawer } from "@/lib/tokens";
-import { useCusp } from "./cusp";
+import { openCommandBar } from "./CommandBar";
 import { DataSource } from "./DataSource";
-import { cx } from "./ui";
+import { cx, Segmented } from "./ui";
 import { WalletButton } from "./wallet/WalletButton";
 import styles from "./AppNav.module.css";
 
-type NavLink = { label: string; href: string; hint: string };
+type NavLink = { label: string; href: string; match?: (p: string) => boolean };
+type Mode = "developer" | "provider";
 
-export const appNavGroups: { label: string; links: NavLink[] }[] = [
-  {
-    label: "Buy",
-    links: [
-      { label: "Market", href: "/app", hint: "Open auctions and the curve" },
-      { label: "Models", href: "/app/models", hint: "What you can reserve" },
-      { label: "Resale", href: "/app/resale", hint: "Claims other buyers list" },
-    ],
-  },
-  {
-    label: "Use",
-    links: [
-      { label: "Portfolio", href: "/app/portfolio", hint: "Bids, claims and orders" },
-      { label: "Gateway", href: "/app/gateway", hint: "Keys and requests" },
-    ],
-  },
-  {
-    label: "Check",
-    links: [
-      { label: "Providers", href: "/app/providers", hint: "Records before you pay" },
-      { label: "Network", href: "/app/network", hint: "Money in and out" },
-    ],
-  },
-  {
-    label: "Supply",
-    links: [
-      { label: "Provide", href: "/app/provider", hint: "List blocks, post a bond" },
-      { label: "Developers", href: "/app/developers", hint: "Model fee share" },
-    ],
-  },
+const DEVELOPER: NavLink[] = [
+  { label: "Overview", href: "/app", match: (p) => p === "/app" },
+  { label: "Playground", href: "/app/playground" },
+  { label: "API keys", href: "/app/keys" },
+  { label: "Usage", href: "/app/usage" },
+  { label: "Receipts", href: "/app/receipts" },
+  { label: "Agents", href: "/app/agents" },
 ];
 
-export const appNav = appNavGroups.flatMap((g) => g.links);
+const PROVIDER: NavLink[] = [
+  { label: "Activity", href: "/app/provider", match: (p) => p === "/app/provider" },
+  { label: "Nodes", href: "/app/provider/nodes" },
+  { label: "Earnings", href: "/app/provider/earnings" },
+];
 
-function isActive(pathname: string, href: string) {
-  if (href === "/app") return pathname === "/app" || pathname.startsWith("/app/blocks");
-  return pathname === href || pathname.startsWith(`${href}/`);
+const NETWORK: NavLink[] = [
+  { label: "Models", href: "/app/models", match: (p) => p === "/app/models" || (p.startsWith("/app/models/") && !p.startsWith("/app/models/fund")) },
+  { label: "Leaderboard", href: "/app/leaderboard", match: (p) => p.startsWith("/app/leaderboard") || p.startsWith("/app/providers") },
+  { label: "Network", href: "/app/network" },
+  { label: "Status", href: "/app/status" },
+  { label: "Model fund", href: "/app/models/fund" },
+  { label: "What is new", href: "/app/whats-new" },
+];
+
+const ACCOUNT: NavLink[] = [
+  { label: "Settings", href: "/app/settings" },
+  { label: "Help & docs", href: "/app/help" },
+];
+
+/** Pages that exist in this build; links to the rest are left out until they land. */
+const BUILT = new Set(["/app", "/app/playground", "/app/models", "/app/settings"]);
+
+const groupsFor = (mode: Mode) =>
+  [
+    { label: mode === "developer" ? "Developer" : "Provider", links: mode === "developer" ? DEVELOPER : PROVIDER },
+    { label: "Network", links: NETWORK },
+    { label: "Account", links: ACCOUNT },
+  ].map((g) => ({ ...g, links: g.links.filter((l) => BUILT.has(l.href)) }));
+
+export const allLinks = [...DEVELOPER, ...PROVIDER, ...NETWORK, ...ACCOUNT];
+
+function isActive(pathname: string, l: NavLink) {
+  return l.match ? l.match(pathname) : pathname === l.href || pathname.startsWith(`${l.href}/`);
 }
 
-/** "Market / blk_005c" from the pathname: section label, then any id segment. */
+function modeOf(pathname: string): Mode {
+  return pathname.startsWith("/app/provider") && !pathname.startsWith("/app/providers") ? "provider" : "developer";
+}
+
 function Crumbs({ pathname }: { pathname: string }) {
-  const section = appNav.find((l) => isActive(pathname, l.href));
-  const rest = pathname.replace(/^\/app\/?/, "").split("/").filter(Boolean);
-  const id = rest.length > 1 ? (idFromPathname(pathname) ?? "") : null;
-  // Block and provider pages are one prerendered shell (ShellRoute), so the server only knows the shell's id. The
-  // real id is shown once mounted, which keeps the first client render identical to the HTML.
-  const [mounted, setMounted] = useState(false);
-  useEffect(() => setMounted(true), []);
+  const section = allLinks.find((l) => isActive(pathname, l));
+  const deeper = section && pathname !== section.href ? decodeURIComponent(pathname.slice(section.href.length + 1)) : null;
   return (
     <ol className={styles.crumbs} aria-label="You are here">
       <li>
         <Link href="/app">CUSP</Link>
       </li>
-      {section ? (
-        <li>
-          {id ? <Link href={section.href}>{section.label}</Link> : <span aria-current="page">{section.label}</span>}
-        </li>
-      ) : null}
-      {id ? (
+      {section ? <li>{deeper ? <Link href={section.href}>{section.label}</Link> : <span aria-current="page">{section.label}</span>}</li> : null}
+      {deeper ? (
         <li>
           <span className={styles.crumbId} aria-current="page">
-            {mounted ? id : null}
+            {deeper}
           </span>
         </li>
       ) : null}
@@ -91,39 +90,52 @@ function Crumbs({ pathname }: { pathname: string }) {
   );
 }
 
+function ModeSwitch({ mode }: { mode: Mode }) {
+  const router = useRouter();
+  return (
+    <div className={styles.mode}>
+      <Segmented
+        label="Side"
+        value={mode}
+        onChange={(m) => router.push(m === "provider" ? "/app/provider" : "/app")}
+        options={[
+          { value: "developer", label: "Developer" },
+          { value: "provider", label: "Provider" },
+        ]}
+      />
+    </div>
+  );
+}
+
 function Groups({ pathname, onNavigate, idPrefix }: { pathname: string; onNavigate?: () => void; idPrefix: string }) {
   return (
     <>
-      {appNavGroups.map((g) => (
-        <div key={g.label} className={styles.group}>
-          <p className={styles.groupLabel} id={`${idPrefix}-${g.label}`}>
-            {g.label}
-          </p>
-          <ul aria-labelledby={`${idPrefix}-${g.label}`}>
-            {g.links.map((link) => {
-              const active = isActive(pathname, link.href);
-              return (
-                <li key={link.href}>
-                  <Link
-                    className={cx(styles.link, active && styles.linkActive)}
-                    href={link.href}
-                    aria-current={active ? "page" : undefined}
-                    onClick={onNavigate}
-                  >
-                    <span className={styles.linkLabel}>{link.label}</span>
-                    <span className={styles.linkHint}>{link.hint}</span>
-                  </Link>
-                </li>
-              );
-            })}
-          </ul>
-        </div>
-      ))}
+      {groupsFor(modeOf(pathname)).map((g) =>
+        g.links.length ? (
+          <div key={g.label} className={styles.group}>
+            <p className={styles.groupLabel} id={`${idPrefix}-${g.label}`}>
+              {g.label}
+            </p>
+            <ul aria-labelledby={`${idPrefix}-${g.label}`}>
+              {g.links.map((link) => {
+                const active = isActive(pathname, link);
+                return (
+                  <li key={link.href}>
+                    <Link className={cx(styles.link, active && styles.linkActive)} href={link.href} aria-current={active ? "page" : undefined} onClick={onNavigate}>
+                      <span className={styles.linkLabel}>{link.label}</span>
+                    </Link>
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
+        ) : null,
+      )}
     </>
   );
 }
 
-function Brand(): ReactNode {
+function Brand() {
   return (
     <div className={styles.brand}>
       <Link href="/" className={styles.logo} aria-label="CUSP home">
@@ -135,11 +147,20 @@ function Brand(): ReactNode {
   );
 }
 
+function CommandButton() {
+  return (
+    <button type="button" className={styles.command} onClick={openCommandBar} aria-label="Open the command bar">
+      <span className={styles.commandText}>Ask or jump to…</span>
+      <kbd className={styles.kbd}>⌘K</kbd>
+    </button>
+  );
+}
+
 export function AppNav() {
   const pathname = usePathname() ?? "/app";
   const [open, setOpen] = useState(false);
   const drawerId = useId();
-  const { client } = useCusp();
+  const mode = modeOf(pathname);
 
   useEffect(() => setOpen(false), [pathname]);
   useEffect(() => {
@@ -159,6 +180,7 @@ export function AppNav() {
     <>
       <aside className={styles.sidebar} aria-label="App">
         <Brand />
+        <ModeSwitch mode={mode} />
         <nav className={styles.groups} aria-label="Sections">
           <Groups pathname={pathname} idPrefix="side" />
         </nav>
@@ -177,21 +199,9 @@ export function AppNav() {
           </div>
           <Crumbs pathname={pathname} />
           <div className={styles.right}>
-            {client ? (
-              <span className={styles.network} title={client.mode === "local" ? "In-memory market in this browser" : "Solana programs via the protocol client"}>
-                <span className={cx(styles.networkDot, client.mode === "chain" && styles.networkChain)} />
-                {client.mode === "local" ? "local" : "chain"}
-              </span>
-            ) : null}
+            <CommandButton />
             <WalletButton />
-            <button
-              type="button"
-              className={styles.toggle}
-              aria-expanded={open}
-              aria-controls={drawerId}
-              aria-label={open ? "Close menu" : "Open menu"}
-              onClick={() => setOpen((v) => !v)}
-            >
+            <button type="button" className={styles.toggle} aria-expanded={open} aria-controls={drawerId} aria-label={open ? "Close menu" : "Open menu"} onClick={() => setOpen((v) => !v)}>
               {open ? <CloseIcon /> : <HamburgerIcon />}
             </button>
           </div>
@@ -199,17 +209,9 @@ export function AppNav() {
 
         <AnimatePresence initial={false}>
           {open ? (
-            <motion.nav
-              id={drawerId}
-              key="drawer"
-              aria-label="App"
-              className={styles.drawer}
-              initial={{ height: 0, opacity: 0 }}
-              animate={{ height: "auto", opacity: 1 }}
-              exit={{ height: 0, opacity: 0 }}
-              transition={springDrawer}
-            >
+            <motion.nav id={drawerId} key="drawer" aria-label="App" className={styles.drawer} initial={{ height: 0, opacity: 0 }} animate={{ height: "auto", opacity: 1 }} exit={{ height: 0, opacity: 0 }} transition={springDrawer}>
               <div className={styles.drawerInner}>
+                <ModeSwitch mode={mode} />
                 <Groups pathname={pathname} onNavigate={() => setOpen(false)} idPrefix="drawer" />
                 <Link className={styles.siteLink} href="/" onClick={() => setOpen(false)}>
                   Back to the site <span aria-hidden="true">↗</span>

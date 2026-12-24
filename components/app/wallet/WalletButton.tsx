@@ -1,23 +1,21 @@
 "use client";
 
 /**
- * Sign-in button and sheet. Email comes first: it opens a CUSP account with an
- * embedded Solana key (lib/cusp/account.ts says what this build does with it).
- * A Solana wallet comes second: Wallet Standard wallets the browser has
- * (Phantom, Backpack, Solflare…) and the local test wallet. Signed in, it shows
- * the USDC balance and the account (email, or a short address for wallets) with
- * a menu: copy address, faucet, sign out.
+ * Sign-in button and sheet. Email comes first: it opens a CUSP account with an embedded Solana key
+ * (lib/cusp/account.ts says what this build does with it). A Solana wallet comes second: Wallet Standard wallets
+ * the browser has (Phantom, Backpack, Solflare…) and the local test key. Connecting signs in to the gateway with
+ * one message signature (components/app/api.tsx). Signed in, it shows the account's credits and the account, with
+ * a menu: copy address, keys, usage, sign out.
  */
 import { WalletReadyState, type WalletName } from "@solana/wallet-adapter-base";
 import { useWallet } from "@solana/wallet-adapter-react";
 import { AnimatePresence, motion } from "motion/react";
 import Link from "next/link";
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { FAUCET_AMOUNT } from "@/lib/cusp";
 import { ACCOUNT_BACKEND, accountLabel, isValidEmail } from "@/lib/cusp/account";
-import { addr, usd } from "@/lib/cusp/format";
+import { addr, fromMicro, usdc } from "@/lib/cusp/format";
 import { springDrawer } from "@/lib/tokens";
-import { useAction, useCusp, useCuspQuery, useSigner } from "../cusp";
+import { useApi, useQuery } from "../api";
 import { useToast } from "../Toast";
 import { AnimatedNumber, cx } from "../ui";
 import { AccountAdapter, AccountWalletName } from "./AccountAdapter";
@@ -32,31 +30,21 @@ export function useWalletModal() {
 
 export function WalletButton({ full }: { full?: boolean }) {
   const { wallets, select, connecting, disconnect, wallet } = useWallet();
-  const signer = useSigner();
-  const { client } = useCusp();
+  const { publicKey } = useWallet();
+  const signer = publicKey ? { publicKey: publicKey.toBase58() } : null;
+  const { api, session, signIn, signOut, signingIn } = useApi();
   const toast = useToast();
-  const { run, pending } = useAction();
   const [modal, setModal] = useState(false);
   const [menu, setMenu] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
-  const balance = useCuspQuery((c) => (signer ? c.getUsdcBalance(signer.publicKey) : Promise.resolve(0)), [signer?.publicKey]);
+  const account = useQuery((a) => a.account(session?.token ?? null), [session?.token], { enabled: !!session || api.source === "sample" });
+  const credits = account.data ? fromMicro(account.data.balance.creditsMicro) : undefined;
 
   useEffect(() => {
     const open = () => setModal(true);
     window.addEventListener("cusp:wallet-modal", open);
     return () => window.removeEventListener("cusp:wallet-modal", open);
   }, []);
-
-  // Fund a wallet the first time it connects, where a faucet exists (local mode and the local stack).
-  useEffect(() => {
-    if (!signer || !client) return;
-    client
-      .welcome(signer.publicKey)
-      .then((granted) => {
-        if (granted != null) toast.push({ tone: "info", title: `${FAUCET_AMOUNT.toLocaleString("en-US")} USDC added to your account from the local faucet` });
-      })
-      .catch(() => undefined);
-  }, [signer, client, toast]);
 
   useEffect(() => {
     if (!menu) return;
@@ -114,7 +102,7 @@ export function WalletButton({ full }: { full?: boolean }) {
           </span>
           <span className={styles.connectedText}>
             <span className={styles.balance}>
-              {balance.data === undefined ? "—" : <AnimatedNumber value={balance.data} format={usd} />}
+              {!session && api.source === "live" ? (signingIn ? "Signing in…" : "Not signed in") : credits === undefined ? "—" : <AnimatedNumber value={credits} format={(n) => usdc(n)} />}
             </span>
             <span className={styles.address}>{accountEmail ? accountLabel({ email: accountEmail, address: signer.publicKey }) : addr(signer.publicKey)}</span>
           </span>
@@ -157,27 +145,23 @@ export function WalletButton({ full }: { full?: boolean }) {
             >
               Copy address
             </button>
-            {client?.hasFaucet ? (
-              <button
-                type="button"
-                role="menuitem"
-                className={styles.menuItem}
-                disabled={pending === "faucet"}
-                onClick={() =>
-                  run("faucet", () => client.requestUsdc(signer.publicKey, FAUCET_AMOUNT), `${FAUCET_AMOUNT.toLocaleString("en-US")} USDC added from the local faucet`)
-                }
-              >
-                Get {FAUCET_AMOUNT.toLocaleString("en-US")} USDC (local faucet)
+            {api.source === "live" && !session ? (
+              <button type="button" role="menuitem" className={styles.menuItem} disabled={signingIn} onClick={() => void signIn()}>
+                {signingIn ? "Signing in…" : "Sign in to the gateway"}
               </button>
             ) : null}
-            <Link role="menuitem" className={styles.menuItem} href="/app/portfolio" onClick={() => setMenu(false)}>
-              Portfolio
+            <Link role="menuitem" className={styles.menuItem} href="/app/keys" onClick={() => setMenu(false)}>
+              API keys and credits
+            </Link>
+            <Link role="menuitem" className={styles.menuItem} href="/app/usage" onClick={() => setMenu(false)}>
+              Usage and receipts
             </Link>
             <button
               type="button"
               role="menuitem"
               className={styles.menuItem}
               onClick={() => {
+                signOut();
                 disconnect();
                 setMenu(false);
               }}

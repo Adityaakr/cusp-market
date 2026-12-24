@@ -606,10 +606,9 @@ for (const p of PROVIDERS) {
 const spent = usage.reduce((s, u) => s + Number(u.billed_micro), 0);
 const account: ApiAccount = {
   account: ACCOUNT,
-  balance: { account: ACCOUNT, creditsMicro: "2000000", heldMicro: "0", spentMicro: String(spent), starterGranted: true },
+  balance: { account: ACCOUNT, creditsMicro: String(2_000_000 - spent), heldMicro: "0", spentMicro: String(spent), starterGranted: true, channel: null },
   mode: "credits",
   cluster: "devnet",
-  channel: null,
   limits: { daily_spend_micro: "5000000", rpm: 60 },
 };
 

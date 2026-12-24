@@ -315,3 +315,65 @@
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   }
 }
+
+/* ---------- Developer / Provider switch ---------- */
+.mode {
+  padding: 0 2px;
+}
+
+.mode > div {
+  width: 100%;
+}
+
+.mode button {
+  flex: 1;
+}
+
+/* ---------- command bar button ---------- */
+.command {
+  display: inline-flex;
+  align-items: center;
+  gap: 18px;
+  height: 36px;
+  padding: 0 6px 0 12px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--surface);
+  box-shadow: 0 0 0 1px var(--line-strong);
+  color: var(--ink-3);
+  font-size: var(--fs-app-small);
+  cursor: pointer;
+  transition: box-shadow var(--dur-hover) ease, color var(--dur-hover) ease;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .command:hover {
+    color: var(--ink);
+    box-shadow: 0 0 0 1px rgb(0 0 0 / 0.26);
+  }
+}
+
+.commandText {
+  white-space: nowrap;
+}
+
+.kbd {
+  padding: 2px 6px;
+  border-radius: var(--radius-xs);
+  background: var(--color-main-grey);
+  box-shadow: 0 0 0 1px var(--line);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  line-height: 14px;
+  color: var(--ink-2);
+}
+
+@media (max-width: 809.98px) {
+  .command {
+    gap: 8px;
+  }
+
+  .commandText {
+    display: none;
+  }
+}

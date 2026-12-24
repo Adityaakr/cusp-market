@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
-import { MarketView } from "@/components/app/market/MarketView";
+import { OverviewView } from "@/components/app/overview/OverviewView";
 
-export const metadata: Metadata = { title: { absolute: "Market · CUSP app" } };
+export const metadata: Metadata = { title: { absolute: "CUSP app" } };
 
-export default function MarketPage() {
-  return <MarketView />;
+export default function OverviewPage() {
+  return <OverviewView />;
 }

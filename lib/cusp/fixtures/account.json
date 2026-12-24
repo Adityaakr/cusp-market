@@ -2,14 +2,14 @@
   "account": "HVoL4Emt5eETWSV1u6CEM4AuUgAWkbbUuVZpQUGKnKvX",
   "balance": {
     "account": "HVoL4Emt5eETWSV1u6CEM4AuUgAWkbbUuVZpQUGKnKvX",
-    "creditsMicro": "2000000",
+    "creditsMicro": "1999935",
     "heldMicro": "0",
     "spentMicro": "65",
-    "starterGranted": true
+    "starterGranted": true,
+    "channel": null
   },
   "mode": "credits",
   "cluster": "devnet",
-  "channel": null,
   "limits": {
     "daily_spend_micro": "5000000",
     "rpm": 60

@@ -25,13 +25,13 @@ export function AppShell({ children }: { children: ReactNode }) {
           <footer className={styles.footer}>
             <span className={styles.footBrand}>
               <LogoMark size={16} />
-              <span>CUSP · the forward market for inference on Solana</span>
+              <span>CUSP · the open marketplace for AI inference</span>
             </span>
             <span className={styles.footLinks}>
               <Link href="/">Site</Link>
-              <Link href="/#features">Mechanism</Link>
-              <Link href="/#pricing">Fees</Link>
-              <Link href="/contact-us">Join the pilot</Link>
+              <Link href="/app/models#tiers">What receipts prove</Link>
+              <Link href="/llms.txt">llms.txt</Link>
+              <Link href="/contact-us">Contact</Link>
             </span>
           </footer>
         </div>

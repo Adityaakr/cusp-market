@@ -1,238 +1,140 @@
 "use client";
 
-/**
- * Models catalogue (/app/models, market research S1). The launch catalogue's reference list prices are real,
- * sourced and dated; everything about CUSP supply (providers, auctions, clearing prices) comes from the current
- * data source. In chain mode, models registered on the network but outside the catalogue (the local stack's
- * labeled stub models) get their own table.
- */
+/** The model catalogue, with the cheapest live price per model, and what each verification tier proves. */
 import Link from "next/link";
-import { Badge } from "@/components/ui/Badge";
-import type { Block, ModelUsage } from "@/lib/cusp";
-import { countdown, price, tokens } from "@/lib/cusp/format";
-import { MODELS, isStubModel, modelInfo, type ModelInfo } from "@/lib/cusp/models";
-import { useState } from "react";
-import { useCusp, useCuspQuery, useNow } from "../cusp";
-import { Input, MiniLink, Note, PageHeader, Panel, SectionHead, Segmented, Skeleton, cx, ui } from "../ui";
+import { useMemo, useState } from "react";
+import type { Tier } from "@/lib/cusp/api-types";
+import { contextLen, perM } from "@/lib/cusp/format";
+import { TIERS, sortTiers } from "@/lib/cusp/tiers";
+import { useQuery } from "../api";
+import { Empty, ErrorNote, Input, PageHeader, Panel, Segmented, Skeleton, SourceTag, TierTag, ui } from "../ui";
 import pages from "../pages.module.css";
 import styles from "./Models.module.css";
 
-type Supply = {
-  providers: number;
-  delivering: number;
-  nextAuction: Block | null;
-  lastClear: number | null;
-};
-
-function supplyFor(model: string, blocks: Block[]): Supply {
-  const mine = blocks.filter((b) => b.model === model);
-  const open = mine.filter((b) => b.status === "commit" || b.status === "reveal").sort((a, b) => a.commitEndsAt - b.commitEndsAt);
-  const cleared = mine.filter((b) => b.clearingPrice != null).sort((a, b) => b.revealEndsAt - a.revealEndsAt);
-  return {
-    providers: new Set(mine.map((b) => b.providerId)).size,
-    delivering: mine.filter((b) => b.status === "delivering").length,
-    nextAuction: open[0] ?? null,
-    lastClear: cleared[0]?.clearingPrice ?? null,
-  };
-}
-
-const perM = (n: number | null) => (n == null ? "—" : `$${n < 0.1 ? n.toFixed(3) : n.toFixed(2)}`);
-
-type Sort = "volume" | "output" | "providers" | "soonest";
-const SORTS: { value: Sort; label: string }[] = [
-  { value: "volume", label: "Most used" },
-  { value: "output", label: "Lowest output price" },
-  { value: "providers", label: "Most providers" },
-  { value: "soonest", label: "Auction soonest" },
-];
+type Filter = "all" | "live";
 
 export function ModelsView() {
-  const { client } = useCusp();
-  const now = useNow(5000);
-  const blocks = useCuspQuery((c) => c.listBlocks(), []);
-  const usage = useCuspQuery((c) => c.listModelUsage(), []);
-  const chain = client?.mode === "chain";
-  const extra = (usage.data ?? []).filter((u) => !MODELS.some((m) => m.name === u.model));
-  const [sort, setSort] = useState<Sort>("volume");
-  const [query, setQuery] = useState("");
-  const q = query.trim().toLowerCase();
-  const rows = MODELS.filter((m) => !q || `${m.name} ${m.developer} ${m.licence}`.toLowerCase().includes(q))
-    .map((m) => ({ m, s: supplyFor(m.name, blocks.data ?? []) }))
-    .sort((a, b) => {
-      if (sort === "output") return (a.m.reference?.output ?? Infinity) - (b.m.reference?.output ?? Infinity);
-      if (sort === "providers") return b.s.providers - a.s.providers;
-      if (sort === "soonest") return (a.s.nextAuction?.commitEndsAt ?? Infinity) - (b.s.nextAuction?.commitEndsAt ?? Infinity);
-      return 0;
-    });
+  const models = useQuery((a) => a.models(), []);
+  const [q, setQ] = useState("");
+  const [filter, setFilter] = useState<Filter>("all");
+  const rows = useMemo(() => {
+    const needle = q.trim().toLowerCase();
+    return (models.data ?? []).filter((m) => (filter === "all" || m.cusp.endpoints > 0) && (!needle || `${m.id} ${m.name} ${m.owned_by}`.toLowerCase().includes(needle)));
+  }, [models.data, q, filter]);
 
   return (
     <>
       <PageHeader
-        eyebrow="models"
-        title="Reserve the models that carry the volume"
-        description="The launch catalogue: the open-weight models that carried the most tokens in December 2026, plus one the big clouds dropped. Reference prices are other providers' public list prices, sourced and dated; CUSP supply comes from bonded providers on this network."
+        eyebrow="network"
+        title="Models"
+        tag={<SourceTag source={models.source} />}
+        description="Open-weight models with every build pinned to a Hugging Face commit. Prices are the lowest live offer, including CUSP's fee and the model developer's share."
       />
 
-      <SectionHead
-        title="Launch catalogue"
-        aside="Reference prices are public list prices elsewhere, per 1M tokens. Not a CUSP quote."
-        actions={<Segmented label="Sort models" value={sort} onChange={setSort} options={SORTS} />}
-      />
-      <div className={styles.filter}>
-        <Input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Filter by model, maker or licence" aria-label="Filter models" type="search" />
-      </div>
-      <Panel flush>
-        {!blocks.data ? (
-          <div style={{ padding: 24 }}>
-            <Skeleton h={280} />
-          </div>
-        ) : rows.length === 0 ? (
-          <p className={styles.none}>No model matches &ldquo;{query}&rdquo;.</p>
-        ) : (
-          <div className={ui.tableWrap}>
-            <table className={ui.table}>
-              <thead>
-                <tr>
-                  <th>Model</th>
-                  <th className={cx(ui.num, styles.wide)}>Input</th>
-                  <th className={cx(ui.num, styles.wide)}>Cached</th>
-                  <th className={ui.num}>Output</th>
-                  <th className={cx(ui.num, styles.wide)}>Providers</th>
-                  <th className={cx(ui.num, styles.wide)}>Last clearing</th>
-                  <th>Next auction</th>
-                </tr>
-              </thead>
-              <tbody>
-                {rows.map(({ m, s: sup }) => (
-                  <CatalogRow key={m.name} m={m} s={sup} now={now} />
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </Panel>
-
-      {chain && extra.length > 0 ? (
-        <div className={pages.section}>
-          <div>
-            <Panel title="Also registered on this network" subtitle="Models in the on-chain registry that are not in the launch catalogue." flush>
-              <div className={ui.tableWrap}>
-                <table className={ui.table}>
-                  <thead>
-                    <tr>
-                      <th>Model</th>
-                      <th className={ui.num}>Bonded providers</th>
-                      <th className={ui.num}>Tokens delivered</th>
-                      <th>Next auction</th>
+      <section className={pages.section}>
+        <Panel
+          flush
+          title={`${rows.length} model${rows.length === 1 ? "" : "s"}`}
+          actions={
+            <div className={styles.toolbar}>
+              <Input placeholder="Search models" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search models" />
+              <Segmented
+                label="Show"
+                value={filter}
+                onChange={setFilter}
+                options={[
+                  { value: "all", label: "All" },
+                  { value: "live", label: "Serving now" },
+                ]}
+              />
+            </div>
+          }
+        >
+          {models.error ? (
+            <div style={{ padding: 16 }}>
+              <ErrorNote error={models.error} onRetry={models.reload} />
+            </div>
+          ) : models.loading && !models.data ? (
+            <div style={{ padding: 16, display: "grid", gap: 10 }}>
+              {[0, 1, 2, 3].map((i) => (
+                <Skeleton key={i} h={18} />
+              ))}
+            </div>
+          ) : rows.length === 0 ? (
+            <div style={{ padding: 16 }}>
+              <Empty title={q ? "No model matches" : "No model is serving right now"}>{q ? "Try a family name such as qwen or gpt-oss." : "Every model in the catalogue is listed under All; none has a connected provider at the moment."}</Empty>
+            </div>
+          ) : (
+            <div className={ui.tableWrap}>
+              <table className={ui.table}>
+                <thead>
+                  <tr>
+                    <th>Model</th>
+                    <th>Licence</th>
+                    <th className={ui.num}>Context</th>
+                    <th className={ui.num}>Input / 1M</th>
+                    <th className={ui.num}>Output / 1M</th>
+                    <th className={ui.num}>Endpoints</th>
+                    <th>Tiers</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {rows.map((m) => (
+                    <tr key={m.id}>
+                      <td>
+                        <Link className={ui.rowLink} href={`/app/models/${m.id}`}>
+                          <span className={ui.cellStack}>
+                            <span>{m.name}</span>
+                            <span className={ui.cellSub}>{m.id}</span>
+                          </span>
+                        </Link>
+                      </td>
+                      <td className={ui.muted}>{m.cusp.licence}</td>
+                      <td className={ui.num}>{contextLen(m.context_length)}</td>
+                      <td className={ui.num}>{perM(m.cusp.pricing.prompt)}</td>
+                      <td className={ui.num}>{perM(m.cusp.pricing.completion)}</td>
+                      <td className={ui.num}>{m.cusp.endpoints || <span className={ui.muted}>none live</span>}</td>
+                      <td>
+                        <span className={styles.tiers}>
+                          {sortTiers(m.cusp.tiers).map((t) => (
+                            <TierTag key={t} tier={t} />
+                          ))}
+                        </span>
+                      </td>
                     </tr>
-                  </thead>
-                  <tbody>
-                    {extra.map((u) => (
-                      <ExtraRow key={u.model} u={u} s={supplyFor(u.model, blocks.data ?? [])} now={now} />
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </Panel>
-          </div>
-        </div>
-      ) : null}
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </Panel>
+      </section>
 
-      <div className={pages.section}>
-        <Note>
-          Prices: Together AI&apos;s and DeepInfra&apos;s public pricing pages, read on 2026-12-12. Usage ranks: OpenRouter&apos;s public rankings, week to 2026-12-10. Model names and
-          licences: the Hugging Face API. Nemotron 3 Ultra had no paid list price on the providers checked.
-        </Note>
-      </div>
+      <TiersExplainer />
     </>
   );
 }
 
-function CatalogRow({ m, s, now }: { m: ModelInfo; s: Supply; now: number }) {
-  const ref = m.reference;
+/** docs/spec.md section 6, one card per tier, each with what it does not prove. */
+export function TiersExplainer() {
   return (
-    <tr>
-      <td>
-        <div className={ui.cellStack}>
-          <span className={ui.strong}>
-            <span className={pages.dot} style={{ background: m.color, marginRight: 8 }} />
-            {m.name}{" "}
-            {m.status === "retired-elsewhere" ? (
-              <Badge variant="tag" tone="yellow" mono>
-                retired elsewhere
-              </Badge>
-            ) : null}
-          </span>
-          <span className={ui.cellSub}>
-            {m.developer} · <span className={ui.mono}>{m.licence}</span>
-            {ref ? (
-              <span className={styles.wide}>
-                {" "}
-                · {ref.source}
-                {ref.precision ? `, ${ref.precision}` : ""}
-              </span>
-            ) : null}
-          </span>
-          <span className={cx(ui.cellSub, styles.note)}>{m.note}</span>
+    <section className={pages.section} id="tiers">
+      <Panel title="What each tier proves" subtitle="Every answer is signed. Some are checked further. No tier is a promise beyond its own line.">
+        <div className={styles.tierGrid}>
+          {TIERS.map((t) => (
+            <article key={t.tier} id={`tier-${t.tier}`} className={styles.tierCard}>
+              <div className={styles.tierHead}>
+                <TierTag tier={t.tier as Tier} link={false} />
+                <span className={styles.tierApplies}>{t.appliesTo}</span>
+              </div>
+              <p className={styles.tierProves}>{t.proves}</p>
+              <p className={styles.tierNot}>
+                <span>Does not prove:</span> {t.doesNotProve}
+              </p>
+            </article>
+          ))}
         </div>
-      </td>
-      {ref ? (
-        <>
-          <td className={cx(ui.num, styles.wide)}>{perM(ref.input)}</td>
-          <td className={cx(ui.num, ui.muted, styles.wide)}>{perM(ref.cachedInput)}</td>
-          <td className={ui.num}>{perM(ref.output)}</td>
-        </>
-      ) : (
-        <>
-          <td className={cx(ui.num, ui.muted, styles.wide)}>—</td>
-          <td className={cx(ui.num, ui.muted, styles.wide)}>—</td>
-          <td className={cx(ui.num, ui.muted)}>none listed</td>
-        </>
-      )}
-      <td className={cx(ui.num, styles.wide)}>{s.providers ? s.providers : <span className={ui.muted}>none yet</span>}</td>
-      <td className={cx(ui.num, styles.wide)}>{s.lastClear != null ? price(s.lastClear) : <span className={ui.muted}>—</span>}</td>
-      <td>
-        <NextAuction s={s} now={now} />
-      </td>
-    </tr>
+      </Panel>
+    </section>
   );
-}
-
-function ExtraRow({ u, s, now }: { u: ModelUsage; s: Supply; now: number }) {
-  return (
-    <tr>
-      <td>
-        <span className={ui.strong}>
-          <span className={pages.dot} style={{ background: modelInfo(u.model).color, marginRight: 8 }} />
-          {u.model}
-        </span>{" "}
-        {isStubModel(u.model) ? (
-          <Badge variant="tag" tone="neutral" mono>
-            stub model
-          </Badge>
-        ) : null}
-      </td>
-      <td className={ui.num}>{s.providers}</td>
-      <td className={ui.num}>{tokens(u.tokensRedeemed)}</td>
-      <td>
-        <NextAuction s={s} now={now} />
-      </td>
-    </tr>
-  );
-}
-
-function NextAuction({ s, now }: { s: Supply; now: number }) {
-  if (s.nextAuction) {
-    const b = s.nextAuction;
-    return (
-      <div className={styles.next}>
-        <MiniLink solid={b.status === "commit"} href={`/app/blocks/${b.id}`}>
-          {b.status === "commit" ? "Bid" : "Reveal"} →
-        </MiniLink>
-        <span className={cx(ui.cellSub, styles.nextSub)}>{b.status === "commit" ? `closes in ${countdown(b.commitEndsAt, now)}` : `${countdown(b.revealEndsAt, now)} left`}</span>
-      </div>
-    );
-  }
-  if (s.delivering) return <span className={cx(ui.muted, styles.nextIdle)}>{s.delivering} block{s.delivering === 1 ? "" : "s"} delivering</span>;
-  return <span className={cx(ui.muted, styles.nextIdle)}>no block listed</span>;
 }

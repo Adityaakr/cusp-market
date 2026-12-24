@@ -1,59 +1,72 @@
-/** Display formatting for CUSP amounts. */
-import { MILLION } from "./math";
+/** Display formatting for the app. Money arrives as micro-USDC (strings or numbers) or as USDC decimal strings. */
 
-const usd2 = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", minimumFractionDigits: 2, maximumFractionDigits: 2 });
-const usd4 = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", minimumFractionDigits: 2, maximumFractionDigits: 4 });
 const int = new Intl.NumberFormat("en-US", { maximumFractionDigits: 0 });
 const dec1 = new Intl.NumberFormat("en-US", { maximumFractionDigits: 1 });
 const dec2 = new Intl.NumberFormat("en-US", { maximumFractionDigits: 2 });
 
-/** "$1,234.56". Amounts under a cent show up to 4 decimals. */
-export function usd(x: number): string {
-  return Math.abs(x) > 0 && Math.abs(x) < 0.01 ? usd4.format(x) : usd2.format(x);
+/** Micro-USDC to USDC, as a number. */
+export function fromMicro(v: string | number | bigint | null | undefined): number {
+  if (v == null || v === "") return 0;
+  return Number(v) / 1e6;
 }
 
-/** Compact dollars: "$1.2K", "$3.4M". */
-export function usdCompact(x: number): string {
-  if (Math.abs(x) >= 1e6) return `$${dec2.format(x / 1e6)}M`;
-  if (Math.abs(x) >= 1e4) return `$${dec1.format(x / 1e3)}K`;
-  return usd(x);
+/** "1.2345 USDC". Small amounts keep up to 6 decimals, large ones 2. */
+export function usdc(x: number, opts: { unit?: boolean } = {}): string {
+  const abs = Math.abs(x);
+  const digits = abs === 0 ? 2 : abs < 0.01 ? 6 : abs < 1 ? 4 : 2;
+  const s = x.toLocaleString("en-US", { minimumFractionDigits: Math.min(2, digits), maximumFractionDigits: digits });
+  return opts.unit === false ? s : `${s} USDC`;
 }
 
-/** Price per 1M tokens: "$0.30". */
-export function price(p: number | null | undefined): string {
-  if (p == null) return "—";
-  return usd4.format(p);
+/** Micro-USDC straight to "0.0031 USDC". */
+export function microUsdc(v: string | number | bigint | null | undefined, opts: { unit?: boolean } = {}): string {
+  return usdc(fromMicro(v), opts);
 }
 
-/** Token quantity in millions: "1,000M", "0.42M", "12,345 tok". */
-export function tokens(t: number): string {
-  if (t === 0) return "0";
-  if (Math.abs(t) < 10_000) return `${int.format(t)} tok`;
-  const m = t / MILLION;
-  if (Math.abs(m) >= 100) return `${int.format(m)}M`;
-  if (Math.abs(m) >= 1) return `${dec2.format(m)}M`;
-  return `${dec2.format(m * 1000)}K`;
+/** A per-1M-token price as "$0.18", keeping precision for sub-cent prices. */
+export function perM(p: string | number | null | undefined): string {
+  if (p == null || p === "") return "—";
+  const n = Number(p);
+  if (!Number.isFinite(n)) return "—";
+  if (n === 0) return "$0";
+  return `$${n < 0.01 ? n.toPrecision(2) : n < 1 ? n.toFixed(n < 0.1 ? 4 : 3).replace(/0+$/, "").replace(/\.$/, "") : n.toFixed(2)}`;
 }
 
-export function num(n: number): string {
-  return int.format(n);
+/** Token counts: "940", "12.4K", "3.1M", "1.2B". */
+export function tokens(t: number | null | undefined): string {
+  if (t == null) return "—";
+  const a = Math.abs(t);
+  if (a < 10_000) return int.format(t);
+  if (a < 1e6) return `${dec1.format(t / 1e3)}K`;
+  if (a < 1e9) return `${dec2.format(t / 1e6)}M`;
+  return `${dec2.format(t / 1e9)}B`;
 }
 
-export function pct(x: number, digits = 1): string {
-  return `${(x * 100).toFixed(digits)}%`;
+export function num(n: number | null | undefined): string {
+  return n == null ? "—" : int.format(n);
 }
 
-/** "2026-12" -> "Dec 2026" */
-export function month(ym: string): string {
-  const [y, m] = ym.split("-").map(Number);
-  return new Date(Date.UTC(y, m - 1, 1)).toLocaleDateString("en-US", { month: "short", year: "numeric", timeZone: "UTC" });
+export function pct(x: number | null | undefined, digits = 1): string {
+  return x == null ? "—" : `${(x * 100).toFixed(digits)}%`;
 }
 
-/** "Dec 26" short form for chart axes. */
-export function monthShort(ym: string): string {
-  const [y, m] = ym.split("-").map(Number);
-  const label = new Date(Date.UTC(y, m - 1, 1)).toLocaleDateString("en-US", { month: "short", timeZone: "UTC" });
-  return `${label} ’${String(y).slice(2)}`;
+/** Score in basis points as "95.7". */
+export function score(bps: number | null | undefined): string {
+  return bps == null ? "—" : (bps / 100).toFixed(1);
+}
+
+export function ms(v: number | null | undefined): string {
+  if (v == null) return "—";
+  return v >= 10_000 ? `${dec1.format(v / 1000)} s` : `${int.format(v)} ms`;
+}
+
+export function tps(v: number | null | undefined): string {
+  return v == null ? "—" : `${int.format(v)} tok/s`;
+}
+
+export function contextLen(n: number | null | undefined): string {
+  if (n == null) return "—";
+  return n >= 1024 ? `${int.format(Math.round(n / 1024))}K` : int.format(n);
 }
 
 /** Shorten an address: "7xKX…9fQa". */
@@ -62,25 +75,29 @@ export function addr(a: string | null | undefined, n = 4): string {
   return a.length <= n * 2 + 1 ? a : `${a.slice(0, n)}…${a.slice(-n)}`;
 }
 
-/** "in 2m 05s", "4m ago". */
+/** "4m ago", "in 2h 05m". */
 export function relTime(at: number, now: number): string {
   const d = Math.round((at - now) / 1000);
   const abs = Math.abs(d);
   let s: string;
-  if (abs < 60) s = `${abs}s`;
-  else if (abs < 3600) s = `${Math.floor(abs / 60)}m ${String(abs % 60).padStart(2, "0")}s`;
-  else if (abs < 86400) s = `${Math.floor(abs / 3600)}h ${Math.floor((abs % 3600) / 60)}m`;
-  else s = `${Math.floor(abs / 86400)}d ${Math.floor((abs % 86400) / 3600)}h`;
+  if (abs < 45) return d >= 0 ? "in a moment" : "just now";
+  if (abs < 3600) s = `${Math.round(abs / 60)}m`;
+  else if (abs < 86400) s = `${Math.floor(abs / 3600)}h ${String(Math.floor((abs % 3600) / 60)).padStart(2, "0")}m`;
+  else s = `${Math.floor(abs / 86400)}d`;
   return d >= 0 ? `in ${s}` : `${s} ago`;
-}
-
-/** "mm:ss" countdown, or "0:00". */
-export function countdown(until: number, now: number): string {
-  const s = Math.max(0, Math.round((until - now) / 1000));
-  if (s >= 3600) return `${Math.floor(s / 3600)}h ${String(Math.floor((s % 3600) / 60)).padStart(2, "0")}m`;
-  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 }
 
 export function dateTime(at: number): string {
   return new Date(at).toLocaleString("en-US", { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
+}
+
+/** "Dec 23" for a YYYY-MM-DD day. */
+export function day(d: string): string {
+  return new Date(`${d}T00:00:00Z`).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
+}
+
+/** Hex shortened for display: "1b5a35…c95e". */
+export function hexShort(h: string | null | undefined, n = 6): string {
+  if (!h) return "—";
+  return h.length <= n * 2 + 1 ? h : `${h.slice(0, n)}…${h.slice(-4)}`;
 }

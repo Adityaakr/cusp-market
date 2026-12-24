@@ -10,7 +10,8 @@ import Link from "next/link";
 import { useEffect, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes } from "react";
 import { Badge, type BadgeTone } from "@/components/ui/Badge";
 import { Eyebrow } from "@/components/ui/Eyebrow";
-import type { BidStatus, BlockStatus } from "@/lib/cusp";
+import type { Source } from "@/lib/cusp/api";
+import { tierHref, tierInfo } from "@/lib/cusp/tiers";
 import styles from "./ui.module.css";
 
 export { styles as ui };
@@ -163,38 +164,96 @@ export function Skeleton({ w = "100%", h = 12, className }: { w?: number | strin
   return <span className={cx(styles.skeleton, className)} style={{ width: w, height: h }} aria-hidden="true" />;
 }
 
-const BLOCK_STATUS: Record<BlockStatus, { label: string; tone: BadgeTone }> = {
-  commit: { label: "sealed bids", tone: "violet" },
-  reveal: { label: "reveal", tone: "yellow" },
-  delivering: { label: "delivering", tone: "blue" },
-  settled: { label: "settled", tone: "neutral" },
-  unsold: { label: "unsold", tone: "red" },
-};
+/** A verification tier, linked to what it proves and what it does not (docs/spec.md section 6). */
+export function TierTag({ tier, link = true }: { tier: string | null | undefined; link?: boolean }) {
+  if (!tier) return <span className={styles.muted}>—</span>;
+  const t = tierInfo(tier);
+  const tone: BadgeTone = t.tier === "re-executed" ? "green" : t.tier === "audited" ? "blue" : t.tier === "metered" ? "violet" : t.tier === "upstream-attested" ? "yellow" : "neutral";
+  const badge = (
+    <Badge variant="tag" tone={tone} mono>
+      {t.label}
+    </Badge>
+  );
+  return link ? (
+    <Link href={tierHref(t.tier)} className={styles.tierLink} title={`Proves: ${t.proves} Does not prove: ${t.doesNotProve}`}>
+      {badge}
+    </Link>
+  ) : (
+    badge
+  );
+}
 
-export function BlockStatusTag({ status, upcoming }: { status: BlockStatus; upcoming?: boolean }) {
-  const s = BLOCK_STATUS[status];
-  return (
-    <Badge variant="tag" tone={upcoming ? "green" : s.tone} mono icon={<span className={styles.tagDot} />}>
-      {upcoming ? "cleared · window opens" : s.label}
+/** "live" or "sample" for a block of data, so sample figures are never read as the network's. */
+export function SourceTag({ source }: { source: Source | undefined }) {
+  if (!source) return null;
+  return source === "live" ? (
+    <Badge variant="tag" tone="green" mono icon={<span className={styles.tagDot} />}>
+      live
+    </Badge>
+  ) : (
+    <Badge variant="tag" tone="yellow" mono>
+      sample data
     </Badge>
   );
 }
 
-const BID_STATUS: Record<BidStatus, { label: string; tone: BadgeTone }> = {
-  committed: { label: "sealed", tone: "violet" },
-  revealed: { label: "revealed", tone: "yellow" },
-  won: { label: "won", tone: "green" },
-  partial: { label: "partly filled", tone: "green" },
-  lost: { label: "not filled", tone: "neutral" },
-  expired: { label: "not revealed", tone: "red" },
-};
+const STATUS_TONE: Record<string, BadgeTone> = { active: "green", probation: "yellow", registered: "blue", suspended: "red", unregistered: "neutral", exiting: "neutral", ok: "green", error: "red", operational: "green", degraded: "yellow", down: "red" };
 
-export function BidStatusTag({ status }: { status: BidStatus }) {
-  const s = BID_STATUS[status];
+export function StatusTag({ status, label }: { status: string; label?: string }) {
   return (
-    <Badge variant="tag" tone={s.tone} mono>
-      {s.label}
+    <Badge variant="tag" tone={STATUS_TONE[status] ?? "neutral"} mono icon={<span className={styles.tagDot} />}>
+      {label ?? status}
     </Badge>
+  );
+}
+
+/** A code sample with a copy button. */
+export function CodeBlock({ code, label, onCopy }: { code: string; label?: string; onCopy?: (code: string) => void }) {
+  return (
+    <div className={styles.codeBlock}>
+      {label || onCopy ? (
+        <div className={styles.codeHead}>
+          <span className={styles.codeLabel}>{label}</span>
+          {onCopy ? (
+            <button type="button" className={styles.codeCopy} onClick={() => onCopy(code)}>
+              Copy
+            </button>
+          ) : null}
+        </div>
+      ) : null}
+      <pre className={styles.code}>
+        <code>{code}</code>
+      </pre>
+    </div>
+  );
+}
+
+/** Pass / fail / not run rows, for receipt checks and admission results. */
+export function CheckList({ rows }: { rows: { key: string; label: ReactNode; ok: boolean | null; detail?: ReactNode }[] }) {
+  return (
+    <ul className={styles.checks}>
+      {rows.map((r) => (
+        <li key={r.key} className={styles.check}>
+          <span className={cx(styles.checkMark, r.ok === true && styles.checkOk, r.ok === false && styles.checkBad)} aria-label={r.ok === true ? "passed" : r.ok === false ? "failed" : "not run"}>
+            {r.ok === true ? "✓" : r.ok === false ? "✕" : "·"}
+          </span>
+          <span className={styles.checkText}>
+            <span className={styles.checkLabel}>{r.label}</span>
+            {r.detail ? <span className={styles.checkDetail}>{r.detail}</span> : null}
+          </span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** An error box with a retry, for any query that failed. */
+export function ErrorNote({ error, onRetry }: { error: Error; onRetry?: () => void }) {
+  return (
+    <div className={styles.errorBox} role="alert">
+      <span>{error.message}</span>
+      {onRetry ? <MiniButton onClick={onRetry}>Retry</MiniButton> : null}
+    </div>
   );
 }
 

@@ -3,6 +3,6 @@ import { ModelsView } from "@/components/app/models/ModelsView";
 
 export const metadata: Metadata = { title: "Models" };
 
-export default function Page() {
+export default function ModelsPage() {
   return <ModelsView />;
 }

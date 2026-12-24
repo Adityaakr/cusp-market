@@ -1,72 +1,38 @@
 "use client";
 
 /**
- * Where the app's data comes from, and the local demo's clock controls.
- * "sidebar": a compact card at the foot of the desktop sidebar.
- * "strip": a one-line bar above the content below desktop.
+ * Where the app's data comes from: the live gateway (and its host), or sample data. "sidebar": a compact card at the
+ * foot of the desktop sidebar. "strip": a one-line bar above the content below desktop.
  */
-import { useCusp, useLocalClient, useNow } from "./cusp";
-import { useToast } from "./Toast";
+import Link from "next/link";
+import { useApi } from "./api";
 import { cx } from "./ui";
 import styles from "./DataSource.module.css";
 
 export function DataSource({ variant }: { variant: "sidebar" | "strip" }) {
-  const local = useLocalClient();
-  const { client } = useCusp();
-  const toast = useToast();
-  const now = useNow(1000);
-  if (!client) return <div className={cx(styles.root, styles[variant], styles.placeholder)} aria-hidden="true" />;
-
-  if (!local) {
-    return (
-      <div className={cx(styles.root, styles[variant])}>
-        <p className={styles.head}>
-          <span className={cx(styles.dot, styles.dotChain)} aria-hidden="true" />
-          <b>Chain mode</b>
-        </p>
-        <p className={styles.text}>Reading the CUSP programs at {client.network.replace("Chain · ", "")}.</p>
-      </div>
-    );
-  }
-
-  const offset = local.dev.offset();
-  const days = offset / 86_400_000;
-  const clock = offset > 0 ? `+${days >= 1 ? `${days.toFixed(1)}d` : `${Math.round(offset / 60000)}m`} · ${new Date(now).toLocaleDateString("en-US", { month: "short", day: "numeric" })}` : null;
-
+  const { api, ready } = useApi();
+  if (!ready) return <div className={cx(styles.root, styles[variant], styles.placeholder)} aria-hidden="true" />;
+  const live = api.source === "live";
+  const host = api.baseUrl ? new URL(api.baseUrl).host : null;
   return (
     <div className={cx(styles.root, styles[variant])}>
       <p className={styles.head}>
-        <span className={styles.dot} aria-hidden="true" />
-        <b>Local mode</b>
-        {clock ? <span className={styles.clock}>clock {clock}</span> : null}
+        <span className={cx(styles.dot, live && styles.dotChain)} aria-hidden="true" />
+        <b>{live ? "Live gateway" : "Sample data"}</b>
       </p>
-      <p className={styles.text}>An in-memory demo market in this browser: providers, bids and prices are generated, nothing is onchain.</p>
+      <p className={styles.text}>
+        {live ? (
+          <>
+            Reading <span className="t-mono">{host}</span>. Pages the gateway does not serve yet say so and show sample data.
+          </>
+        ) : (
+          <>Every figure here is sample data shaped like the gateway&apos;s answers. Connect a gateway to see the live network.</>
+        )}
+      </p>
       <div className={styles.actions}>
-        <button
-          type="button"
-          className={styles.button}
-          onClick={() => {
-            local.dev.advance(60 * 60_000);
-            toast.push({ tone: "info", title: "Market clock moved forward one hour" });
-          }}
-        >
-          +1 hour
-        </button>
-        <button
-          type="button"
-          className={styles.button}
-          onClick={() => {
-            if (window.confirm("Reset the local market? Your local balances, bids and claims will be cleared.")) {
-              local.dev.reset();
-              Object.keys(window.localStorage)
-                .filter((k) => k.startsWith("cusp.secret."))
-                .forEach((k) => window.localStorage.removeItem(k));
-              toast.push({ tone: "info", title: "Local market reset" });
-            }
-          }}
-        >
-          Reset demo
-        </button>
+        <Link className={styles.button} href="/app/settings">
+          {live ? "Change" : "Connect a gateway"}
+        </Link>
       </div>
     </div>
   );

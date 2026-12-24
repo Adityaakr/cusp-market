@@ -231,23 +231,27 @@ export interface ApiStatus {
   settler_lag_s?: number | null;
 }
 
+/** Leg-1 channel state (docs/spec.md section 7), as api/src/payments serves it. */
+export interface ChannelState {
+  address: string;
+  kind: "operator" | "session";
+  status: "open" | "closing" | "closed";
+  depositMicro: string;
+  spentMicro: string;
+  settledMicro: string;
+  /** The highest signed cumulative voucher. */
+  voucherMicro: string;
+  availableMicro: string;
+}
+
 export interface ApiBalance {
   account: string;
+  /** Starter and granted credits still available (after spend and live holds). */
   creditsMicro: string;
   heldMicro: string;
   spentMicro: string;
   starterGranted: boolean;
-}
-
-/** Not served yet: leg-1 channel state (docs/spec.md section 7). */
-export interface ChannelState {
-  address: string;
-  mode: "operator" | "session";
-  depositMicro: string;
-  cumulativeMicro: string;
-  settledMicro: string;
-  status: "open" | "closing" | "closed";
-  opened_at: number;
+  channel?: ChannelState | null;
 }
 
 /** `GET /v1/account`. */
@@ -256,7 +260,7 @@ export interface ApiAccount {
   balance: ApiBalance;
   mode: "credits" | "operator" | "session" | string;
   cluster: string;
-  channel?: ChannelState | null;
+  /** Not served yet: per-account limits. */
   limits?: { daily_spend_micro: string; rpm: number } | null;
 }
 

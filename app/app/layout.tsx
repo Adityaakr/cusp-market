@@ -4,8 +4,8 @@ import { AppShell } from "@/components/app/AppShell";
 import { satoshi } from "./fonts";
 
 export const metadata: Metadata = {
-  title: { default: "CUSP app: market", template: "%s · CUSP app" },
-  description: "Reserve inference capacity from bonded providers, redeem it through the gateway, and check every provider's record before you pay.",
+  title: { default: "CUSP app", template: "%s · CUSP app" },
+  description: "Call open models through one OpenAI-compatible API, check every answer's signed receipt in your browser, and run a node to serve them.",
 };
 
 /**

@@ -9,13 +9,14 @@ const nextConfig: NextConfig = {
       fs: { browser: "./lib/shims/empty.js" },
     },
   },
-  // Block and provider pages are one prerendered shell each (components/app/ShellRoute.tsx): every id is served
+  // Pages keyed by an id from the URL are one prerendered shell each (lib/cusp/route-id.ts): every id is served
   // the static `_` page, so no request renders on the server. beforeFiles runs ahead of the dynamic routes.
   async rewrites() {
     return {
       beforeFiles: [
-        { source: "/app/blocks/:id((?!_$)[^/]+)", destination: "/app/blocks/_" },
+        { source: "/app/models/:author((?!_$)[^/]+)/:slug([^/]+)", destination: "/app/models/_/_" },
         { source: "/app/providers/:id((?!_$)[^/]+)", destination: "/app/providers/_" },
+        { source: "/app/receipts/:id((?!_$)[^/]+)", destination: "/app/receipts/_" },
       ],
       afterFiles: [],
       fallback: [],
