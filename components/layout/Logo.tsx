@@ -1,49 +1,34 @@
 /**
- * CUSP logo: four-leaf mark + "CUSP" wordmark in Satoshi 700.
- * Mark paths copied (read-only) from the CUSP Framer project's navigation logo.
+ * CUSP logo: the owner's sharp "C" mark (traced from the supplied artwork; files in public/brand) beside the
+ * "CUSP" wordmark in Satoshi 700. The mark is dark green on light surfaces and white on dark or brand surfaces.
  */
-import { useId } from "react";
 
-export function LogoMark({ size = 27, className }: { size?: number; className?: string }) {
-  const id = useId().replace(/:/g, "");
-  const leaves = [
-    {
-      d: "M 9.454 0 L 3.214 6.357 C 3.928 7.371 6.778 8.149 8.865 8.559 C 9.715 8.732 10.586 8.775 11.449 8.688 C 17.454 8.045 20.051 4.778 20.609 3.12 C 14.368 6.449 10.572 2.426 9.455 0 Z",
-      g: { x1: 0, y1: 0.506, x2: 1, y2: 0.494 },
-    },
-    {
-      d: "M 17.581 26.733 L 23.823 20.376 C 23.108 19.36 20.258 18.584 18.172 18.172 C 17.322 18 16.451 17.957 15.588 18.044 C 9.584 18.688 6.987 21.955 6.429 23.612 C 12.669 20.284 16.464 24.307 17.581 26.733 Z",
-      g: { x1: 1, y1: 0.489, x2: 0, y2: 0.511 },
-    },
-    {
-      d: "M 0 17.609 L 6.411 23.793 C 7.42 23.071 8.172 20.214 8.564 18.123 C 8.729 17.272 8.765 16.401 8.671 15.539 C 7.974 9.54 4.684 6.972 3.021 6.429 C 6.405 12.64 2.417 16.47 0 17.609 Z",
-      g: { x1: 0.48, y1: 1, x2: 0.52, y2: 0 },
-    },
-    {
-      d: "M 26.722 9.399 L 20.312 3.214 C 19.302 3.937 18.55 6.794 18.158 8.884 C 17.993 9.735 17.957 10.607 18.051 11.469 C 18.748 17.468 22.038 20.035 23.701 20.579 C 20.317 14.368 24.305 10.538 26.722 9.399 Z",
-      g: { x1: 0.48, y1: 0, x2: 0.52, y2: 1 },
-    },
-  ];
+/** Brand green of the C mark and the app icon square. */
+export const brandGreen = "#002816";
+
+const MARK_PATH =
+  "M0.2 127.5L2.1 121.5L3.7 118.5L5.0 114.5L6.7 111.5L10.1 103.5L11.9 100.5L13.5 96.5L22.2 80.5L35.2 60.5L43.7 49.5L52.5 39.6L58.7 33.5L70.5 23.3L82.5 15.3L92.5 10.2L102.5 6.1L112.5 3.1L119.5 2.0L122.5 1.1L127.5 0.8L129.5 0.3L209.5 0.3L210.0 1.5L209.6 2.5L205.2 10.5L195.0 31.5L194.0 32.5L193.9 33.5L191.1 38.5L189.8 41.5L180.5 59.2L179.5 59.4L132.5 59.4L129.5 59.9L119.5 60.1L99.5 63.2L88.5 66.2L74.5 71.0L61.5 77.0L50.5 83.2L41.5 89.3L33.5 95.6L32.5 96.1L21.7 105.5L7.5 119.7L2.1 125.5L0.8 127.5L1.0 128.5L7.4 135.5L21.5 149.6L28.5 155.8L38.5 163.8L45.5 168.9L60.5 178.0L70.5 182.8L77.5 185.7L86.5 188.9L96.5 191.7L112.5 194.9L121.5 195.3L122.5 195.8L130.5 196.0L179.5 196.0L180.5 196.4L210.2 254.5L209.5 255.1L207.5 255.1L126.5 254.8L118.5 253.7L106.5 250.7L105.5 250.1L98.5 248.0L97.5 247.2L93.5 245.8L82.5 240.0L77.5 236.9L69.5 231.1L56.5 219.8L47.1 209.5L38.1 198.5L27.0 182.5L16.0 163.5L7.2 145.5L5.8 141.5L5.1 140.5L2.1 133.5L0.2 128.5Z";
+
+export function LogoMark({
+  size = 27,
+  className,
+  tone = "green",
+}: {
+  size?: number;
+  className?: string;
+  tone?: "green" | "white" | "current";
+}) {
+  const fill = tone === "green" ? brandGreen : tone === "white" ? "#fff" : "currentColor";
   return (
     <svg
-      width={size}
+      width={Math.round((size * 211) / 256)}
       height={size}
-      viewBox="0 0 26.722 26.733"
+      viewBox="0 0 211 256"
       fill="none"
       aria-hidden="true"
       className={className}
     >
-      <defs>
-        {leaves.map((leaf, i) => (
-          <linearGradient key={i} id={`${id}-g${i}`} {...leaf.g}>
-            <stop offset="0" stopColor="rgb(0,0,0)" />
-            <stop offset="1" stopColor="rgba(0,0,0,0.66)" />
-          </linearGradient>
-        ))}
-      </defs>
-      {leaves.map((leaf, i) => (
-        <path key={i} d={leaf.d} fill={`url(#${id}-g${i})`} />
-      ))}
+      <path d={MARK_PATH} fill={fill} />
     </svg>
   );
 }
