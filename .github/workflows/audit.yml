@@ -1,0 +1,53 @@
+# Known vulnerabilities in the npm and Cargo lockfiles: on every lockfile change and once a week.
+name: audit
+
+on:
+  push:
+    branches: [main]
+    paths: &paths ["**/package.json", "**/package-lock.json", "**/Cargo.toml", "**/Cargo.lock", "scripts/audit.mjs", "protocol/.cargo/audit.toml", ".github/workflows/audit.yml"]
+  pull_request:
+    paths: *paths
+  schedule:
+    - cron: "23 5 * * 1"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: audit-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  npm:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+      - run: node scripts/audit.mjs
+
+  cargo:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      CARGO_AUDIT_VERSION: 0.23.0
+      CARGO_AUDIT_SHA256: 4f01c74ed84b2dffd0b1d37012a62cdf2a92c96e25bdf8eec7fcc0d4d3eb7811
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - name: Install cargo-audit
+        run: |
+          curl -fsSL --proto '=https' --retry 3 -o "$RUNNER_TEMP/cargo-audit.tgz" \
+            "https://github.com/rustsec/rustsec/releases/download/cargo-audit/v${CARGO_AUDIT_VERSION}/cargo-audit-x86_64-unknown-linux-musl-v${CARGO_AUDIT_VERSION}.tgz"
+          echo "${CARGO_AUDIT_SHA256}  $RUNNER_TEMP/cargo-audit.tgz" | sha256sum -c -
+          mkdir "$RUNNER_TEMP/ca" && tar -xzf "$RUNNER_TEMP/cargo-audit.tgz" -C "$RUNNER_TEMP/ca" --strip-components=1
+      # In its directory: accepted advisories and their reasons are in protocol/.cargo/audit.toml.
+      - run: '"$RUNNER_TEMP/ca/cargo-audit" audit'
+        working-directory: protocol
+      - if: always()
+        run: '"$RUNNER_TEMP/ca/cargo-audit" audit --file node/desktop/src-tauri/Cargo.lock'
