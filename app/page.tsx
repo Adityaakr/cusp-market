@@ -2,6 +2,7 @@
  * Home page. Sections render in the Verseo template's order, rewritten for the open inference marketplace
  * (docs/spec.md); each lives in its own file under components/sections/.
  */
+import { Agents } from "@/components/sections/Agents";
 import { ClientLogos } from "@/components/sections/ClientLogos";
 import { Examples } from "@/components/sections/Examples";
 import { Faq } from "@/components/sections/Faq";
@@ -24,6 +25,7 @@ export default function HomePage() {
       <ClientLogos />
       <ProblemAndDifference />
       <Features />
+      <Agents />
       <UseCases />
       <HowItWorks />
       <Results />

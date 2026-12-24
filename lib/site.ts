@@ -12,6 +12,7 @@ export const sectionIds = {
   clientLogos: "client-logos",
   problem: "problem",
   features: "features",
+  agents: "agents",
   useCases: "use-cases",
   howItWorks: "how-it-works",
   results: "results",
@@ -35,6 +36,7 @@ export const repoUrl = "https://github.com/Adityaakr/cusp-market";
 
 export const primaryNav: NavLink[] = [
   { label: "How it works", href: `/#${sectionIds.howItWorks}` },
+  { label: "Agents", href: `/#${sectionIds.agents}` },
   { label: "Providers", href: `/#${sectionIds.node}` },
   { label: "Docs", href: "/docs" },
   { label: "Pricing", href: `/#${sectionIds.pricing}` },
@@ -56,6 +58,9 @@ export const brand = {
   description:
     "CUSP is a single API for open-model inference, served by an open network of providers. Pick the price, speed and reputation you need, get a signed receipt naming which model answered, and pay per request in USDC on Solana.",
   /** Under 160 characters, for search and link previews. */
+  /** Footer line: the brand line reworded so the page does not repeat the hero verbatim. */
+  footerLine:
+    "Open-model inference from an open network of providers, behind one API. Every answer comes with a signed receipt, and every request settles in USDC on Solana.",
   metaDescription:
     "One API for open-model inference from an open network of providers, with signed receipts and pay-per-request USDC on Solana.",
 } as const;
