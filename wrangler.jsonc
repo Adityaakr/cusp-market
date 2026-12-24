@@ -18,5 +18,8 @@
     "directory": ".open-next/assets",
     "binding": "ASSETS"
   },
+  // Per-IP limit for the home page demo (app/api/try/route.ts): 4 requests a minute. Its daily cap is the demo key's
+  // spend cap, held by the gateway. The key itself is the CUSP_DEMO_KEY secret (wrangler secret put).
+  "ratelimits": [{ "name": "DEMO_LIMITER", "namespace_id": "4101", "simple": { "limit": 4, "period": 60 } }],
   "observability": { "enabled": true }
 }

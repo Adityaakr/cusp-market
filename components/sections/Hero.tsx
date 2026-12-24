@@ -7,7 +7,7 @@
 import { Button } from "@/components/ui/Button";
 import { brand, sectionIds } from "@/lib/site";
 import { HeroChip } from "./home/HeroChip";
-import { HeroLive } from "./home/HeroLive";
+import { TryDemo } from "./home/try/TryDemo";
 import styles from "./home/Hero.module.css";
 
 export const heroCopy = {
@@ -45,7 +45,7 @@ export function Hero() {
             </Button>
           </div>
         </div>
-        <HeroLive />
+        <TryDemo />
       </div>
     </section>
   );
