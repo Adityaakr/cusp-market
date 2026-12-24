@@ -117,12 +117,28 @@ export interface VoucherFrame {
   signature: string;
 }
 
+/**
+ * The engine's own load, read from its metrics endpoint (bench/src/engine-metrics.ts names them per engine). Not signed:
+ * the gateway uses it to route, and checks it against what it measures.
+ */
+export interface NodeStats {
+  /** Requests the engine is decoding now. */
+  running: number;
+  /** Requests waiting in the engine's queue. */
+  waiting: number;
+  /** KV cache in use, 0..1; null when the engine does not report it (llama-server), never 0 for unknown. */
+  kvUsage: number | null;
+  /** Unix ms when the engine was read. */
+  at: number;
+}
+
 export interface StatusFrame {
   t: "status";
   inflight: number;
   capacity: number;
   models?: NodeModel[];
   load?: NodeLoad;
+  stats?: NodeStats;
 }
 
 /** Keep `model` loaded until `until` (unix ms): it is in the gateway's warm pool. Nodes may ignore it. */

@@ -137,3 +137,16 @@ test("routing: an unset max_tokens defaults to what each endpoint can output; an
   assert.equal(explicit.dropped["max output"], 1);
   assert.equal(effectiveMaxTokens({ maxTokens: 512 }, small), 512);
 });
+
+test("routing: engine stats: a full KV cache counts as busy, a deeper engine queue ranks lower on latency", () => {
+  const prompt = { tools: false, json: false, maxTokens: 256, contextNeeded: 2256, promptTokens: 2000 };
+  const full = ep({ provider: "F", signer: "f", kvUsage: 0.99 });
+  const unknown = ep({ provider: "U", signer: "u", kvUsage: null });
+  const queued = ep({ provider: "Q", signer: "q", queued: 6, capacity: 2, inflight: 1 });
+  const idle = ep({ provider: "I", signer: "i", queued: 0, capacity: 2, inflight: 1 });
+  const r = routeEndpoints([full, unknown, queued, idle], { sort: "latency" }, prompt, fees);
+  assert.equal(r.dropped["at capacity"], 1);
+  assert.ok(!r.endpoints.some((e) => e.signer === "f"));
+  assert.ok(r.endpoints.findIndex((e) => e.signer === "i") < r.endpoints.findIndex((e) => e.signer === "q"), r.endpoints.map((e) => e.signer).join());
+  assert.ok(r.endpoints.some((e) => e.signer === "u"), "unknown KV use is not treated as full");
+});

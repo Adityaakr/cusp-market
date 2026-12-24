@@ -338,6 +338,12 @@ export class ProviderConnection extends DurableObject<Env> {
         this.send(ws, { t: "pong", ts: Date.now() });
         return this.heartbeat(a);
       case "status":
+        if (f.stats && Number.isFinite(f.stats.waiting) && Number.isFinite(f.stats.running)) {
+          // The engine's queue and KV use feed routing (expected queue time; a nearly full KV cache counts as busy).
+          const kv = typeof f.stats.kvUsage === "number" && Number.isFinite(f.stats.kvUsage) ? Math.min(1, Math.max(0, f.stats.kvUsage)) : null;
+          this.engineStats = { waiting: Math.max(0, Math.floor(f.stats.waiting)), kvUsage: kv };
+          this.schedulePerfWrite();
+        }
         if (f.models) {
           const node = { ...a.node!, models: f.models, capacity: f.capacity, load: f.load };
           ws.serializeAttachment({ ...a, node });
@@ -771,6 +777,9 @@ export class ProviderConnection extends DurableObject<Env> {
   }
 
   /** Write inflight and the moving averages to the directory, at most once per PERF_WRITE_MS, trailing writes kept. */
+  /** The node's last engine stats (StatusFrame.stats): waiting requests and KV cache use. */
+  private engineStats: { waiting: number; kvUsage: number | null } | null = null;
+
   private schedulePerfWrite(): void {
     if (this.perf.timer) return;
     const wait = Math.max(0, this.perf.lastWrite + PERF_WRITE_MS - Date.now());
@@ -781,8 +790,8 @@ export class ProviderConnection extends DurableObject<Env> {
       if (!l) return;
       const round = (v: number | null) => (v === null ? null : Math.round(v * 100) / 100);
       this.ctx.waitUntil(
-        this.env.DB.prepare("UPDATE endpoints SET inflight = ?, prefill_tps = COALESCE(?, prefill_tps), decode_gap_ms = COALESCE(?, decode_gap_ms), gap_p95_ms = COALESCE(?, gap_p95_ms) WHERE signer = ?")
-          .bind(this.pending.size, round(this.perf.prefillTps), round(this.perf.gapMs), round(this.perf.stallP95Ms), l.signer)
+        this.env.DB.prepare("UPDATE endpoints SET inflight = ?, prefill_tps = COALESCE(?, prefill_tps), decode_gap_ms = COALESCE(?, decode_gap_ms), gap_p95_ms = COALESCE(?, gap_p95_ms), queued = ?, kv_usage = ? WHERE signer = ?")
+          .bind(this.pending.size, round(this.perf.prefillTps), round(this.perf.gapMs), round(this.perf.stallP95Ms), this.engineStats?.waiting ?? 0, this.engineStats?.kvUsage ?? null, l.signer)
           .run()
           .catch(() => undefined),
       );

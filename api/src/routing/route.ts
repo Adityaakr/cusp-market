@@ -40,6 +40,8 @@ export interface Endpoint {
   nodeState?: "ready" | "loading" | "draining";
   /** Requests waiting in the node's own queue, when the node reports it. */
   queued?: number;
+  /** KV cache in use, 0..1, from the node's engine stats; null when the engine does not report it. */
+  kvUsage?: number | null;
 }
 
 export interface ProviderPrefs {
@@ -72,6 +74,9 @@ export interface RouteNeeds {
 }
 
 /** The max_tokens an endpoint is sent: the buyer's, or the default clamped to what the endpoint can output. */
+/** KV cache use at which a node takes no new request. */
+export const KV_FULL = 0.97;
+
 export function effectiveMaxTokens(needs: Pick<RouteNeeds, "maxTokens" | "maxTokensDefault">, e: { maxOutput: number }): number {
   return needs.maxTokensDefault ? Math.max(1, Math.min(needs.maxTokens, e.maxOutput)) : needs.maxTokens;
 }
@@ -110,6 +115,8 @@ export function routeEndpoints(all: Endpoint[], prefs: ProviderPrefs | undefined
     if (e.nodeState === "loading") return drop("loading");
     if (e.nodeState === "draining") return drop("draining");
     if (e.inflight >= e.capacity) return drop("at capacity");
+    // A nearly full KV cache would queue or preempt a new request: count the node as busy.
+    if (e.kvUsage !== undefined && e.kvUsage !== null && e.kvUsage >= KV_FULL) return drop("at capacity");
     if (p.only?.length && !match(e, p.only)) return drop("not in only");
     if (p.ignore?.length && match(e, p.ignore)) return drop("ignored");
     if (p.quantizations?.length && !p.quantizations.includes(e.quantization)) return drop("quantization");
