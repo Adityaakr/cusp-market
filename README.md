@@ -74,7 +74,7 @@ New accounts get starter credits and a `cusp_sk_` key. Then point the SDK or age
 ```ts
 import OpenAI from "openai";
 const cusp = new OpenAI({ baseURL: "https://api.cusp.fi/v1", apiKey: process.env.CUSP_API_KEY });
-const res = await cusp.chat.completions.create({ model: "openai/gpt-oss-20b", messages: [{ role: "user", content: "Hello" }] });
+const res = await cusp.chat.completions.create({ model: "google/gemma-4-26b-a4b-it", messages: [{ role: "user", content: "Hello" }] });
 ```
 
 `res.cusp` holds the provider, tier, cost, receipt and countersignature. With curl:
@@ -82,7 +82,7 @@ const res = await cusp.chat.completions.create({ model: "openai/gpt-oss-20b", me
 ```bash
 curl https://api.cusp.fi/v1/chat/completions \
   -H "Authorization: Bearer $CUSP_API_KEY" -H "Content-Type: application/json" \
-  -d '{"model":"openai/gpt-oss-20b","messages":[{"role":"user","content":"Hello"}],"provider":{"sort":"price"}}'
+  -d '{"model":"google/gemma-4-26b-a4b-it","messages":[{"role":"user","content":"Hello"}],"provider":{"sort":"price"}}'
 
 curl https://api.cusp.fi/v1/models   # catalogue, live endpoints, prices, tiers (no key needed)
 ```

@@ -56,7 +56,7 @@ import { createCuspPlugin } from "@cusp/agents/agent-kit";
 
 const agent = new SolanaAgentKit(new KeypairWallet(keypair, rpcUrl), rpcUrl, {}).use(createCuspPlugin({ maxTokensPerRequest: 512 }));
 
-const r = await agent.methods.cuspChat(agent, { model: "openai/gpt-oss-20b", messages: [{ role: "user", content: "Summarize CUSP." }] });
+const r = await agent.methods.cuspChat(agent, { model: "google/gemma-4-26b-a4b-it", messages: [{ role: "user", content: "Summarize CUSP." }] });
 // r.text, r.provider, r.tier, r.costMicro, r.receiptOk
 const tools = createVercelAITools(agent, agent.actions); // CUSP_LIST_MODELS, CUSP_LIST_PROVIDERS, CUSP_CHAT, CUSP_GET_RECEIPT
 ```

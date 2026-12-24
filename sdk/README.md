@@ -30,7 +30,7 @@ import { CuspApi } from "@cusp/sdk/api";
 
 const cusp = new CuspApi({ apiKey: process.env.CUSP_API_KEY });
 const r = await cusp.chatStream(
-  { model: "openai/gpt-oss-20b", messages: [{ role: "user", content: "Name one prime number." }], max_tokens: 64 },
+  { model: "google/gemma-4-26b-a4b-it", messages: [{ role: "user", content: "Name one prime number." }], max_tokens: 64 },
   (c) => process.stdout.write(String(c.choices?.[0]?.delta?.content ?? "")),
 );
 console.log(r.cusp?.provider, r.cusp?.tier, r.cusp?.costMicro, r.check.ok);
@@ -76,7 +76,7 @@ output from any client, such as the OpenAI SDK.
 
 `chat` takes OpenRouter's `provider` object: `order`, `only`, `ignore`, `allow_fallbacks`, `sort`
 (`price` | `throughput` | `latency`), `max_price`, `quantizations`, `require_parameters`, `min_tier`.
-`cusp.endpoints("qwen/qwen3-8b")` lists every endpoint with price split, quantization, tier, score, TTFT and
+`cusp.endpoints("google/gemma-4-26b-a4b-it")` lists every endpoint with price split, quantization, tier, score, TTFT and
 throughput.
 
 ## Payment modes
@@ -93,7 +93,7 @@ throughput.
 import { CuspSession } from "@cusp/sdk/session";
 
 const session = new CuspSession({ channel, sessionKey, depositMicro: 5_000_000n, maxPerRequestMicro: 50_000n });
-const r = await session.chat({ model: "openai/gpt-oss-20b", messages });
+const r = await session.chat({ model: "google/gemma-4-26b-a4b-it", messages });
 ```
 
 Request N carries a voucher for exactly what was billed through N−1 (`x-cusp-voucher`, base64url JSON), with

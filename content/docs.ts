@@ -30,7 +30,7 @@ const cusp = new OpenAI({
 });
 
 const res = await cusp.chat.completions.create({
-  model: "openai/gpt-oss-20b",
+  model: "google/gemma-4-26b-a4b-it",
   messages: [{ role: "user", content: "Write a haiku about receipts." }],
 });
 
@@ -43,7 +43,7 @@ import os
 
 client = OpenAI(base_url="${apiBase}/v1", api_key=os.environ["CUSP_API_KEY"])
 res = client.chat.completions.create(
-    model="openai/gpt-oss-20b",
+    model="google/gemma-4-26b-a4b-it",
     messages=[{"role": "user", "content": "Write a haiku about receipts."}],
 )
 print(res.choices[0].message.content)
@@ -52,7 +52,7 @@ print(res.model_extra["cusp"]["receipt"])`;
 const curl = `curl ${apiBase}/v1/chat/completions \\
   -H "Authorization: Bearer $CUSP_API_KEY" \\
   -H "Content-Type: application/json" \\
-  -d '{"model": "openai/gpt-oss-20b",
+  -d '{"model": "google/gemma-4-26b-a4b-it",
        "messages": [{"role": "user", "content": "Hello"}]}'`;
 
 export const docs: Doc[] = [
@@ -82,13 +82,13 @@ export const docs: Doc[] = [
       },
       {
         code: `{
-  "model": "openai/gpt-oss-20b",
+  "model": "google/gemma-4-26b-a4b-it",
   "choices": [{ "message": { "role": "assistant", "content": "Receipts are signed…" } }],
   "usage": { "prompt_tokens": 14, "completion_tokens": 52 },
   "cusp": {
     "requestId": "01JG7K2W9QH4M3…",
     "provider": "EpZk…FSwJ",
-    "model": "openai/gpt-oss-20b",
+    "model": "google/gemma-4-26b-a4b-it",
     "manifestRoot": "8d89…ff9f",
     "tier": "signed",
     "costMicro": 12,
@@ -117,7 +117,7 @@ export const docs: Doc[] = [
       { h: "Models" },
       { code: `curl ${apiBase}/v1/models`, lang: "sh" },
       {
-        p: "Model ids are `author/slug`, as on OpenRouter: `qwen/qwen3-8b`, `qwen/qwen3-4b`, `openai/gpt-oss-20b`, `google/gemma-4-26b-a4b-it`. Each entry lists its live endpoint count, price range and tiers under `cusp`.",
+        p: "Model ids are `author/slug`, as on OpenRouter: `qwen/qwen3-8b`, `qwen/qwen3-4b`, `openai/gpt-oss-20b`, `google/gemma-4-26b-a4b-it`. Each entry lists its live endpoint count, price range and tiers under `cusp`. A model can be listed with no node online: pick one whose `cusp.endpoints` is above 0. `google/gemma-4-26b-a4b-it` is the one the examples here use.",
       },
       { h: "Errors" },
       {
@@ -128,7 +128,7 @@ export const docs: Doc[] = [
             ["402", "Not enough balance for the worst case of this request"],
             ["404", "Unknown model"],
             ["429", "Rate limit (per key and per IP) or daily spend cap"],
-            ["503", "No provider can serve this request with your routing rules; the message says why candidates were dropped"],
+            ["503", "No provider can serve this request: no node for that model is online, or your routing rules dropped every candidate. The message says which. Pick a model with live endpoints from `GET /v1/models`, or loosen `provider` (price cap, minimum tier)"],
           ],
         },
       },
@@ -146,7 +146,7 @@ export const docs: Doc[] = [
       },
       {
         code: `await cusp.chat.completions.create({
-  model: "openai/gpt-oss-20b",
+  model: "google/gemma-4-26b-a4b-it",
   messages,
   provider: {
     sort: "latency",                   // or "price" | "throughput"
@@ -179,7 +179,7 @@ export const docs: Doc[] = [
       },
       { p: "Endpoints that cannot fit your context, tools or JSON mode are skipped. If an endpoint fails before the first token, the request moves to the next one, unless you turned fallbacks off." },
       { h: "Comparing endpoints" },
-      { code: `curl ${apiBase}/v1/models/openai/gpt-oss-20b/endpoints`, lang: "sh" },
+      { code: `curl ${apiBase}/v1/models/google/gemma-4-26b-a4b-it/endpoints`, lang: "sh" },
       { p: "One row per provider endpoint, with price, quantization, context, tier, score, uptime, time to first token and tokens per second." },
     ],
   },
@@ -354,7 +354,7 @@ claude mcp add cusp --env CUSP_API_KEY=cusp_sk_... -- npx tsx "$PWD/agents/src/m
         code: `import { createCuspPlugin } from "@cusp/agents/agent-kit";
 
 const agent = new SolanaAgentKit(wallet, rpcUrl, {}).use(createCuspPlugin({ maxTokensPerRequest: 512 }));
-const r = await agent.methods.cuspChat(agent, { model: "openai/gpt-oss-20b", messages });
+const r = await agent.methods.cuspChat(agent, { model: "google/gemma-4-26b-a4b-it", messages });
 // r.text, r.provider, r.tier, r.costMicro, r.receiptOk`,
         lang: "ts",
         title: "Solana Agent Kit plugin: actions CUSP_LIST_MODELS, CUSP_LIST_PROVIDERS, CUSP_CHAT, CUSP_GET_RECEIPT",
