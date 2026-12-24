@@ -1,0 +1,50 @@
+[
+  {
+    "model": "qwen/qwen3-8b",
+    "manifest_root": "1b5a3500ad508a15737ea1b60c5bf157ed4fbbcd140a328713cb07c43dbac95e",
+    "hf_repo": "Qwen/Qwen3-8B",
+    "claim": "unclaimed",
+    "payout": null,
+    "royalty_bps": 0,
+    "accrued_micro": "182400",
+    "withdrawn_micro": "0",
+    "challenge_until": null,
+    "independent_buyers": 131
+  },
+  {
+    "model": "qwen/qwen3-4b",
+    "manifest_root": "7b8560a1e603745e261ff8570530afe903940bc3eef96c51961f179e385e2955",
+    "hf_repo": "Qwen/Qwen3-4B",
+    "claim": "unclaimed",
+    "payout": null,
+    "royalty_bps": 0,
+    "accrued_micro": "61020",
+    "withdrawn_micro": "0",
+    "challenge_until": null,
+    "independent_buyers": 48
+  },
+  {
+    "model": "openai/gpt-oss-20b",
+    "manifest_root": "8d89d09b590b50dab0b18195a95d65774de2cbf0704f0a0729e2fd36cfe1ff9f",
+    "hf_repo": "openai/gpt-oss-20b",
+    "claim": "unclaimed",
+    "payout": null,
+    "royalty_bps": 0,
+    "accrued_micro": "154330",
+    "withdrawn_micro": "0",
+    "challenge_until": null,
+    "independent_buyers": 97
+  },
+  {
+    "model": "google/gemma-4-26b-a4b-it",
+    "manifest_root": "49c12d75d429c62b6d4e072d4ad628f4b78444d39b61acb23969a6a8ec0da541",
+    "hf_repo": "google/gemma-4-26b-a4b-it",
+    "claim": "unclaimed",
+    "payout": null,
+    "royalty_bps": 0,
+    "accrued_micro": "73270",
+    "withdrawn_micro": "0",
+    "challenge_until": null,
+    "independent_buyers": 52
+  }
+]

@@ -1,0 +1,78 @@
+[
+  {
+    "provider": "FY4oF4giwSw27hja6yBNqemzai8VgseVpfb6FtGJWqub",
+    "name": "CUSP house node · Mac",
+    "operator": "cusp",
+    "status": "active",
+    "nodes": 1,
+    "models": [
+      "qwen/qwen3-8b",
+      "qwen/qwen3-4b"
+    ],
+    "connected": true,
+    "score_bps": 9412
+  },
+  {
+    "provider": "4bEzoLsyzGG3CXV3sEL5FfgXvEph2rL4sT8j2K2okxRj",
+    "name": "CUSP reference · Workers AI",
+    "operator": "cusp",
+    "status": "active",
+    "nodes": 1,
+    "models": [
+      "openai/gpt-oss-20b"
+    ],
+    "connected": true,
+    "score_bps": 8870
+  },
+  {
+    "provider": "5sW9Sd3XTNoQb2qRpWcZP7jTJj1VuWNw6Ss67o9DkJQD",
+    "name": "Lattice Compute (sample)",
+    "operator": "independent",
+    "status": "active",
+    "nodes": 1,
+    "models": [
+      "qwen/qwen3-8b",
+      "openai/gpt-oss-20b",
+      "google/gemma-4-26b-a4b-it"
+    ],
+    "connected": true,
+    "score_bps": 9572
+  },
+  {
+    "provider": "4S4G8c6SLPnWDYAG1ivbVsfSLHeVAcochwBdAfipjZPK",
+    "name": "Northbeam GPU (sample)",
+    "operator": "independent",
+    "status": "active",
+    "nodes": 1,
+    "models": [
+      "qwen/qwen3-8b",
+      "qwen/qwen3-4b"
+    ],
+    "connected": true,
+    "score_bps": 9104
+  },
+  {
+    "provider": "217AHp6tuTpgASeRL6BdP3XAg99oYPVKBQQHFC88pGGW",
+    "name": "Halcyon Garage (sample)",
+    "operator": "independent",
+    "status": "probation",
+    "nodes": 1,
+    "models": [
+      "qwen/qwen3-8b"
+    ],
+    "connected": true,
+    "score_bps": 4310
+  },
+  {
+    "provider": "4d3m5KzgCdWHR2GfR3muDSBi5F9q5ppCrzDLxtL24yid",
+    "name": "Ember Nodes (sample)",
+    "operator": "independent",
+    "status": "suspended",
+    "nodes": 1,
+    "models": [
+      "google/gemma-4-26b-a4b-it"
+    ],
+    "connected": false,
+    "score_bps": 0
+  }
+]

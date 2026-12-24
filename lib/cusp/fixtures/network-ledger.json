@@ -1,0 +1,107 @@
+{
+  "anchors": [
+    {
+      "kind": "receipts",
+      "epoch": 499451,
+      "root": "694f506583e64f8dcbf6112c03b8eb11aaa45948e0538e23b37a5a4e0d25c987",
+      "count": 380,
+      "posted_at": 1798027440000,
+      "signature": "3wnZV8eBRWvUL85Q476EMaW9VSppDi8F7Urb9uUW5Ckq9Bwy9WFvpCzNGZUHoKAMsCsg1MfEgicZcsKAxnaeRcyK"
+    },
+    {
+      "kind": "receipts",
+      "epoch": 499450,
+      "root": "60fd2cddc96f2db376d798a404782b11bc5501a970f97a5ec5085aaaf7767a49",
+      "count": 417,
+      "posted_at": 1798023840000,
+      "signature": "GHYaZb1FpDec9qq9BJVWfQYrHnafLXjtg6vwk1RD6E9L225Mu7Mjr3qYrCZ1Kn5BmjML1QuSTeXPoZQAcsvKbkZm"
+    },
+    {
+      "kind": "receipts",
+      "epoch": 499449,
+      "root": "9f4923eaf9c472afaaf48b1d5650059c20ddf9095978cd872f29d910d27c9a7b",
+      "count": 454,
+      "posted_at": 1798020240000,
+      "signature": "FJdPub5uApDH7y2hJ9QKQfoYMKoU5RAS5JEedpMiqGFYGLTgfXWBARio3tABu8XhyHcNpW7QQ14xRJvuCaGgqi1x"
+    },
+    {
+      "kind": "receipts",
+      "epoch": 499448,
+      "root": "60ec6465b776d2a0484f0d38ca1dc7b66ef98d18e2d2448021a6fa4127719000",
+      "count": 401,
+      "posted_at": 1798016640000,
+      "signature": "HDHY6ZTrZAzUoifADDCfnv3x6Tf5FzYT5qN4K4DjnqCzFTKxBH4mBNABL7bYk7FwzbD3XZ9soL5JFsert2Puhhor"
+    },
+    {
+      "kind": "receipts",
+      "epoch": 499447,
+      "root": "59e4ac7ed41c3dbcc65e1136695911346677eee70bc1e68496460645e66d75f5",
+      "count": 438,
+      "posted_at": 1798013040000,
+      "signature": "7bSy9mBsHWL41DKkCvegKZBfPSVBYEDwZiP2px79EmB3ARCbCoX8P5d4KarYbU3Wm2YPaAbwADHhPSMez4hww6yk"
+    },
+    {
+      "kind": "receipts",
+      "epoch": 499446,
+      "root": "bf9f096e061f7523f58d5aa65b27cd63a64a241bf4941bf3e4786a52599bde90",
+      "count": 385,
+      "posted_at": 1798009440000,
+      "signature": "GapDFiU7nzNSEVJhkQtSMhaJuUNNWj3xJweTYeRi6vpX59c12dYVMM6QuHtHTmZptRK49wPqDoqtMnUyAHTpjP8i"
+    },
+    {
+      "kind": "usage",
+      "epoch": 20444,
+      "root": "474590f3d2c7e3676a86d9bee16b7dc8ce03210985409cee7d40e7e289ffcea3",
+      "count": 4,
+      "posted_at": 1797987600000,
+      "signature": "Hdi8sZgT8dLF8Jc3RJPkio6LDw2GS4TRzL6ifmJYJUriFQrJX7PAULsCsdqezqgmr37Wdu7fGPMobbTixaA8CeNi"
+    },
+    {
+      "kind": "score",
+      "epoch": 20444,
+      "root": "d5e29545f815635800220e9672b7c1b9d47bf51d55edaba180d59cae1a36f4d2",
+      "count": 10,
+      "posted_at": 1797987720000,
+      "signature": "bDqtD3J5Qhe6BtKi8bvFXU3zWZR9vHSHjEUDXcqe7Hh7zm1NxKEFQGv3Zr9r75RuF6jx5Johdn2ijRZWtyxbBSF"
+    }
+  ],
+  "settlements": [
+    {
+      "signature": "Crr8tzjWs4ihpousP4ddrLHUt4YdYEWrwfLz9XxJsqXF2525oHsCcZuWdAJF9cKsoGrmKXJRYdLQgaLSSUdYiom4",
+      "at": 1798025880000,
+      "leg": 2,
+      "channels": 3,
+      "amount_micro": "184320"
+    },
+    {
+      "signature": "24h7JgkNKWC55KsoxeQi1Z9tMuHVNjsB5q1or5LjEgmvGPbXTagFaT1Ra7DPpHKDNE45fvf6gMGcfojqH9DdYSzB",
+      "at": 1798024920000,
+      "leg": 1,
+      "channels": 4,
+      "amount_micro": "402118"
+    },
+    {
+      "signature": "EDUrVwTRZxwgYTsm88xxg2EEVjRFEywe5S4V41NvVNRp9mFY8k8Mmg4jDzUyxBGgehZttuKYv1zqg8ZiX9M4eYQx",
+      "at": 1798024020000,
+      "leg": 1,
+      "channels": 4,
+      "amount_micro": "377904"
+    },
+    {
+      "signature": "9tg9Cr4wo2YEuRpNCyF6yNzi344kAveXHC4ErSiHDRJ342LmQaifYZLA94LgEs2wZkEC1HaP73zRgtK2M5dD4bwK",
+      "at": 1798020000000,
+      "leg": 2,
+      "channels": 2,
+      "amount_micro": "96550"
+    }
+  ],
+  "open_channels": {
+    "leg1": 37,
+    "leg2": 4
+  },
+  "totals": {
+    "settled_micro": "48210330",
+    "dev_vaults_micro": "471020",
+    "fees_micro": "942040"
+  }
+}

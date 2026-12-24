@@ -1,0 +1,529 @@
+{
+  "01JFX0113E76AAE779838380E7": {
+    "id": "01JFX0113E76AAE779838380E7",
+    "model": "qwen/qwen3-8b",
+    "provider": "5sW9Sd3XTNoQb2qRpWcZP7jTJj1VuWNw6Ss67o9DkJQD",
+    "status": "ok",
+    "tier": "re-executed",
+    "cost_micro": "13",
+    "usage": {
+      "prompt_tokens": 31,
+      "completion_tokens": 58,
+      "cached_tokens": 0
+    },
+    "ttft_ms": 176,
+    "latency_ms": 590,
+    "receipt": {
+      "receipt": {
+        "v": 1,
+        "requestId": "01JFX0113E76AAE779838380E7",
+        "provider": "5sW9Sd3XTNoQb2qRpWcZP7jTJj1VuWNw6Ss67o9DkJQD",
+        "signer": "HyRJ7aihDfKuyY9ADoGGFgxKreWMquJ3v3axT4YjZkGA",
+        "model": "qwen/qwen3-8b",
+        "manifestRoot": "1b5a3500ad508a15737ea1b60c5bf157ed4fbbcd140a328713cb07c43dbac95e",
+        "quantization": "bf16",
+        "kvCacheDtype": "bf16",
+        "engine": "vllm",
+        "engineVersion": "0.12.1",
+        "gpuClass": "h100-80gb",
+        "servedVia": "self",
+        "upstream": null,
+        "sampling": {
+          "temperature": 0,
+          "top_p": null,
+          "top_k": null,
+          "max_tokens": 256,
+          "seed": 1844674407
+        },
+        "requestHash": "07cc8b4e6d175ed2cdfbb2e6f5e7bf0f7fdc5ee7610cc40885ba56e0845b3100",
+        "responseHash": "947f223ecbc7148d3ab86a9b54f2d5d7b6a8e368b02b86f14c21a631bdd2b7b7",
+        "promptTokens": 31,
+        "completionTokens": 58,
+        "cachedTokens": 0,
+        "reasoningTokens": 0,
+        "finishReason": "stop",
+        "ttftMs": 176,
+        "latencyMs": 590,
+        "servedAt": 1798026840000,
+        "offerVersion": 1,
+        "nonce": "0d6a599a2ebdc33c589be2c1a2bc6259"
+      },
+      "signature": "53045638d2ff817f48c155867a345ef9533d1463772036c24f0d3e2b3e15b6465c734b520964d27db3d1d53c1ed8b80c5e7cb21a007045d5f62fc1cc483e6805"
+    },
+    "countersignature": {
+      "requestId": "01JFX0113E76AAE779838380E7",
+      "receiptHash": "646c179420ea19590180afcf3b989d57b2ff23e5d946a3f9e4310e2e92950b57",
+      "billedMicro": "13",
+      "payer": "HVoL4Emt5eETWSV1u6CEM4AuUgAWkbbUuVZpQUGKnKvX",
+      "channel": null,
+      "cumulativeMicro": null,
+      "signer": "8KaCYueg6UYVcaGNTjjnP2U2Pk57bJQZxmjMjtc4NLYz",
+      "signature": "9f2f2618aeec4a70cab01c66243c7058239d055abd3a3bfee6a67b32fbbfcce46d1d7ec330c67335e8da5a78298994c36d3609f2ab470694aad69a4c902b9a01"
+    },
+    "anchor": null,
+    "audit": {
+      "kind": "recount",
+      "ok": true,
+      "detail": "Recounted with the model's pinned tokenizer: 58 completion tokens, no difference.",
+      "at": 1798028040000
+    },
+    "created_at": 1798026840000
+  },
+  "01JFX02BB4328B68F29F2EFFA1": {
+    "id": "01JFX02BB4328B68F29F2EFFA1",
+    "model": "qwen/qwen3-4b",
+    "provider": "FY4oF4giwSw27hja6yBNqemzai8VgseVpfb6FtGJWqub",
+    "status": "ok",
+    "tier": "metered",
+    "cost_micro": "3",
+    "usage": {
+      "prompt_tokens": 31,
+      "completion_tokens": 41,
+      "cached_tokens": 0
+    },
+    "ttft_ms": 233,
+    "latency_ms": 910,
+    "receipt": {
+      "receipt": {
+        "v": 1,
+        "requestId": "01JFX02BB4328B68F29F2EFFA1",
+        "provider": "FY4oF4giwSw27hja6yBNqemzai8VgseVpfb6FtGJWqub",
+        "signer": "7x4dSLydFwRFifTKG3V55bEnKw2dKnrH3b1aKfab7GH4",
+        "model": "qwen/qwen3-4b",
+        "manifestRoot": "2d4972f91e876cc47330bc22662415c8acb29fc955639f4201f84fc3f8c3e503",
+        "quantization": "bf16",
+        "kvCacheDtype": null,
+        "engine": "llama.cpp",
+        "engineVersion": "b6981",
+        "gpuClass": "apple-m5-24gb",
+        "servedVia": "self",
+        "upstream": null,
+        "sampling": {
+          "temperature": 0,
+          "top_p": null,
+          "top_k": null,
+          "max_tokens": 256,
+          "seed": 2731009117
+        },
+        "requestHash": "8b1c70e81f11910fa7b7dbc570fa521de07f061ebed320d8d205b571bb023346",
+        "responseHash": "9e7c86836d31f388b3a77c781327fe225d4d047926bf678b92ef60e944b735df",
+        "promptTokens": 31,
+        "completionTokens": 41,
+        "cachedTokens": 0,
+        "reasoningTokens": 0,
+        "finishReason": "stop",
+        "ttftMs": 233,
+        "latencyMs": 910,
+        "servedAt": 1798026360000,
+        "offerVersion": 1,
+        "nonce": "60ea15226a2625cd8de537f5562da24a"
+      },
+      "signature": "583c2c97f8b426267cd8328ade5caab9cf6185bd8bc39cc2f347e5c4a5823645fc316d257cffc9fe59a3c4867040e8105706297d79df2280b99b392463a9d700"
+    },
+    "countersignature": {
+      "requestId": "01JFX02BB4328B68F29F2EFFA1",
+      "receiptHash": "7c2af789b13d09023e4c07286614fb8b4e233c534facfb8e3d950b6ea7e04a81",
+      "billedMicro": "3",
+      "payer": "HVoL4Emt5eETWSV1u6CEM4AuUgAWkbbUuVZpQUGKnKvX",
+      "channel": null,
+      "cumulativeMicro": null,
+      "signer": "8KaCYueg6UYVcaGNTjjnP2U2Pk57bJQZxmjMjtc4NLYz",
+      "signature": "8a444ff0f619a6349a82abd320f78c64e0a973d64d40afec9d12bd7dd59c7d6c95d467849a90a13968c7e6faac6c5d7969e0bfa5dd20a5a859af7b96e21d990b"
+    },
+    "anchor": null,
+    "audit": {
+      "kind": "recount",
+      "ok": true,
+      "detail": "Recounted with the model's pinned tokenizer: 41 completion tokens, no difference.",
+      "at": 1798027560000
+    },
+    "created_at": 1798026360000
+  },
+  "01JFX03D3B18EE537443E926B7": {
+    "id": "01JFX03D3B18EE537443E926B7",
+    "model": "openai/gpt-oss-20b",
+    "provider": "5sW9Sd3XTNoQb2qRpWcZP7jTJj1VuWNw6Ss67o9DkJQD",
+    "status": "ok",
+    "tier": "re-executed",
+    "cost_micro": "21",
+    "usage": {
+      "prompt_tokens": 88,
+      "completion_tokens": 79,
+      "cached_tokens": 0
+    },
+    "ttft_ms": 214,
+    "latency_ms": 1020,
+    "receipt": {
+      "receipt": {
+        "v": 1,
+        "requestId": "01JFX03D3B18EE537443E926B7",
+        "provider": "5sW9Sd3XTNoQb2qRpWcZP7jTJj1VuWNw6Ss67o9DkJQD",
+        "signer": "HyRJ7aihDfKuyY9ADoGGFgxKreWMquJ3v3axT4YjZkGA",
+        "model": "openai/gpt-oss-20b",
+        "manifestRoot": "8d89d09b590b50dab0b18195a95d65774de2cbf0704f0a0729e2fd36cfe1ff9f",
+        "quantization": "mxfp4",
+        "kvCacheDtype": "bf16",
+        "engine": "vllm",
+        "engineVersion": "0.12.1",
+        "gpuClass": "h100-80gb",
+        "servedVia": "self",
+        "upstream": null,
+        "sampling": {
+          "temperature": 0.2,
+          "top_p": null,
+          "top_k": null,
+          "max_tokens": 512,
+          "seed": 991204558
+        },
+        "requestHash": "90f17a0d29a7beeb4cb7b5fb5c4a6113a965144744b8cd1772860fa107abe8ae",
+        "responseHash": "5eee0ca4db60af5fa0ccfdc647f432a36fcc355baabe457733a90e073d1feed9",
+        "promptTokens": 88,
+        "completionTokens": 79,
+        "cachedTokens": 0,
+        "reasoningTokens": 18,
+        "finishReason": "stop",
+        "ttftMs": 214,
+        "latencyMs": 1020,
+        "servedAt": 1798024740000,
+        "offerVersion": 1,
+        "nonce": "1cea3e991fbc73e0643bb62babe36a9d"
+      },
+      "signature": "4252112734a37e3092fac61689d50ab67b62cb809fa24ac26182457fe6243671c91c93ff7f6a30bce002b464c9c54f4d1e2582724cea618448794c39a48f0a0c"
+    },
+    "countersignature": {
+      "requestId": "01JFX03D3B18EE537443E926B7",
+      "receiptHash": "4c609e917e820d3709fc158ddbad3886416e6c3fc852b509e699691a3b82e4d3",
+      "billedMicro": "21",
+      "payer": "HVoL4Emt5eETWSV1u6CEM4AuUgAWkbbUuVZpQUGKnKvX",
+      "channel": null,
+      "cumulativeMicro": null,
+      "signer": "8KaCYueg6UYVcaGNTjjnP2U2Pk57bJQZxmjMjtc4NLYz",
+      "signature": "c95103a8f07542fa0866226574486a87ca45c4b746fdec7c8d93e39efc1e8290fbfb92da4bb49253f4efbe3a62447dca6196f32d62fa048486792d09671dcb04"
+    },
+    "anchor": null,
+    "audit": {
+      "kind": "recount",
+      "ok": true,
+      "detail": "Recounted with the model's pinned tokenizer: 79 completion tokens, no difference.",
+      "at": 1798025940000
+    },
+    "created_at": 1798024740000
+  },
+  "01JFX04036B514BDDEDC32A7C3": {
+    "id": "01JFX04036B514BDDEDC32A7C3",
+    "model": "google/gemma-4-26b-a4b-it",
+    "provider": "5sW9Sd3XTNoQb2qRpWcZP7jTJj1VuWNw6Ss67o9DkJQD",
+    "status": "ok",
+    "tier": "audited",
+    "cost_micro": "18",
+    "usage": {
+      "prompt_tokens": 34,
+      "completion_tokens": 49,
+      "cached_tokens": 0
+    },
+    "ttft_ms": 262,
+    "latency_ms": 790,
+    "receipt": {
+      "receipt": {
+        "v": 1,
+        "requestId": "01JFX04036B514BDDEDC32A7C3",
+        "provider": "5sW9Sd3XTNoQb2qRpWcZP7jTJj1VuWNw6Ss67o9DkJQD",
+        "signer": "HyRJ7aihDfKuyY9ADoGGFgxKreWMquJ3v3axT4YjZkGA",
+        "model": "google/gemma-4-26b-a4b-it",
+        "manifestRoot": "49c12d75d429c62b6d4e072d4ad628f4b78444d39b61acb23969a6a8ec0da541",
+        "quantization": "bf16",
+        "kvCacheDtype": "bf16",
+        "engine": "vllm",
+        "engineVersion": "0.12.1",
+        "gpuClass": "h100-80gb",
+        "servedVia": "self",
+        "upstream": null,
+        "sampling": {
+          "temperature": 0,
+          "top_p": null,
+          "top_k": null,
+          "max_tokens": 256,
+          "seed": 4022118903
+        },
+        "requestHash": "05653fbe5670e4435eb6c6a9f66ffe1a832dce9da8cdff9d83ede17bdfe7c276",
+        "responseHash": "96d39819fd8a8fb268ca1cb0e6a51b106371d7a32645cd046b3e6887133a6a3e",
+        "promptTokens": 34,
+        "completionTokens": 49,
+        "cachedTokens": 0,
+        "reasoningTokens": 0,
+        "finishReason": "stop",
+        "ttftMs": 262,
+        "latencyMs": 790,
+        "servedAt": 1798016400000,
+        "offerVersion": 1,
+        "nonce": "c13089d00fab7fdb40cf030ebcb75325"
+      },
+      "signature": "6fbf5b0b222d804654d7d1eca1f4824769805f75a613c08b1450cea0d7d864c03260dbd1bf4d96ab09c1d16ebe839fc15e814bb2f517f638c11b1d8a267f4e02"
+    },
+    "countersignature": {
+      "requestId": "01JFX04036B514BDDEDC32A7C3",
+      "receiptHash": "4e5e818403f783a58fdb7db1e7ea824ecaf3ef93aa2e9e2123d2029e1e2ee6b5",
+      "billedMicro": "18",
+      "payer": "HVoL4Emt5eETWSV1u6CEM4AuUgAWkbbUuVZpQUGKnKvX",
+      "channel": null,
+      "cumulativeMicro": null,
+      "signer": "8KaCYueg6UYVcaGNTjjnP2U2Pk57bJQZxmjMjtc4NLYz",
+      "signature": "f58f5d361bf886485ea662e1ed70fc9ad015a18b284877191488aafa96c01ece222d35aed62c207d5cdc4370423924f7f4c76c911a4081688517532eb7baca0f"
+    },
+    "anchor": {
+      "kind": "receipts",
+      "epoch": 499449,
+      "root": "9f4923eaf9c472afaaf48b1d5650059c20ddf9095978cd872f29d910d27c9a7b",
+      "leaf": "be9d40c179228bc735f40a2e809e5f7cf91e2f5c4d2def1ffa66ab80c0666c08",
+      "proof": [
+        "b4cad0ca16c71c6ec35070d0e253340ff2aa86a65d52816e178063d8bc36ffe8",
+        "08df345019e8d0fb22a65b6f3bd70548e7643d4a441bcdb14fe3796befb16d7f",
+        "03b0097e50a0c9f556aba0595767f101a411cb1d9a5ce42a186af3ef691581bb",
+        "fc8d26814474758dfcb61d7636c2697479b1aa7242851a9058c81ba1b69b673d",
+        "3afe1716b06420e3e4a86d8a51768846c136301e51a62ed8401fbd04801ff841",
+        "31aad27dc730eb5803dd386001348977ce1a3c0ee975d1433350f1da9b13bbdc"
+      ],
+      "signature": null,
+      "posted_at": 1798020240000
+    },
+    "audit": null,
+    "created_at": 1798016400000
+  },
+  "01JFX053FF99CE08E771109740": {
+    "id": "01JFX053FF99CE08E771109740",
+    "model": "qwen/qwen3-8b",
+    "provider": "4S4G8c6SLPnWDYAG1ivbVsfSLHeVAcochwBdAfipjZPK",
+    "status": "ok",
+    "tier": "audited",
+    "cost_micro": "4",
+    "usage": {
+      "prompt_tokens": 16,
+      "completion_tokens": 21,
+      "cached_tokens": 0
+    },
+    "ttft_ms": 238,
+    "latency_ms": 480,
+    "receipt": {
+      "receipt": {
+        "v": 1,
+        "requestId": "01JFX053FF99CE08E771109740",
+        "provider": "4S4G8c6SLPnWDYAG1ivbVsfSLHeVAcochwBdAfipjZPK",
+        "signer": "6Mv96nvrppUJ9yFjUUrAeBc11qTmgtnUFsyW8J5L8tJn",
+        "model": "qwen/qwen3-8b",
+        "manifestRoot": "1b5a3500ad508a15737ea1b60c5bf157ed4fbbcd140a328713cb07c43dbac95e",
+        "quantization": "bf16",
+        "kvCacheDtype": null,
+        "engine": "sglang",
+        "engineVersion": "0.5.4",
+        "gpuClass": "rtx-4090-24gb",
+        "servedVia": "self",
+        "upstream": null,
+        "sampling": {
+          "temperature": 0.7,
+          "top_p": null,
+          "top_k": null,
+          "max_tokens": 64,
+          "seed": 77301229
+        },
+        "requestHash": "3e8160c11b4ace4f1b4472bf014f2d033e42e715b147e502ca3226ceadd79a12",
+        "responseHash": "94b724288585fcf1eadda0e8ea4e0eee72ea43e8a41ccc12b55137bc3392aeaa",
+        "promptTokens": 16,
+        "completionTokens": 21,
+        "cachedTokens": 0,
+        "reasoningTokens": 0,
+        "finishReason": "stop",
+        "ttftMs": 238,
+        "latencyMs": 480,
+        "servedAt": 1798009200000,
+        "offerVersion": 1,
+        "nonce": "f8157a86f3d1065a5c0078b2825dccd8"
+      },
+      "signature": "3d138d661ad35a789e6f8ceb0a045fc65e0b7e3f29c472f1eafa259fbb3d0b9e4ce741c4a34f55b98efd3c8c6266e42118387f6246d885da37c283571d8c8604"
+    },
+    "countersignature": {
+      "requestId": "01JFX053FF99CE08E771109740",
+      "receiptHash": "9ebe958b4d645edc8a63ebd73d9d67df13f3f90fec0ac5b56cdb89cab98301bd",
+      "billedMicro": "4",
+      "payer": "HVoL4Emt5eETWSV1u6CEM4AuUgAWkbbUuVZpQUGKnKvX",
+      "channel": null,
+      "cumulativeMicro": null,
+      "signer": "8KaCYueg6UYVcaGNTjjnP2U2Pk57bJQZxmjMjtc4NLYz",
+      "signature": "6c8ab9460793b36afe31c8d422aa6020af281538f6fb1c8b3bc4b0d89940ca8357840388f7c28c47629c1138e9ec8fbb324718af42410293228d27657761c406"
+    },
+    "anchor": {
+      "kind": "receipts",
+      "epoch": 499447,
+      "root": "59e4ac7ed41c3dbcc65e1136695911346677eee70bc1e68496460645e66d75f5",
+      "leaf": "fed553a41cc690d795449e6a5c3929a445cfd0143b66273c387a83bbc12b8ec6",
+      "proof": [
+        "fe3aaf360e493343c60172571f73519805235463bc78a8d3ee54774535de8740",
+        "8d68cc89553d813eed3d7e50f00eb1e07be11cc51cb84cc8481df47aa807d049",
+        "728c427730a7b05609a97193890ab3532deee2f1ea150155c09984e7152eabc3"
+      ],
+      "signature": null,
+      "posted_at": 1798013040000
+    },
+    "audit": null,
+    "created_at": 1798009200000
+  },
+  "01JFX06D4480317AE6EF116B06": {
+    "id": "01JFX06D4480317AE6EF116B06",
+    "model": "openai/gpt-oss-20b",
+    "provider": "4bEzoLsyzGG3CXV3sEL5FfgXvEph2rL4sT8j2K2okxRj",
+    "status": "ok",
+    "tier": "signed",
+    "cost_micro": "5",
+    "usage": {
+      "prompt_tokens": 19,
+      "completion_tokens": 14,
+      "cached_tokens": 0
+    },
+    "ttft_ms": 410,
+    "latency_ms": 690,
+    "receipt": {
+      "receipt": {
+        "v": 1,
+        "requestId": "01JFX06D4480317AE6EF116B06",
+        "provider": "4bEzoLsyzGG3CXV3sEL5FfgXvEph2rL4sT8j2K2okxRj",
+        "signer": "8vEe9gyqGGLXQJknvtAmrkq8RdbmUKePtp3GP8DFaaws",
+        "model": "openai/gpt-oss-20b",
+        "manifestRoot": "8d89d09b590b50dab0b18195a95d65774de2cbf0704f0a0729e2fd36cfe1ff9f",
+        "quantization": "mxfp4",
+        "kvCacheDtype": null,
+        "engine": "workers-ai",
+        "engineVersion": null,
+        "gpuClass": "cloudflare",
+        "servedVia": "self",
+        "upstream": null,
+        "sampling": {
+          "temperature": 0.9,
+          "top_p": null,
+          "top_k": null,
+          "max_tokens": 64,
+          "seed": 600211874
+        },
+        "requestHash": "fda313c8e2b8a1bb37534201adf84a469a4a103ae210f2bb6aef95932930dc0d",
+        "responseHash": "564acec657395a09e6411ef1b99fbd268f2857b06c36e8cdfaee662066d09e41",
+        "promptTokens": 19,
+        "completionTokens": 14,
+        "cachedTokens": 0,
+        "reasoningTokens": 0,
+        "finishReason": "stop",
+        "ttftMs": 410,
+        "latencyMs": 690,
+        "servedAt": 1797994800000,
+        "offerVersion": 1,
+        "nonce": "bea0af31aadfc5929f88df7999d8821d"
+      },
+      "signature": "7ac922e232a7c1d7c5d3f211e43dfded30aef4b5580c70308ebbc22c0b154c70f740e7990f60ad71cb8614833f5704ec3b9b5f58f61be97c3ac4f577bafbdf05"
+    },
+    "countersignature": {
+      "requestId": "01JFX06D4480317AE6EF116B06",
+      "receiptHash": "e6dbedd8f4fed89fc3a48dc4dd78ae230c708eeaa8039d859fc6c494e76d7212",
+      "billedMicro": "5",
+      "payer": "HVoL4Emt5eETWSV1u6CEM4AuUgAWkbbUuVZpQUGKnKvX",
+      "channel": null,
+      "cumulativeMicro": null,
+      "signer": "8KaCYueg6UYVcaGNTjjnP2U2Pk57bJQZxmjMjtc4NLYz",
+      "signature": "e74c42ef86a19b433124f278a4790c9afc4c5005bf575a25e7984d35272a12b49989ac4331c2d13b3e15a645602ef43a7409aabfd1be73d6432b7bda11cd2c03"
+    },
+    "anchor": {
+      "kind": "receipts",
+      "epoch": 499443,
+      "root": "472e8b7e6d2e499111fd63bb3e48d9fd1ced6377afc4be5f45804e766fabf8b8",
+      "leaf": "90168aef504a78ba2c87890fc17daf2c985adc5cb70bba6f738e5369ad57504c",
+      "proof": [
+        "9ef773f34f6aa7a648afdb9fe8ac0c51c2ba8e6639e76321f80f41ef58d8b046",
+        "5c08fcb177ffc643261c0c107cacd2cc02a701f4ad3fd881c57a5f042509b4b0",
+        "5e2881100f73e595fefe97d463109b63662e24ef67fd8bd558f48c2c83b15014",
+        "58319a483460a8d272e3ab680a74797e6f3d5f6cb3ea72891db3964d7effcf57",
+        "e601725697420cf0a4e41be5d10e1b795053910a9b2d10c80ddad54a3b9115cb",
+        "be03d42860b4bf64e2124fbfff7f249a9c48e5c873cf38c40065e869fcbe0bb8"
+      ],
+      "signature": null,
+      "posted_at": 1797998640000
+    },
+    "audit": null,
+    "created_at": 1797994800000
+  },
+  "01JFX07BD1BC7BAF4091597EC3": {
+    "id": "01JFX07BD1BC7BAF4091597EC3",
+    "model": "qwen/qwen3-8b",
+    "provider": "217AHp6tuTpgASeRL6BdP3XAg99oYPVKBQQHFC88pGGW",
+    "status": "ok",
+    "tier": "signed",
+    "cost_micro": "1",
+    "usage": {
+      "prompt_tokens": 18,
+      "completion_tokens": 6,
+      "cached_tokens": 0
+    },
+    "ttft_ms": 505,
+    "latency_ms": 640,
+    "receipt": {
+      "receipt": {
+        "v": 1,
+        "requestId": "01JFX07BD1BC7BAF4091597EC3",
+        "provider": "217AHp6tuTpgASeRL6BdP3XAg99oYPVKBQQHFC88pGGW",
+        "signer": "4UghLQvjbuDbHSRfpQuBrtQuqXnyjyNrT4VSaQKf1Too",
+        "model": "qwen/qwen3-8b",
+        "manifestRoot": "1234edc75ddd5342b8b8ad34ab2e7fb9ccf9be34e9ccf9fddf52113681a7dbd6",
+        "quantization": "int4",
+        "kvCacheDtype": null,
+        "engine": "ollama",
+        "engineVersion": "0.13.0",
+        "gpuClass": "rtx-3090-24gb",
+        "servedVia": "self",
+        "upstream": null,
+        "sampling": {
+          "temperature": 0,
+          "top_p": null,
+          "top_k": null,
+          "max_tokens": 32,
+          "seed": 3303118044
+        },
+        "requestHash": "d91c4ce957a4610352861566ed9048a9db68e2c2ec2738d698c647123441440d",
+        "responseHash": "b11e6d8aa196e32d110ed34717b86e5d5a9a3b6cc7631b47cd9e06d9c3026474",
+        "promptTokens": 18,
+        "completionTokens": 6,
+        "cachedTokens": 0,
+        "reasoningTokens": 0,
+        "finishReason": "stop",
+        "ttftMs": 505,
+        "latencyMs": 640,
+        "servedAt": 1797933600000,
+        "offerVersion": 1,
+        "nonce": "fb5a74b53a134f61b235cee3967fd843"
+      },
+      "signature": "64c4f0e43d9d4fe2612c6216fb94649c796ff99211e11ccf402e7fb601173d418de0c41f131c1b35f2055bd4aff498df770ca4cda27eff99b8e5cb00d723e205"
+    },
+    "countersignature": {
+      "requestId": "01JFX07BD1BC7BAF4091597EC3",
+      "receiptHash": "a5c83de62937b137e627b55adb5c6706dfbed74cebc75e4f761b735dbb5fe0d2",
+      "billedMicro": "1",
+      "payer": "HVoL4Emt5eETWSV1u6CEM4AuUgAWkbbUuVZpQUGKnKvX",
+      "channel": null,
+      "cumulativeMicro": null,
+      "signer": "8KaCYueg6UYVcaGNTjjnP2U2Pk57bJQZxmjMjtc4NLYz",
+      "signature": "ad7cdf7c44136056290266af0513292e36351990bbd7492d218ab88675ab46e3ee189998fffd4a3fdf8dc78faae2f080b74f65b813788b83c2186a283c8af103"
+    },
+    "anchor": {
+      "kind": "receipts",
+      "epoch": 499426,
+      "root": "a088afd90da2c887bba8628f04d4e72e165794feaf1665a5e75976d59a8ef125",
+      "leaf": "befc21e0569f95b6874e11bfc606de6d10bdffb3364a52bed156974bbc815d9e",
+      "proof": [
+        "ae8eb682c6ceef2124e416aa78f3fe93b9f3dea21d9fe3f09183bebb15c6580b",
+        "f171e4526e3ecead2f8fd1d162caffd81b6318ea85c40b44feb1a3affdb102c4",
+        "084ac475353815ccc20c6b71c1dbf4366c2fa553fa1fa82fea662923433bc7ca",
+        "39245598bf371db5e1f2a67db746a6ff3b98e1f4bf7c0e4887d68b018f1a653a",
+        "7ed95998d84ee7385d9ba8475b0c4a4ef7a1066a519e2d1ac4a2437b4b5df364",
+        "91fe5ed3e5b4b0fac919ee1e1e8df9c26f22610f467e96d9bea391ee10d3ae1d"
+      ],
+      "signature": null,
+      "posted_at": 1797937440000
+    },
+    "audit": null,
+    "created_at": 1797933600000
+  }
+}

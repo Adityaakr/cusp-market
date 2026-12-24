@@ -1,0 +1,8 @@
+{
+  "generated_for": "2026-12-23T12:00:00.000Z",
+  "sample_provider": "4S4G8c6SLPnWDYAG1ivbVsfSLHeVAcochwBdAfipjZPK",
+  "gateway_key": "8KaCYueg6UYVcaGNTjjnP2U2Pk57bJQZxmjMjtc4NLYz",
+  "fee_bps": 200,
+  "dev_share_bps": 100,
+  "note": "Sample data for the CUSP app. Providers, prices and traffic are invented; receipts are signed with fixed sample keys."
+}

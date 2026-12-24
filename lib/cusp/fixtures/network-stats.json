@@ -1,0 +1,16 @@
+{
+  "last_24h": {
+    "requests": 9450,
+    "ok": 9412,
+    "prompt_tokens": 3120400,
+    "completion_tokens": 2870100,
+    "billed_micro": 1318220,
+    "accounts": 214
+  },
+  "live": {
+    "providers": 5,
+    "nodes": 5,
+    "endpoints": 9
+  },
+  "house_providers": 2
+}

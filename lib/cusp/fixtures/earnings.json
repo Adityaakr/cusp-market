@@ -1,0 +1,52 @@
+{
+  "provider": "4S4G8c6SLPnWDYAG1ivbVsfSLHeVAcochwBdAfipjZPK",
+  "today_micro": "118400",
+  "week_micro": "796210",
+  "unsettled_micro": "41380",
+  "days": [
+    {
+      "day": "2026-12-17",
+      "requests": 910,
+      "earned_micro": "96120"
+    },
+    {
+      "day": "2026-12-18",
+      "requests": 1040,
+      "earned_micro": "110400"
+    },
+    {
+      "day": "2026-12-19",
+      "requests": 980,
+      "earned_micro": "104800"
+    },
+    {
+      "day": "2026-12-20",
+      "requests": 1210,
+      "earned_micro": "128300"
+    },
+    {
+      "day": "2026-12-21",
+      "requests": 1130,
+      "earned_micro": "120090"
+    },
+    {
+      "day": "2026-12-22",
+      "requests": 1180,
+      "earned_micro": "118100"
+    },
+    {
+      "day": "2026-12-23",
+      "requests": 760,
+      "earned_micro": "118400"
+    }
+  ],
+  "vouchers": [
+    {
+      "channel": "9sarupU1PtzavfaoGokAbthCHyDgVLhpMpG1fMPQe2kb",
+      "cumulativeMicro": "796210",
+      "settledMicro": "754830",
+      "issued_at": 1798027110000,
+      "expiresAt": 1798113600000
+    }
+  ]
+}

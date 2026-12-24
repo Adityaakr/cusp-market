@@ -1,0 +1,278 @@
+/**
+ * The app's one data layer: a typed client for the CUSP gateway (docs/spec.md section 10).
+ *
+ * Two sources, and the UI always says which one it is showing:
+ * - `live`: the gateway at `baseUrl` (NEXT_PUBLIC_CUSP_API_URL, or a URL set in the app's data-source card).
+ * - `sample`: the JSON in lib/cusp/fixtures, shaped exactly like the gateway's responses. Used when no gateway is
+ *   configured, and per route when the gateway does not serve that route yet (it answers 404 `route_not_found`).
+ *
+ * Account routes never fall back: with a live gateway they fail loudly, and with no gateway they return the
+ * sample account read-only.
+ */
+import type {
+  ApiAccount,
+  ApiAdmission,
+  ApiChallenge,
+  ApiEarnings,
+  ApiEndpoints,
+  ApiGeneration,
+  ApiKeyRow,
+  ApiModel,
+  ApiNetworkLedger,
+  ApiNetworkStats,
+  ApiNewKey,
+  ApiProviderDetail,
+  ApiProviderSummary,
+  ApiSignin,
+  ApiStatus,
+  ApiUsageRow,
+  DevVault,
+} from "./api-types";
+import * as fx from "./fixtures";
+import { ChatAssembler, SseParser } from "./stream";
+
+export type Source = "live" | "sample";
+
+export interface Sourced<T> {
+  data: T;
+  source: Source;
+}
+
+/** An error in the gateway's OpenAI shape: `{ error: { message, type, code } }`. */
+export class ApiError extends Error {
+  readonly status: number;
+  readonly code: string;
+  readonly type: string;
+
+  constructor(status: number, code: string, message: string, type = "api_error") {
+    super(message);
+    this.name = "ApiError";
+    this.status = status;
+    this.code = code;
+    this.type = type;
+  }
+}
+
+export class SampleOnlyError extends Error {
+  constructor(what: string) {
+    super(`${what} needs a live gateway. This page is showing sample data.`);
+    this.name = "SampleOnlyError";
+  }
+}
+
+export interface ChatRequest {
+  model: string;
+  messages: { role: string; content: string }[];
+  max_tokens?: number;
+  temperature?: number;
+  top_p?: number;
+  seed?: number;
+  provider?: Record<string, unknown>;
+  stream?: boolean;
+}
+
+export interface ChatCallbacks {
+  onDelta?: (a: ChatAssembler) => void;
+  signal?: AbortSignal;
+}
+
+export interface ChatResult {
+  assembler: ChatAssembler;
+  headers: Record<string, string>;
+  ttftMs: number | null;
+  latencyMs: number;
+}
+
+const clone = <T,>(x: T): T => JSON.parse(JSON.stringify(x)) as T;
+
+export class CuspApi {
+  readonly baseUrl: string | null;
+
+  constructor(baseUrl: string | null) {
+    this.baseUrl = baseUrl ? baseUrl.replace(/\/+$/, "") : null;
+  }
+
+  get source(): Source {
+    return this.baseUrl ? "live" : "sample";
+  }
+
+  /** The OpenAI base URL a developer pastes into their SDK. */
+  get openaiBaseUrl(): string {
+    return `${this.baseUrl ?? "https://<gateway>"}/v1`;
+  }
+
+  private async request<T>(path: string, init: RequestInit & { token?: string | null } = {}): Promise<T> {
+    if (!this.baseUrl) throw new SampleOnlyError("This");
+    const headers: Record<string, string> = { accept: "application/json" };
+    if (init.body) headers["content-type"] = "application/json";
+    if (init.token) headers.authorization = `Bearer ${init.token}`;
+    const res = await fetch(`${this.baseUrl}${path}`, { ...init, headers: { ...headers, ...(init.headers as Record<string, string> | undefined) } });
+    if (!res.ok) throw await toError(res);
+    return (await res.json()) as T;
+  }
+
+  /** Public read: live when served, sample when there is no gateway or the gateway lacks the route. */
+  private async read<T>(path: string, sample: () => T): Promise<Sourced<T>> {
+    if (!this.baseUrl) return { data: clone(sample()), source: "sample" };
+    try {
+      return { data: await this.request<T>(path), source: "live" };
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 404 && e.code === "route_not_found") return { data: clone(sample()), source: "sample" };
+      throw e;
+    }
+  }
+
+  /* ---------- catalogue ---------- */
+
+  async models(): Promise<Sourced<ApiModel[]>> {
+    const r = await this.read<{ data: ApiModel[] }>("/v1/models", () => ({ data: fx.models }));
+    return { data: r.data.data, source: r.source };
+  }
+
+  async endpoints(model: string, opts: { includeOffline?: boolean } = {}): Promise<Sourced<ApiEndpoints>> {
+    const [author, slug] = model.split("/");
+    return this.read<ApiEndpoints>(`/v1/models/${encodeURIComponent(author ?? "")}/${encodeURIComponent(slug ?? "")}/endpoints${opts.includeOffline ? "?all=1" : ""}`, () => {
+      const data = fx.endpoints.filter((e) => e.model === model && (opts.includeOffline || e.connected));
+      return { model, data };
+    });
+  }
+
+  async providers(): Promise<Sourced<ApiProviderSummary[]>> {
+    const r = await this.read<{ data: ApiProviderSummary[] }>("/v1/providers", () => ({ data: fx.providers }));
+    return { data: r.data.data, source: r.source };
+  }
+
+  async provider(authority: string): Promise<Sourced<ApiProviderDetail>> {
+    return this.read<ApiProviderDetail>(`/v1/providers/${encodeURIComponent(authority)}`, () => {
+      const p = fx.providerDetails[authority];
+      if (!p) throw new ApiError(404, "provider_not_found", "no such provider");
+      return p;
+    });
+  }
+
+  async generation(id: string): Promise<Sourced<ApiGeneration>> {
+    return this.read<ApiGeneration>(`/v1/generation?id=${encodeURIComponent(id)}`, () => {
+      const g = fx.generations[id];
+      if (!g) throw new ApiError(404, "generation_not_found", "no such generation");
+      return g;
+    });
+  }
+
+  networkStats(): Promise<Sourced<ApiNetworkStats>> {
+    return this.read<ApiNetworkStats>("/v1/network/stats", () => fx.networkStats);
+  }
+
+  status(): Promise<Sourced<ApiStatus>> {
+    return this.read<ApiStatus>("/v1/status", () => fx.status);
+  }
+
+  networkLedger(): Promise<Sourced<ApiNetworkLedger>> {
+    return this.read<ApiNetworkLedger>("/v1/network/ledger", () => fx.networkLedger);
+  }
+
+  admission(provider: string): Promise<Sourced<ApiAdmission[]>> {
+    return this.read<ApiAdmission[]>(`/v1/node/admission?provider=${encodeURIComponent(provider)}`, () => fx.admission.filter((a) => a.provider === provider || provider === fx.SAMPLE_PROVIDER));
+  }
+
+  earnings(provider: string): Promise<Sourced<ApiEarnings>> {
+    return this.read<ApiEarnings>(`/v1/node/earnings?provider=${encodeURIComponent(provider)}`, () => ({ ...fx.earnings, provider }));
+  }
+
+  devVaults(): Promise<Sourced<DevVault[]>> {
+    return this.read<DevVault[]>("/v1/dev/vaults", () => fx.devVaults);
+  }
+
+  /* ---------- accounts ---------- */
+
+  challenge(wallet: string): Promise<ApiChallenge> {
+    return this.request<ApiChallenge>("/v1/auth/challenge", { method: "POST", body: JSON.stringify({ wallet }) });
+  }
+
+  verify(input: { message: string; token: string; signature: string }): Promise<ApiSignin> {
+    return this.request<ApiSignin>("/v1/auth/verify", { method: "POST", body: JSON.stringify(input) });
+  }
+
+  async account(token: string | null): Promise<Sourced<ApiAccount>> {
+    if (!this.baseUrl) return { data: clone(fx.account), source: "sample" };
+    return { data: await this.request<ApiAccount>("/v1/account", { token }), source: "live" };
+  }
+
+  async usage(token: string | null, opts: { limit?: number; before?: number } = {}): Promise<Sourced<ApiUsageRow[]>> {
+    if (!this.baseUrl) return { data: clone(fx.usage), source: "sample" };
+    const q = new URLSearchParams();
+    if (opts.limit) q.set("limit", String(opts.limit));
+    if (opts.before) q.set("before", String(opts.before));
+    const r = await this.request<{ data: ApiUsageRow[] }>(`/v1/account/usage${q.size ? `?${q}` : ""}`, { token });
+    return { data: r.data, source: "live" };
+  }
+
+  async keys(session: string | null): Promise<Sourced<ApiKeyRow[]>> {
+    if (!this.baseUrl) return { data: clone(fx.keys), source: "sample" };
+    const r = await this.request<{ data: ApiKeyRow[] }>("/v1/keys", { token: session });
+    return { data: r.data, source: "live" };
+  }
+
+  createKey(session: string, name: string): Promise<ApiNewKey> {
+    if (!this.baseUrl) throw new SampleOnlyError("Creating a key");
+    return this.request<ApiNewKey>("/v1/keys", { method: "POST", token: session, body: JSON.stringify({ name }) });
+  }
+
+  revokeKey(session: string, prefix: string): Promise<{ revoked: string }> {
+    if (!this.baseUrl) throw new SampleOnlyError("Revoking a key");
+    return this.request<{ revoked: string }>(`/v1/keys/${encodeURIComponent(prefix)}`, { method: "DELETE", token: session });
+  }
+
+  /* ---------- chat ---------- */
+
+  /** Stream a chat completion, assembling it as it arrives. */
+  async chat(token: string, body: ChatRequest, cb: ChatCallbacks = {}): Promise<ChatResult> {
+    if (!this.baseUrl) throw new SampleOnlyError("Sending a prompt");
+    const t0 = performance.now();
+    const res = await fetch(`${this.baseUrl}/v1/chat/completions`, {
+      method: "POST",
+      headers: { "content-type": "application/json", authorization: `Bearer ${token}`, accept: "text/event-stream" },
+      body: JSON.stringify({ ...body, stream: true, stream_options: { include_usage: true } }),
+      signal: cb.signal,
+    });
+    if (!res.ok) throw await toError(res);
+    const headers: Record<string, string> = {};
+    res.headers.forEach((v, k) => {
+      if (k.startsWith("cusp-")) headers[k] = v;
+    });
+    const a = new ChatAssembler();
+    const parser = new SseParser();
+    let ttft: number | null = null;
+    const reader = res.body!.pipeThrough(new TextDecoderStream()).getReader();
+    for (;;) {
+      const { value, done } = await reader.read();
+      const datas = done ? parser.flush() : parser.push(value);
+      for (const d of datas) {
+        if (a.pushData(d) && ttft === null) ttft = performance.now() - t0;
+      }
+      if (datas.length) cb.onDelta?.(a);
+      if (done) break;
+    }
+    return { assembler: a, headers, ttftMs: ttft, latencyMs: performance.now() - t0 };
+  }
+}
+
+async function toError(res: Response): Promise<ApiError> {
+  let body: { error?: { message?: string; type?: string; code?: string } } = {};
+  try {
+    body = (await res.json()) as typeof body;
+  } catch {
+    /* not JSON */
+  }
+  const e = body.error ?? {};
+  return new ApiError(res.status, e.code ?? `http_${res.status}`, e.message ?? `${res.status} ${res.statusText}`, e.type);
+}
+
+/** Display split of an endpoint's shown price: provider, CUSP fee, model developer share, royalty (spec section 3). */
+export function priceSplit(shown: string, provider: string, feeBps = 200, devBps = 100): { provider: number; cusp: number; developer: number; royalty: number; total: number } {
+  const total = Number(shown);
+  const p = Number(provider);
+  const cusp = (p * feeBps) / 10_000;
+  const developer = (p * devBps) / 10_000;
+  const royalty = Math.max(0, Math.round((total - p - cusp - developer) * 1e6) / 1e6);
+  return { provider: p, cusp, developer, royalty, total };
+}

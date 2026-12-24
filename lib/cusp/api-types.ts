@@ -1,0 +1,390 @@
+/**
+ * Response shapes of the CUSP gateway's public HTTP API (docs/spec.md section 10), as `api/src/index.ts` serves them.
+ * Money is micro-USDC in decimal strings where the API sends strings; prices are USDC per 1M tokens as decimal strings.
+ *
+ * Fields marked "not served yet" are in the spec but not in the gateway today. The app reads them from sample data
+ * and labels them so (lib/cusp/api.ts).
+ */
+import type { Countersignature, SignedReceiptV1 } from "@cusp/sdk/receipt-v1";
+
+export type { Countersignature, ReceiptV1, SignedReceiptV1 } from "@cusp/sdk/receipt-v1";
+
+/** Verification tiers (docs/spec.md section 6). */
+export type Tier = "signed" | "metered" | "audited" | "re-executed" | "upstream-attested";
+
+export type ProviderStatus = "registered" | "probation" | "active" | "suspended" | "unregistered" | "exiting";
+
+export interface Supports {
+  tools: boolean;
+  json: boolean;
+  reasoning: boolean;
+  logprobs?: boolean;
+}
+
+export interface ModelManifest {
+  root: string;
+  repo: string;
+  commit: string;
+  file: string | null;
+  quantization: string;
+  base: string | null;
+}
+
+/** `GET /v1/models` item. */
+export interface ApiModel {
+  id: string;
+  object: "model";
+  created: number;
+  owned_by: string;
+  name: string;
+  description: string;
+  context_length: number;
+  cusp: {
+    licence: string;
+    hf_repo: string;
+    manifests: ModelManifest[];
+    endpoints: number;
+    /** Lowest shown price across live endpoints, USDC per 1M tokens; null with no live endpoint. */
+    pricing: { prompt: string | null; completion: string | null; unit: string };
+    tiers: Tier[];
+    supports: Supports;
+  };
+}
+
+export interface EndpointPricing {
+  /** Shown prices: provider price plus CUSP fee, model developer share and any royalty. */
+  prompt: string;
+  completion: string;
+  cached: string;
+  /** The provider's own posted price. */
+  provider_prompt: string;
+  provider_completion: string;
+  unit: string;
+}
+
+/** `GET /v1/models/{author}/{slug}/endpoints` row. */
+export interface ApiEndpoint {
+  provider: string;
+  node: string;
+  name: string;
+  operator: "cusp" | "independent" | string;
+  model: string;
+  manifest_root: string;
+  quantization: string;
+  context_length: number;
+  max_output: number;
+  supports: Supports;
+  status: ProviderStatus | string;
+  routable: boolean;
+  reason: string | null;
+  tier: Tier;
+  score_bps: number;
+  pricing: EndpointPricing | null;
+  ttft_p50_ms: number | null;
+  tps_p50: number | null;
+  capacity: number;
+  engine: string | null;
+  gpu_class: string | null;
+  connected: boolean;
+  last_seen: number;
+  /** Not served yet: share of the last 7 days the endpoint was connected and answering, 0..1. */
+  uptime_7d?: number | null;
+  /** Not served yet: p90 time to first token over canaries, ms. */
+  ttft_p90_ms?: number | null;
+  /** Not served yet: how much traffic the tier rests on, e.g. "212 canaries in 7 days". */
+  tier_coverage?: string | null;
+  /** Not served yet: when the tier was last refreshed, unix ms. */
+  tier_checked_at?: number | null;
+}
+
+export interface ApiEndpoints {
+  model: string;
+  data: ApiEndpoint[];
+}
+
+/** `GET /v1/providers` item. */
+export interface ApiProviderSummary {
+  provider: string;
+  name: string;
+  operator: string;
+  status: ProviderStatus | string;
+  nodes: number;
+  models: string[];
+  connected: boolean;
+  score_bps: number;
+}
+
+export interface ScorePoint {
+  /** UTC day, YYYY-MM-DD. */
+  day: string;
+  model: string;
+  score_bps: number;
+  r_bps: number;
+  v_bps: number;
+  l_bps: number;
+  t_bps: number;
+  n: number;
+}
+
+export interface Incident {
+  id: string;
+  at: number;
+  kind: "deterministic-fault" | "statistical" | "outage" | "suspension" | "note";
+  title: string;
+  detail: string;
+  resolved_at: number | null;
+  /** Hash of the evidence the verifier posted, when there is one. */
+  evidence: string | null;
+}
+
+/** `GET /v1/providers/{authority}`. */
+export interface ApiProviderDetail {
+  provider: string;
+  name: string;
+  operator: string;
+  status: ProviderStatus | string;
+  endpoints: ApiEndpoint[];
+  last_24h: { requests: number | null; ok: number | null; earned_micro: number | null; completion_tokens: number | null } | null;
+  /** Not served yet: on-chain stake in micro-USDC. */
+  stake_micro?: string | null;
+  /** Not served yet: daily score points over the 14-day window. */
+  score_history?: ScorePoint[];
+  /** Not served yet: public incident notes. */
+  incidents?: Incident[];
+  /** Not served yet: when the provider registered, unix ms. */
+  registered_at?: number | null;
+}
+
+/** The `cusp` object on a completion's final usage chunk (docs/spec.md section 4). */
+export interface CuspMeta {
+  requestId: string;
+  provider: string;
+  model: string;
+  manifestRoot: string;
+  tier: Tier;
+  costMicro: string;
+  receipt: SignedReceiptV1;
+  countersignature: Countersignature | null;
+}
+
+export interface AnchorProof {
+  kind: "receipts";
+  epoch: number;
+  root: string;
+  leaf: string;
+  proof: string[];
+  signature: string | null;
+  posted_at: number;
+}
+
+export interface AuditResult {
+  kind: "recount" | "canary" | "re-execution";
+  ok: boolean;
+  detail: string;
+  at: number;
+}
+
+/** `GET /v1/generation?id=`. */
+export interface ApiGeneration {
+  id: string;
+  model: string;
+  provider: string | null;
+  status: string;
+  tier: Tier | null;
+  cost_micro: string;
+  usage: { prompt_tokens: number | null; completion_tokens: number | null; cached_tokens: number | null };
+  ttft_ms: number | null;
+  latency_ms: number | null;
+  receipt: SignedReceiptV1 | null;
+  countersignature: Countersignature | null;
+  anchor: AnchorProof | null;
+  audit: AuditResult | null;
+  created_at: number;
+}
+
+/** `GET /v1/network/stats`. */
+export interface ApiNetworkStats {
+  last_24h: {
+    requests: number | null;
+    ok: number | null;
+    prompt_tokens: number | null;
+    completion_tokens: number | null;
+    billed_micro: number | null;
+    accounts: number | null;
+  };
+  live: { providers: number | null; nodes: number | null; endpoints: number | null };
+  house_providers: number;
+}
+
+/** `GET /v1/status`. */
+export interface ApiStatus {
+  status: "operational" | "degraded" | "down";
+  components: Record<string, string>;
+  models: { model: string; endpoints: number }[];
+  last_hour: { n: number | null; ok: number | null; ttft_ms: number | null } | null;
+  checked_in_ms: number;
+  /** Not served yet. */
+  incidents?: Incident[];
+  /** Not served yet: unix ms of the last receipts anchor. */
+  last_anchor_at?: number | null;
+  /** Not served yet: seconds the settler is behind. */
+  settler_lag_s?: number | null;
+}
+
+export interface ApiBalance {
+  account: string;
+  creditsMicro: string;
+  heldMicro: string;
+  spentMicro: string;
+  starterGranted: boolean;
+}
+
+/** Not served yet: leg-1 channel state (docs/spec.md section 7). */
+export interface ChannelState {
+  address: string;
+  mode: "operator" | "session";
+  depositMicro: string;
+  cumulativeMicro: string;
+  settledMicro: string;
+  status: "open" | "closing" | "closed";
+  opened_at: number;
+}
+
+/** `GET /v1/account`. */
+export interface ApiAccount {
+  account: string;
+  balance: ApiBalance;
+  mode: "credits" | "operator" | "session" | string;
+  cluster: string;
+  channel?: ChannelState | null;
+  limits?: { daily_spend_micro: string; rpm: number } | null;
+}
+
+/** `GET /v1/account/usage` row. */
+export interface ApiUsageRow {
+  id: string;
+  provider: string | null;
+  model: string;
+  status: string;
+  billed_micro: string;
+  prompt_tokens: number | null;
+  completion_tokens: number | null;
+  cached_tokens: number | null;
+  ttft_ms: number | null;
+  latency_ms: number | null;
+  tier: Tier | null;
+  receipt_hash: string | null;
+  error: string | null;
+  created_at: number;
+}
+
+/** `GET /v1/keys` row. */
+export interface ApiKeyRow {
+  prefix: string;
+  name: string;
+  created_at: number;
+  revoked_at: number | null;
+  last_used_at: number | null;
+}
+
+/** `POST /v1/keys`. */
+export interface ApiNewKey {
+  key: string;
+  prefix: string;
+  name: string;
+  note: string;
+}
+
+/** `POST /v1/auth/challenge`. */
+export interface ApiChallenge {
+  message: string;
+  token: string;
+  expiresAt: number;
+}
+
+/** `POST /v1/auth/verify`. */
+export interface ApiSignin {
+  account: string;
+  session: string;
+  expiresAt: number;
+  balance: ApiBalance;
+}
+
+/* ---------- provider console, developer console, network (not served yet) ---------- */
+
+export interface AdmissionCheck {
+  name: string;
+  ok: boolean | null;
+  detail: string;
+}
+
+/** `GET /v1/node/admission?provider=`. */
+export interface ApiAdmission {
+  provider: string;
+  model: string;
+  ran_at: number;
+  passed: boolean;
+  checks: AdmissionCheck[];
+}
+
+export interface VoucherRow {
+  channel: string;
+  cumulativeMicro: string;
+  settledMicro: string;
+  issued_at: number;
+  expiresAt: number;
+}
+
+export interface EarningsDay {
+  day: string;
+  requests: number;
+  earned_micro: string;
+}
+
+export interface ApiEarnings {
+  provider: string;
+  today_micro: string;
+  week_micro: string;
+  unsettled_micro: string;
+  days: EarningsDay[];
+  vouchers: VoucherRow[];
+}
+
+export type ClaimState = "unclaimed" | "pending" | "challenged" | "claimed";
+
+export interface DevVault {
+  model: string;
+  manifest_root: string;
+  hf_repo: string;
+  claim: ClaimState;
+  payout: string | null;
+  royalty_bps: number;
+  accrued_micro: string;
+  withdrawn_micro: string;
+  challenge_until: number | null;
+  independent_buyers: number;
+}
+
+export interface AnchorRow {
+  kind: "receipts" | "usage" | "score";
+  epoch: number;
+  root: string;
+  count: number;
+  posted_at: number;
+  signature: string;
+}
+
+export interface SettlementRow {
+  signature: string;
+  at: number;
+  leg: 1 | 2;
+  channels: number;
+  amount_micro: string;
+}
+
+export interface ApiNetworkLedger {
+  anchors: AnchorRow[];
+  settlements: SettlementRow[];
+  open_channels: { leg1: number; leg2: number };
+  totals: { settled_micro: string; dev_vaults_micro: string; fees_micro: string };
+}

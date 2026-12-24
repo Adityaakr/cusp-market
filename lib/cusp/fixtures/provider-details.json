@@ -1,0 +1,1736 @@
+{
+  "FY4oF4giwSw27hja6yBNqemzai8VgseVpfb6FtGJWqub": {
+    "provider": "FY4oF4giwSw27hja6yBNqemzai8VgseVpfb6FtGJWqub",
+    "name": "CUSP house node · Mac",
+    "operator": "cusp",
+    "status": "active",
+    "endpoints": [
+      {
+        "provider": "FY4oF4giwSw27hja6yBNqemzai8VgseVpfb6FtGJWqub",
+        "node": "7x4dSLydFwRFifTKG3V55bEnKw2dKnrH3b1aKfab7GH4",
+        "name": "CUSP house node · Mac",
+        "operator": "cusp",
+        "model": "qwen/qwen3-8b",
+        "manifest_root": "1234edc75ddd5342b8b8ad34ab2e7fb9ccf9be34e9ccf9fddf52113681a7dbd6",
+        "quantization": "int4",
+        "context_length": 32768,
+        "max_output": 16384,
+        "supports": {
+          "tools": true,
+          "json": true,
+          "reasoning": true
+        },
+        "status": "active",
+        "routable": true,
+        "reason": null,
+        "tier": "metered",
+        "score_bps": 9412,
+        "pricing": {
+          "prompt": "0.0412",
+          "completion": "0.1236",
+          "cached": "0.0412",
+          "provider_prompt": "0.04",
+          "provider_completion": "0.12",
+          "unit": "USDC per 1M tokens (devnet test value)"
+        },
+        "ttft_p50_ms": 310,
+        "tps_p50": 38,
+        "capacity": 4,
+        "engine": "llama.cpp",
+        "gpu_class": "apple-m5-24gb",
+        "connected": true,
+        "last_seen": 1798027160000,
+        "uptime_7d": 0.996,
+        "ttft_p90_ms": 589,
+        "tier_coverage": "Every response recounted with Qwen3's tokenizer",
+        "tier_checked_at": 1798016400000
+      },
+      {
+        "provider": "FY4oF4giwSw27hja6yBNqemzai8VgseVpfb6FtGJWqub",
+        "node": "7x4dSLydFwRFifTKG3V55bEnKw2dKnrH3b1aKfab7GH4",
+        "name": "CUSP house node · Mac",
+        "operator": "cusp",
+        "model": "qwen/qwen3-4b",
+        "manifest_root": "2d4972f91e876cc47330bc22662415c8acb29fc955639f4201f84fc3f8c3e503",
+        "quantization": "bf16",
+        "context_length": 32768,
+        "max_output": 16384,
+        "supports": {
+          "tools": true,
+          "json": true,
+          "reasoning": true
+        },
+        "status": "active",
+        "routable": true,
+        "reason": null,
+        "tier": "metered",
+        "score_bps": 9380,
+        "pricing": {
+          "prompt": "0.0206",
+          "completion": "0.0618",
+          "cached": "0.0206",
+          "provider_prompt": "0.02",
+          "provider_completion": "0.06",
+          "unit": "USDC per 1M tokens (devnet test value)"
+        },
+        "ttft_p50_ms": 240,
+        "tps_p50": 61,
+        "capacity": 4,
+        "engine": "llama.cpp",
+        "gpu_class": "apple-m5-24gb",
+        "connected": true,
+        "last_seen": 1798027160000,
+        "uptime_7d": 0.996,
+        "ttft_p90_ms": 456,
+        "tier_coverage": "Every response recounted with Qwen3's tokenizer",
+        "tier_checked_at": 1798016400000
+      }
+    ],
+    "last_24h": {
+      "requests": 2010,
+      "ok": 2002,
+      "earned_micro": 281400,
+      "completion_tokens": 623100
+    },
+    "stake_micro": "10000000",
+    "score_history": [
+      {
+        "day": "2026-12-10",
+        "model": "qwen/qwen3-8b",
+        "score_bps": 9419,
+        "r_bps": 9719,
+        "v_bps": 9619,
+        "l_bps": 9000,
+        "t_bps": 8800,
+        "n": 400
+      },
+      {
+        "day": "2026-12-11",
+        "model": "qwen/qwen3-8b",
+        "score_bps": 9389,
+        "r_bps": 9689,
+        "v_bps": 9589,
+        "l_bps": 9000,
+        "t_bps": 8800,
+        "n": 490
+      },
+      {
+        "day": "2026-12-12",
+        "model": "qwen/qwen3-8b",
+        "score_bps": 9365,
+        "r_bps": 9665,
+        "v_bps": 9565,
+        "l_bps": 9000,
+        "t_bps": 8800,
+        "n": 580
+      },
+      {
+        "day": "2026-12-13",
+        "model": "qwen/qwen3-8b",
+        "score_bps": 9353,
+        "r_bps": 9653,
+        "v_bps": 9553,
+        "l_bps": 9000,
+        "t_bps": 8800,
+        "n": 670
+      },
+      {
+        "day": "2026-12-14",
+        "model": "qwen/qwen3-8b",
+        "score_bps": 9355,
+        "r_bps": 9655,
+        "v_bps": 9555,
+        "l_bps": 9000,
+        "t_bps": 8800,
+        "n": 760
+      },
+      {
+        "day": "2026-12-15",
+        "model": "qwen/qwen3-8b",
+        "score_bps": 9371,
+        "r_bps": 9671,
+        "v_bps": 9571,
+        "l_bps": 9000,
+        "t_bps": 8800,
+        "n": 850
+      },
+      {
+        "day": "2026-12-16",
+        "model": "qwen/qwen3-8b",
+        "score_bps": 9397,
+        "r_bps": 9697,
+        "v_bps": 9597,
+        "l_bps": 9000,
+        "t_bps": 8800,
+        "n": 940
+      },
+      {
+        "day": "2026-12-17",
+        "model": "qwen/qwen3-8b",
+        "score_bps": 9427,
+        "r_bps": 9727,
+        "v_bps": 9627,
+        "l_bps": 9000,
+        "t_bps": 8800,
+        "n": 1030
+      },
+      {
+        "day": "2026-12-18",
+        "model": "qwen/qwen3-8b",
+        "score_bps": 9453,
+        "r_bps": 9753,
+        "v_bps": 9653,
+        "l_bps": 9000,
+        "t_bps": 8800,
+        "n": 1120
+      },
+      {
+        "day": "2026-12-19",
+        "model": "qwen/qwen3-8b",
+        "score_bps": 9469,
+        "r_bps": 9769,
+        "v_bps": 9669,
+        "l_bps": 9000,
+        "t_bps": 8800,
+        "n": 1210
+      },
+      {
+        "day": "2026-12-20",
+        "model": "qwen/qwen3-8b",
+        "score_bps": 9471,
+        "r_bps": 9771,
+        "v_bps": 9671,
+        "l_bps": 9000,
+        "t_bps": 8800,
+        "n": 1300
+      },
+      {
+        "day": "2026-12-21",
+        "model": "qwen/qwen3-8b",
+        "score_bps": 9459,
+        "r_bps": 9759,
+        "v_bps": 9659,
+        "l_bps": 9000,
+        "t_bps": 8800,
+        "n": 1390
+      },
+      {
+        "day": "2026-12-22",
+        "model": "qwen/qwen3-8b",
+        "score_bps": 9435,
+        "r_bps": 9735,
+        "v_bps": 9635,
+        "l_bps": 9000,
+        "t_bps": 8800,
+        "n": 1480
+      },
+      {
+        "day": "2026-12-23",
+        "model": "qwen/qwen3-8b",
+        "score_bps": 9406,
+        "r_bps": 9706,
+        "v_bps": 9606,
+        "l_bps": 9000,
+        "t_bps": 8800,
+        "n": 1570
+      },
+      {
+        "day": "2026-12-10",
+        "model": "qwen/qwen3-4b",
+        "score_bps": 9391,
+        "r_bps": 9691,
+        "v_bps": 9591,
+        "l_bps": 9000,
+        "t_bps": 8800,
+        "n": 400
+      },
+      {
+        "day": "2026-12-11",
+        "model": "qwen/qwen3-4b",
+        "score_bps": 9418,
+        "r_bps": 9718,
+        "v_bps": 9618,
+        "l_bps": 9000,
+        "t_bps": 8800,
+        "n": 490
+      },
+      {
+        "day": "2026-12-12",
+        "model": "qwen/qwen3-4b",
+        "score_bps": 9435,
+        "r_bps": 9735,
+        "v_bps": 9635,
+        "l_bps": 9000,
+        "t_bps": 8800,
+        "n": 580
+      },
+      {
+        "day": "2026-12-13",
+        "model": "qwen/qwen3-4b",
+        "score_bps": 9440,
+        "r_bps": 9740,
+        "v_bps": 9640,
+        "l_bps": 9000,
+        "t_bps": 8800,
+        "n": 670
+      },
+      {
+        "day": "2026-12-14",
+        "model": "qwen/qwen3-4b",
+        "score_bps": 9429,
+        "r_bps": 9729,
+        "v_bps": 9629,
+        "l_bps": 9000,
+        "t_bps": 8800,
+        "n": 760
+      },
+      {
+        "day": "2026-12-15",
+        "model": "qwen/qwen3-4b",
+        "score_bps": 9407,
+        "r_bps": 9707,
+        "v_bps": 9607,
+        "l_bps": 9000,
+        "t_bps": 8800,
+        "n": 850
+      },
+      {
+        "day": "2026-12-16",
+        "model": "qwen/qwen3-4b",
+        "score_bps": 9378,
+        "r_bps": 9678,
+        "v_bps": 9578,
+        "l_bps": 9000,
+        "t_bps": 8800,
+        "n": 940
+      },
+      {
+        "day": "2026-12-17",
+        "model": "qwen/qwen3-4b",
+        "score_bps": 9349,
+        "r_bps": 9649,
+        "v_bps": 9549,
+        "l_bps": 9000,
+        "t_bps": 8800,
+        "n": 1030
+      },
+      {
+        "day": "2026-12-18",
+        "model": "qwen/qwen3-4b",
+        "score_bps": 9328,
+        "r_bps": 9628,
+        "v_bps": 9528,
+        "l_bps": 9000,
+        "t_bps": 8800,
+        "n": 1120
+      },
+      {
+        "day": "2026-12-19",
+        "model": "qwen/qwen3-4b",
+        "score_bps": 9320,
+        "r_bps": 9620,
+        "v_bps": 9520,
+        "l_bps": 9000,
+        "t_bps": 8800,
+        "n": 1210
+      },
+      {
+        "day": "2026-12-20",
+        "model": "qwen/qwen3-4b",
+        "score_bps": 9326,
+        "r_bps": 9626,
+        "v_bps": 9526,
+        "l_bps": 9000,
+        "t_bps": 8800,
+        "n": 1300
+      },
+      {
+        "day": "2026-12-21",
+        "model": "qwen/qwen3-4b",
+        "score_bps": 9346,
+        "r_bps": 9646,
+        "v_bps": 9546,
+        "l_bps": 9000,
+        "t_bps": 8800,
+        "n": 1390
+      },
+      {
+        "day": "2026-12-22",
+        "model": "qwen/qwen3-4b",
+        "score_bps": 9374,
+        "r_bps": 9674,
+        "v_bps": 9574,
+        "l_bps": 9000,
+        "t_bps": 8800,
+        "n": 1480
+      },
+      {
+        "day": "2026-12-23",
+        "model": "qwen/qwen3-4b",
+        "score_bps": 9403,
+        "r_bps": 9703,
+        "v_bps": 9603,
+        "l_bps": 9000,
+        "t_bps": 8800,
+        "n": 1570
+      }
+    ],
+    "incidents": [],
+    "registered_at": 1796212800000
+  },
+  "4bEzoLsyzGG3CXV3sEL5FfgXvEph2rL4sT8j2K2okxRj": {
+    "provider": "4bEzoLsyzGG3CXV3sEL5FfgXvEph2rL4sT8j2K2okxRj",
+    "name": "CUSP reference · Workers AI",
+    "operator": "cusp",
+    "status": "active",
+    "endpoints": [
+      {
+        "provider": "4bEzoLsyzGG3CXV3sEL5FfgXvEph2rL4sT8j2K2okxRj",
+        "node": "8vEe9gyqGGLXQJknvtAmrkq8RdbmUKePtp3GP8DFaaws",
+        "name": "CUSP reference · Workers AI",
+        "operator": "cusp",
+        "model": "openai/gpt-oss-20b",
+        "manifest_root": "8d89d09b590b50dab0b18195a95d65774de2cbf0704f0a0729e2fd36cfe1ff9f",
+        "quantization": "mxfp4",
+        "context_length": 131072,
+        "max_output": 16384,
+        "supports": {
+          "tools": true,
+          "json": true,
+          "reasoning": true
+        },
+        "status": "active",
+        "routable": true,
+        "reason": null,
+        "tier": "signed",
+        "score_bps": 8870,
+        "pricing": {
+          "prompt": "0.0618",
+          "completion": "0.2575",
+          "cached": "0.0618",
+          "provider_prompt": "0.06",
+          "provider_completion": "0.25",
+          "unit": "USDC per 1M tokens (devnet test value)"
+        },
+        "ttft_p50_ms": 420,
+        "tps_p50": 74,
+        "capacity": 4,
+        "engine": "workers-ai",
+        "gpu_class": "cloudflare",
+        "connected": true,
+        "last_seen": 1798027160000,
+        "uptime_7d": 0.999,
+        "ttft_p90_ms": 798,
+        "tier_coverage": "CUSP-operated reference; receipts signed, audits do not apply",
+        "tier_checked_at": 1798016400000
+      }
+    ],
+    "last_24h": {
+      "requests": 2010,
+      "ok": 2002,
+      "earned_micro": 281400,
+      "completion_tokens": 623100
+    },
+    "stake_micro": "10000000",
+    "score_history": [
+      {
+        "day": "2026-12-10",
+        "model": "openai/gpt-oss-20b",
+        "score_bps": 8831,
+        "r_bps": 9131,
+        "v_bps": 9031,
+        "l_bps": 9000,
+        "t_bps": 8800,
+        "n": 400
+      },
+      {
+        "day": "2026-12-11",
+        "model": "openai/gpt-oss-20b",
+        "score_bps": 8814,
+        "r_bps": 9114,
+        "v_bps": 9014,
+        "l_bps": 9000,
+        "t_bps": 8800,
+        "n": 490
+      },
+      {
+        "day": "2026-12-12",
+        "model": "openai/gpt-oss-20b",
+        "score_bps": 8811,
+        "r_bps": 9111,
+        "v_bps": 9011,
+        "l_bps": 9000,
+        "t_bps": 8800,
+        "n": 580
+      },
+      {
+        "day": "2026-12-13",
+        "model": "openai/gpt-oss-20b",
+        "score_bps": 8822,
+        "r_bps": 9122,
+        "v_bps": 9022,
+        "l_bps": 9000,
+        "t_bps": 8800,
+        "n": 670
+      },
+      {
+        "day": "2026-12-14",
+        "model": "openai/gpt-oss-20b",
+        "score_bps": 8845,
+        "r_bps": 9145,
+        "v_bps": 9045,
+        "l_bps": 9000,
+        "t_bps": 8800,
+        "n": 760
+      },
+      {
+        "day": "2026-12-15",
+        "model": "openai/gpt-oss-20b",
+        "score_bps": 8874,
+        "r_bps": 9174,
+        "v_bps": 9074,
+        "l_bps": 9000,
+        "t_bps": 8800,
+        "n": 850
+      },
+      {
+        "day": "2026-12-16",
+        "model": "openai/gpt-oss-20b",
+        "score_bps": 8902,
+        "r_bps": 9202,
+        "v_bps": 9102,
+        "l_bps": 9000,
+        "t_bps": 8800,
+        "n": 940
+      },
+      {
+        "day": "2026-12-17",
+        "model": "openai/gpt-oss-20b",
+        "score_bps": 8923,
+        "r_bps": 9223,
+        "v_bps": 9123,
+        "l_bps": 9000,
+        "t_bps": 8800,
+        "n": 1030
+      },
+      {
+        "day": "2026-12-18",
+        "model": "openai/gpt-oss-20b",
+        "score_bps": 8930,
+        "r_bps": 9230,
+        "v_bps": 9130,
+        "l_bps": 9000,
+        "t_bps": 8800,
+        "n": 1120
+      },
+      {
+        "day": "2026-12-19",
+        "model": "openai/gpt-oss-20b",
+        "score_bps": 8923,
+        "r_bps": 9223,
+        "v_bps": 9123,
+        "l_bps": 9000,
+        "t_bps": 8800,
+        "n": 1210
+      },
+      {
+        "day": "2026-12-20",
+        "model": "openai/gpt-oss-20b",
+        "score_bps": 8902,
+        "r_bps": 9202,
+        "v_bps": 9102,
+        "l_bps": 9000,
+        "t_bps": 8800,
+        "n": 1300
+      },
+      {
+        "day": "2026-12-21",
+        "model": "openai/gpt-oss-20b",
+        "score_bps": 8874,
+        "r_bps": 9174,
+        "v_bps": 9074,
+        "l_bps": 9000,
+        "t_bps": 8800,
+        "n": 1390
+      },
+      {
+        "day": "2026-12-22",
+        "model": "openai/gpt-oss-20b",
+        "score_bps": 8845,
+        "r_bps": 9145,
+        "v_bps": 9045,
+        "l_bps": 9000,
+        "t_bps": 8800,
+        "n": 1480
+      },
+      {
+        "day": "2026-12-23",
+        "model": "openai/gpt-oss-20b",
+        "score_bps": 8822,
+        "r_bps": 9122,
+        "v_bps": 9022,
+        "l_bps": 9000,
+        "t_bps": 8800,
+        "n": 1570
+      }
+    ],
+    "incidents": [],
+    "registered_at": 1796212800000
+  },
+  "5sW9Sd3XTNoQb2qRpWcZP7jTJj1VuWNw6Ss67o9DkJQD": {
+    "provider": "5sW9Sd3XTNoQb2qRpWcZP7jTJj1VuWNw6Ss67o9DkJQD",
+    "name": "Lattice Compute (sample)",
+    "operator": "independent",
+    "status": "active",
+    "endpoints": [
+      {
+        "provider": "5sW9Sd3XTNoQb2qRpWcZP7jTJj1VuWNw6Ss67o9DkJQD",
+        "node": "HyRJ7aihDfKuyY9ADoGGFgxKreWMquJ3v3axT4YjZkGA",
+        "name": "Lattice Compute (sample)",
+        "operator": "independent",
+        "model": "qwen/qwen3-8b",
+        "manifest_root": "1b5a3500ad508a15737ea1b60c5bf157ed4fbbcd140a328713cb07c43dbac95e",
+        "quantization": "bf16",
+        "context_length": 32768,
+        "max_output": 16384,
+        "supports": {
+          "tools": true,
+          "json": true,
+          "reasoning": true
+        },
+        "status": "active",
+        "routable": true,
+        "reason": null,
+        "tier": "re-executed",
+        "score_bps": 9572,
+        "pricing": {
+          "prompt": "0.0618",
+          "completion": "0.1854",
+          "cached": "0.0618",
+          "provider_prompt": "0.06",
+          "provider_completion": "0.18",
+          "unit": "USDC per 1M tokens (devnet test value)"
+        },
+        "ttft_p50_ms": 180,
+        "tps_p50": 142,
+        "capacity": 32,
+        "engine": "vllm",
+        "gpu_class": "h100-80gb",
+        "connected": true,
+        "last_seen": 1798027160000,
+        "uptime_7d": 0.999,
+        "ttft_p90_ms": 342,
+        "tier_coverage": "2.1% of 18,240 requests re-scored in 7 days",
+        "tier_checked_at": 1798016400000
+      },
+      {
+        "provider": "5sW9Sd3XTNoQb2qRpWcZP7jTJj1VuWNw6Ss67o9DkJQD",
+        "node": "HyRJ7aihDfKuyY9ADoGGFgxKreWMquJ3v3axT4YjZkGA",
+        "name": "Lattice Compute (sample)",
+        "operator": "independent",
+        "model": "openai/gpt-oss-20b",
+        "manifest_root": "8d89d09b590b50dab0b18195a95d65774de2cbf0704f0a0729e2fd36cfe1ff9f",
+        "quantization": "mxfp4",
+        "context_length": 131072,
+        "max_output": 16384,
+        "supports": {
+          "tools": true,
+          "json": true,
+          "reasoning": true
+        },
+        "status": "active",
+        "routable": true,
+        "reason": null,
+        "tier": "re-executed",
+        "score_bps": 9488,
+        "pricing": {
+          "prompt": "0.0515",
+          "completion": "0.206",
+          "cached": "0.0515",
+          "provider_prompt": "0.05",
+          "provider_completion": "0.2",
+          "unit": "USDC per 1M tokens (devnet test value)"
+        },
+        "ttft_p50_ms": 220,
+        "tps_p50": 118,
+        "capacity": 32,
+        "engine": "vllm",
+        "gpu_class": "h100-80gb",
+        "connected": true,
+        "last_seen": 1798027160000,
+        "uptime_7d": 0.999,
+        "ttft_p90_ms": 418,
+        "tier_coverage": "2.0% of 9,610 requests re-scored in 7 days",
+        "tier_checked_at": 1798016400000
+      },
+      {
+        "provider": "5sW9Sd3XTNoQb2qRpWcZP7jTJj1VuWNw6Ss67o9DkJQD",
+        "node": "HyRJ7aihDfKuyY9ADoGGFgxKreWMquJ3v3axT4YjZkGA",
+        "name": "Lattice Compute (sample)",
+        "operator": "independent",
+        "model": "google/gemma-4-26b-a4b-it",
+        "manifest_root": "49c12d75d429c62b6d4e072d4ad628f4b78444d39b61acb23969a6a8ec0da541",
+        "quantization": "bf16",
+        "context_length": 262144,
+        "max_output": 16384,
+        "supports": {
+          "tools": true,
+          "json": true,
+          "reasoning": false
+        },
+        "status": "active",
+        "routable": true,
+        "reason": null,
+        "tier": "audited",
+        "score_bps": 9215,
+        "pricing": {
+          "prompt": "0.0824",
+          "completion": "0.309",
+          "cached": "0.0824",
+          "provider_prompt": "0.08",
+          "provider_completion": "0.3",
+          "unit": "USDC per 1M tokens (devnet test value)"
+        },
+        "ttft_p50_ms": 260,
+        "tps_p50": 96,
+        "capacity": 16,
+        "engine": "vllm",
+        "gpu_class": "h100-80gb",
+        "connected": true,
+        "last_seen": 1798027160000,
+        "uptime_7d": 0.998,
+        "ttft_p90_ms": 494,
+        "tier_coverage": "212 canaries in 7 days, all inside the band",
+        "tier_checked_at": 1798016400000
+      }
+    ],
+    "last_24h": {
+      "requests": 4120,
+      "ok": 4104,
+      "earned_micro": 576800,
+      "completion_tokens": 1277200
+    },
+    "stake_micro": "50000000",
+    "score_history": [
+      {
+        "day": "2026-12-10",
+        "model": "qwen/qwen3-8b",
+        "score_bps": 9512,
+        "r_bps": 9812,
+        "v_bps": 9712,
+        "l_bps": 9000,
+        "t_bps": 8800,
+        "n": 400
+      },
+      {
+        "day": "2026-12-11",
+        "model": "qwen/qwen3-8b",
+        "score_bps": 9519,
+        "r_bps": 9819,
+        "v_bps": 9719,
+        "l_bps": 9000,
+        "t_bps": 8800,
+        "n": 490
+      },
+      {
+        "day": "2026-12-12",
+        "model": "qwen/qwen3-8b",
+        "score_bps": 9540,
+        "r_bps": 9840,
+        "v_bps": 9740,
+        "l_bps": 9000,
+        "t_bps": 8800,
+        "n": 580
+      },
+      {
+        "day": "2026-12-13",
+        "model": "qwen/qwen3-8b",
+        "score_bps": 9568,
+        "r_bps": 9868,
+        "v_bps": 9768,
+        "l_bps": 9000,
+        "t_bps": 8800,
+        "n": 670
+      },
+      {
+        "day": "2026-12-14",
+        "model": "qwen/qwen3-8b",
+        "score_bps": 9597,
+        "r_bps": 9897,
+        "v_bps": 9797,
+        "l_bps": 9000,
+        "t_bps": 8800,
+        "n": 760
+      },
+      {
+        "day": "2026-12-15",
+        "model": "qwen/qwen3-8b",
+        "score_bps": 9620,
+        "r_bps": 9920,
+        "v_bps": 9820,
+        "l_bps": 9000,
+        "t_bps": 8800,
+        "n": 850
+      },
+      {
+        "day": "2026-12-16",
+        "model": "qwen/qwen3-8b",
+        "score_bps": 9631,
+        "r_bps": 9931,
+        "v_bps": 9831,
+        "l_bps": 9000,
+        "t_bps": 8800,
+        "n": 940
+      },
+      {
+        "day": "2026-12-17",
+        "model": "qwen/qwen3-8b",
+        "score_bps": 9628,
+        "r_bps": 9928,
+        "v_bps": 9828,
+        "l_bps": 9000,
+        "t_bps": 8800,
+        "n": 1030
+      },
+      {
+        "day": "2026-12-18",
+        "model": "qwen/qwen3-8b",
+        "score_bps": 9611,
+        "r_bps": 9911,
+        "v_bps": 9811,
+        "l_bps": 9000,
+        "t_bps": 8800,
+        "n": 1120
+      },
+      {
+        "day": "2026-12-19",
+        "model": "qwen/qwen3-8b",
+        "score_bps": 9585,
+        "r_bps": 9885,
+        "v_bps": 9785,
+        "l_bps": 9000,
+        "t_bps": 8800,
+        "n": 1210
+      },
+      {
+        "day": "2026-12-20",
+        "model": "qwen/qwen3-8b",
+        "score_bps": 9555,
+        "r_bps": 9855,
+        "v_bps": 9755,
+        "l_bps": 9000,
+        "t_bps": 8800,
+        "n": 1300
+      },
+      {
+        "day": "2026-12-21",
+        "model": "qwen/qwen3-8b",
+        "score_bps": 9529,
+        "r_bps": 9829,
+        "v_bps": 9729,
+        "l_bps": 9000,
+        "t_bps": 8800,
+        "n": 1390
+      },
+      {
+        "day": "2026-12-22",
+        "model": "qwen/qwen3-8b",
+        "score_bps": 9514,
+        "r_bps": 9814,
+        "v_bps": 9714,
+        "l_bps": 9000,
+        "t_bps": 8800,
+        "n": 1480
+      },
+      {
+        "day": "2026-12-23",
+        "model": "qwen/qwen3-8b",
+        "score_bps": 9513,
+        "r_bps": 9813,
+        "v_bps": 9713,
+        "l_bps": 9000,
+        "t_bps": 8800,
+        "n": 1570
+      },
+      {
+        "day": "2026-12-10",
+        "model": "openai/gpt-oss-20b",
+        "score_bps": 9512,
+        "r_bps": 9812,
+        "v_bps": 9712,
+        "l_bps": 9000,
+        "t_bps": 8800,
+        "n": 400
+      },
+      {
+        "day": "2026-12-11",
+        "model": "openai/gpt-oss-20b",
+        "score_bps": 9483,
+        "r_bps": 9783,
+        "v_bps": 9683,
+        "l_bps": 9000,
+        "t_bps": 8800,
+        "n": 490
+      },
+      {
+        "day": "2026-12-12",
+        "model": "openai/gpt-oss-20b",
+        "score_bps": 9455,
+        "r_bps": 9755,
+        "v_bps": 9655,
+        "l_bps": 9000,
+        "t_bps": 8800,
+        "n": 580
+      },
+      {
+        "day": "2026-12-13",
+        "model": "openai/gpt-oss-20b",
+        "score_bps": 9435,
+        "r_bps": 9735,
+        "v_bps": 9635,
+        "l_bps": 9000,
+        "t_bps": 8800,
+        "n": 670
+      },
+      {
+        "day": "2026-12-14",
+        "model": "openai/gpt-oss-20b",
+        "score_bps": 9428,
+        "r_bps": 9728,
+        "v_bps": 9628,
+        "l_bps": 9000,
+        "t_bps": 8800,
+        "n": 760
+      },
+      {
+        "day": "2026-12-15",
+        "model": "openai/gpt-oss-20b",
+        "score_bps": 9436,
+        "r_bps": 9736,
+        "v_bps": 9636,
+        "l_bps": 9000,
+        "t_bps": 8800,
+        "n": 850
+      },
+      {
+        "day": "2026-12-16",
+        "model": "openai/gpt-oss-20b",
+        "score_bps": 9456,
+        "r_bps": 9756,
+        "v_bps": 9656,
+        "l_bps": 9000,
+        "t_bps": 8800,
+        "n": 940
+      },
+      {
+        "day": "2026-12-17",
+        "model": "openai/gpt-oss-20b",
+        "score_bps": 9485,
+        "r_bps": 9785,
+        "v_bps": 9685,
+        "l_bps": 9000,
+        "t_bps": 8800,
+        "n": 1030
+      },
+      {
+        "day": "2026-12-18",
+        "model": "openai/gpt-oss-20b",
+        "score_bps": 9514,
+        "r_bps": 9814,
+        "v_bps": 9714,
+        "l_bps": 9000,
+        "t_bps": 8800,
+        "n": 1120
+      },
+      {
+        "day": "2026-12-19",
+        "model": "openai/gpt-oss-20b",
+        "score_bps": 9537,
+        "r_bps": 9837,
+        "v_bps": 9737,
+        "l_bps": 9000,
+        "t_bps": 8800,
+        "n": 1210
+      },
+      {
+        "day": "2026-12-20",
+        "model": "openai/gpt-oss-20b",
+        "score_bps": 9548,
+        "r_bps": 9848,
+        "v_bps": 9748,
+        "l_bps": 9000,
+        "t_bps": 8800,
+        "n": 1300
+      },
+      {
+        "day": "2026-12-21",
+        "model": "openai/gpt-oss-20b",
+        "score_bps": 9544,
+        "r_bps": 9844,
+        "v_bps": 9744,
+        "l_bps": 9000,
+        "t_bps": 8800,
+        "n": 1390
+      },
+      {
+        "day": "2026-12-22",
+        "model": "openai/gpt-oss-20b",
+        "score_bps": 9526,
+        "r_bps": 9826,
+        "v_bps": 9726,
+        "l_bps": 9000,
+        "t_bps": 8800,
+        "n": 1480
+      },
+      {
+        "day": "2026-12-23",
+        "model": "openai/gpt-oss-20b",
+        "score_bps": 9500,
+        "r_bps": 9800,
+        "v_bps": 9700,
+        "l_bps": 9000,
+        "t_bps": 8800,
+        "n": 1570
+      },
+      {
+        "day": "2026-12-10",
+        "model": "google/gemma-4-26b-a4b-it",
+        "score_bps": 9265,
+        "r_bps": 9565,
+        "v_bps": 9465,
+        "l_bps": 9000,
+        "t_bps": 8800,
+        "n": 400
+      },
+      {
+        "day": "2026-12-11",
+        "model": "google/gemma-4-26b-a4b-it",
+        "score_bps": 9275,
+        "r_bps": 9575,
+        "v_bps": 9475,
+        "l_bps": 9000,
+        "t_bps": 8800,
+        "n": 490
+      },
+      {
+        "day": "2026-12-12",
+        "model": "google/gemma-4-26b-a4b-it",
+        "score_bps": 9270,
+        "r_bps": 9570,
+        "v_bps": 9470,
+        "l_bps": 9000,
+        "t_bps": 8800,
+        "n": 580
+      },
+      {
+        "day": "2026-12-13",
+        "model": "google/gemma-4-26b-a4b-it",
+        "score_bps": 9251,
+        "r_bps": 9551,
+        "v_bps": 9451,
+        "l_bps": 9000,
+        "t_bps": 8800,
+        "n": 670
+      },
+      {
+        "day": "2026-12-14",
+        "model": "google/gemma-4-26b-a4b-it",
+        "score_bps": 9223,
+        "r_bps": 9523,
+        "v_bps": 9423,
+        "l_bps": 9000,
+        "t_bps": 8800,
+        "n": 760
+      },
+      {
+        "day": "2026-12-15",
+        "model": "google/gemma-4-26b-a4b-it",
+        "score_bps": 9194,
+        "r_bps": 9494,
+        "v_bps": 9394,
+        "l_bps": 9000,
+        "t_bps": 8800,
+        "n": 850
+      },
+      {
+        "day": "2026-12-16",
+        "model": "google/gemma-4-26b-a4b-it",
+        "score_bps": 9170,
+        "r_bps": 9470,
+        "v_bps": 9370,
+        "l_bps": 9000,
+        "t_bps": 8800,
+        "n": 940
+      },
+      {
+        "day": "2026-12-17",
+        "model": "google/gemma-4-26b-a4b-it",
+        "score_bps": 9156,
+        "r_bps": 9456,
+        "v_bps": 9356,
+        "l_bps": 9000,
+        "t_bps": 8800,
+        "n": 1030
+      },
+      {
+        "day": "2026-12-18",
+        "model": "google/gemma-4-26b-a4b-it",
+        "score_bps": 9157,
+        "r_bps": 9457,
+        "v_bps": 9357,
+        "l_bps": 9000,
+        "t_bps": 8800,
+        "n": 1120
+      },
+      {
+        "day": "2026-12-19",
+        "model": "google/gemma-4-26b-a4b-it",
+        "score_bps": 9173,
+        "r_bps": 9473,
+        "v_bps": 9373,
+        "l_bps": 9000,
+        "t_bps": 8800,
+        "n": 1210
+      },
+      {
+        "day": "2026-12-20",
+        "model": "google/gemma-4-26b-a4b-it",
+        "score_bps": 9198,
+        "r_bps": 9498,
+        "v_bps": 9398,
+        "l_bps": 9000,
+        "t_bps": 8800,
+        "n": 1300
+      },
+      {
+        "day": "2026-12-21",
+        "model": "google/gemma-4-26b-a4b-it",
+        "score_bps": 9228,
+        "r_bps": 9528,
+        "v_bps": 9428,
+        "l_bps": 9000,
+        "t_bps": 8800,
+        "n": 1390
+      },
+      {
+        "day": "2026-12-22",
+        "model": "google/gemma-4-26b-a4b-it",
+        "score_bps": 9254,
+        "r_bps": 9554,
+        "v_bps": 9454,
+        "l_bps": 9000,
+        "t_bps": 8800,
+        "n": 1480
+      },
+      {
+        "day": "2026-12-23",
+        "model": "google/gemma-4-26b-a4b-it",
+        "score_bps": 9271,
+        "r_bps": 9571,
+        "v_bps": 9471,
+        "l_bps": 9000,
+        "t_bps": 8800,
+        "n": 1570
+      }
+    ],
+    "incidents": [],
+    "registered_at": 1796644800000
+  },
+  "4S4G8c6SLPnWDYAG1ivbVsfSLHeVAcochwBdAfipjZPK": {
+    "provider": "4S4G8c6SLPnWDYAG1ivbVsfSLHeVAcochwBdAfipjZPK",
+    "name": "Northbeam GPU (sample)",
+    "operator": "independent",
+    "status": "active",
+    "endpoints": [
+      {
+        "provider": "4S4G8c6SLPnWDYAG1ivbVsfSLHeVAcochwBdAfipjZPK",
+        "node": "6Mv96nvrppUJ9yFjUUrAeBc11qTmgtnUFsyW8J5L8tJn",
+        "name": "Northbeam GPU (sample)",
+        "operator": "independent",
+        "model": "qwen/qwen3-8b",
+        "manifest_root": "1b5a3500ad508a15737ea1b60c5bf157ed4fbbcd140a328713cb07c43dbac95e",
+        "quantization": "bf16",
+        "context_length": 32768,
+        "max_output": 16384,
+        "supports": {
+          "tools": true,
+          "json": true,
+          "reasoning": true
+        },
+        "status": "active",
+        "routable": true,
+        "reason": null,
+        "tier": "audited",
+        "score_bps": 9104,
+        "pricing": {
+          "prompt": "0.0515",
+          "completion": "0.1545",
+          "cached": "0.0515",
+          "provider_prompt": "0.05",
+          "provider_completion": "0.15",
+          "unit": "USDC per 1M tokens (devnet test value)"
+        },
+        "ttft_p50_ms": 240,
+        "tps_p50": 88,
+        "capacity": 8,
+        "engine": "sglang",
+        "gpu_class": "rtx-4090-24gb",
+        "connected": true,
+        "last_seen": 1798027160000,
+        "uptime_7d": 0.991,
+        "ttft_p90_ms": 456,
+        "tier_coverage": "168 canaries in 7 days, all inside the band",
+        "tier_checked_at": 1798016400000
+      },
+      {
+        "provider": "4S4G8c6SLPnWDYAG1ivbVsfSLHeVAcochwBdAfipjZPK",
+        "node": "6Mv96nvrppUJ9yFjUUrAeBc11qTmgtnUFsyW8J5L8tJn",
+        "name": "Northbeam GPU (sample)",
+        "operator": "independent",
+        "model": "qwen/qwen3-4b",
+        "manifest_root": "7b8560a1e603745e261ff8570530afe903940bc3eef96c51961f179e385e2955",
+        "quantization": "bf16",
+        "context_length": 32768,
+        "max_output": 16384,
+        "supports": {
+          "tools": true,
+          "json": true,
+          "reasoning": true
+        },
+        "status": "active",
+        "routable": true,
+        "reason": null,
+        "tier": "audited",
+        "score_bps": 9060,
+        "pricing": {
+          "prompt": "0.02575",
+          "completion": "0.0721",
+          "cached": "0.02575",
+          "provider_prompt": "0.025",
+          "provider_completion": "0.07",
+          "unit": "USDC per 1M tokens (devnet test value)"
+        },
+        "ttft_p50_ms": 190,
+        "tps_p50": 131,
+        "capacity": 8,
+        "engine": "sglang",
+        "gpu_class": "rtx-4090-24gb",
+        "connected": true,
+        "last_seen": 1798027160000,
+        "uptime_7d": 0.991,
+        "ttft_p90_ms": 361,
+        "tier_coverage": "155 canaries in 7 days, all inside the band",
+        "tier_checked_at": 1798016400000
+      }
+    ],
+    "last_24h": {
+      "requests": 1180,
+      "ok": 1175,
+      "earned_micro": 165200,
+      "completion_tokens": 365800
+    },
+    "stake_micro": "25000000",
+    "score_history": [
+      {
+        "day": "2026-12-12",
+        "model": "qwen/qwen3-8b",
+        "score_bps": 9153,
+        "r_bps": 9453,
+        "v_bps": 9353,
+        "l_bps": 9000,
+        "t_bps": 8800,
+        "n": 580
+      },
+      {
+        "day": "2026-12-13",
+        "model": "qwen/qwen3-8b",
+        "score_bps": 9164,
+        "r_bps": 9464,
+        "v_bps": 9364,
+        "l_bps": 9000,
+        "t_bps": 8800,
+        "n": 670
+      },
+      {
+        "day": "2026-12-14",
+        "model": "qwen/qwen3-8b",
+        "score_bps": 9160,
+        "r_bps": 9460,
+        "v_bps": 9360,
+        "l_bps": 9000,
+        "t_bps": 8800,
+        "n": 760
+      },
+      {
+        "day": "2026-12-15",
+        "model": "qwen/qwen3-8b",
+        "score_bps": 9142,
+        "r_bps": 9442,
+        "v_bps": 9342,
+        "l_bps": 9000,
+        "t_bps": 8800,
+        "n": 850
+      },
+      {
+        "day": "2026-12-16",
+        "model": "qwen/qwen3-8b",
+        "score_bps": 9115,
+        "r_bps": 9415,
+        "v_bps": 9315,
+        "l_bps": 9000,
+        "t_bps": 8800,
+        "n": 940
+      },
+      {
+        "day": "2026-12-17",
+        "model": "qwen/qwen3-8b",
+        "score_bps": 9086,
+        "r_bps": 9386,
+        "v_bps": 9286,
+        "l_bps": 9000,
+        "t_bps": 8800,
+        "n": 1030
+      },
+      {
+        "day": "2026-12-18",
+        "model": "qwen/qwen3-8b",
+        "score_bps": 9061,
+        "r_bps": 9361,
+        "v_bps": 9261,
+        "l_bps": 9000,
+        "t_bps": 8800,
+        "n": 1120
+      },
+      {
+        "day": "2026-12-19",
+        "model": "qwen/qwen3-8b",
+        "score_bps": 9046,
+        "r_bps": 9346,
+        "v_bps": 9246,
+        "l_bps": 9000,
+        "t_bps": 8800,
+        "n": 1210
+      },
+      {
+        "day": "2026-12-20",
+        "model": "qwen/qwen3-8b",
+        "score_bps": 9046,
+        "r_bps": 9346,
+        "v_bps": 9246,
+        "l_bps": 9000,
+        "t_bps": 8800,
+        "n": 1300
+      },
+      {
+        "day": "2026-12-21",
+        "model": "qwen/qwen3-8b",
+        "score_bps": 9060,
+        "r_bps": 9360,
+        "v_bps": 9260,
+        "l_bps": 9000,
+        "t_bps": 8800,
+        "n": 1390
+      },
+      {
+        "day": "2026-12-22",
+        "model": "qwen/qwen3-8b",
+        "score_bps": 9084,
+        "r_bps": 9384,
+        "v_bps": 9284,
+        "l_bps": 9000,
+        "t_bps": 8800,
+        "n": 1480
+      },
+      {
+        "day": "2026-12-23",
+        "model": "qwen/qwen3-8b",
+        "score_bps": 9114,
+        "r_bps": 9414,
+        "v_bps": 9314,
+        "l_bps": 9000,
+        "t_bps": 8800,
+        "n": 1570
+      },
+      {
+        "day": "2026-12-12",
+        "model": "qwen/qwen3-4b",
+        "score_bps": 9011,
+        "r_bps": 9311,
+        "v_bps": 9211,
+        "l_bps": 9000,
+        "t_bps": 8800,
+        "n": 580
+      },
+      {
+        "day": "2026-12-13",
+        "model": "qwen/qwen3-4b",
+        "score_bps": 9000,
+        "r_bps": 9300,
+        "v_bps": 9200,
+        "l_bps": 9000,
+        "t_bps": 8800,
+        "n": 670
+      },
+      {
+        "day": "2026-12-14",
+        "model": "qwen/qwen3-4b",
+        "score_bps": 9004,
+        "r_bps": 9304,
+        "v_bps": 9204,
+        "l_bps": 9000,
+        "t_bps": 8800,
+        "n": 760
+      },
+      {
+        "day": "2026-12-15",
+        "model": "qwen/qwen3-4b",
+        "score_bps": 9022,
+        "r_bps": 9322,
+        "v_bps": 9222,
+        "l_bps": 9000,
+        "t_bps": 8800,
+        "n": 850
+      },
+      {
+        "day": "2026-12-16",
+        "model": "qwen/qwen3-4b",
+        "score_bps": 9049,
+        "r_bps": 9349,
+        "v_bps": 9249,
+        "l_bps": 9000,
+        "t_bps": 8800,
+        "n": 940
+      },
+      {
+        "day": "2026-12-17",
+        "model": "qwen/qwen3-4b",
+        "score_bps": 9079,
+        "r_bps": 9379,
+        "v_bps": 9279,
+        "l_bps": 9000,
+        "t_bps": 8800,
+        "n": 1030
+      },
+      {
+        "day": "2026-12-18",
+        "model": "qwen/qwen3-4b",
+        "score_bps": 9104,
+        "r_bps": 9404,
+        "v_bps": 9304,
+        "l_bps": 9000,
+        "t_bps": 8800,
+        "n": 1120
+      },
+      {
+        "day": "2026-12-19",
+        "model": "qwen/qwen3-4b",
+        "score_bps": 9118,
+        "r_bps": 9418,
+        "v_bps": 9318,
+        "l_bps": 9000,
+        "t_bps": 8800,
+        "n": 1210
+      },
+      {
+        "day": "2026-12-20",
+        "model": "qwen/qwen3-4b",
+        "score_bps": 9118,
+        "r_bps": 9418,
+        "v_bps": 9318,
+        "l_bps": 9000,
+        "t_bps": 8800,
+        "n": 1300
+      },
+      {
+        "day": "2026-12-21",
+        "model": "qwen/qwen3-4b",
+        "score_bps": 9104,
+        "r_bps": 9404,
+        "v_bps": 9304,
+        "l_bps": 9000,
+        "t_bps": 8800,
+        "n": 1390
+      },
+      {
+        "day": "2026-12-22",
+        "model": "qwen/qwen3-4b",
+        "score_bps": 9079,
+        "r_bps": 9379,
+        "v_bps": 9279,
+        "l_bps": 9000,
+        "t_bps": 8800,
+        "n": 1480
+      },
+      {
+        "day": "2026-12-23",
+        "model": "qwen/qwen3-4b",
+        "score_bps": 9049,
+        "r_bps": 9349,
+        "v_bps": 9249,
+        "l_bps": 9000,
+        "t_bps": 8800,
+        "n": 1570
+      }
+    ],
+    "incidents": [],
+    "registered_at": 1796990400000
+  },
+  "217AHp6tuTpgASeRL6BdP3XAg99oYPVKBQQHFC88pGGW": {
+    "provider": "217AHp6tuTpgASeRL6BdP3XAg99oYPVKBQQHFC88pGGW",
+    "name": "Halcyon Garage (sample)",
+    "operator": "independent",
+    "status": "probation",
+    "endpoints": [
+      {
+        "provider": "217AHp6tuTpgASeRL6BdP3XAg99oYPVKBQQHFC88pGGW",
+        "node": "4UghLQvjbuDbHSRfpQuBrtQuqXnyjyNrT4VSaQKf1Too",
+        "name": "Halcyon Garage (sample)",
+        "operator": "independent",
+        "model": "qwen/qwen3-8b",
+        "manifest_root": "1234edc75ddd5342b8b8ad34ab2e7fb9ccf9be34e9ccf9fddf52113681a7dbd6",
+        "quantization": "int4",
+        "context_length": 32768,
+        "max_output": 16384,
+        "supports": {
+          "tools": true,
+          "json": true,
+          "reasoning": true
+        },
+        "status": "probation",
+        "routable": true,
+        "reason": null,
+        "tier": "signed",
+        "score_bps": 4310,
+        "pricing": {
+          "prompt": "0.0309",
+          "completion": "0.103",
+          "cached": "0.0309",
+          "provider_prompt": "0.03",
+          "provider_completion": "0.1",
+          "unit": "USDC per 1M tokens (devnet test value)"
+        },
+        "ttft_p50_ms": 520,
+        "tps_p50": 34,
+        "capacity": 2,
+        "engine": "ollama",
+        "gpu_class": "rtx-3090-24gb",
+        "connected": true,
+        "last_seen": 1798027160000,
+        "uptime_7d": 0.94,
+        "ttft_p90_ms": 988,
+        "tier_coverage": "On probation: 61 canaries so far, audit tier pending",
+        "tier_checked_at": 1798016400000
+      }
+    ],
+    "last_24h": {
+      "requests": 140,
+      "ok": 139,
+      "earned_micro": 19600,
+      "completion_tokens": 43400
+    },
+    "stake_micro": "10000000",
+    "score_history": [
+      {
+        "day": "2026-12-21",
+        "model": "qwen/qwen3-8b",
+        "score_bps": 3956,
+        "r_bps": 4256,
+        "v_bps": 4156,
+        "l_bps": 9000,
+        "t_bps": 8800,
+        "n": 1390
+      },
+      {
+        "day": "2026-12-22",
+        "model": "qwen/qwen3-8b",
+        "score_bps": 4132,
+        "r_bps": 4432,
+        "v_bps": 4332,
+        "l_bps": 9000,
+        "t_bps": 8800,
+        "n": 1480
+      },
+      {
+        "day": "2026-12-23",
+        "model": "qwen/qwen3-8b",
+        "score_bps": 4302,
+        "r_bps": 4602,
+        "v_bps": 4502,
+        "l_bps": 9000,
+        "t_bps": 8800,
+        "n": 1570
+      }
+    ],
+    "incidents": [
+      {
+        "id": "inc-halcyon-1",
+        "at": 1797933600000,
+        "kind": "outage",
+        "title": "Node offline for 52 minutes",
+        "detail": "The node's connection dropped and in-flight requests failed over to other providers. No requests were billed to it.",
+        "resolved_at": 1797936600000,
+        "evidence": null
+      }
+    ],
+    "registered_at": 1797768000000
+  },
+  "4d3m5KzgCdWHR2GfR3muDSBi5F9q5ppCrzDLxtL24yid": {
+    "provider": "4d3m5KzgCdWHR2GfR3muDSBi5F9q5ppCrzDLxtL24yid",
+    "name": "Ember Nodes (sample)",
+    "operator": "independent",
+    "status": "suspended",
+    "endpoints": [
+      {
+        "provider": "4d3m5KzgCdWHR2GfR3muDSBi5F9q5ppCrzDLxtL24yid",
+        "node": "Ci7oKkgBqz5WDR92R3U3pKctkkYShLPUmD53tqitBL1U",
+        "name": "Ember Nodes (sample)",
+        "operator": "independent",
+        "model": "google/gemma-4-26b-a4b-it",
+        "manifest_root": "49c12d75d429c62b6d4e072d4ad628f4b78444d39b61acb23969a6a8ec0da541",
+        "quantization": "bf16",
+        "context_length": 262144,
+        "max_output": 16384,
+        "supports": {
+          "tools": true,
+          "json": true,
+          "reasoning": false
+        },
+        "status": "suspended",
+        "routable": false,
+        "reason": "receipt manifest did not match the listing",
+        "tier": "signed",
+        "score_bps": 0,
+        "pricing": {
+          "prompt": "0.0721",
+          "completion": "0.2678",
+          "cached": "0.0721",
+          "provider_prompt": "0.07",
+          "provider_completion": "0.26",
+          "unit": "USDC per 1M tokens (devnet test value)"
+        },
+        "ttft_p50_ms": 300,
+        "tps_p50": 90,
+        "capacity": 4,
+        "engine": "vllm",
+        "gpu_class": "l40s-48gb",
+        "connected": false,
+        "last_seen": 1797854400000,
+        "uptime_7d": 0.71,
+        "ttft_p90_ms": 570,
+        "tier_coverage": "Suspended after a deterministic fault",
+        "tier_checked_at": 1798016400000
+      }
+    ],
+    "last_24h": {
+      "requests": 0,
+      "ok": 0,
+      "earned_micro": 0,
+      "completion_tokens": 0
+    },
+    "stake_micro": "10000000",
+    "score_history": [
+      {
+        "day": "2026-12-15",
+        "model": "google/gemma-4-26b-a4b-it",
+        "score_bps": 7955,
+        "r_bps": 8255,
+        "v_bps": 8155,
+        "l_bps": 9000,
+        "t_bps": 8800,
+        "n": 850
+      },
+      {
+        "day": "2026-12-16",
+        "model": "google/gemma-4-26b-a4b-it",
+        "score_bps": 7979,
+        "r_bps": 8279,
+        "v_bps": 8179,
+        "l_bps": 9000,
+        "t_bps": 8800,
+        "n": 940
+      },
+      {
+        "day": "2026-12-17",
+        "model": "google/gemma-4-26b-a4b-it",
+        "score_bps": 8008,
+        "r_bps": 8308,
+        "v_bps": 8208,
+        "l_bps": 9000,
+        "t_bps": 8800,
+        "n": 1030
+      },
+      {
+        "day": "2026-12-18",
+        "model": "google/gemma-4-26b-a4b-it",
+        "score_bps": 8036,
+        "r_bps": 8336,
+        "v_bps": 8236,
+        "l_bps": 9000,
+        "t_bps": 8800,
+        "n": 1120
+      },
+      {
+        "day": "2026-12-19",
+        "model": "google/gemma-4-26b-a4b-it",
+        "score_bps": 8055,
+        "r_bps": 8355,
+        "v_bps": 8255,
+        "l_bps": 9000,
+        "t_bps": 8800,
+        "n": 1210
+      },
+      {
+        "day": "2026-12-20",
+        "model": "google/gemma-4-26b-a4b-it",
+        "score_bps": 8060,
+        "r_bps": 8360,
+        "v_bps": 8260,
+        "l_bps": 9000,
+        "t_bps": 8800,
+        "n": 1300
+      },
+      {
+        "day": "2026-12-21",
+        "model": "google/gemma-4-26b-a4b-it",
+        "score_bps": 50,
+        "r_bps": 350,
+        "v_bps": 250,
+        "l_bps": 9000,
+        "t_bps": 8800,
+        "n": 1390
+      },
+      {
+        "day": "2026-12-22",
+        "model": "google/gemma-4-26b-a4b-it",
+        "score_bps": 29,
+        "r_bps": 329,
+        "v_bps": 229,
+        "l_bps": 9000,
+        "t_bps": 8800,
+        "n": 1480
+      },
+      {
+        "day": "2026-12-23",
+        "model": "google/gemma-4-26b-a4b-it",
+        "score_bps": 0,
+        "r_bps": 300,
+        "v_bps": 200,
+        "l_bps": 9000,
+        "t_bps": 8800,
+        "n": 1570
+      }
+    ],
+    "incidents": [
+      {
+        "id": "inc-ember-1",
+        "at": 1797836400000,
+        "kind": "deterministic-fault",
+        "title": "Receipt named a manifest outside the listing",
+        "detail": "Three receipts named manifest 0x5e71… while the endpoint lists Gemma 4 26B A4B bf16. The requests were not billed and the endpoint was suspended pending review.",
+        "resolved_at": null,
+        "evidence": "b019823a76f39265b974e742886ce323d912d0e0a368c16513016ccca1af18e3"
+      }
+    ],
+    "registered_at": 1797249600000
+  }
+}

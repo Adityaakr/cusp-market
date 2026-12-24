@@ -1,0 +1,55 @@
+{
+  "status": "operational",
+  "components": {
+    "api": "ok",
+    "directory": "ok",
+    "payments": "credits only (devnet)",
+    "anchoring": "hourly receipts roots"
+  },
+  "models": [
+    {
+      "model": "qwen/qwen3-8b",
+      "endpoints": 4
+    },
+    {
+      "model": "qwen/qwen3-4b",
+      "endpoints": 2
+    },
+    {
+      "model": "openai/gpt-oss-20b",
+      "endpoints": 2
+    },
+    {
+      "model": "google/gemma-4-26b-a4b-it",
+      "endpoints": 1
+    }
+  ],
+  "last_hour": {
+    "n": 402,
+    "ok": 400,
+    "ttft_ms": 236
+  },
+  "checked_in_ms": 14,
+  "incidents": [
+    {
+      "id": "inc-ember-1",
+      "at": 1797836400000,
+      "kind": "deterministic-fault",
+      "title": "Receipt named a manifest outside the listing",
+      "detail": "Three receipts named manifest 0x5e71… while the endpoint lists Gemma 4 26B A4B bf16. The requests were not billed and the endpoint was suspended pending review.",
+      "resolved_at": null,
+      "evidence": "b019823a76f39265b974e742886ce323d912d0e0a368c16513016ccca1af18e3"
+    },
+    {
+      "id": "inc-halcyon-1",
+      "at": 1797933600000,
+      "kind": "outage",
+      "title": "Node offline for 52 minutes",
+      "detail": "The node's connection dropped and in-flight requests failed over to other providers. No requests were billed to it.",
+      "resolved_at": 1797936600000,
+      "evidence": null
+    }
+  ],
+  "last_anchor_at": 1798023840000,
+  "settler_lag_s": 240
+}
