@@ -179,8 +179,9 @@ export async function buildManifest(hub: HubClient, repo: string, revision = "ma
   if (format !== "gguf") {
     // The pinned config.json is the better source: the API's model info carries an abbreviated config.
     const cfg = json("config.json");
-    quantization = quantFromHub(cfg?.quantization_config ? cfg : info.config, info.safetensors?.parameters);
-    if (cfg?.quantization_config) quantization = { ...quantization, raw: `config.json ${quantization.raw}` };
+    const pinned = cfg?.quantization_config || cfg?.quantization;
+    quantization = quantFromHub(pinned ? cfg! : info.config, info.safetensors?.parameters);
+    if (pinned) quantization = { ...quantization, raw: `config.json ${quantization.raw}` };
   }
   let chatTemplate: ModelManifest["chatTemplate"] = null;
   const templateFile = files.find((f) => top(f.path) && TEMPLATE_FILES.has(f.path)) ?? files.find((f) => tokenizerDir(f.path) && TEMPLATE_FILES.has(name(f.path)));

@@ -151,9 +151,21 @@ export function quantFromGguf(name: string): Quantization {
  */
 export function quantFromHub(config: Record<string, unknown> | undefined, dtypes: Record<string, number> | undefined): { class: Quantization; raw: string } {
   // Multimodal configs nest the language model's settings under text_config.
-  const qc = (config?.quantization_config ?? (config?.text_config as Record<string, unknown> | undefined)?.quantization_config) as Record<string, unknown> | undefined;
-  if (qc) {
+  // MLX builds (mlx-community/*) write `quantization: {group_size, bits, mode?}`, sometimes mirrored as quantization_config.
+  const qc = (config?.quantization_config ?? config?.quantization ?? (config?.text_config as Record<string, unknown> | undefined)?.quantization_config) as Record<string, unknown> | undefined;
+  if (qc && typeof qc === "object") {
     const method = String(qc.quant_method ?? "").toLowerCase();
+    if (!method && qc.group_size !== undefined && qc.bits !== undefined) {
+      const mode = String(qc.mode ?? "affine").toLowerCase();
+      const mb = Number(qc.bits);
+      const raw = `mlx quantization bits=${qc.bits} group_size=${qc.group_size}${qc.mode ? ` mode=${mode}` : ""}`;
+      if (mode === "mxfp4") return { class: "mxfp4", raw };
+      if (mode === "nvfp4") return { class: "nvfp4", raw };
+      if (mode === "mxfp8") return { class: "mxfp8", raw };
+      if (mode === "affine" && mb === 4) return { class: "int4", raw };
+      if (mode === "affine" && mb === 8) return { class: "int8", raw };
+      return { class: "unknown", raw };
+    }
     const algo = String(qc.quant_algo ?? (qc as { quantization?: { quant_algo?: string } }).quantization?.quant_algo ?? "").toLowerCase();
     const fmt = String(qc.fmt ?? qc.format ?? "").toLowerCase();
     const bits = Number(qc.bits ?? qc.weight_bits ?? NaN);

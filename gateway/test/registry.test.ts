@@ -153,6 +153,11 @@ test("merkle roots are order-independent and proofs verify", () => {
 
 test("quantization and licence classes follow the configs the launch models actually publish", () => {
   assert.equal(quantFromHub({ quantization_config: { quant_method: "mxfp4" } }, undefined).class, "mxfp4"); // gpt-oss-120b
+  // MLX builds: `quantization: {group_size, bits, mode?}` and no quant_method (mlx-community/Qwen3-0.6B-4bit).
+  assert.equal(quantFromHub({ quantization: { group_size: 64, bits: 4 }, quantization_config: { group_size: 64, bits: 4 } }, { U32: 1, BF16: 1 }).class, "int4");
+  assert.equal(quantFromHub({ quantization: { group_size: 64, bits: 8 } }, undefined).class, "int8");
+  assert.equal(quantFromHub({ quantization: { group_size: 32, bits: 4, mode: "mxfp4" } }, undefined).class, "mxfp4");
+  assert.equal(quantFromHub({ quantization: { group_size: 64, bits: 3 } }, undefined).class, "unknown");
   assert.equal(quantFromHub({ text_config: { quantization_config: { quant_method: "compressed-tensors", format: "mxfp4-pack-quantized", config_groups: { g: { format: "mxfp4-pack-quantized", weights: { type: "float", num_bits: 4 } } } } } }, undefined).class, "mxfp4"); // Kimi K3
   const nvfp4 = quantFromHub({ quantization_config: { quant_method: "modelopt", quant_algo: "MIXED_PRECISION", quantized_layers: { a: { quant_algo: "NVFP4" }, b: { quant_algo: "NVFP4" }, c: { quant_algo: "FP8" } } } }, undefined);
   assert.deepEqual(nvfp4, { class: "nvfp4", raw: "quantization_config.quant_method=modelopt quant_algo=mixed_precision layers nvfp4=2 fp8=1" }); // Nemotron 3 Ultra NVFP4
