@@ -66,3 +66,16 @@ These marks name the hardware a node runs on. They are inline SVG in
 | --- | --- | --- | --- |
 | Apple logo | Apple | apple.com, global navigation Apple logo (inline SVG, 14×44) | viewBox cropped to the glyph (`0 12 14 17`); path unchanged |
 | NVIDIA logo | NVIDIA | nvidia.com, `nvidia-logo-black.svg` (brochure images) | paths unchanged; drawn in one ink colour (`currentColor`), NVIDIA's one-colour treatment, instead of the green eye on black |
+
+Cloud providers `cusp-node cloud up` can rent from (files in `cloud/`, plus `akash.svg` and `io-net.svg` above). The
+picker draws each file as a one-colour mark (CSS mask in the text colour); the files themselves are as downloaded,
+except where noted.
+
+| File | Organisation | Source |
+| --- | --- | --- |
+| cloud/runpod.svg | RunPod | runpod.io, site header logo (`runpod-logo-white.svg`) |
+| cloud/vast-ai.svg | Vast.ai | vast.ai, `vast_logo.svg` |
+| cloud/lambda.svg | Lambda | lambda.ai, site header logo (`logo-white-*.svg`) |
+| cloud/modal.svg | Modal | modal.com, site header mark and wordmark (two inline SVGs joined side by side in their shared coordinates, as the header shows them; the wordmark's CSS ink colour written as a fill) |
+| cloud/aws.svg | Amazon Web Services | aws.amazon.com, site header logo (inline SVG; `viewbox` spelled `viewBox` so the file renders on its own) |
+| cloud/google-cloud.svg | Google Cloud | cloud.google.com, `google-cloud-logo-fullcolor.svg` |

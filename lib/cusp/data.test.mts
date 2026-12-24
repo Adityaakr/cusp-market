@@ -223,6 +223,17 @@ test("hardware check mirrors the installer's memory rules", async () => {
   assert.deepEqual(modelFits({ kind: "nvidia", memGb: 24 }).filter((f) => f.fits).map((f) => `${f.id}:${f.engine}:${f.needGb}`), ["qwen/qwen3-8b:vllm:22", "qwen/qwen3-4b:vllm:12", "openai/gpt-oss-20b:vllm:20"]);
   assert.equal(modelFits({ kind: "nvidia", memGb: 44 }).find((f) => f.id === "google/gemma-4-26b-a4b-it")?.moreGb, 16);
   assert.equal(modelFits({ kind: "cpu", memGb: 16 }).find((f) => f.id === "qwen/qwen3-4b")?.moreGb, 3);
+  // The cloud picker's GPUs and providers are the launcher's own (node/cloud/src/gpus.ts).
+  const { CLOUD_GPUS, CLOUD_PROVIDERS } = await import("./hardware.ts");
+  const node = await import("../../node/cloud/src/gpus.ts");
+  assert.deepEqual(CLOUD_PROVIDERS.map((p) => p.id), [...node.PROVIDERS]);
+  for (const g of CLOUD_GPUS) {
+    const n = node.GPUS.find((x) => x.id === g.id);
+    assert.ok(n, g.id);
+    assert.equal(g.memoryGiB, n.memoryGiB, g.id);
+    assert.equal(g.label, n.label, g.id);
+    assert.deepEqual([...g.providers].sort(), Object.keys(n.names).sort(), g.id);
+  }
   assert.equal(guessMachine({ renderer: "ANGLE (Apple, ANGLE Metal Renderer: Apple M3 Pro, Unspecified Version)" }), "apple-16");
   assert.equal(guessMachine({ renderer: "ANGLE (NVIDIA, NVIDIA GeForce RTX 4090 Direct3D11)" }), "nvidia-24");
 });

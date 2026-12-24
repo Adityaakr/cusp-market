@@ -46,6 +46,29 @@ export const MACHINE_PRESETS: { key: string; label: string; machine: Machine }[]
   { key: "cpu-32", label: "No GPU, 32 GB RAM or more", machine: { kind: "cpu", memGb: 32 } },
 ];
 
+/** Providers `cusp-node cloud up` can rent from (node/cloud/src/gpus.ts PROVIDERS), with the credential each needs. */
+export const CLOUD_PROVIDERS = [
+  { id: "runpod", label: "RunPod", logo: "/logos/cloud/runpod.svg", auth: "export RUNPOD_API_KEY=<your RunPod API key>" },
+  { id: "vast", label: "Vast.ai", logo: "/logos/cloud/vast-ai.svg", auth: "export VAST_API_KEY=<your Vast.ai API key>" },
+  { id: "lambda", label: "Lambda", logo: "/logos/cloud/lambda.svg", auth: "export LAMBDA_API_KEY=<your Lambda API key>" },
+  { id: "modal", label: "Modal", logo: "/logos/cloud/modal.svg", auth: "modal setup                # sign the modal command in" },
+  { id: "aws", label: "AWS", logo: "/logos/cloud/aws.svg", auth: "aws configure              # sign the aws command in" },
+  { id: "gcp", label: "Google Cloud", logo: "/logos/cloud/google-cloud.svg", auth: "gcloud auth login          # sign the gcloud command in" },
+  { id: "akash", label: "Akash", logo: "/logos/akash.svg", auth: "export AKASH_API_KEY=<your Akash API key>" },
+  { id: "ionet", label: "io.net", logo: "/logos/io-net.svg", auth: "export IONET_API_KEY=<your io.net API key>" },
+] as const;
+export type CloudProviderId = (typeof CLOUD_PROVIDERS)[number]["id"];
+
+/** Rentable GPUs, as node/cloud/src/gpus.ts lists them: usable memory and which providers offer each. */
+export const CLOUD_GPUS: { id: string; short: string; label: string; memoryGiB: number; providers: CloudProviderId[] }[] = [
+  { id: "l4", short: "L4", label: "NVIDIA L4 24 GB", memoryGiB: 22.5, providers: ["runpod", "modal", "aws", "gcp"] },
+  { id: "a10", short: "A10", label: "NVIDIA A10 24 GB", memoryGiB: 22.5, providers: ["modal", "lambda", "aws"] },
+  { id: "rtx4090", short: "RTX 4090", label: "NVIDIA RTX 4090 24 GB", memoryGiB: 24, providers: ["runpod", "vast", "akash", "ionet"] },
+  { id: "l40s", short: "L40S", label: "NVIDIA L40S 48 GB", memoryGiB: 45, providers: ["runpod", "vast", "modal", "aws", "ionet"] },
+  { id: "a100-80gb", short: "A100", label: "NVIDIA A100 80 GB", memoryGiB: 80, providers: ["runpod", "vast", "modal", "akash"] },
+  { id: "h100", short: "H100", label: "NVIDIA H100 80 GB", memoryGiB: 79.6, providers: ["runpod", "vast", "lambda", "modal", "aws", "akash", "ionet"] },
+];
+
 /** The pinned vLLM build of a model, for the cloud GPU image. */
 export function vllmBuild(id: string): { repo: string; revision: string } | null {
   const b = BUILDS.find((m) => m.id === id)?.builds.find((x) => x.engine === "vllm");

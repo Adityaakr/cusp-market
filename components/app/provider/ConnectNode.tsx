@@ -22,6 +22,7 @@ export function ConnectNode({ reason }: { reason: "no-wallet" | "not-registered"
       <section className={pages.section}>
         <Panel title="Connect your first node" subtitle="Serve open models from your own machine and earn your posted price for every request. Your node dials out to CUSP, so you open no ports.">
           <HardwarePicker
+            wallet={wallet}
             then={[
               {
                 title: "Link your wallet",
