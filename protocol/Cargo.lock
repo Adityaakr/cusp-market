@@ -1112,7 +1112,7 @@ dependencies = [
  "litesvm",
  "serde_json",
  "solana-account",
- "solana-instructions-sysvar 3.0.1",
+ "solana-instructions-sysvar 4.0.0",
  "solana-keypair",
  "solana-message",
  "solana-sdk-ids",
