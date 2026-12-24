@@ -1,4 +1,5 @@
-# Publishes the GPU image (node/cloud/docker: vLLM and cusp-node) as ghcr.io/<owner>/cusp-node:<version>-cuda.
+# Publishes the GPU image (node/cloud/docker: vLLM and cusp-node) as ghcr.io/<owner>/cusp-node:<version>-cuda, and
+# moves the `cuda` tag to it once the published image has been run.
 # Started by hand only. It tests the image with a stub engine first; no GPU is involved.
 name: node-gpu-image
 
@@ -87,3 +88,25 @@ jobs:
           code=0; said="$(docker run --rm "$image" 2>&1)" || code=$?
           echo "$said"
           [ "$code" = 64 ] && printf '%s' "$said" | grep -q "set CUSP_PROVIDER"
+
+  # `cuda` follows the newest version that passed the check, for nodes that update themselves.
+  latest:
+    needs: check
+    if: ${{ !cancelled() && needs.check.result == 'success' && github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          OWNER: ${{ github.repository_owner }}
+        run: |
+          set -euo pipefail
+          repo="ghcr.io/$(printf '%s' "$OWNER" | tr '[:upper:]' '[:lower:]')/cusp-node"
+          printf '%s' "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker buildx imagetools create -t "$repo:cuda" "$repo:$(node -p 'require("./node/package.json").version')-cuda"

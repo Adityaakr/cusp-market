@@ -77,9 +77,9 @@ variable "capacity" {
 }
 
 variable "disk_gb" {
-  description = "Root disk: system image, GPU image and model weights."
+  description = "Root disk: system, GPU image (34 GB unpacked) and model weights. The default holds any catalogue model."
   type        = number
-  default     = 150
+  default     = 220
 }
 
 variable "public_ip" {
@@ -89,7 +89,7 @@ variable "public_ip" {
 }
 
 variable "auto_update" {
-  description = "Check the image tag daily and restart on a new build after draining. Has no effect on an image pinned by digest."
+  description = "Check the image tag daily and restart on a new build after draining. A version tag never changes, so set image to the moving tag, ghcr.io/adityaakr/cusp-node:cuda."
   type        = bool
   default     = false
 }

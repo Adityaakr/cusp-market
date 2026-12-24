@@ -3,7 +3,7 @@
  * run plain Ubuntu 24.04; the setup script installs the NVIDIA driver on first boot.
  */
 import { redact, tool, type CloudProvider, type Ctx, type Plan } from "../provider";
-import { gpuName, type LaunchSpec } from "../spec";
+import { gpuName, type LaunchSpec, MACHINE_DISK_GB } from "../spec";
 import { userData } from "../userdata";
 
 const how = "https://cloud.google.com/sdk/docs/install, then gcloud auth login and gcloud config set project";
@@ -18,7 +18,7 @@ export function createInstance(s: LaunchSpec, zone: string, scriptPath: string):
     "--restart-on-failure",
     "--image-family", "ubuntu-2404-lts-amd64",
     "--image-project", "ubuntu-os-cloud",
-    "--boot-disk-size", `${s.diskGb + 60}GB`,
+    "--boot-disk-size", `${s.diskGb + MACHINE_DISK_GB}GB`,
     "--boot-disk-type", (s.instanceType ?? gpuName(s, "gcp")).startsWith("g4-") ? "hyperdisk-balanced" : "pd-ssd",
     // The node calls only the CUSP gateway and Hugging Face, so it gets no Google Cloud permissions.
     "--no-service-account", "--no-scopes",

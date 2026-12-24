@@ -3,7 +3,7 @@
  * The security group is the account's default one: the node needs no inbound port.
  */
 import { CloudError, redact, tool, type CloudProvider, type Ctx, type Plan } from "../provider";
-import { gpuName, type LaunchSpec } from "../spec";
+import { gpuName, type LaunchSpec, MACHINE_DISK_GB } from "../spec";
 import { userData } from "../userdata";
 
 const how = "https://docs.aws.amazon.com/cli, then aws configure";
@@ -22,7 +22,7 @@ export function runInstances(s: LaunchSpec, region: string, userDataPath: string
     "--user-data", `file://${userDataPath}`,
     // The setup script holds the receipt key. IMDSv2 with one hop keeps containers from reading it back.
     "--metadata-options", "HttpTokens=required,HttpPutResponseHopLimit=1",
-    "--block-device-mappings", JSON.stringify([{ DeviceName: "/dev/sda1", Ebs: { VolumeSize: s.diskGb + 60, VolumeType: "gp3", Encrypted: true, DeleteOnTermination: true } }]),
+    "--block-device-mappings", JSON.stringify([{ DeviceName: "/dev/sda1", Ebs: { VolumeSize: s.diskGb + MACHINE_DISK_GB, VolumeType: "gp3", Encrypted: true, DeleteOnTermination: true } }]),
     "--instance-initiated-shutdown-behavior", "terminate",
     "--tag-specifications", `ResourceType=instance,${tags}`, `ResourceType=volume,${tags}`,
   ];

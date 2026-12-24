@@ -7,6 +7,8 @@ import { GPU_MEMORY_UTILIZATION, shapeOf, type Sizing } from "./sizing";
 export const MIN_CUDA = "13.2";
 /** The published GPU image (.github/workflows/node-gpu-image.yml). */
 export const GPU_IMAGE = "ghcr.io/adityaakr/cusp-node:0.1.0-cuda";
+/** Extra disk on a whole machine: the system and driver, and the GPU image (10 GB to download, 34 GB unpacked). */
+export const MACHINE_DISK_GB = 110;
 export const HEALTH_PORT = 8080;
 
 export interface LaunchSpec {

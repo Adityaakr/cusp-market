@@ -105,7 +105,9 @@ module "cusp" {
 For Google Cloud use `terraform/gcp`, with `zone` in place of `subnet_id`. Receipt keys end up in the Terraform state
 and in the machine's user data, so keep the state private and encrypted, and limit who can read instance metadata.
 
-- **Updates:** `auto_update = true` checks the image tag once a day, drains, and restarts on a new build.
+- **Updates:** a version tag never changes, so by default a node stays on the version you chose. To follow new versions,
+  set `image = "ghcr.io/adityaakr/cusp-node:cuda"` and `auto_update = true`: the machine checks that tag once a day,
+  drains, and restarts on the new build. That trusts every future release, so leave it off if you want to review them.
 - **Logs:** `docker_log_options` takes any Docker logging driver. The AWS variable's description has a CloudWatch example.
 
 ## Kubernetes
@@ -137,9 +139,14 @@ Docker logging driver. On AWS, Google Cloud and Lambda the first boot writes to 
 
 ## The image
 
-`ghcr.io/adityaakr/cusp-node:<version>-cuda` is vLLM 0.35.0 with `cusp-node` added, for `linux/amd64`. vLLM's image needs
-a host driver that supports CUDA 13.2; the launchers filter hosts for it, and on datacenter GPUs with an older driver the
-container turns on NVIDIA's compatibility libraries. To run your own build, use `--image REF` or `$CUSP_GPU_IMAGE`:
+`ghcr.io/adityaakr/cusp-node:<version>-cuda` is vLLM 0.35.0 with `cusp-node` added, for `linux/amd64`. The tag `cuda`
+follows the newest version. The image is 10 GB to download and 34 GB unpacked, so a first start takes a while, and a
+Kubernetes node needs about 45 GB free for it.
+
+vLLM's image needs a host driver that supports CUDA 13.2. The launchers filter hosts for it, and on datacenter GPUs with
+an older driver the container turns on NVIDIA's compatibility libraries.
+
+To run your own build, use `--image REF` or `$CUSP_GPU_IMAGE`:
 
 ```sh
 docker build -f node/docker/Dockerfile -t cusp-node:local .
