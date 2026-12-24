@@ -6,6 +6,10 @@ export interface Env {
   PROVIDERS: DurableObjectNamespace<ProviderConnection>;
   LEDGER: DurableObjectNamespace<AccountLedger>;
   RATE_LIMITER?: RateLimit;
+  /** Workers AI, for the CUSP-operated reference adapter (src/house/workers-ai.ts). */
+  AI?: Ai;
+  /** Hex 32-byte ed25519 seed the Workers AI house node signs receipts with. Secret. */
+  HOUSE_AI_KEY?: string;
   /** Hex 32-byte ed25519 seed: countersignatures (and leg-2 vouchers until lane M splits the router key). Secret. */
   GATEWAY_KEY: string;
   /** HMAC secret for sign-in challenges and session tokens. Secret. */
@@ -36,6 +40,8 @@ export interface HouseProvider {
   status: "probation" | "active";
   signers: string[];
   offers: Record<string, HouseOffer>;
+  /** Set for a house node that runs inside the gateway instead of dialling in. */
+  builtin?: "workers-ai";
 }
 
 export function houseProviders(env: Pick<Env, "HOUSE_PROVIDERS">): HouseProvider[] {
@@ -53,6 +59,6 @@ export function fees(env: Pick<Env, "FEE_BPS" | "DEV_SHARE_BPS">): { feeBps: num
 }
 
 export function hexSeed(hex: string): { seed: Uint8Array } {
-  if (!/^[0-9a-f]{64}$/i.test(hex)) throw new Error("GATEWAY_KEY must be 64 hex characters (a 32-byte ed25519 seed)");
+  if (!/^[0-9a-f]{64}$/i.test(hex)) throw new Error("a signing key must be 64 hex characters (a 32-byte ed25519 seed)");
   return { seed: Uint8Array.from(hex.match(/../g)!.map((h) => parseInt(h, 16))) };
 }
