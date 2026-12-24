@@ -9,7 +9,6 @@ import { sectionIds } from "@/lib/site";
 import { FrameLines } from "./market/FrameLines";
 import frame from "./market/frame.module.css";
 import { pricingCopy } from "./pricing/data";
-import { LiveCatalogue } from "./pricing/LiveCatalogue";
 import { PricingCards } from "./pricing/PricingCards";
 
 export function Pricing() {
@@ -33,7 +32,6 @@ export function Pricing() {
           }
         />
         <PricingCards />
-        <LiveCatalogue />
       </div>
     </Section>
   );

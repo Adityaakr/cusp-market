@@ -49,12 +49,6 @@ export function Footer() {
                 <pre className={styles.terminal}>{terminal}</pre>
               </span>
             </div>
-            <div className={`${styles.panel} ${styles.contact}`}>
-              <Eyebrow className={styles.label}>contact</Eyebrow>
-              <Link href="/contact-us" className={styles.contactLink}>
-                Contact page
-              </Link>
-            </div>
           </div>
 
           <div className={styles.rowMid}>

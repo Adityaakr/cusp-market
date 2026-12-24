@@ -48,7 +48,6 @@ export const primaryNav: NavLink[] = [
 
 /** Extra links shown only in the mobile drawer (as in the template). */
 export const drawerExtraNav: NavLink[] = [
-  { label: "Contact Us", href: "/contact-us" },
   { label: "Privacy Policy", href: "/privacy-policy" },
   { label: "Terms of Use", href: "/terms-of-service" },
 ];
@@ -91,7 +90,6 @@ export const footerColumns: { label: string; links: NavLink[] }[] = [
     label: "resources",
     links: [
       { label: "Source code", href: repoUrl },
-      { label: "Contact", href: "/contact-us" },
       { label: "Privacy Policy", href: "/privacy-policy" },
       { label: "Terms of Service", href: "/terms-of-service" },
     ],

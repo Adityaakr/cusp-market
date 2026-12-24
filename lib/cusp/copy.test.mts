@@ -23,7 +23,6 @@ const SITE = [
   "app/page.tsx",
   "app/layout.tsx",
   "app/not-found.tsx",
-  "app/contact-us",
   "app/privacy-policy",
   "app/terms-of-service",
   "app/docs",
