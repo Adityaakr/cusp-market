@@ -24,7 +24,7 @@ mainnet = []
 [dependencies]
 anchor-lang = { version = "1.2.0", features = ["init-if-needed"] }
 anchor-spl = { version = "1.2.0", default-features = false, features = ["token", "token_2022", "solana-v3"] }
-solana-instructions-sysvar = "3.0.1"
+solana-instructions-sysvar = "4.0.0"
 solana-sdk-ids = "3.1.0"
 solana-sha256-hasher = { version = "3.1.0", features = ["sha2"] }
 
