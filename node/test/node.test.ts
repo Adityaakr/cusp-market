@@ -240,3 +240,36 @@ test("graceful drain: models withdrawn, new requests refused, in-flight ones fin
     await e.stop();
   }
 });
+
+test("a node whose engine is still loading says so, serves nothing, then announces its models with the cold-start time", async () => {
+  const g = new MockGateway({ heartbeatMs: 2000 });
+  await g.start();
+  const e = new FakeEngine({ loading: true });
+  await e.start();
+  const n = runNode({ config: config(g.url, e.url, provider), receiptKey: generateKey(), home: null, initialBackoffMs: 100, engineCheckMs: 60, loadingCheckMs: 30, bootAt: Date.now() - 5_000 });
+  const lastLoad = () => g.statusFrames.flatMap((f) => (f.t === "status" && f.load ? [f] : [])).at(-1);
+  try {
+    await g.waitConnected();
+    const hello = g.hello!.node;
+    assert.deepEqual(hello.models, [], "nothing is announced as servable, so a gateway that ignores `load` is safe too");
+    assert.equal(hello.load?.phase, "loading");
+    assert.equal(hello.load?.coldStartMs, null);
+    assert.deepEqual(hello.load?.pending.map((m) => m.id), ["qwen/qwen3-8b"]);
+
+    e.o.loading = false;
+    await until(() => lastLoad()?.load?.phase === "ready", 3000, "ready");
+    const ready = lastLoad()!;
+    assert.deepEqual(ready.models?.map((m) => m.id), ["qwen/qwen3-8b"]);
+    assert.deepEqual(ready.load!.pending, []);
+    assert.ok(ready.load!.coldStartMs! >= 5_000, "cold start counts from boot, not from the node process");
+    assert.ok((await g.request({ messages: [{ role: "user", content: "warm" }] })).check?.ok);
+
+    e.o.loading = true;
+    await until(() => lastLoad()?.load?.phase === "loading", 3000, "engine restart");
+    assert.deepEqual(lastLoad()!.models, [], "an engine that goes away withdraws the models");
+  } finally {
+    await n.stop();
+    await g.stop();
+    await e.stop();
+  }
+});

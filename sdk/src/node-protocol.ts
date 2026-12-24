@@ -22,6 +22,20 @@ export interface NodeModel {
   supports: { tools: boolean; json: boolean; reasoning: boolean; logprobs: boolean };
 }
 
+/** `loading`: the engine is not answering yet. `draining`: finishing what it has. Only `ready` nodes get requests. */
+export type NodePhase = "loading" | "ready" | "draining";
+
+/** What a node says about its engine's readiness. A node that sends none (older versions) counts as `ready`. */
+export interface NodeLoad {
+  phase: NodePhase;
+  /** Unix ms when this phase began. */
+  since: number;
+  /** How long the last start took, from boot to the engine answering; null until it has happened once. */
+  coldStartMs: number | null;
+  /** Models this node will serve once loaded. They are not in `models`, so a gateway that ignores `load` stays safe. */
+  pending: NodeModel[];
+}
+
 export interface NodeInfo {
   version: string;
   engine: string;
@@ -32,6 +46,7 @@ export interface NodeInfo {
   models: NodeModel[];
   /** Optional HTTPS endpoint for direct mode. */
   endpoint?: string;
+  load?: NodeLoad;
 }
 
 export interface HelloFrame {
@@ -107,6 +122,14 @@ export interface StatusFrame {
   inflight: number;
   capacity: number;
   models?: NodeModel[];
+  load?: NodeLoad;
+}
+
+/** Keep `model` loaded until `until` (unix ms): it is in the gateway's warm pool. Nodes may ignore it. */
+export interface WarmFrame {
+  t: "warm";
+  model: string;
+  until: number;
 }
 
 export interface PingFrame {
@@ -115,7 +138,7 @@ export interface PingFrame {
 }
 
 export type NodeToGatewayFrame = HelloFrame | ChunksFrame | DoneFrame | ErrorFrame | StatusFrame | PingFrame;
-export type GatewayToNodeFrame = WelcomeFrame | RequestFrame | CancelFrame | VoucherFrame | PingFrame;
+export type GatewayToNodeFrame = WelcomeFrame | RequestFrame | CancelFrame | VoucherFrame | WarmFrame | PingFrame;
 
 export function helloMessage(f: Pick<HelloFrame, "provider" | "signer" | "ts" | "nonce">): Uint8Array {
   return new TextEncoder().encode([NODE_HELLO_DOMAIN, f.provider, f.signer, String(f.ts), f.nonce].join("\n"));

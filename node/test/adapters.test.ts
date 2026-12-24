@@ -9,6 +9,7 @@ import { StreamAssembler } from "../../api/src/chat/assemble";
 import { autoMatch, matchModels } from "../src/catalog";
 import type { ServedModel } from "../src/config";
 import { probeEngine } from "../src/engines/adapters";
+import { keepModelLoaded } from "../src/engines/adapters";
 import type { EngineKind } from "../src/engines/types";
 import { generateKey } from "../src/keys";
 import { RequestServer } from "../src/serve";
@@ -137,4 +138,17 @@ test("catalogue mapping per engine never passes a quantized build as full precis
   assert.match(mapped[0]!.reason, /quant label/);
   const mx = await probe("mlx");
   assert.equal(autoMatch(CATALOGUE, mx.models[0]!), null, "no MLX build in the catalogue: pin it with --map hf:");
+});
+
+test("keepModelLoaded loads and pins an Ollama model, and is a no-op for engines that never unload", async () => {
+  const calls: { url: string; body: Record<string, unknown> }[] = [];
+  const f = (async (url: string, init: RequestInit) => {
+    calls.push({ url, body: JSON.parse(String(init.body)) });
+    return new Response("{}");
+  }) as unknown as typeof fetch;
+  assert.equal(await keepModelLoaded("http://e/", "ollama", "qwen3:8b", 90_500, f), true);
+  assert.deepEqual(calls, [{ url: "http://e/api/generate", body: { model: "qwen3:8b", keep_alive: "91s", stream: false } }]);
+  assert.equal(await keepModelLoaded("http://e", "vllm", "m", 90_000, f), false);
+  assert.equal(await keepModelLoaded("http://e", "ollama", "m", -1, f), false);
+  assert.equal(calls.length, 1);
 });

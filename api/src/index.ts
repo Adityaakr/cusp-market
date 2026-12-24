@@ -9,6 +9,7 @@ import { Hono, type Context } from "hono";
 import { cors } from "hono/cors";
 
 import { isPubkey, issueSession, looksLikeApiKey, makeChallenge, newApiKey, readSession, sha256Hex, verifySignin } from "./auth/tokens";
+import { loadingEta, planView, readPlans, recordShed, updateCapacity } from "./capacity/service";
 import { CATALOG, findModel } from "./catalog/models";
 import { prepareChat, MAX_BODY_BYTES } from "./chat/prepare";
 import { allEndpoints, liveEndpoints, toEndpoint, STALE_MS, type EndpointRow } from "./directory/endpoints";
@@ -34,7 +35,7 @@ const app = new Hono<App>();
 app.use("*", cors({ origin: "*", allowHeaders: ["authorization", "content-type", "x-cusp-auth", "x-cusp-channel", "x-cusp-voucher", "x-payment"], exposeHeaders: ["cusp-request-id", "cusp-provider", "cusp-model", "cusp-manifest-root", "cusp-tier", "cusp-cost-micro"] }));
 
 app.onError((err, c) => {
-  if (err instanceof ApiError) return errorResponse(err);
+  if (err instanceof ApiError) return errorResponse(err, typeof err.extra.retry_after_s === "number" ? { "retry-after": String(err.extra.retry_after_s) } : {});
   console.error("unhandled", err);
   return errorResponse(new ApiError(500, "server_error", "internal", "internal error"));
 });
@@ -251,6 +252,8 @@ function endpointView(r: EndpointRow, env: Env) {
     ttft_p50_ms: r.ttft_p50_ms,
     tps_p50: r.tps_p50,
     capacity: r.capacity,
+    phase: r.phase,
+    cold_start_ms: r.cold_start_ms,
     engine: r.engine,
     gpu_class: r.gpu_class,
     connected: !!r.connected && Date.now() - r.last_seen < STALE_MS,
@@ -335,7 +338,10 @@ app.post("/v1/chat/completions", async (c) => {
   const routed = routeEndpoints(rows.map(toEndpoint), prep.prefs, prep.needs, f);
   if (!routed.endpoints.length) {
     const why = Object.entries(routed.dropped).map(([k, n]) => `${n} ${k}`).join(", ");
-    throw noProvider(`no provider can serve ${model.id} right now${why ? ` (${why})` : ""}`);
+    // Demand the plan should answer, unless it was the buyer's own filters that ruled every provider out.
+    if (!rows.length || routed.dropped["at capacity"]) c.executionCtx.waitUntil(recordShed(c.env.DB, model.id));
+    const eta = rows.length ? null : await loadingEta(c.env.DB, model.id);
+    throw noProvider(`no provider can serve ${model.id} right now${why ? ` (${why})` : ""}${eta ? `; one is loading it and should be ready in about ${eta} s` : ""}`, eta ? { retry_after_s: eta } : {});
   }
   const candidates = routed.endpoints.slice(0, 3);
   const worst = candidates.reduce((mx, e) => {
@@ -378,6 +384,8 @@ app.post("/v1/chat/completions", async (c) => {
     return res;
   }
   await led.release(held.hold);
+  // Busy, gone or restarting nodes are missing capacity; an engine that failed (502) is not.
+  if (!last || last.status === 503) c.executionCtx.waitUntil(recordShed(c.env.DB, model.id));
   if (last) return new Response(last.body, { status: last.status, headers: { "content-type": "application/json" } });
   throw noProvider("no provider answered");
 });
@@ -425,6 +433,17 @@ app.get("/v1/network/stats", async (c) => {
     c.env.DB.prepare("SELECT COUNT(DISTINCT provider) AS providers, COUNT(DISTINCT signer) AS nodes, COUNT(*) AS endpoints FROM endpoints WHERE connected = 1 AND last_seen > ?").bind(Date.now() - STALE_MS).first(),
   ]);
   return c.json({ last_24h: req, live: eps, house_providers: houseProviders(c.env).length });
+});
+
+/** Warm nodes each model needs, for operators' autoscalers. Advisory and network-wide (spec section 5, "Warm capacity"). */
+app.get("/v1/capacity", async (c) => c.json({ data: (await readPlans(c.env.DB)).map(planView) }, 200, { "cache-control": "public, max-age=60" }));
+
+app.get("/v1/capacity/:author/:slug", async (c) => {
+  const m = findModel(`${c.req.param("author")}/${c.req.param("slug")}`);
+  if (!m) throw notFound("model_not_found", "no such model");
+  const plan = (await readPlans(c.env.DB)).find((p) => p.model === m.id);
+  if (!plan) throw notFound("no_plan", "no capacity plan yet; the first one is written within 5 minutes of deployment");
+  return c.json(planView(plan), 200, { "cache-control": "public, max-age=60" });
 });
 
 app.get("/v1/status", async (c) => {
@@ -477,5 +496,6 @@ export default {
     await env.DB.prepare("UPDATE endpoints SET connected = 0 WHERE connected = 1 AND last_seen < ?").bind(Date.now() - 15 * 60_000).run();
     // The built-in house node has no socket to keep its rows fresh; refresh them here.
     await publishHouse(env);
+    await updateCapacity(env);
   },
 } satisfies ExportedHandler<Env>;

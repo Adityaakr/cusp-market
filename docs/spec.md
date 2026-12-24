@@ -147,11 +147,12 @@ per node in a `ProviderConnection` Durable Object.
 | node → gw | `error` | `id`, `status` (HTTP-like), `code`, `message`, `retryable` |
 | gw → node | `cancel` | `id` |
 | gw → node | `voucher` | leg-2 voucher: `channel`, `cumulative` (string micro-USDC), `expiresAt`, `signer`, `signature` (section 7) |
-| node → gw | `status` | `inflight`, `capacity`, `models` (when changed) |
+| node → gw | `status` | `inflight`, `capacity`, and when they change `models` and `load` (below) |
+| gw → node | `warm` | `model`, `until` (unix ms): keep this model in memory until then. A node may ignore it |
 | both | `ping` / `pong` | `ts` |
 
 The `node` object in `hello` is
-`{ version, engine, engineVersion, gpuClass, capacity, models: NodeModel[], endpoint?: string }`. Each `NodeModel` is
+`{ version, engine, engineVersion, gpuClass, capacity, models: NodeModel[], endpoint?: string, load?: NodeLoad }`. Each `NodeModel` is
 `{ id, manifestRoot, quantization, kvCacheDtype, contextLength, maxOutput, supports: { tools, json, reasoning, logprobs } }`.
 
 **Gateway checks on `hello`**
@@ -168,6 +169,23 @@ Rules:
 - The node must return the engine's own usage numbers, not its own counts.
 - `cancel` aborts the engine request.
 - A missing heartbeat for 2 × `heartbeatMs` drops the connection, and in-flight requests fail over.
+
+**Warm capacity.** Loading a large model takes minutes, so a node reports its engine's state and the gateway plans
+ahead of the traffic.
+
+- `load` is `{ phase, since, coldStartMs, pending }`. `phase` is `loading` (the engine does not answer yet), `ready` or
+  `draining`. `coldStartMs` is how long the last start took, from boot to the engine answering. `pending` lists the
+  models a loading node will serve. They are not in `models`, so a gateway that ignores `load` does not route to them.
+  A node that sends no `load` counts as `ready`.
+- The gateway **never routes to a node that is `loading` or `draining`**. A `models` list replaces the previous one, so
+  a model left out of it stops being routed. If the only providers of a model are loading it, the 503 carries
+  `Retry-After` and `error.retry_after_s`, estimated from measured cold starts.
+- Every 5 minutes the gateway plans warm nodes per model from two loads and takes the larger: requests in flight over
+  the last 10 minutes, counting those it turned away, and the load in the coming 45 minutes one day and one week
+  earlier. A model with a request in the last day keeps at least 1 warm node, and one with 200 keeps 2. A raised target
+  holds for 15 minutes. `GET /v1/capacity` publishes the plan; operators' autoscalers may follow it. It is advice for
+  the whole network: it reserves nothing and promises no traffic.
+- The gateway sends `warm` to that many Ollama nodes, because Ollama unloads idle models. Other engines keep theirs.
 
 A node may also publish an `endpoint` (HTTPS) for direct mode. The gateway then calls
 `POST <endpoint>/v1/chat/completions` with `x-cusp-auth` (`sdk/src/request-auth.ts`), and the node verifies that the
@@ -427,6 +445,7 @@ the authority; the mirror is for 8004 readers (`gateway/src/agent-registry/score
 - `GET /v1/providers`, `GET /v1/providers/{authority}`.
 - `GET /v1/generation?id=`: receipt, countersignature, anchor proof, audit.
 - `GET /v1/network/stats`, `GET /v1/status` (components, incidents, last anchor, settler lag).
+- `GET /v1/capacity`, `GET /v1/capacity/{author}/{slug}`: warm nodes wanted, ready and loading per model (section 5).
 
 **Accounts**
 - `POST /v1/auth/challenge` and `POST /v1/auth/verify`: sign-in with a Solana wallet, which returns a session token.
@@ -457,7 +476,8 @@ Owned by `api/`. Other packages read it through the HTTP API, never through D1 d
 | `models` | id, manifest_root, author, licence, hf_repo, hf_commit, claim state, created |
 | `providers` | authority, name, status, stake, receipt keys, last seen, operator (`cusp` for house nodes), region |
 | `offers` | provider, model, prices, version, ctx, quantization, active |
-| `endpoints` | provider × model live state: connected, capacity, tier, score, p50/p90 ttft, tps, uptime |
+| `endpoints` | provider × model live state: connected, capacity, phase, cold start, tier, score, p50/p90 ttft, tps, uptime |
+| `capacity_plan`, `capacity_shed` | latest warm-capacity plan per model; requests turned away per model and minute |
 | `requests_YYYYMM` | requestId, account, provider, model, cost, usage, receipt hash, tier, status, ts (one D1 database per month) |
 | `accounts`, `keys`, `credits`, `channels` | account and payment state |
 | `anchors`, `stats_daily`, `incidents` | evidence and status |

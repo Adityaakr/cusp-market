@@ -7,7 +7,7 @@
   "type": "module",
   "scripts": {
     "dev": "wrangler dev",
-    "deploy": "wrangler deploy",
+    "deploy": "wrangler d1 migrations apply cusp-api --remote && wrangler deploy",
     "typecheck": "tsc --noEmit",
     "test": "tsx --test test/*.test.ts test/payments/*.test.ts",
     "e2e:local": "tsx test/e2e/local.ts",

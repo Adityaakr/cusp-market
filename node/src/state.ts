@@ -2,7 +2,7 @@
 import type { AdmissionSummary } from "./admission";
 import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 
-import type { ProviderStatus } from "@cusp/sdk/node-protocol";
+import type { NodeLoad, ProviderStatus } from "@cusp/sdk/node-protocol";
 
 import type { LinkState } from "./link";
 import type { ServedEvent } from "./serve";
@@ -29,6 +29,8 @@ export interface RuntimeState {
   inflight: number;
   /** True while a graceful drain waits for in-flight requests. */
   draining?: boolean;
+  /** Engine readiness as last told to the gateway: loading, ready or draining, and the cold-start time. */
+  load?: NodeLoad;
   /** Latest admission result per model, from `GET /v1/node/admission`; null until the gateway serves it. */
   admission?: AdmissionSummary[] | null;
   capacity: number;

@@ -7,7 +7,7 @@
  * request.
  */
 import { DurableObject } from "cloudflare:workers";
-import { verifyHello, parseFrame, type DoneFrame, type ErrorFrame, type GatewayToNodeFrame, type HelloFrame, type NodeInfo, type NodeModel, type NodeToGatewayFrame, type ProviderStatus, type RequestFrame } from "@cusp/sdk/node-protocol";
+import { verifyHello, parseFrame, type DoneFrame, type ErrorFrame, type GatewayToNodeFrame, type HelloFrame, type NodeInfo, type NodeLoad, type NodeModel, type NodeToGatewayFrame, type ProviderStatus, type RequestFrame } from "@cusp/sdk/node-protocol";
 import { countersign, publicKeyOf, randomNonceHex, receiptV1Hash, requestHashV1, responseHashV1, signReceiptV1, verifyReceiptV1, type Countersignature, type HashedRequest, type ReceiptV1, type SignedReceiptV1 } from "@cusp/sdk/receipt-v1";
 
 import { acceptedManifest, findModel } from "../catalog/models";
@@ -112,6 +112,12 @@ export class ProviderConnection extends DurableObject<Env> {
     if (url.pathname === "/serve" && request.method === "POST") return this.serve((await request.json()) as ServeInput);
     if (url.pathname === "/info") return Response.json(this.info());
     if (url.pathname === "/builtin") return this.publishBuiltin();
+    if (url.pathname === "/warm" && request.method === "POST") {
+      const w = (await request.json()) as { model: string; until: number };
+      const ws = this.socket();
+      if (ws) this.send(ws, { t: "warm", model: w.model, until: w.until });
+      return Response.json({ sent: !!ws });
+    }
     return new Response("not found", { status: 404 });
   }
 
@@ -145,7 +151,7 @@ export class ProviderConnection extends DurableObject<Env> {
   private async publishBuiltin(): Promise<Response> {
     const b = builtinNode(this.env, this.signerHint ?? undefined);
     if (!b) return Response.json({ published: false, reason: "Workers AI house node not configured" }, { status: 404 });
-    await this.publish(b, false);
+    await this.publish(b);
     return Response.json({ published: true, signer: b.signer, models: b.node.models.map((m) => m.id) });
   }
 
@@ -271,9 +277,9 @@ export class ProviderConnection extends DurableObject<Env> {
         return this.heartbeat(a);
       case "status":
         if (f.models) {
-          const node = { ...a.node!, models: f.models, capacity: f.capacity };
+          const node = { ...a.node!, models: f.models, capacity: f.capacity, load: f.load };
           ws.serializeAttachment({ ...a, node });
-          if (a.provider && a.signer) await this.publish({ provider: a.provider, signer: a.signer, node }, true);
+          if (a.provider && a.signer) await this.publish({ provider: a.provider, signer: a.signer, node });
         }
         return;
       default:
@@ -313,7 +319,7 @@ export class ProviderConnection extends DurableObject<Env> {
     const next: Attachment = { ...a, phase: "ready", provider: h.provider, signer: h.signer, status: reg.status, name: reg.name, operator: reg.operator, node: h.node, sessionId };
     ws.serializeAttachment(next);
     this.send(ws, { t: "welcome", sessionId, status: reg.status, heartbeatMs: HEARTBEAT_MS, gateway: publicKeyOf(hexSeed(this.env.GATEWAY_KEY)) });
-    await this.publish({ provider: h.provider, signer: h.signer, node: h.node }, false);
+    await this.publish({ provider: h.provider, signer: h.signer, node: h.node });
   }
 
   /** Who this node is, until the program's Provider and ReceiptKey accounts are synced: house providers from config, everyone else unregistered. */
@@ -323,13 +329,20 @@ export class ProviderConnection extends DurableObject<Env> {
     return { status: "unregistered", name: `node ${signer.slice(0, 6)}`, operator: "independent", offers: {} };
   }
 
-  /** Write this node's models to the directory: routable when the manifest is accepted and an offer exists. */
-  private async publish(a: { provider: string; signer: string; node: NodeInfo }, statusOnly: boolean): Promise<void> {
+  /**
+   * Write this node's models to the directory: routable when the engine is ready, the manifest is accepted and an offer
+   * exists. The list replaces the last one, so a model the node withdrew stops being routed. Models still loading are
+   * listed as such, for the capacity plan and the 503's Retry-After, and are never routable.
+   */
+  private async publish(a: { provider: string; signer: string; node: NodeInfo }): Promise<void> {
     const reg = this.registration(a.provider, a.signer);
     const now = Date.now();
-    const stmts: D1PreparedStatement[] = [];
-    if (!statusOnly) stmts.push(this.env.DB.prepare("UPDATE endpoints SET connected = 0 WHERE signer = ?").bind(a.signer));
-    for (const m of a.node.models as NodeModel[]) {
+    const load: NodeLoad | undefined = a.node.load;
+    const phase = load?.phase ?? "ready";
+    const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) && v >= 0 ? Math.floor(v) : null);
+    const stmts: D1PreparedStatement[] = [this.env.DB.prepare("UPDATE endpoints SET connected = 0 WHERE signer = ?").bind(a.signer)];
+    const listed: NodeModel[] = phase === "loading" && Array.isArray(load?.pending) ? load.pending : a.node.models;
+    for (const m of listed) {
       const cat = findModel(m.id);
       const manifest = cat ? acceptedManifest(cat, m.manifestRoot) : undefined;
       const offer = cat ? reg.offers[cat.id] : undefined;
@@ -337,13 +350,14 @@ export class ProviderConnection extends DurableObject<Env> {
       if (!cat) reason = "model not in the catalogue";
       else if (!manifest) reason = "manifest root not accepted for this model";
       else if (!offer) reason = reg.status === "unregistered" ? "provider not registered on chain" : "no offer for this model";
+      if (reason === null && phase !== "ready") reason = phase === "loading" ? "the engine is loading the model" : "the node is draining";
       const routable = reason === null && (reg.status === "active" || reg.status === "probation") ? 1 : 0;
       stmts.push(
         this.env.DB.prepare(
-          `INSERT INTO endpoints (signer, model, provider, name, operator, manifest_root, quantization, context_length, max_output, supports, price_in, price_out, price_cached, offer_version, status, routable, reason, capacity, inflight, connected, last_seen, engine, gpu_class)
-           VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, 0, 1, ?19, ?20, ?21)
+          `INSERT INTO endpoints (signer, model, provider, name, operator, manifest_root, quantization, context_length, max_output, supports, price_in, price_out, price_cached, offer_version, status, routable, reason, capacity, inflight, connected, last_seen, engine, gpu_class, phase, phase_since, cold_start_ms)
+           VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, 0, 1, ?19, ?20, ?21, ?22, ?23, ?24)
            ON CONFLICT (signer, model) DO UPDATE SET provider = ?3, name = ?4, operator = ?5, manifest_root = ?6, quantization = ?7, context_length = ?8, max_output = ?9, supports = ?10,
-             price_in = ?11, price_out = ?12, price_cached = ?13, offer_version = ?14, status = ?15, routable = ?16, reason = ?17, capacity = ?18, connected = 1, last_seen = ?19, engine = ?20, gpu_class = ?21`,
+             price_in = ?11, price_out = ?12, price_cached = ?13, offer_version = ?14, status = ?15, routable = ?16, reason = ?17, capacity = ?18, connected = 1, last_seen = ?19, engine = ?20, gpu_class = ?21, phase = ?22, phase_since = ?23, cold_start_ms = COALESCE(?24, cold_start_ms)`,
         ).bind(
           a.signer,
           cat?.id ?? m.id,
@@ -366,6 +380,9 @@ export class ProviderConnection extends DurableObject<Env> {
           now,
           a.node.engine,
           a.node.gpuClass,
+          phase,
+          num(load?.since),
+          num(load?.coldStartMs),
         ),
       );
     }
@@ -377,6 +394,7 @@ export class ProviderConnection extends DurableObject<Env> {
     const retry = (status: number, code: string, message: string) =>
       new Response(JSON.stringify({ error: { message, type: "provider_error", code } }), { status, headers: { "content-type": "application/json", "x-cusp-retryable": "1" } });
     if (!l) return retry(503, "node_offline", "the provider node is not connected");
+    if (l.node.load && l.node.load.phase !== "ready") return retry(503, "node_loading", `the provider node is ${l.node.load.phase}`);
     if (this.pending.size >= Math.max(1, l.node.capacity)) return retry(503, "node_busy", "the provider node is at capacity");
     const nodeModel = l.node.models.find((m) => findModel(m.id)?.id === input.model);
     if (!nodeModel) return retry(503, "model_gone", "the provider node no longer serves this model");

@@ -31,6 +31,7 @@ const ENGINE_MODEL = process.env.CUSP_E2E_ENGINE_MODEL ?? "stub";
 /** Small starter credit so the 402 path is reachable: 16,000 output tokens at $0.15/1M plus fees is about 2,472 micro-USDC. */
 const STARTER = "2000";
 const QWEN8B_Q4 = "1234edc75ddd5342b8b8ad34ab2e7fb9ccf9be34e9ccf9fddf52113681a7dbd6";
+const GPT_OSS = "8440b4a9771dbc1c0a101e1eb197a68a1fd76d049f35abd05c4067d11cec5425";
 const hex = (b: Uint8Array) => Buffer.from(b).toString("hex");
 
 /** CUSP_E2E_VERBOSE=1 prints each step's evidence (answer text, receipt, checks) under its line. */
@@ -64,13 +65,14 @@ async function main(): Promise<void> {
   const gatewaySeed = Keypair.generate().secretKey.slice(0, 32);
   const house = Keypair.generate();
   const houseNode = Keypair.generate();
+  const coldNode = Keypair.generate();
   const tamperer = Keypair.generate();
   const tampererNode = Keypair.generate();
   const stranger = Keypair.generate();
   const wallet = Keypair.generate();
   const offer = { priceIn: "50000", priceOut: "150000", priceCached: "25000", version: 1 };
   const houseProviders = [
-    { provider: house.publicKey.toBase58(), name: "cusp-house", operator: "cusp", status: "active", signers: [houseNode.publicKey.toBase58()], offers: { "qwen/qwen3-8b": offer } },
+    { provider: house.publicKey.toBase58(), name: "cusp-house", operator: "cusp", status: "active", signers: [houseNode.publicKey.toBase58(), coldNode.publicKey.toBase58()], offers: { "qwen/qwen3-8b": offer, "openai/gpt-oss-20b": offer } },
     { provider: tamperer.publicKey.toBase58(), name: "tamperer", operator: "independent", status: "probation", signers: [tampererNode.publicKey.toBase58()], offers: { "qwen/qwen3-8b": offer } },
   ];
 
@@ -78,7 +80,7 @@ async function main(): Promise<void> {
   if (mig.status !== 0) throw new Error(`migrations failed: ${mig.stderr || mig.stdout}`);
 
   const vars = { STARTER_CREDIT_MICRO: STARTER, GATEWAY_KEY: hex(gatewaySeed), SESSION_SECRET: hex(Keypair.generate().secretKey.slice(0, 32)), ADMIN_TOKEN: "e2e-admin", HOUSE_PROVIDERS: JSON.stringify(houseProviders) };
-  const dev: ChildProcess = spawn("npx", ["wrangler", "dev", "--port", String(PORT), "--ip", "127.0.0.1", "--persist-to", persist, ...Object.entries(vars).flatMap(([k, v]) => ["--var", `${k}:${v}`])], { cwd: API_DIR, env: { ...process.env, CI: "1" }, stdio: ["ignore", "pipe", "pipe"] });
+  const dev: ChildProcess = spawn("npx", ["wrangler", "dev", "--local", "--port", String(PORT), "--ip", "127.0.0.1", "--persist-to", persist, ...Object.entries(vars).flatMap(([k, v]) => ["--var", `${k}:${v}`])], { cwd: API_DIR, env: { ...process.env, CI: "1" }, stdio: ["ignore", "pipe", "pipe"] });
   let devLog = "";
   dev.stdout?.on("data", (d) => (devLog += d));
   dev.stderr?.on("data", (d) => (devLog += d));
@@ -214,6 +216,50 @@ async function main(): Promise<void> {
     assert.equal(models.data.find((m) => m.id === "qwen/qwen3-8b")?.cusp.endpoints, 2);
     assert.equal(status.status, "operational");
     step("catalogue and status", { qwenEndpoints: 2, status: status.status });
+
+    // A node that is still loading is listed, never routed; it serves once ready and stops when it drains.
+    const cn = startSimNode({ gateway: wsBase, key: seedFromSecretKey(coldNode.secretKey), provider: house.publicKey.toBase58(), engine: "stub", engineName: "ollama", models: [{ id: "openai/gpt-oss-20b", engineModel: "stub", manifestRoot: GPT_OSS, quantization: "mxfp4" }], phase: "loading", coldStartMs: 90_000 });
+    nodes.push(cn);
+    await cn.welcomed;
+    const askOss = () => fetch(`${BASE}/v1/chat/completions`, { method: "POST", headers: { authorization: `Bearer ${keyRes.key}`, "content-type": "application/json" }, body: JSON.stringify({ model: "openai/gpt-oss-20b", messages: [{ role: "user", content: "cold" }], max_tokens: 8 }) });
+    const ossRow = async () => ((await (await fetch(`${BASE}/v1/models/openai/gpt-oss-20b/endpoints`)).json()) as { data: { phase: string; routable: boolean; reason: string | null; cold_start_ms: number | null }[] }).data[0];
+    /** The directory is cached for 3 s per isolate, so a phase change may take that long to reach routing. */
+    const settle = async (want: number) => {
+      for (let i = 0; i < 20; i++) {
+        const r = await askOss();
+        if (r.status === want) return r;
+        await r.body?.cancel();
+        await new Promise((d) => setTimeout(d, 500));
+      }
+      throw new Error(`gpt-oss never answered ${want}`);
+    };
+    await new Promise((r) => setTimeout(r, 300));
+    const loadingRow = await ossRow();
+    assert.deepEqual({ phase: loadingRow?.phase, routable: loadingRow?.routable, cold: loadingRow?.cold_start_ms }, { phase: "loading", routable: false, cold: 90_000 });
+    const cold = await askOss();
+    const coldBody = (await cold.json()) as { error: { code: string; message: string; retry_after_s: number } };
+    assert.equal(cold.status, 503);
+    assert.equal(cold.headers.get("retry-after"), String(coldBody.error.retry_after_s));
+    assert.ok(coldBody.error.retry_after_s > 60 && coldBody.error.retry_after_s <= 90, JSON.stringify(coldBody));
+    assert.equal(cn.served(), 0, "nothing was sent to the loading node");
+    cn.setPhase("ready");
+    await (await settle(200)).body?.cancel();
+    const servedReady = cn.served();
+    assert.ok(servedReady > 0);
+
+    // The cron turns the refused requests into a plan and asks the Ollama node to keep the model loaded.
+    const cron = await fetch(`${BASE}/cdn-cgi/local/scheduled`);
+    assert.equal(cron.status, 200, await cron.text());
+    const plan = (await (await fetch(`${BASE}/v1/capacity/openai/gpt-oss-20b`)).json()) as { desired_nodes: number; ready_nodes: number; cold_start_p50_ms: number };
+    assert.ok(plan.desired_nodes >= 1);
+    assert.equal(plan.ready_nodes, 1);
+    assert.equal(plan.cold_start_p50_ms, 90_000);
+    await new Promise((r) => setTimeout(r, 300));
+    assert.deepEqual(cn.warmed, ["openai/gpt-oss-20b"]);
+
+    cn.setPhase("draining");
+    await (await settle(503)).body?.cancel();
+    step("loading and draining nodes are not routed", { loading: coldBody.error, servedOnceReady: servedReady, plan, warmed: cn.warmed });
 
     results.ok = true;
   } catch (e) {

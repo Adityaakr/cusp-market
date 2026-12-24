@@ -15,6 +15,8 @@ export interface FakeEngineOptions {
   /** Emit a stream error after this many content chunks. */
   errorAfter?: number;
   slots?: number;
+  /** Still loading: every request answers 503, as vLLM and llama.cpp do before the weights are in memory. */
+  loading?: boolean;
   modelName?: string;
   modelPath?: string;
 }
@@ -54,6 +56,7 @@ export class FakeEngine {
       res.writeHead(code, { "content-type": "application/json" });
       res.end(JSON.stringify(v));
     };
+    if (this.o.loading) return json(503, { error: { message: "loading model" } });
     if (req.method === "GET" && req.url === "/props") return json(200, { build_info: "b0000-fake", model_path: this.o.modelPath ?? "/models/Qwen3-8B-Q4_K_M.gguf", model_alias: name, model_ftype: "Q4_K - Medium", total_slots: this.o.slots ?? 4, default_generation_settings: { n_ctx: 8192 }, chat_template_caps: { supports_tools: true } });
     if (req.method === "GET" && req.url === "/v1/models") return json(200, { object: "list", data: [{ id: name, object: "model", owned_by: "llamacpp", meta: { n_ctx: 8192, ftype: "Q4_K - Medium" } }] });
     if (req.method !== "POST" || req.url !== "/v1/chat/completions") return json(404, { error: "not found" });

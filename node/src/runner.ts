@@ -1,11 +1,11 @@
 /** `cusp-node start`: wires the gateway link, the request server, vouchers and live status together. */
 import type { Server } from "node:http";
 
-import { makeHello, type NodeInfo, type NodeToGatewayFrame } from "@cusp/sdk/node-protocol";
+import { makeHello, type NodeInfo, type NodeLoad, type NodeToGatewayFrame } from "@cusp/sdk/node-protocol";
 
 import { pullAdmission, summarize } from "./admission";
 import { announcedModels, connectUrl, type NodeConfig } from "./config";
-import { probeEngine } from "./engines/adapters";
+import { keepModelLoaded, probeEngine } from "./engines/adapters";
 import type { EngineKind, Fetch } from "./engines/types";
 import type { NodeHome } from "./home";
 import type { KeyFile } from "./keys";
@@ -25,8 +25,12 @@ export interface RunOptions {
   fetch?: Fetch;
   log?: (s: string) => void;
   onEvent?: (e: ServedEvent) => void;
-  /** How often to check that the engine still answers; 0 disables. */
+  /** How often to check that the engine still answers; 0 disables, and the engine is then assumed ready. */
   engineCheckMs?: number;
+  /** How often to check while the engine is loading. Default 2 s. */
+  loadingCheckMs?: number;
+  /** Unix ms the machine or container began starting, for the cold-start time. Default: $CUSP_BOOT_AT, else now. */
+  bootAt?: number;
   /** How often to fetch admission and canary results while connected; 0 disables. Default 10 minutes. */
   admissionCheckMs?: number;
   initialBackoffMs?: number;
@@ -52,7 +56,14 @@ export function runNode(o: RunOptions): RunningNode {
   const vouchers = new VoucherStore(o.home?.vouchers ?? null);
   const prev = o.home ? previousCounters(o.home.state) : null;
   const day = utcDay();
-  let engineUp = true;
+  const checkEvery = o.engineCheckMs ?? 30_000;
+  // Until a probe answers, assume the engine is still loading: announcing a model that is not loaded gets requests failed.
+  let engineUp = !checkEvery;
+  const startedAt = Date.now();
+  const envBoot = Number(process.env.CUSP_BOOT_AT);
+  const bootAt = o.bootAt ?? (envBoot > startedAt - 86_400_000 && envBoot <= startedAt ? envBoot : startedAt);
+  let engineSince = bootAt;
+  let coldStartMs: number | null = null;
 
   const s: RuntimeState = {
     v: 1,
@@ -91,7 +102,13 @@ export function runNode(o: RunOptions): RunningNode {
   };
   const stateTimer = setInterval(flush, 1000);
 
-  const info = (): NodeInfo => ({ version: NODE_VERSION, engine: config.engine.kind, engineVersion: config.engine.version, gpuClass: config.gpuClass, capacity: config.capacity, models: engineUp ? announcedModels(config) : [] });
+  const info = (): NodeInfo => ({ version: NODE_VERSION, engine: config.engine.kind, engineVersion: config.engine.version, gpuClass: config.gpuClass, capacity: config.capacity, models: engineUp ? announcedModels(config) : [], load: load() });
+  const load = (): NodeLoad => ({
+    phase: server.draining ? "draining" : engineUp ? "ready" : "loading",
+    since: engineSince,
+    coldStartMs,
+    pending: engineUp || server.draining ? [] : announcedModels(config),
+  });
 
   let lastStatusSent = 0;
   let statusTimer: ReturnType<typeof setTimeout> | null = null;
@@ -99,7 +116,7 @@ export function runNode(o: RunOptions): RunningNode {
     const go = () => {
       statusTimer = null;
       lastStatusSent = Date.now();
-      const f: NodeToGatewayFrame = { t: "status", inflight: server.count, capacity: server.draining ? 0 : config.capacity, ...(withModels ? { models: server.draining ? [] : info().models } : {}) };
+      const f: NodeToGatewayFrame = { t: "status", inflight: server.count, capacity: server.draining ? 0 : config.capacity, ...(withModels ? { models: server.draining ? [] : info().models, load: load() } : {}) };
       link.send(f);
     };
     if (withModels) return go();
@@ -182,25 +199,38 @@ export function runNode(o: RunOptions): RunningNode {
           else dirty = true;
           return;
         }
+        case "warm": {
+          const m = config.models.find((x) => x.id === f.model);
+          if (m && engineUp && !server.draining) void keepModelLoaded(config.engine.url, config.engine.kind as EngineKind, m.engineModel, f.until - Date.now(), o.fetch);
+          return;
+        }
         default:
           return;
       }
     },
   });
 
-  // If the engine stops answering, withdraw the models so the gateway stops routing here; announce them again when it is back.
-  const checkEvery = o.engineCheckMs ?? 30_000;
-  const engineTimer = checkEvery
-    ? setInterval(async () => {
-        const p = await probeEngine(config.engine.url, config.engine.kind as EngineKind, o.fetch).catch(() => null);
-        const up = !!p && config.models.every((m) => p.models.some((x) => x.name === m.engineModel));
-        if (up !== engineUp) {
-          engineUp = up;
-          log(up ? "engine is back; announcing models again" : `engine at ${config.engine.url} stopped answering; withdrawing models`);
-          sendStatus(true);
-        }
-      }, checkEvery)
-    : null;
+  // While the engine is loading, or if it stops answering, the models are withdrawn so the gateway routes nothing here;
+  // they are announced as soon as it answers.
+  let stopped = false;
+  let engineTimer: ReturnType<typeof setTimeout> | null = null;
+  const checkEngine = async (first = false): Promise<void> => {
+    const p = await probeEngine(config.engine.url, config.engine.kind as EngineKind, o.fetch).catch(() => null);
+    if (stopped) return;
+    const up = !!p && config.models.every((m) => p.models.some((x) => x.name === m.engineModel));
+    if (up !== engineUp) {
+      engineUp = up;
+      engineSince = Date.now();
+      if (up && coldStartMs === null) {
+        coldStartMs = engineSince - bootAt;
+        log(`engine ready after ${(coldStartMs / 1000).toFixed(1)} s; announcing models`);
+      } else log(up ? "engine is back; announcing models again" : `engine at ${config.engine.url} stopped answering; withdrawing models`);
+      s.load = load();
+      dirty = true;
+      sendStatus(true);
+    } else if (first) log(`engine at ${config.engine.url} is still loading; the gateway routes nothing here until it answers`);
+    engineTimer = setTimeout(() => void checkEngine(), up ? checkEvery : Math.min(checkEvery, o.loadingCheckMs ?? 2_000));
+  };
 
   let statusServer: Server | null = null;
   try {
@@ -212,13 +242,17 @@ export function runNode(o: RunOptions): RunningNode {
     log(`status server disabled: ${(e as Error).message}`);
   }
 
-  link.start();
+  s.load = load();
+  // The first probe runs before dialling, so the hello already says whether this node can serve.
+  if (checkEvery) void checkEngine(true).then(() => !stopped && link.start());
+  else link.start();
 
   const stop = async () => {
+    stopped = true;
     link.stop();
     server.cancelAll();
     clearInterval(stateTimer);
-    if (engineTimer) clearInterval(engineTimer);
+    if (engineTimer) clearTimeout(engineTimer);
     if (admissionTimer) clearInterval(admissionTimer);
     if (statusTimer) clearTimeout(statusTimer);
     dirty = true;
@@ -231,6 +265,8 @@ export function runNode(o: RunOptions): RunningNode {
     if (!server.draining) {
       server.draining = true;
       s.draining = true;
+      engineSince = Date.now();
+      s.load = load();
       dirty = true;
       flush();
       sendStatus(true);

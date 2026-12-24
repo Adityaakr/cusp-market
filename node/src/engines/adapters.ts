@@ -201,3 +201,20 @@ export async function* streamChat(url: string, body: Record<string, unknown>, si
     yield { raw, chunk };
   }
 }
+
+/**
+ * Keep a model in memory for `ms` (gateway `warm` frame). Ollama unloads idle models and reloads them on the next
+ * request, so an empty generate with `keep_alive` loads it now; the other engines hold their model for as long as
+ * they run. Best effort: a failure only means the next request may wait for the load.
+ */
+export async function keepModelLoaded(url: string, kind: EngineKind, engineModel: string, ms: number, f: Fetch = fetch): Promise<boolean> {
+  if (kind !== "ollama" || !(ms > 0)) return false;
+  const secs = Math.min(3600, Math.ceil(ms / 1000));
+  try {
+    const r = await f(`${trim(url)}/api/generate`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ model: engineModel, keep_alive: `${secs}s`, stream: false }), signal: AbortSignal.timeout(300_000) });
+    await r.body?.cancel();
+    return r.ok;
+  } catch {
+    return false;
+  }
+}

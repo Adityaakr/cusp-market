@@ -127,7 +127,8 @@ curl -X POST https://cusp-api.08quant.workers.dev/v1/admin/house/publish -H "aut
 npx tsx scripts/smoke.ts https://cusp-api.08quant.workers.dev
 ```
 
-After that a release is `npm run deploy` in `api/`, then the smoke script. `npx wrangler rollback` returns to the
+After that a release is `npm run deploy` in `api/`, then the smoke script. `npm run deploy` applies new D1 migrations
+before the code that reads them; if you call `wrangler deploy` yourself, run `migrations apply` first. `npx wrangler rollback` returns to the
 previous version; `npx wrangler tail cusp-api` streams logs.
 
 Supply on the live gateway today is the CUSP-operated Workers AI node `cusp-cloud` (Gemma 4 26B A4B and gpt-oss-20b,

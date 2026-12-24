@@ -19,7 +19,7 @@ export function startStatusServer(port: number, cfg: NodeConfig, state: () => Ru
     if (req.method !== "GET") return send(405, { error: "GET only" });
     switch (path) {
       case "/health":
-        return send(s.link.phase === "connected" ? 200 : 503, { ok: s.link.phase === "connected", phase: s.link.phase, status: s.link.status, inflight: s.inflight, capacity: s.capacity });
+        return send(s.link.phase === "connected" ? 200 : 503, { ok: s.link.phase === "connected", phase: s.link.phase, status: s.link.status, engine: s.load?.phase ?? null, coldStartMs: s.load?.coldStartMs ?? null, inflight: s.inflight, capacity: s.capacity });
       case "/status":
         return send(200, s);
       case "/v1/models":

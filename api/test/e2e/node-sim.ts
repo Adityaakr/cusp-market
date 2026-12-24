@@ -10,7 +10,7 @@ import { readFileSync } from "node:fs";
 
 import WebSocket from "ws";
 
-import { makeHello, parseFrame, type GatewayToNodeFrame, type NodeInfo, type NodeModel, type RequestFrame } from "@cusp/sdk/node-protocol";
+import { makeHello, parseFrame, type GatewayToNodeFrame, type NodeInfo, type NodeModel, type NodePhase, type RequestFrame } from "@cusp/sdk/node-protocol";
 import { publicKeyOf, randomNonceHex, requestHashV1, responseHashV1, seedFromSecretKey, signReceiptV1, type Ed25519Seed, type ReceiptV1 } from "@cusp/sdk/receipt-v1";
 
 import { StreamAssembler } from "../../src/chat/assemble";
@@ -34,6 +34,9 @@ export interface SimOptions {
   capacity?: number;
   /** Test hooks: corrupt receipts to exercise the gateway's checks. */
   tamper?: "none" | "usage" | "model" | "response";
+  /** Phase announced in `hello`; change it later with `setPhase`. */
+  phase?: NodePhase;
+  coldStartMs?: number;
   log?: (s: string) => void;
   onClose?: (code: number) => void;
 }
@@ -42,6 +45,9 @@ export interface SimNode {
   close(): void;
   welcomed: Promise<{ status: string; gateway: string }>;
   served: () => number;
+  setPhase: (p: NodePhase) => void;
+  /** Models the gateway asked this node to keep loaded. */
+  warmed: string[];
 }
 
 function stubStream(body: Record<string, unknown>): { chunks: Record<string, unknown>[] } {
@@ -98,6 +104,10 @@ export function startSimNode(o: SimOptions): SimNode {
   const welcomed = new Promise<{ status: string; gateway: string }>((r) => (resolveWelcome = r));
   const models: NodeModel[] = o.models.map((m) => ({ id: m.id, manifestRoot: m.manifestRoot, quantization: m.quantization, kvCacheDtype: null, contextLength: 32768, maxOutput: 16384, supports: { tools: true, json: true, reasoning: true, logprobs: false } }));
   const info: NodeInfo = { version: "sim-0.1.0", engine: o.engineName ?? (o.engine === "stub" ? "upstream" : "llama.cpp"), engineVersion: null, gpuClass: o.gpuClass ?? null, capacity: o.capacity ?? 2, models };
+  const since = Date.now();
+  const inPhase = (phase: NodePhase) => ({ models: phase === "ready" ? models : [], load: { phase, since, coldStartMs: o.coldStartMs ?? null, pending: phase === "loading" ? models : [] } });
+  if (o.phase) Object.assign(info, inPhase(o.phase));
+  const warmed: string[] = [];
   let ping: ReturnType<typeof setInterval> | null = null;
 
   const send = (f: unknown) => ws.readyState === WebSocket.OPEN && ws.send(JSON.stringify(f));
@@ -118,6 +128,7 @@ export function startSimNode(o: SimOptions): SimNode {
       ping = setInterval(() => send({ t: "ping", ts: Date.now() }), f.heartbeatMs);
       resolveWelcome({ status: f.status, gateway: f.gateway });
     } else if (f.t === "req") void serve(f);
+    else if (f.t === "warm") warmed.push(f.model);
     else if (f.t === "cancel") inflight.get(f.id)?.abort();
   });
 
@@ -182,7 +193,7 @@ export function startSimNode(o: SimOptions): SimNode {
     }
   }
 
-  return { close: () => ws.close(), welcomed, served: () => served };
+  return { close: () => ws.close(), welcomed, served: () => served, warmed, setPhase: (p) => void send({ t: "status", inflight: inflight.size, capacity: info.capacity, ...inPhase(p) }) };
 }
 
 function parseModel(spec: string): SimModel {
