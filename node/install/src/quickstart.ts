@@ -174,7 +174,7 @@ export interface QuickstartResult {
   /** Models found on this machine before any download. */
   local?: LocalModel[];
   /** The model chosen: a CUSP id, and whether it was already on this machine. */
-  model?: { id: string | null; fromMachine: boolean };
+  model?: { id: string | null; fromMachine: boolean; downloadGiB?: number };
   /** --dry-run: what a real run would have done, in order. */
   planned?: string[];
   dryRun?: boolean;
@@ -221,7 +221,7 @@ function dryRunDeps(deps: QuickstartDeps, ollama: NonNullable<QuickstartDeps["ol
     deps: {
       ...deps,
       cli: { ...deps.cli, attached: async (args) => (note(`cusp-node ${args.join(" ")}`), 0) },
-      service: { kind: deps.service?.kind ?? (() => serviceKind()), install: async () => (note("cusp-node service install"), { ok: true, detail: "would install the login service" }) },
+      service: { kind: deps.service?.kind ?? (() => serviceKind()), install: async () => (note("cusp-node service install (installs the login service and starts the node)"), { ok: true, detail: "would install the login service and start the node" }) },
       foreground: async () => (note("cusp-node start"), 0),
     },
     ollama: {
@@ -441,16 +441,21 @@ export async function quickstart(opts: QuickstartOptions, realDeps: QuickstartDe
         ui.warn(`Pull it later with \`ollama pull ${build.pull}\` and run quickstart again.`);
         return res;
       }
-      ui.say(`    pulling ${build.pull} …`);
       downloaded = true;
-      await ollama.pull(build.pull, engine.url);
-      ui.ok(`${build.pull} is ready`);
+      if (opts.dryRun) {
+        await ollama.pull(build.pull, engine.url); // the dry-run deps only record it
+        ui.ok(`would pull ${build.pull} (about ${build.downloadGiB} GB)`);
+      } else {
+        ui.say(`    pulling ${build.pull} …`);
+        await ollama.pull(build.pull, engine.url);
+        ui.ok(`${build.pull} is ready`);
+      }
     }
     res.engine = { engine: "ollama", url: engine.url, model: want };
   } else {
     res.engine = { engine: engine!.engine, url: engine!.url, model: localPick?.name ?? engine!.models[0] ?? "" };
   }
-  res.model = { id: cuspModel?.id ?? null, fromMachine: !downloaded };
+  res.model = { id: cuspModel?.id ?? null, fromMachine: !downloaded, ...(downloaded && cuspModel?.ollama ? { downloadGiB: cuspModel.ollama.downloadGiB } : {}) };
   if (fileImport) res.engine.model = importName!;
 
   ui.step("3/6 Node keys and models (cusp-node init)");
@@ -477,7 +482,7 @@ export async function quickstart(opts: QuickstartOptions, realDeps: QuickstartDe
     else ui.ok("would not register: staking runs only with --register, after the owner says yes");
     if (opts.register) res.planned!.push("cusp-node register");
     ui.ok(opts.service ? "would install the login service and start the node" : "would start the node in the foreground");
-    res.planned!.push(opts.service ? "cusp-node service install" : "cusp-node start");
+    res.planned!.push(opts.service ? "cusp-node service install (installs the login service and starts the node)" : "cusp-node start");
     ui.say("");
     ui.say("  Dry run: nothing was installed, downloaded, registered or started.");
     res.code = 0;

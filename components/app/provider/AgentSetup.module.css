@@ -1,0 +1,131 @@
+/* "Let your agent set it up": the prompt, one tab per agent, and what the agent will and will not do. */
+.stack {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+}
+
+.tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 34px;
+  padding: 6px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-control);
+  background: var(--surface);
+  color: var(--ink-2);
+  font: inherit;
+  font-size: var(--fs-app-small);
+  font-weight: 500;
+  cursor: pointer;
+  transition:
+    border-color 0.15s,
+    color 0.15s,
+    background 0.15s;
+}
+
+.tab:hover {
+  border-color: var(--line-strong);
+  color: var(--ink);
+}
+
+.tabActive {
+  border-color: var(--ink);
+  color: var(--ink);
+  background: var(--surface-sunken);
+}
+
+.tab:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+/* Brand marks in one ink colour, the text colour (CSS mask over the file in public/logos/agents). */
+.mark {
+  display: block;
+  flex: none;
+  width: 15px;
+  height: 15px;
+  background: currentColor;
+  -webkit-mask: var(--logo) center / contain no-repeat;
+  mask: var(--logo) center / contain no-repeat;
+}
+
+.glyph {
+  flex: none;
+  width: 16px;
+  height: 16px;
+}
+
+.steps {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+
+.step {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+
+.stepText {
+  font-size: var(--fs-app-small);
+  line-height: 1.5;
+  color: var(--ink-2);
+}
+
+.split {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.split > div {
+  padding: 12px 14px;
+  border-radius: var(--r-control);
+  background: var(--surface-sunken);
+}
+
+.listTitle {
+  margin-bottom: 6px;
+  font-size: var(--fs-app-small);
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.list {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--fs-app-small);
+  line-height: 1.5;
+  color: var(--ink-2);
+}
+
+.foot {
+  font-size: var(--fs-app-small);
+  line-height: 1.5;
+  color: var(--ink-3);
+}
+
+.foot a {
+  color: var(--ink);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+@media (max-width: 640px) {
+  .split {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

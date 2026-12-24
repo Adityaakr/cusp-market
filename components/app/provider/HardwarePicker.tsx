@@ -375,7 +375,7 @@ export function HardwarePicker({ then = [], wallet }: { then?: SetupStep[]; wall
     const label = way === "apple" ? "macOS · Terminal" : way === "nvidia" ? "Linux with the NVIDIA driver · shell" : "Linux or macOS · shell";
     const note =
       way === "apple"
-        ? "Installs into ~/.cusp with no sudo, offers to install Ollama, pulls the model that fits and connects."
+        ? "Installs into ~/.cusp with no sudo. Quickstart serves a model already on this Mac when the catalogue lists its build; otherwise it offers to install Ollama and pull the model that fits."
         : way === "nvidia"
           ? "With an NVIDIA GPU, quickstart picks vLLM, the engine that can reach the re-executed tier."
           : "Runs the model on Ollama. CPU-only nodes are slow, so they score low on throughput and get fewer requests.";
@@ -557,6 +557,14 @@ export function HardwarePicker({ then = [], wallet }: { then?: SetupStep[]; wall
             ? "Give the engine kind and URL; --map names the catalogue model each local model serves."
             : `init also finds ${eng.label} on its usual port by itself; the flags make the choice explicit.`}{" "}
           CUSP_NO_QUICKSTART=1 installs cusp-node without setting up an engine of its own.
+        </p>
+        <CodeBlock
+          code={"cusp-node models inspect ~/models/<file>.gguf   # format, family, quantization; loads nothing\ncusp-node quickstart --model-path ~/models/<file>.gguf"}
+          label="A model file instead of a server · shell"
+          onCopy={onCopy("Commands copied")}
+        />
+        <p className={styles.hint}>
+          Point quickstart at a GGUF file or a model folder. It reads the file&apos;s header, matches it to the catalogue with the quantization it really has, and imports a listed build into Ollama with no download. Other builds are reported as not in the catalogue yet.
         </p>
       </>
     );

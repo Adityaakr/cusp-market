@@ -141,7 +141,7 @@ test("a local model of a quantization the catalogue does not list is shown but n
   assert.equal(r.code, 0, d.ui.lines.join("\n"));
   assert.ok(d.ui.lines.some((l) => /no\s+qwen3:8b-q8_0: Qwen3 8B Q8_0: .*not in the catalogue yet/.test(l)));
   assert.deepEqual(pulls, [QWEN8]);
-  assert.deepEqual(r.model, { id: "qwen/qwen3-8b", fromMachine: false });
+  assert.deepEqual(r.model, { id: "qwen/qwen3-8b", fromMachine: false, downloadGiB: 4.7 });
 });
 
 test("--dry-run changes nothing: no install, pull, init, register, service or start; it lists what a real run would do", async () => {
@@ -155,7 +155,10 @@ test("--dry-run changes nothing: no install, pull, init, register, service or st
   const r = await quickstart(base({ dryRun: true, provider: SIGNER }), d);
   assert.equal(r.code, 0, d.ui.lines.join("\n"));
   assert.deepEqual(log.filter((a) => a[0] !== "help"), [], "the node CLI is never run");
-  assert.deepEqual(r.planned, ["install Ollama", "start Ollama", `ollama pull ${QWEN8}`, `cusp-node init --engine-url http://127.0.0.1:11434 --engine ollama --provider ${SIGNER}`, "cusp-node service install"]);
+  assert.deepEqual(r.planned, ["install Ollama", "start Ollama", `ollama pull ${QWEN8}`, `cusp-node init --engine-url http://127.0.0.1:11434 --engine ollama --provider ${SIGNER}`, "cusp-node service install (installs the login service and starts the node)"]);
+  assert.deepEqual(r.model, { id: "qwen/qwen3-8b", fromMachine: false, downloadGiB: 4.7 });
+  assert.ok(d.ui.lines.some((l) => l.includes(`would pull ${QWEN8} (about 4.7 GB)`)));
+  assert.ok(!d.ui.lines.some((l) => /pulling|is ready/.test(l)), "a dry run never says it pulled");
   assert.ok(d.ui.lines.some((l) => l.includes("staking runs only with --register")));
   const withRegister = await quickstart(base({ dryRun: true, register: true }), deps([], { ollama: { installed: async () => true, install: async () => assert.fail(), start: async () => assert.fail(), pull: async () => assert.fail() } }));
   assert.ok(withRegister.planned?.includes("cusp-node register"));

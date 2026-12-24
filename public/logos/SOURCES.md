@@ -79,3 +79,13 @@ except where noted.
 | cloud/modal.svg | Modal | modal.com, site header mark and wordmark (two inline SVGs joined side by side in their shared coordinates, as the header shows them; the wordmark's CSS ink colour written as a fill) |
 | cloud/aws.svg | Amazon Web Services | aws.amazon.com, site header logo (inline SVG; `viewbox` spelled `viewBox` so the file renders on its own) |
 | cloud/google-cloud.svg | Google Cloud | cloud.google.com, `google-cloud-logo-fullcolor.svg` |
+
+Coding agents a provider can hand the node setup to ("Let your agent set it up", files in `agents/`). Drawn as one-colour
+marks (CSS mask in the text colour) to name the tool; files as downloaded. Codex and "any agent" use a plain terminal
+glyph, not a brand mark.
+
+| File | Organisation | Source |
+| --- | --- | --- |
+| agents/claude.svg | Anthropic (Claude) | simple-icons 16.41.0 (CC0-1.0), `icons/claude.svg` |
+| agents/cursor.svg | Anysphere (Cursor) | simple-icons 16.41.0 (CC0-1.0), `icons/cursor.svg` |
+| agents/googlegemini.svg | Google (Gemini) | simple-icons 16.41.0 (CC0-1.0), `icons/googlegemini.svg` |

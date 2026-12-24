@@ -12,6 +12,7 @@ import { CornerBrackets } from "@/components/ui/Card";
 import { Section } from "@/components/ui/Section";
 import { SectionHeader } from "@/components/ui/SectionHeader";
 import { sectionIds } from "@/lib/site";
+import { AgentSetup } from "./node/AgentSetup";
 import { NodeSetup } from "./node/NodeSetup";
 import { NodeMock, mockupSize } from "./product/mockups/Mockups";
 import { PixelIcon, pixelTone, type PixelIconName } from "./product/PixelIcon";
@@ -103,6 +104,7 @@ export function RunANode() {
           }
         />
         <NodeSetup />
+        <AgentSetup />
 
         <ul className={cardStyles.list}>
           <ShowcaseCard

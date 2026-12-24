@@ -66,7 +66,8 @@ Named verifiers run these checks off chain. Solana stores the evidence and moves
 
 ## Serve or claim
 
-- Run a node: `curl -fsSL https://cusp.fi/install.sh | sh` installs `cusp-node` into ~/.cusp and runs `cusp-node quickstart`. Source: https://github.com/Adityaakr/cusp-market/tree/main/node. One outbound WebSocket, no open port.
+- Run a node: `curl -fsSL https://cusp.fi/install.sh | sh` installs `cusp-node` into ~/.cusp and runs `cusp-node quickstart`, which serves a model already on the machine when the catalogue lists its build. Source: https://github.com/Adityaakr/cusp-market/tree/main/node. One outbound WebSocket, no open port.
+- Set up a node as a coding agent: follow https://cusp.fi/cusp-agents/providers.md (the same text at https://cusp.fi/provider.md, and as an Agent Skill at https://cusp.fi/skills/cusp-provider/SKILL.md). The wallet is linked by address only; ask the owner before any download, cloud spend or stake. For scripts: `cusp-node quickstart --yes --json --provider <address>` (`--dry-run` changes nothing), `cusp-node models list --json`, `cusp-node doctor --json`.
 - Claim a model: commit `cusp.json` (`{ "schema": "cusp.claim/1", "payout", "royalty_bps" }`) to the model's Hugging Face repo to receive its 1% developer share.
 
 ## Docs
@@ -77,4 +78,5 @@ Named verifiers run these checks off chain. Solana stores the evidence and moves
 - Payments: /docs/payments
 - For agents: /docs/agents (hub: /agents)
 - Run a node: /docs/run-a-node
+- Node setup for coding agents: /cusp-agents/providers.md
 - Claim a model: /docs/claim-a-model
