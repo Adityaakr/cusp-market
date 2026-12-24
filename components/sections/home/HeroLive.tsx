@@ -50,9 +50,9 @@ export function HeroLive() {
               <span key={e.model + e.node} className={styles.mark} style={{ left: pos(e.ttftMs as number) }} />
             ))}
           {ttft !== null ? (
-            <span className={styles.finish} style={{ left: pos(ttft) }}>
+            <span className={styles.finish} style={{ left: pos(ttft) }} data-end={ttft > MAX * 0.85 || undefined}>
               <b>
-                {ttft}
+                {ttft.toLocaleString("en-US")}
                 <small> ms</small>
               </b>
             </span>

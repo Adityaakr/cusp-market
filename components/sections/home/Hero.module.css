@@ -236,6 +236,12 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* Near or past the end of the scale the figure sits left of the line, inside the ruler. */
+.finish[data-end] b {
+  left: auto;
+  right: 8px;
+}
+
 .finish small {
   font-size: 11px;
 }
