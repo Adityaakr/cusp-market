@@ -20,6 +20,8 @@ export interface SimModel {
   engineModel: string;
   manifestRoot: string;
   quantization: string;
+  /** Announce it as a community model. */
+  community?: NodeModel["community"];
 }
 
 export interface SimOptions {
@@ -108,7 +110,7 @@ export function startSimNode(o: SimOptions): SimNode {
   let hung = false;
   let resolveWelcome!: (v: { status: string; gateway: string }) => void;
   const welcomed = new Promise<{ status: string; gateway: string }>((r) => (resolveWelcome = r));
-  const models: NodeModel[] = o.models.map((m) => ({ id: m.id, manifestRoot: m.manifestRoot, quantization: m.quantization, kvCacheDtype: null, contextLength: 32768, maxOutput: 16384, supports: { tools: true, json: true, reasoning: true, logprobs: false } }));
+  const models: NodeModel[] = o.models.map((m) => ({ id: m.id, manifestRoot: m.manifestRoot, quantization: m.quantization, kvCacheDtype: null, contextLength: 32768, maxOutput: 16384, supports: { tools: true, json: true, reasoning: true, logprobs: false }, ...(m.community ? { community: m.community } : {}) }));
   const info: NodeInfo = { version: "sim-0.1.0", engine: o.engineName ?? (o.engine === "stub" ? "upstream" : "llama.cpp"), engineVersion: null, gpuClass: o.gpuClass ?? null, capacity: o.capacity ?? 2, models };
   const since = Date.now();
   const inPhase = (phase: NodePhase) => ({ models: phase === "ready" ? models : [], load: { phase, since, coldStartMs: o.coldStartMs ?? null, pending: phase === "loading" ? models : [] } });

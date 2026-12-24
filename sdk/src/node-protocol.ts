@@ -2,6 +2,7 @@
  * The provider node to gateway protocol (docs/spec.md section 5): a node dials out over a WebSocket, so it needs no
  * tunnel, domain or open port. Frames are JSON text messages with a `t` field. Depends only on @noble.
  */
+import type { CommunityInfo } from "./community";
 import { randomNonceHex, signDetached, verifyDetached, type Ed25519Seed, publicKeyOf, type SignedReceiptV1 } from "./receipt-v1";
 
 export const NODE_SUBPROTOCOL = "cusp-node.v1";
@@ -20,6 +21,8 @@ export interface NodeModel {
   contextLength: number;
   maxOutput: number;
   supports: { tools: boolean; json: boolean; reasoning: boolean; logprobs: boolean };
+  /** Set on a model outside the catalogue that this provider publishes; `manifestRoot` is then its fingerprint. */
+  community?: CommunityInfo;
 }
 
 /** `loading`: the engine is not answering yet. `draining`: finishing what it has. Only `ready` nodes get requests. */

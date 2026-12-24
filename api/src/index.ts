@@ -11,7 +11,8 @@ import { z } from "zod";
 
 import { isPubkey, issueSession, looksLikeApiKey, makeChallenge, newApiKey, readSession, sha256Hex, signinOrigin, SIGNIN_TTL_SECS, verifySignin } from "./auth/tokens";
 import { loadingEta, planView, readPlans, recordShed, updateCapacity } from "./capacity/service";
-import { CATALOG, findModel } from "./catalog/models";
+import { communityModel, communityView, deadlineMs, listCommunity, nameProblem, namedCommunity } from "./catalog/community";
+import { CATALOG, findModel, type CatalogModel } from "./catalog/models";
 import { prepareChat, MAX_BODY_BYTES } from "./chat/prepare";
 import { allEndpoints, liveEndpoints, toEndpoint, withoutImpostors, STALE_MS, type EndpointRow } from "./directory/endpoints";
 import { publicKeyOf } from "@cusp/sdk/receipt-v1";
@@ -38,7 +39,7 @@ import { RpcError } from "./payments/solana";
 import { isFrontDoorRequest } from "./payments/front-door";
 import { CHANNEL_HEADER, isSessionRequest, sessionRequest } from "./payments/session-mode";
 import type { Hold, HoldResult, KeySpend } from "./payments/types";
-import { catalogFor, checkModels, columnsOf, KEY_HEADERS, keyBody, keyHeaders, leftMicro, POLICY_COLUMNS, policyOf, policyView, priceError, withKeyPrice, type KeyPolicy, type PolicyRow } from "./keys/policy";
+import { catalogFor, checkModels, columnsOf, KEY_HEADERS, keyBody, keyHeaders, leftMicro, POLICY_COLUMNS, policyOf, policyView, priceError, withKeyPrice, type KeyBody, type KeyPolicy, type PolicyRow } from "./keys/policy";
 import { anchorDeps, anchorFor, anchorReceipts, leafFile } from "./anchor/receipts";
 import { buildOpen, buildRequestClose, buildTopUp, channelConfig, ChannelRequestError, readOwnChannel } from "./account-channels";
 import { checkFeePayers, feePayerStatus, type FeeEnv } from "./fee-payers";
@@ -289,9 +290,19 @@ app.get("/v1/keys", async (c) => {
   return c.json({ data: await keyViews(c.env, account, results) });
 });
 
+/** The body of a key. A community model it allows must exist; `keyBody` checked the rest. */
+async function readKeyBody(c: Context<App>): Promise<KeyBody> {
+  const body = await readJson(c.req.raw, keyBody);
+  const own = body.allowed_models?.filter((id) => !findModel(id)) ?? [];
+  const found = await namedCommunity(c.env.DB, own, () => false, 64);
+  const not = own.find((id) => !found.has(id));
+  if (not) throw badRequest("invalid_body", `allowed_models: unknown model ${not}; see GET /v1/models`);
+  return body;
+}
+
 app.post("/v1/keys", async (c) => {
   const account = await session(c);
-  const body = await readJson(c.req.raw, keyBody);
+  const body = await readKeyBody(c);
   const name = body.name?.slice(0, 64) || "default";
   const count = await c.env.DB.prepare("SELECT COUNT(*) AS n FROM api_keys WHERE account = ? AND revoked_at IS NULL").bind(account).first<{ n: number }>();
   if ((count?.n ?? 0) >= 20) throw badRequest("too_many_keys", "revoke a key before creating more than 20");
@@ -310,7 +321,7 @@ app.post("/v1/keys", async (c) => {
 /** Change a key's name or rules. A field left out stays; null clears it. Other isolates follow within KEY_CACHE_MS. */
 app.patch("/v1/keys/:prefix", async (c) => {
   const account = await session(c);
-  const body = await readJson(c.req.raw, keyBody);
+  const body = await readKeyBody(c);
   const set: [string, string | null][] = [...(body.name ? [["name", body.name.slice(0, 64)] as [string, string]] : []), ...(Object.entries(columnsOf(body)) as [string, string | null][])];
   if (!set.length) throw badRequest("invalid_body", "nothing to change: send name, daily_cap_micro, total_cap_micro, allowed_models, max_price or backup_model");
   const r = await c.env.DB.prepare(`UPDATE api_keys SET ${set.map(([k]) => `${k} = ?`).join(", ")} WHERE account = ? AND prefix = ? AND revoked_at IS NULL`).bind(...set.map(([, v]) => v), account, c.req.param("prefix")).run();
@@ -545,11 +556,19 @@ app.get("/v1/models", async (c) => {
   const rows = await allEndpoints(c.env.DB);
   const now = Date.now();
   const f = feesOf(c.env);
-  const live = rows.filter((r) => r.routable && now - r.last_seen < STALE_MS && findModel(r.model)).map(toEndpoint);
-  const data = CATALOG.map((m) => {
-    const eps = live.filter((e) => e.model === m.id);
+  const up = rows.filter((r) => r.routable && now - r.last_seen < STALE_MS);
+  const live = up.filter((r) => findModel(r.model)).map(toEndpoint);
+  const offeredBy = (eps: ReturnType<typeof toEndpoint>[]) => {
     const shown = eps.map((e) => displayPrice(e.price, f));
     const min = (xs: bigint[]) => (xs.length ? xs.reduce((a, b) => (b < a ? b : a)) : null);
+    return {
+      endpoints: eps.length,
+      pricing: { prompt: min(shown.map((s) => s.prompt)) === null ? null : micro(min(shown.map((s) => s.prompt))!), completion: min(shown.map((s) => s.completion)) === null ? null : micro(min(shown.map((s) => s.completion))!), unit: "USDC per 1M tokens" },
+      speed: fastest(eps),
+      tiers: [...new Set(eps.map((e) => e.tier))],
+    };
+  };
+  const catalogue = CATALOG.map((m) => {
     return {
       id: m.id,
       object: "model",
@@ -562,14 +581,35 @@ app.get("/v1/models", async (c) => {
         licence: m.licence,
         hf_repo: m.hfRepo,
         manifests: m.manifests.map((x) => ({ root: x.root, repo: x.repo, commit: x.commit, file: x.file ?? null, quantization: x.quantization, base: x.base ?? null })),
-        endpoints: eps.length,
-        pricing: { prompt: min(shown.map((s) => s.prompt)) === null ? null : micro(min(shown.map((s) => s.prompt))!), completion: min(shown.map((s) => s.completion)) === null ? null : micro(min(shown.map((s) => s.completion))!), unit: "USDC per 1M tokens" },
-        speed: fastest(eps),
-        tiers: [...new Set(eps.map((e) => e.tier))],
+        ...offeredBy(live.filter((e) => e.model === m.id)),
         supports: m.supports,
       },
     };
   });
+  // Models providers publish from their own machines, after the catalogue. A failure here must not hide the catalogue.
+  const community = (await listCommunity(c.env.DB, now).catch((e: unknown) => (console.error("community models", String(e)), []))).map((r) => {
+    const m = communityModel(r);
+    const mine = up.find((e) => e.model === r.id && e.provider === r.provider && e.community === 1);
+    return {
+      id: m.id,
+      object: "model",
+      created: Math.floor(r.created_at / 1000),
+      owned_by: m.author,
+      name: m.name,
+      description: m.description,
+      context_length: m.contextLength,
+      cusp: {
+        licence: m.licence,
+        hf_repo: null,
+        // No catalogue build is pinned: the fingerprint below names the file.
+        manifests: [],
+        ...offeredBy(mine ? [toEndpoint(mine)] : []),
+        supports: m.supports,
+        ...communityView(r, mine ? { tps: mine.tps_p50, ttftMs: mine.ttft_p50_ms } : null),
+      },
+    };
+  });
+  const data = [...catalogue, ...community];
   if (c.env.LIST_AUTO_MODEL !== "1") return c.json({ object: "list", data });
   // Last, so a client that takes the first live model still gets a real one.
   const auto = {
@@ -626,10 +666,20 @@ function endpointView(r: EndpointRow, env: Env) {
   };
 }
 
+/** Before a node hashes and measures a file: may this provider publish under this name (catalog/community.ts)? */
+app.get("/v1/community/:handle/:slug/available", async (c) => {
+  const provider = c.req.query("provider");
+  if (provider !== undefined && !isPubkey(provider)) throw badRequest("invalid_provider", "provider must be a wallet address");
+  const id = `${c.req.param("handle")}/${c.req.param("slug")}`;
+  const reason = await nameProblem(c.env.DB, id, provider ?? null);
+  return c.json({ id, available: reason === null, reason }, 200, { "cache-control": "no-store" });
+});
+
 app.get("/v1/models/:author/:slug/endpoints", async (c) => {
   // Auto has no endpoints of its own: each one is listed under the model it serves.
   if (`${c.req.param("author")}/${c.req.param("slug")}` === AUTO_MODEL) return c.json({ model: AUTO_MODEL, data: [] });
-  const m = findModel(`${c.req.param("author")}/${c.req.param("slug")}`);
+  const id = `${c.req.param("author")}/${c.req.param("slug")}`;
+  const m = findModel(id) ?? (await namedCommunity(c.env.DB, [id], () => false)).get(id.toLowerCase());
   if (!m) throw notFound("model_not_found", "no such model");
   const rows = await allEndpoints(c.env.DB, { model: m.id, includeOffline: c.req.query("all") === "1" });
   return c.json({ model: m.id, data: rows.map((r) => endpointView(r, c.env)) });
@@ -756,22 +806,25 @@ app.post("/v1/chat/completions", async (c) => {
   }
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) throw badRequest("invalid_body", "body must be a JSON object");
   // Which models may answer, in order: the ones named, then (unless opted out) the closest live ones (routing/models.ts).
-  const want = askedModels(raw);
+  const named = await namedCommunity(c.env.DB, [raw.model, ...(Array.isArray(raw.models) ? raw.models : [])], (id) => !!findModel(id));
+  const find = (id: string): CatalogModel | undefined => findModel(id) ?? named.get(id.trim().toLowerCase());
+  const catalog = named.size ? [...CATALOG, ...named.values()] : CATALOG;
+  const want = askedModels(raw, find);
   const requested = want.asked[0]!;
   // The API key's own rules: which models may answer, the most it pays, and its backup (keys/policy.ts).
   const policy = auth?.key?.policy ?? null;
   checkModels(policy, want);
-  const asSent = prepareChat(raw, findModel(requested) ?? CATALOG[0]!, randomU32(), maxOutputOf(want.asked));
+  const asSent = prepareChat(raw, find(requested) ?? CATALOG[0]!, randomU32(), maxOutputOf(want.asked, catalog));
   const base = policy?.maxPrice ? { ...asSent, prefs: withKeyPrice(asSent.prefs, policy.maxPrice) } : asSent;
   if (mode === "door" && base.clientStream) throw badRequest("stream_unavailable", "pay-per-request answers are not streamed: send stream: false, or use an API key or a session channel to stream");
   // Who the request is for: prefix/session affinity is scoped to it.
   const scope = auth?.account ?? channel ?? `door:${clientIp(c)}`;
   const f = feesOf(c.env);
   const endpoints = (await liveEndpoints(c.env.DB)).map(toEndpoint);
-  const usable = catalogFor(policy);
+  const usable = catalogFor(policy, catalog);
   const planWith = (prep: typeof base) => planModels({ asked: want, prep, endpoints, fees: f, catalog: usable, backup: policy?.backupModel });
   const plan = planWith(base);
-  const liveModels = usable.filter((m) => endpoints.some((e) => e.model === m.id)).map((m) => m.id);
+  const liveModels = usable.filter((m) => !m.community && endpoints.some((e) => e.model === m.id)).map((m) => m.id);
   // Demand the capacity plan should answer, whether or not another model takes the request.
   if (requested !== AUTO_MODEL && plan.skipped.get(requested) === "no live provider") c.executionCtx.waitUntil(recordShed(c.env.DB, requested));
   if (!plan.choices.length) {
@@ -781,7 +834,9 @@ app.post("/v1/chat/completions", async (c) => {
     const eta = requested !== AUTO_MODEL && !endpoints.some((e) => e.model === requested) ? await loadingEta(c.env.DB, requested) : null;
     const why = want.asked.flatMap((id) => plan.skipped.get(id) ?? []).join("; ");
     const wait = eta ? `; one is loading it and should be ready in about ${eta} s` : "";
-    const next = !liveModels.length ? `No model${policy?.allowedModels ? " this API key allows" : ""} has a live provider at the moment; try again in a minute.` : `Live now: ${liveModels.join(", ")}.${want.fallbacks ? " None of them fits this request's context, tools, max_tokens or provider rules." : " This request turned model fallback off; remove fallbacks: false (or provider.allow_fallbacks: false) to let one of them answer."}`;
+    const next = find(requested)?.community
+      ? `Only its own provider serves a community model, and no other model stands in for it: try again when it is back, or name others in models.${liveModels.length ? ` Live now: ${liveModels.join(", ")}.` : ""}`
+      : !liveModels.length ? `No model${policy?.allowedModels ? " this API key allows" : ""} has a live provider at the moment; try again in a minute.` : `Live now: ${liveModels.join(", ")}.${want.fallbacks ? " None of them fits this request's context, tools, max_tokens or provider rules." : " This request turned model fallback off; remove fallbacks: false (or provider.allow_fallbacks: false) to let one of them answer."}`;
     throw noProvider(`no provider can serve ${want.asked.join(", ")} right now${why ? ` (${why})` : ""}${wait}. ${next}`, { live_models: liveModels, ...(eta ? { retry_after_s: eta } : {}) });
   }
   const choices = firstChoices(plan.choices, MAX_MODELS_TRIED, policy?.backupModel);
@@ -829,7 +884,7 @@ app.post("/v1/chat/completions", async (c) => {
         ...(pay.ledgerName ? { ledgerName: pay.ledgerName } : {}),
         ...(pay.external ? { billing: "external" as const, ceilingMicro: pay.external.ceilingMicro.toString() } : {}),
         created,
-        deadlineMs: 300_000,
+        deadlineMs: deadlineMs(model, e, mt),
         acceptedAt,
         prefix: { keys: pkeys.filter((k) => k.depth >= FANOUT_MIN_BLOCKS).map((k) => k.hash).reverse(), blocks: cachedDepth.get(e.signer) ?? 0 },
         // Hung nodes are given up on; a long prompt gets four times its estimated first token.

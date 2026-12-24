@@ -6,6 +6,8 @@
  *   2. unless the buyer opted out, the API key's backup model when it has one, else every other live model, closest to
  *      the one asked for first.
  *
+ * A community model (catalog/community.ts) answers only when named, and nothing stands in for one that is named first.
+ *
  * A model is only a choice while one of its live endpoints can take this very request (context, tools, JSON mode, the
  * buyer's `provider` rules). The answer always names the model that produced it; `fallback_reason` says why it is not
  * the one asked for.
@@ -34,7 +36,7 @@ const isAuto = (id: string) => ["cusp/auto", "auto"].includes(id.trim().toLowerC
  * Read `model`, `models` and the opt-outs from a request body. An unknown id is an error, never skipped: a typo must
  * not turn into another model's answer.
  */
-export function askedModels(raw: Record<string, unknown>): AskedModels {
+export function askedModels(raw: Record<string, unknown>, find: (id: string) => CatalogModel | undefined = findModel): AskedModels {
   const { model, models, fallbacks } = raw;
   if (models !== undefined && models !== null && !(Array.isArray(models) && models.every((m) => typeof m === "string"))) throw badRequest("invalid_models", "models must be an array of model ids");
   if (fallbacks !== undefined && fallbacks !== null && typeof fallbacks !== "boolean") throw badRequest("invalid_parameter", "fallbacks must be true or false");
@@ -44,7 +46,7 @@ export function askedModels(raw: Record<string, unknown>): AskedModels {
   if (named.length > MAX_MODELS) throw badRequest("invalid_models", `name at most ${MAX_MODELS} models`);
   const asked = named.map((id) => {
     if (isAuto(id)) return AUTO_MODEL;
-    const m = findModel(id);
+    const m = find(id);
     if (!m) throw notFound("model_not_found", `unknown model ${id.slice(0, 100)}; see GET /v1/models`);
     return m.id;
   });
@@ -54,7 +56,7 @@ export function askedModels(raw: Record<string, unknown>): AskedModels {
 
 /** The largest `max_tokens` any model the buyer named accepts; a larger one is refused outright. */
 export function maxOutputOf(asked: string[], catalog: CatalogModel[] = CATALOG): number {
-  const named = asked.includes(AUTO_MODEL) ? catalog : catalog.filter((m) => asked.includes(m.id));
+  const named = asked.includes(AUTO_MODEL) ? catalog.filter((m) => !m.community || asked.includes(m.id)) : catalog.filter((m) => asked.includes(m.id));
   return Math.max(...named.map((m) => m.maxOutput));
 }
 
@@ -144,7 +146,7 @@ export function planModels({ asked, prep, endpoints, fees, catalog = CATALOG, ba
   const named = asked.asked.flatMap((id) => catalog.find((m) => m.id === id) ?? []);
   const rest = (from?: CatalogModel) => {
     // A model named later in `models` keeps its own place.
-    const open = catalog.filter((m) => !seen.has(m.id) && !named.includes(m));
+    const open = catalog.filter((m) => !m.community && !seen.has(m.id) && !named.includes(m));
     choices.push(...rankChoices(open.flatMap((m) => consider(m) ?? []), prep.prefs, from));
   };
   for (const id of asked.asked) {
@@ -154,7 +156,8 @@ export function planModels({ asked, prep, endpoints, fees, catalog = CATALOG, ba
       if (c) choices.push(c);
     }
   }
-  if (asked.fallbacks) {
+  // Nothing stands in for a community model, not even the key's backup.
+  if (asked.fallbacks && !named[0]?.community) {
     const spare = backup ? catalog.find((m) => m.id === backup) : undefined;
     if (!spare) rest(named[0]);
     else if (!seen.has(spare.id)) {

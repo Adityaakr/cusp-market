@@ -156,7 +156,8 @@ per node in a `ProviderConnection` Durable Object.
 
 The `node` object in `hello` is
 `{ version, engine, engineVersion, gpuClass, capacity, models: NodeModel[], endpoint?: string, load?: NodeLoad, features?: string[] }`. Each `NodeModel` is
-`{ id, manifestRoot, quantization, kvCacheDtype, contextLength, maxOutput, supports: { tools, json, reasoning, logprobs } }`.
+`{ id, manifestRoot, quantization, kvCacheDtype, contextLength, maxOutput, supports: { tools, json, reasoning, logprobs }, community? }`; `community` describes a model outside the
+catalogue that this provider publishes (section 10, "Community models").
 
 **Gateway checks on `hello`**
 - The signature is valid and `|now − ts| ≤ 60 s`.
@@ -525,6 +526,7 @@ the authority; the mirror is for 8004 readers (`gateway/src/agent-registry/score
   behaviour, with the model's default `max_tokens` (4,096 for Qwen3), which leaves room to answer. gpt-oss always thinks.
 - `GET /v1/models`. OpenAI shape plus `cusp` { manifestRoot, author, licence, pricing range, endpoints count, tiers, speed }.
   `speed` is `{ ttft_p50_ms, tps_p50 }` of the live endpoint that finishes a 200-token answer first, null before one is measured.
+  Community models follow the catalogue, with `cusp.community: true`.
 - `POST /v1/messages` (Anthropic) later.
 
 **Catalogue**
@@ -613,6 +615,28 @@ is known, so they count the most it can cost.
   from a key used for nothing else (`PROVIDER_FAUCET_KEY`; off without it). Once per wallet and once per network a day,
   10 a day in all. Errors: 429 `fund_limit`, 409 `fund_not_needed`, 503 `fund_empty` or `fund_off`. `/v1/status` reports
   `provider_faucet`, which turns `low` below 4 claims.
+
+**Community models** (`api/src/catalog/community.ts`, `sdk/src/community.ts`). A provider can serve any model it runs,
+in the catalogue or not.
+- **Identity.** The model's fingerprint is the sha256 of its weights file (for a model of several files, of the sorted
+  `sha256  path` lines). It takes the manifest root's place in the `ModelEntry`, the `Offer` and every receipt, so a
+  buyer who has the file can compare them with `shasum -a 256`. The provider states it; CUSP does not check that the
+  file is what ran, and these models get no canaries, so they stay at the `signed` tier.
+- **Name.** `<handle>/<slug>`, chosen by the provider: at most 64 characters, the handle at most 24 of `[a-z0-9-]`. A
+  handle belongs to the first provider that publishes under it. Catalogue authors and well-known lab names are refused.
+- **Publishing.** The wallet signs two things on chain: the node's receipt key, and `register_model` (once per file)
+  with `upsert_offer` for the fingerprint. The node describes the model in `NodeModel.community`: `name`, `base`,
+  `architecture`, `format`, `file`, `sizeBytes` and `measured` (`tps`, `ttftMs`, `memMiB`, `at`, from a real run on that
+  machine). The gateway records it only from a node whose receipt key is registered, and lists it while the wallet has
+  an active offer for that file and the node was connected in the last 7 days.
+- **Listing.** `cusp` adds `creator`, `fingerprint`, `base`, `format`, `file`, `size_bytes`, `quantization` and
+  `measured`, and `speed` also has `label` (`Slow` under 10 tokens/s, `Steady` under 40, else `Fast`) and `source`:
+  `measured` until paid requests replace it with `live`.
+- **Routing.** Only a request that names the full id gets one. `cusp/auto` and model fallback never pick one, and no
+  other model stands in for one: 503 when its node is away, unless the buyer lists others in `models`. Without
+  `max_tokens` an answer is at most 1,024 tokens. The deadline follows the model's speed, up to 14 minutes. A request
+  that fails or times out is not charged.
+- `GET /v1/community/{handle}/{slug}/available?provider=`: whether a provider may publish under this name, and why not.
 
 **Nodes**
 - `GET /v1/node/connect` (WebSocket).

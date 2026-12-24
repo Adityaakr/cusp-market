@@ -117,8 +117,9 @@ async function cmdRun(f: Flags) {
   const attestor = attestorFile ? Keypair.fromSecretKey(Uint8Array.from(JSON.parse(readFileSync(attestorFile, "utf8")) as number[])) : null;
   const chain = attestor ? new Connection(one(f, "rpc", "https://api.devnet.solana.com")!, "confirmed") : null;
   if (!models.length) {
-    const all = await gateway.getJson<{ data: { id: string }[] }>("/v1/models");
-    models.push(...all.data.map((m) => m.id));
+    const all = await gateway.getJson<{ data: { id: string; cusp?: { community?: boolean } }[] }>("/v1/models");
+    // A community model has no reference build to compare with, so it gets no admission run and no canaries.
+    models.push(...all.data.filter((m) => !m.cusp?.community).map((m) => m.id));
   }
   let lastVerdict = 0;
   for (;;) {

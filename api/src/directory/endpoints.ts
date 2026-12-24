@@ -34,6 +34,8 @@ export interface EndpointRow {
   phase: string;
   phase_since: number | null;
   cold_start_ms: number | null;
+  /** 1 for a community model this provider publishes (migration 0019, catalog/community.ts). */
+  community: number;
   /** Router inputs measured by the gateway (migration 0004). */
   prefill_tps?: number | null;
   queued?: number | null;

@@ -25,6 +25,9 @@ export const STAKE_COINS = [
 ] as const;
 export const SETTLEMENT_MINT: string = STAKE_COINS[0].mint;
 
+/** The program's licence class for a licence nobody has checked. */
+const LICENCE_UNKNOWN = 0;
+
 /** Anchor instruction discriminators, as hex. */
 export const PROVIDER_INSTRUCTIONS = {
   register_provider: "fed136b82ec56d4e",
@@ -34,6 +37,7 @@ export const PROVIDER_INSTRUCTIONS = {
   add_stake: "3a87bd69a078a5e0",
   request_unstake: "2c9a6efda0ca3622",
   withdraw_stake: "9908168a69b05742",
+  register_model: "6fec5d1fc3d28e7d",
 } as const;
 export type ProviderInstruction = keyof typeof PROVIDER_INSTRUCTIONS;
 
@@ -54,6 +58,8 @@ export interface OfferSpec {
   maxOutput: number;
   quantization: string;
   supports: { tools: boolean; json: boolean; reasoning: boolean };
+  /** A community model the program has no entry for yet: its entry is created in front of the offer. */
+  newModel?: boolean;
 }
 
 /** One transaction: its instructions and what it does, for whoever signs it. */
@@ -81,6 +87,7 @@ function concat(...parts: Uint8Array[]): Uint8Array {
   }
   return out;
 }
+const u8 = (n: number) => Uint8Array.of(n);
 const u32 = (n: number) => {
   const b = new Uint8Array(4);
   new DataView(b.buffer).setUint32(0, n, true);
@@ -180,6 +187,19 @@ export class ProviderTxBuilder {
     return this.ix("upsert_offer", [root, u64(o.priceIn), u64(o.priceOut), u64(o.priceCached), u32(o.contextLength), u32(o.maxOutput), str(o.quantization), u32(flags)], [[this.wallet, "ws"], [this.at("config"), ""], [this.provider, "w"], [this.at("model", root), ""], [this.offer(root), "w"], [SYSTEM_PROGRAM, ""]]);
   }
 
+  /**
+   * The program's entry for a community model, which an offer needs. The key is the file's fingerprint, so two providers
+   * serving the same file share one entry; it names no Hugging Face repo, because CUSP checked none.
+   */
+  registerCommunityModel(o: Pick<OfferSpec, "model" | "manifestRoot" | "quantization">): Ix {
+    const root = root32(o.manifestRoot);
+    return this.ix(
+      "register_model",
+      [root, str(o.model), str("community"), new Uint8Array(20), root, u8(LICENCE_UNKNOWN), str(o.quantization), new Uint8Array(32)],
+      [[this.wallet, "ws"], [this.at("config"), "w"], [this.at("model", root), "w"], [this.at("devvault", root), "w"], [this.at("devvault_usdc", root), "w"], [this.settlementMint, ""], [TOKEN_PROGRAM, ""], [SYSTEM_PROGRAM, ""]],
+    );
+  }
+
   closeOffer(manifestRoot: string): Ix {
     return this.ix("close_offer", [], [[this.wallet, "s"], [this.provider, "w"], [this.offer(root32(manifestRoot)), "w"]]);
   }
@@ -203,11 +223,11 @@ export class ProviderTxBuilder {
     if (o.addStake) out.push({ kind: "add_stake", receiptKey: null, models: [], instructions: [this.addStake(o.addStake)] });
     let batch: ProviderTx | null = null;
     for (const x of o.offers ?? []) {
-      const ix = this.upsertOffer(x);
-      if (batch && transactionBytes(this.wallet, [...batch.instructions, ix]) <= MAX_TRANSACTION_BYTES) {
-        batch.instructions.push(ix);
+      const ixs = [...(x.newModel ? [this.registerCommunityModel(x)] : []), this.upsertOffer(x)];
+      if (batch && transactionBytes(this.wallet, [...batch.instructions, ...ixs]) <= MAX_TRANSACTION_BYTES) {
+        batch.instructions.push(...ixs);
         batch.models.push(x.model);
-      } else out.push((batch = { kind: "offers", receiptKey: null, models: [x.model], instructions: [ix] }));
+      } else out.push((batch = { kind: "offers", receiptKey: null, models: [x.model], instructions: ixs }));
     }
     return out;
   }

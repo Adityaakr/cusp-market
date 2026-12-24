@@ -4,6 +4,7 @@
  * holding the key cannot widen its own limits. The chat route enforces the model rules here; the account's ledger
  * object enforces the caps, where concurrent requests are serialised. Pure, so it is unit tested without Workers.
  */
+import { communityIdProblem } from "@cusp/sdk/community";
 import { z } from "zod";
 
 import { CATALOG, findModel, type CatalogModel } from "../catalog/models";
@@ -21,7 +22,7 @@ export interface MaxPrice {
 export interface KeyPolicy {
   dailyCapMicro: string | null;
   totalCapMicro: string | null;
-  /** Catalogue ids; null for every model. */
+  /** Catalogue and community ids; null for every model. */
   allowedModels: string[] | null;
   /** USD per 1M tokens, fees included. */
   maxPrice: MaxPrice | null;
@@ -50,12 +51,15 @@ const modelId = z.string("must be a model id").max(200).transform((id, ctx) => {
   return z.NEVER;
 });
 
+/** An allowed model may also be a community one: the route checks that it exists. A backup may not, as nothing falls back to one. */
+const allowedId = z.string("must be a model id").max(200).transform((id) => id.trim()).pipe(z.union([z.string().toLowerCase().refine((id) => communityIdProblem(id) === null), modelId]));
+
 /** The body of `POST /v1/keys` and `PATCH /v1/keys/{prefix}`. In a PATCH, a field left out stays and null clears it. */
 export const keyBody = z.object({
   name: z.string().trim().max(1024).nullish(),
   daily_cap_micro: cap,
   total_cap_micro: cap,
-  allowed_models: z.array(modelId, "must be a list of model ids").min(1, "name at least one model, or send null to allow every model").max(64).transform((ids) => [...new Set(ids)]).nullish(),
+  allowed_models: z.array(allowedId, "must be a list of model ids").min(1, "name at least one model, or send null to allow every model").max(64).transform((ids) => [...new Set(ids)]).nullish(),
   max_price: z.strictObject({ prompt: usd.nullish(), completion: usd.nullish() }, "must be { prompt, completion } in USD per 1M tokens").nullish(),
   backup_model: modelId.nullish(),
 });
@@ -119,7 +123,7 @@ const KEYS_PAGE = "https://cusp.fi/app/keys";
 /** Refuse a request that names a model the key may not use. `cusp/auto` is fine: it picks among the allowed ones. */
 export function checkModels(p: KeyPolicy | null, asked: AskedModels): void {
   if (!p?.allowedModels) return;
-  const allowed = catalogFor(p).map((m) => m.id);
+  const allowed = [...new Set([...p.allowedModels, ...(p.backupModel ? [p.backupModel] : [])])];
   const not = asked.asked.find((id) => id !== AUTO_MODEL && !allowed.includes(id));
   if (not) throw new ApiError(403, "permission_error", "model_not_allowed", `this API key may not use ${not}. It allows ${allowed.join(", ")}; name one of those, or ${AUTO_MODEL} to pick among them. The key's owner can change this on ${KEYS_PAGE}`, { rule: "allowed_models", model: not, allowed_models: allowed });
 }

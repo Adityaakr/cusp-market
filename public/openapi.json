@@ -658,20 +658,125 @@
                 "type": "boolean",
                 "description": "Set on `cusp/auto`, which picks a model per request and is billed at that model's price"
               },
+              "community": {
+                "type": "boolean",
+                "description": "Set on a model a provider publishes from its own machine. Only a request that names its full id gets one."
+              },
+              "creator": {
+                "type": "object",
+                "properties": {
+                  "handle": {
+                    "type": "string"
+                  },
+                  "provider": {
+                    "type": "string"
+                  },
+                  "name": {
+                    "type": "string"
+                  }
+                }
+              },
+              "fingerprint": {
+                "type": "string",
+                "description": "Community models: sha256 of the weights file as the provider states it, also manifestRoot on every receipt"
+              },
+              "base": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "Community models: the model it was made from, as the provider states it"
+              },
+              "architecture": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "format": {
+                "enum": [
+                  "gguf",
+                  "mlx",
+                  "hf"
+                ]
+              },
+              "file": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "size_bytes": {
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "quantization": {
+                "type": "string"
+              },
               "speed": {
                 "type": [
                   "object",
                   "null"
                 ],
-                "description": "Measured medians of the live endpoint that answers fastest",
+                "description": "Measured medians. Catalogue models: of the live endpoint that answers fastest. Community models: `source` says whether they come from recent paid requests or from the provider's own node.",
                 "properties": {
                   "ttft_p50_ms": {
-                    "type": "number"
+                    "type": [
+                      "number",
+                      "null"
+                    ]
                   },
                   "tps_p50": {
                     "type": "number"
+                  },
+                  "label": {
+                    "enum": [
+                      "Slow",
+                      "Steady",
+                      "Fast"
+                    ],
+                    "description": "Community models: under 10 tokens per second, under 40, or faster"
+                  },
+                  "source": {
+                    "enum": [
+                      "measured",
+                      "live"
+                    ],
+                    "description": "Community models: measured by the provider's node, or live from recent paid requests"
                   }
                 }
+              },
+              "measured": {
+                "type": [
+                  "object",
+                  "null"
+                ],
+                "properties": {
+                  "tps": {
+                    "type": "number"
+                  },
+                  "ttft_ms": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ]
+                  },
+                  "memory_mib": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ]
+                  },
+                  "at": {
+                    "type": "integer"
+                  }
+                }
+              },
+              "published_at": {
+                "type": "integer",
+                "description": "Unix milliseconds"
               }
             }
           }
@@ -1247,6 +1352,67 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/community/{handle}/{slug}/available": {
+      "get": {
+        "tags": [
+          "Catalogue"
+        ],
+        "summary": "Check whether a provider may publish a community model under this name",
+        "parameters": [
+          {
+            "name": "handle",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "provider",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "The provider's wallet address; its own handles stay available to it"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "available": {
+                      "type": "boolean"
+                    },
+                    "reason": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  }
                 }
               }
             }

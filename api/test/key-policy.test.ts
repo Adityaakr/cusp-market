@@ -41,7 +41,7 @@ test("a key's rules are read, stored and shown under the same names; a PATCH tou
   assert.deepEqual(columnsOf(keyBody.parse({ max_price: null, allowed_models: null })), { max_price: null, allowed_models: null });
   assert.deepEqual(columnsOf(keyBody.parse({ max_price: { prompt: null } })), { max_price: null }, "an empty limit is no limit");
   assert.deepEqual(columnsOf(keyBody.parse({ name: "x" })), {});
-  for (const bad of [{ allowed_models: [] }, { allowed_models: ["nope/nope"] }, { allowed_models: ["cusp/auto"] }, { backup_model: "nope" }, { max_price: { prompt: -1 } }, { max_price: { input: 1 } }, { daily_cap_micro: "1.5" }, { total_cap_micro: 5 }])
+  for (const bad of [{ allowed_models: [] }, { allowed_models: ["qwen/nope"] }, { allowed_models: ["cusp/auto"] }, { backup_model: "nope" }, { max_price: { prompt: -1 } }, { max_price: { input: 1 } }, { daily_cap_micro: "1.5" }, { total_cap_micro: 5 }])
     assert.equal(keyBody.safeParse(bad).success, false, JSON.stringify(bad));
 });
 
@@ -51,6 +51,25 @@ test("allowed models: naming another is refused, cusp/auto and fallback stay ins
   assert.deepEqual(plan({ allowedModels: [QWEN8, OSS] }, { model: "cusp/auto" }).ids.sort(), [OSS, QWEN8]);
   assert.deepEqual(plan({ allowedModels: [QWEN4, OSS] }, { model: QWEN4 }).ids, [OSS], "offline: another allowed model answers");
   assert.deepEqual(plan({ allowedModels: [QWEN8], backupModel: GEMMA }, { model: GEMMA }).ids, [GEMMA], "the backup may be asked for by name");
+});
+
+test("a community model: allowed by its id, never a backup, and nothing stands in for it, not even the key's backup", () => {
+  assert.deepEqual(keyBody.parse({ allowed_models: ["Ada/Tiny-27b", "qwen3-8b"] }).allowed_models, ["ada/tiny-27b", QWEN8]);
+  assert.equal(keyBody.safeParse({ backup_model: "ada/tiny-27b" }).success, false);
+  const mine = { ...findModel(QWEN8)!, id: "ada/tiny-27b", family: "ada/tiny-27b", community: { tps: 4, ttftMs: 900 } };
+  const catalog = [...CATALOG, mine];
+  const ids = (rules: Partial<KeyPolicy>, model: string, endpoints: Endpoint[]) => {
+    const p = { ...NONE, ...rules };
+    const raw = { messages: [{ role: "user", content: "hi" }], model };
+    const asked = askedModels(raw, (id) => catalog.find((m) => m.id === id) ?? findModel(id));
+    checkModels(p, asked);
+    return planModels({ asked, prep: prepareChat(raw, mine, 7, 4096), endpoints, fees, catalog: catalogFor(p, catalog), backup: p.backupModel }).choices.map((c) => c.model.id);
+  };
+  const up = [...live, ep(mine.id, 50_000n, 200_000n)];
+  assert.deepEqual(ids({ allowedModels: [mine.id] }, mine.id, up), [mine.id]);
+  assert.deepEqual(ids({ backupModel: OSS }, mine.id, live), []);
+  assert.throws(() => ids({ allowedModels: [QWEN8] }, mine.id, up), (e) => e instanceof ApiError && e.code === "model_not_allowed");
+  assert.ok(!ids({ allowedModels: [mine.id, QWEN8] }, "cusp/auto", up).includes(mine.id));
 });
 
 test("the backup model is the only fallback, for a model that is offline or over the price limit", () => {

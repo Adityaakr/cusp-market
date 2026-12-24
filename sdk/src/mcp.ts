@@ -80,7 +80,7 @@ export const CUSP_TOOLS: ToolSpec[] = [
     name: "cusp_models",
     title: "CUSP models",
     description:
-      "List the open-weight LLMs on CUSP, an open marketplace for AI inference: the cheapest live price (USDC per 1M tokens, fees included), how many provider endpoints serve each right now, and their verification tiers. A model with 0 endpoints has no provider online; cusp/auto picks the best live model.",
+      "List the open-weight LLMs on CUSP, an open marketplace for AI inference: the cheapest live price (USDC per 1M tokens, fees included), how many provider endpoints serve each right now, and their verification tiers. A model with 0 endpoints has no provider online; cusp/auto picks the best live model. A model with `community` is published by its provider, who states what it is; check its speed (tokens per second) before asking for a long answer.",
     inputSchema: { type: "object", properties: {} },
     annotations: read,
     needs: "nothing",

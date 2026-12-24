@@ -90,6 +90,16 @@ async function main(): Promise<void> {
   const mig = spawnSync("npx", ["wrangler", "d1", "migrations", "apply", "cusp-api", "--local", "--persist-to", persist], { cwd: API_DIR, encoding: "utf8", env: { ...process.env, CI: "1" } });
   if (mig.status !== 0) throw new Error(`migrations failed: ${mig.stderr || mig.stdout}`);
 
+  // A provider the program knows, with an offer for a file outside the catalogue, as the chain sync would store it.
+  const ada = Keypair.generate();
+  const adaNode = Keypair.generate();
+  const bobNode = Keypair.generate();
+  const bob = Keypair.generate();
+  const FILE = "ab".repeat(32);
+  const chainRow = (p: Keypair, signer: Keypair) => `('${p.publicKey.toBase58()}', 'home box', 'registered', '10000000', '${JSON.stringify([signer.publicKey.toBase58()])}', '${JSON.stringify({ [`root:${FILE}`]: { ...offer, manifestRoot: FILE } })}', 1)`;
+  const seeded = spawnSync("npx", ["wrangler", "d1", "execute", "cusp-api", "--local", "--persist-to", persist, "--command", `INSERT INTO chain_providers (provider, name, status, stake_micro, signers, offers, synced_at) VALUES ${chainRow(ada, adaNode)}, ${chainRow(bob, bobNode)}`], { cwd: API_DIR, encoding: "utf8", env: { ...process.env, CI: "1" } });
+  if (seeded.status !== 0) throw new Error(`seeding failed: ${seeded.stderr || seeded.stdout}`);
+
   const vars = { STARTER_CREDIT_MICRO: STARTER, GATEWAY_KEY: hex(gatewaySeed), ROUTER_KEY: hex(router.secretKey.slice(0, 32)), SESSION_SECRET: hex(Keypair.generate().secretKey.slice(0, 32)), ADMIN_TOKEN: "e2e-admin", HOUSE_PROVIDERS: JSON.stringify(houseProviders), VERIFIER_KEYS: verifier.publicKey.toBase58(), FIRST_TOKEN_TIMEOUT_MS: "8000", LIST_AUTO_MODEL: "1" };
   const dev: ChildProcess = spawn("npx", ["wrangler", "dev", "--local", "--port", String(PORT), "--ip", "127.0.0.1", "--persist-to", persist, ...Object.entries(vars).flatMap(([k, v]) => ["--var", `${k}:${v}`])], { cwd: API_DIR, env: { ...process.env, CI: "1" }, stdio: ["ignore", "pipe", "pipe"] });
   let devLog = "";
@@ -512,6 +522,34 @@ async function main(): Promise<void> {
     for (const t of [2, 3, 4]) sessionTurns.push(await askGemma({ messages: [{ role: "user", content: `turn ${t}` }], prompt_cache_key: "conversation-42" }));
     assert.deepEqual(sessionTurns.map((r) => r.signer), [s0.signer, s0.signer, s0.signer], "a session stays on its node");
     step("prefix and session affinity", { leader: leader.signer.slice(0, 6), followers: followers.map((r) => r.signer.slice(0, 6)), prefixBlocks: fgen.timing.prefix_blocks, session: s0.signer.slice(0, 6) });
+
+    // Community models: a file outside the catalogue, published by the provider that serves it.
+    const published = { id: "ada/tiny-gguf", engineModel: "stub", manifestRoot: FILE, quantization: "Q4_K_M", community: { name: "Tiny GGUF", base: null, architecture: "llama", format: "gguf" as const, file: "tiny.gguf", sizeBytes: 1000, measured: { tps: 4.2, ttftMs: 900, memMiB: 12, at: Date.now() } } };
+    const cm = startSimNode({ gateway: wsBase, key: seedFromSecretKey(adaNode.secretKey), provider: ada.publicKey.toBase58(), engine: "stub", capacity: 1, models: [published] });
+    nodes.push(cm);
+    assert.equal((await cm.welcomed).status, "probation");
+    await new Promise((r) => setTimeout(r, 3_500)); // past the directory's cache
+    const squatter = startSimNode({ gateway: wsBase, key: seedFromSecretKey(bobNode.secretKey), provider: bob.publicKey.toBase58(), engine: "stub", models: [published] });
+    nodes.push(squatter);
+    await squatter.welcomed;
+    await new Promise((r) => setTimeout(r, 500));
+    type Listed = { id: string; cusp: { community?: boolean; endpoints: number; fingerprint?: string; creator?: { provider: string }; speed?: { tps_p50: number; label: string; source: string }; pricing: { prompt: string | null } } };
+    const entries = ((await (await fetch(`${BASE}/v1/models`)).json()) as { data: Listed[] }).data.filter((m) => m.cusp.community);
+    assert.equal(entries.length, 1, JSON.stringify(entries));
+    const entry = entries[0]!;
+    assert.deepEqual([entry.id, entry.cusp.endpoints, entry.cusp.fingerprint, entry.cusp.creator?.provider, entry.cusp.speed?.label, entry.cusp.speed?.source], ["ada/tiny-gguf", 1, FILE, ada.publicKey.toBase58(), "Slow", "measured"]);
+    const eps2 = (await (await fetch(`${BASE}/v1/models/ada/tiny-gguf/endpoints`)).json()) as { data: { provider: string; routable: boolean; reason: string | null }[] };
+    assert.match(eps2.data.find((e) => e.provider === bob.publicKey.toBase58())?.reason ?? "", /belongs to another provider/, "nobody else can serve under ada's name");
+    const named = (await (await chat({ model: "ada/tiny-gguf", provider: {} })).json()) as { model: string; cusp: { costMicro: string; receipt: { receipt: { manifestRoot: string; provider: string } } } };
+    assert.deepEqual([named.model, named.cusp.receipt.receipt.manifestRoot, named.cusp.receipt.receipt.provider], ["ada/tiny-gguf", FILE, ada.publicKey.toBase58()]);
+    assert.ok(BigInt(named.cusp.costMicro) > 0n);
+    cm.setBroken(true);
+    assert.equal((await chat({ model: "ada/tiny-gguf", provider: {} })).status, 502, "a failure is not answered by another model");
+    cm.close();
+    await new Promise((r) => setTimeout(r, 3_500));
+    assert.equal((await chat({ model: "ada/tiny-gguf", provider: {} })).status, 503, "nothing stands in for a community model");
+    assert.equal(((await (await fetch(`${BASE}/v1/community/ada/other/available?provider=${bob.publicKey.toBase58()}`)).json()) as { available: boolean }).available, false);
+    step("community model: published, listed, paid by name, never substituted", { listed: entry.cusp, costMicro: named.cusp.costMicro });
 
     // Failover: the session's node breaks before its first token, the other one answers, and that answer is billed.
     const [broken, spare] = s0.signer === affA.publicKey.toBase58() ? [na, nb] : [nb, na];

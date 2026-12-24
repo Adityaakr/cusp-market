@@ -4,7 +4,7 @@ import { test } from "node:test";
 import { encodeBase58 } from "@cusp/sdk/base58";
 import { Keypair } from "@solana/web3.js";
 
-import { gatewayStatus, readRegistry } from "../src/chain/registry";
+import { gatewayStatus, namedOffers, offerFor, readRegistry } from "../src/chain/registry";
 import { CATALOG } from "../src/catalog/models";
 import { concat, pubkeyBytes, toBase64, u32le, u64le, type JsonRpc } from "../src/payments/solana";
 
@@ -50,8 +50,17 @@ test("chain registry: a registered provider's status, receipt keys and newest ac
   assert.equal(p!.stakeMicro, "10000000");
   assert.equal(p!.stakeMint, CIRCLE, "the stake mint is read from the stake vault");
   assert.deepEqual(p!.signers, [nodeKey]);
-  // Version 2 is the newest active offer; the inactive v3 and the uncatalogued manifest are left out.
-  assert.deepEqual(p!.offers, { "qwen/qwen3-8b": { priceIn: "60000", priceOut: "150000", priceCached: "25000", version: 2, manifestRoot: root } });
+  // Version 2 is the newest active offer; the inactive v3 is left out. An offer for a file outside the catalogue is
+  // kept under its fingerprint, and gets a name only once a node of this provider has published one.
+  const file = "ab".repeat(32);
+  const catalogue = { priceIn: "60000", priceOut: "150000", priceCached: "25000", version: 2, manifestRoot: root };
+  const own = { priceIn: "50000", priceOut: "150000", priceCached: "25000", version: 1, manifestRoot: file };
+  assert.deepEqual(p!.offers, { "qwen/qwen3-8b": catalogue, [`root:${file}`]: own });
+  assert.deepEqual(namedOffers(p!.offers, []), { "qwen/qwen3-8b": catalogue });
+  assert.deepEqual(namedOffers(p!.offers, [{ id: "ada/mine", root: file }]), { "qwen/qwen3-8b": catalogue, "ada/mine": own });
+  assert.deepEqual(offerFor(p!.offers, "ada/mine", file), own);
+  assert.equal(offerFor(p!.offers, "ada/mine", "cd".repeat(32)), undefined, "an offer prices one file only");
+  assert.equal(offerFor(p!.offers, "qwen/qwen3-8b", "cd".repeat(32)), undefined);
 });
 
 test("chain registry: new registrations route on probation, suspended and exiting do not route", () => {

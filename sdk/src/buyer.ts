@@ -46,6 +46,8 @@ export interface ModelSummary {
   price: { prompt: string | null; completion: string | null };
   tiers: string[];
   supports: Model["cusp"]["supports"];
+  /** Set on a community model: who published it, its file's sha256 and how fast it answers. */
+  community?: { creator: string; fingerprint: string | null; speed: Model["cusp"]["speed"] | null };
 }
 
 export interface EndpointSummary {
@@ -222,6 +224,7 @@ export class CuspBuyer {
       price: { prompt: m.cusp.pricing.prompt, completion: m.cusp.pricing.completion },
       tiers: m.cusp.tiers,
       supports: m.cusp.supports,
+      ...(m.cusp.community ? { community: { creator: m.cusp.creator?.handle ?? m.owned_by, fingerprint: m.cusp.fingerprint ?? null, speed: m.cusp.speed ?? null } } : {}),
     }));
   }
 

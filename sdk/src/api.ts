@@ -12,6 +12,7 @@
  */
 import { assembledFromCompletion, ChatAssembler, type ChunkUsage } from "./assemble";
 import { checkCuspMeta, cuspOf, type BuyerRequest, type CuspMeta } from "./response";
+import type { SpeedLabel } from "./community";
 import type { AssembledResponse, CheckResult } from "./receipt-v1";
 
 /** The public devnet gateway (test tokens only). */
@@ -125,6 +126,21 @@ export interface Model {
     pricing: { prompt: string | null; completion: string | null; unit: string };
     tiers: string[];
     supports: { tools: boolean; json: boolean; reasoning: boolean };
+    /** Set on a model a provider publishes from its own machine; the fields below come with it. Ask for it by its full id. */
+    community?: boolean;
+    creator?: { handle: string; provider: string; name: string };
+    /** sha256 of the weights file as the provider states it; receipts carry it as `manifestRoot`. */
+    fingerprint?: string;
+    base?: string | null;
+    architecture?: string | null;
+    format?: string;
+    file?: string | null;
+    size_bytes?: number | null;
+    quantization?: string;
+    /** Of the fastest live endpoint. A community model adds `label` and `source`: `measured` by its node, or `live` from paid requests. */
+    speed?: { ttft_p50_ms: number | null; tps_p50: number; label?: SpeedLabel; source?: "measured" | "live" } | null;
+    measured?: { tps: number; ttft_ms: number | null; memory_mib: number | null; at: number } | null;
+    published_at?: number;
   };
 }
 

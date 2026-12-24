@@ -41,6 +41,16 @@ test("every instruction matches the Anchor client", async () => {
   same(b.upsertOffer(spec), await c.upsertOffer(wallet, ROOT, { priceIn: 50_000n, priceOut: 200_000n, priceCached: 25_000n, contextLength: 32_768, maxOutput: 8_192, quantization: "int4", flags: 8 | 1 | 4 }));
   same(b.closeOffer(ROOT), await c.closeOffer(wallet, ROOT));
   same(b.addStake({ amount: 5_000_000n }), await c.addStake(wallet, 5_000_000n));
+  const community = { model: "ada/my-model-27b", manifestRoot: "ab".repeat(32), quantization: "Q4_K_M" };
+  same(b.registerCommunityModel(community), await c.registerModel(wallet, { manifestRoot: community.manifestRoot, slug: community.model, hfRepo: "community", hfCommit: "0".repeat(40), weightsRoot: community.manifestRoot, licenceClass: 0, quantization: "Q4_K_M", baseManifest: null }));
+});
+
+test("a new community model's entry lands in front of its offer, in the same transaction", () => {
+  const o = { ...spec, model: "ada/my-model-27b", manifestRoot: "ab".repeat(32), quantization: "Q4_K_M", newModel: true };
+  const [t, ...rest] = b.plan({ offers: [o] });
+  assert.equal(rest.length, 0);
+  assert.deepEqual(t!.instructions.map((i) => Buffer.from(i.data.subarray(0, 8)).toString("hex")), [PROVIDER_INSTRUCTIONS.register_model, PROVIDER_INSTRUCTIONS.upsert_offer]);
+  assert.ok(transactionBytes(wallet.toBase58(), t!.instructions) <= MAX_TRANSACTION_BYTES);
 });
 
 test("another program id and settlement mint (a local validator) change every address", async () => {

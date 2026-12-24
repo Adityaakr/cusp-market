@@ -26,6 +26,7 @@
     "./agent-registry": "./src/agent-registry.ts",
     "./payment-channels": "./src/payment-channels.ts",
     "./provider-tx": "./src/provider-tx.ts",
+    "./community": "./src/community.ts",
     "./program": "./src/program/index.ts"
   },
   "scripts": {

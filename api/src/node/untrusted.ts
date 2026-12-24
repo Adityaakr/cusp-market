@@ -2,6 +2,7 @@
  * Everything a provider node sends is untrusted: anyone can dial in with a fresh key. These helpers bound and rebuild
  * what goes into the directory, to buyers and into payouts. Pure, so they are unit tested without Workers.
  */
+import { MAX_COMMUNITY_MODELS, type CommunityInfo } from "@cusp/sdk/community";
 import type { ErrorFrame, NodeInfo, NodeLoad, NodeModel } from "@cusp/sdk/node-protocol";
 
 /** Models kept per node: the socket attachment holds at most 16 KB. */
@@ -13,12 +14,31 @@ const str = (v: unknown, max: number): string | null => (typeof v === "string" &
 export const cleanText = str;
 const int = (v: unknown, lo: number, hi: number, otherwise: number): number => (typeof v === "number" && Number.isFinite(v) ? Math.min(hi, Math.max(lo, Math.floor(v))) : otherwise);
 
+const num = (v: unknown, hi: number): number | null => (typeof v === "number" && Number.isFinite(v) && v > 0 ? Math.min(hi, v) : null);
+
+function cleanCommunity(v: unknown, id: string): CommunityInfo | undefined {
+  const c = v as Partial<CommunityInfo> | null | undefined;
+  if (!c || typeof c !== "object") return undefined;
+  const tps = num(c.measured?.tps, 100_000);
+  return {
+    name: str(c.name, 80)?.trim() || id,
+    base: str(c.base, 96),
+    architecture: str(c.architecture, 32),
+    format: c.format === "mlx" || c.format === "hf" ? c.format : "gguf",
+    // A name, never a path from the provider's disk.
+    file: str(c.file, 256)?.split(/[\\/]/).pop()?.slice(0, 128) || null,
+    sizeBytes: num(c.sizeBytes, Number.MAX_SAFE_INTEGER),
+    measured: tps === null ? null : { tps, ttftMs: int(c.measured?.ttftMs, 0, 3_600_000, 0), memMiB: num(c.measured?.memMiB, 100_000_000), at: int(c.measured?.at, 0, Number.MAX_SAFE_INTEGER, 0) },
+  };
+}
+
 function cleanModel(v: unknown): NodeModel | null {
   const m = v as Partial<NodeModel> | null;
   if (!m || typeof m !== "object") return null;
   const id = str(m.id, 128);
   if (!id || typeof m.manifestRoot !== "string" || !/^[0-9a-f]{64}$/.test(m.manifestRoot)) return null;
   const s = (m.supports ?? {}) as Partial<NodeModel["supports"]>;
+  const community = cleanCommunity(m.community, id);
   return {
     id,
     manifestRoot: m.manifestRoot,
@@ -27,10 +47,14 @@ function cleanModel(v: unknown): NodeModel | null {
     contextLength: int(m.contextLength, 1, 100_000_000, 1),
     maxOutput: int(m.maxOutput, 1, 100_000_000, 1),
     supports: { tools: s.tools === true, json: s.json === true, reasoning: s.reasoning === true, logprobs: s.logprobs === true },
+    ...(community ? { community } : {}),
   };
 }
 
-const cleanModels = (v: unknown): NodeModel[] => (Array.isArray(v) ? v.slice(0, MAX_NODE_MODELS) : []).map(cleanModel).filter((m): m is NodeModel => m !== null);
+function cleanModels(v: unknown): NodeModel[] {
+  let community = 0;
+  return (Array.isArray(v) ? v.slice(0, MAX_NODE_MODELS) : []).map(cleanModel).filter((m): m is NodeModel => m !== null && (!m.community || ++community <= MAX_COMMUNITY_MODELS));
+}
 
 export function cleanLoad(v: unknown): NodeLoad | undefined {
   const l = v as Partial<NodeLoad> | null | undefined;

@@ -113,9 +113,28 @@ export function decodeOffer(data: Uint8Array): { provider: string; manifestRoot:
 
 export const providerAddress = (authority: string, programId = CUSP_V2_PROGRAM): string => findProgramAddress([new TextEncoder().encode("provider"), pubkeyBytes(authority)], programId)[0];
 
-/** The catalogue model a manifest root belongs to, if CUSP accepts that manifest. */
-function modelOfRoot(root: string): string | undefined {
-  return CATALOG.find((m) => acceptedManifest(m, root))?.id;
+/**
+ * What an offer is stored under: the catalogue model its manifest root belongs to, else the root itself (`root:<hex>`),
+ * for a community model whose name only its node says.
+ */
+const rootKey = (root: string) => `root:${root}`;
+const offerKey = (root: string): string => CATALOG.find((m) => acceptedManifest(m, root))?.id ?? rootKey(root);
+
+/** A provider's offer for this very build of a model. A house offer names no build and covers the model. */
+export function offerFor<T extends { manifestRoot?: string }>(offers: Record<string, T>, model: string, root: string): T | undefined {
+  const named = offers[model];
+  if (named && (!named.manifestRoot || named.manifestRoot === root)) return named;
+  return offers[rootKey(root)];
+}
+
+/** The offers under the names buyers use; offers for builds no node of this provider has named are left out. */
+export function namedOffers(offers: Record<string, ChainOffer>, models: { id: string; root: string }[]): Record<string, ChainOffer> {
+  const out = Object.fromEntries(Object.entries(offers).filter(([k]) => !k.startsWith("root:")));
+  for (const m of models) {
+    const o = offers[rootKey(m.root)];
+    if (o) out[m.id] = o;
+  }
+  return out;
 }
 
 async function accounts(rpc: JsonRpc, programId: string, disc: Uint8Array, authority?: string): Promise<Uint8Array[]> {
@@ -163,9 +182,9 @@ export async function readRegistry(rpc: JsonRpc, programId: string, authority?: 
   for (const d of offers) {
     try {
       const o = decodeOffer(d);
-      const model = modelOfRoot(o.manifestRoot);
+      const model = offerKey(o.manifestRoot);
       const p = out.get(o.provider);
-      if (!p || !o.active || !model) continue;
+      if (!p || !o.active) continue;
       const prev = p.offers[model];
       if (!prev || o.version > prev.version) p.offers[model] = { priceIn: o.priceIn.toString(), priceOut: o.priceOut.toString(), priceCached: o.priceCached.toString(), version: o.version, manifestRoot: o.manifestRoot };
     } catch {

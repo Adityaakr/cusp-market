@@ -30,6 +30,8 @@ export interface CatalogModel {
   manifests: CatalogManifest[];
   /** Hold cap when a request sets no `max_tokens`. */
   defaultMaxTokens: number;
+  /** Set on a community model (community.ts): never chosen for a buyer who did not name it. What its node measured. */
+  community?: { tps: number | null; ttftMs: number | null };
 }
 
 export const CATALOG: CatalogModel[] = [
@@ -111,6 +113,8 @@ export function findModel(id: string): CatalogModel | undefined {
   const k = id.trim().toLowerCase();
   return BY_ID.get(k) ?? CATALOG.find((m) => m.id.split("/")[1] === k || m.hfRepo.toLowerCase() === k);
 }
+
+export const isCatalogueRoot = (root: string): boolean => CATALOG.some((m) => m.manifests.some((x) => x.root === root));
 
 export function acceptedManifest(model: CatalogModel, root: string): CatalogManifest | undefined {
   return model.manifests.find((m) => m.root === root);

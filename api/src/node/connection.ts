@@ -10,7 +10,8 @@ import { DurableObject } from "cloudflare:workers";
 import { verifyHello, parseFrame, type DoneFrame, type CosignedFrame, type ErrorFrame, type GatewayToNodeFrame, type HelloFrame, type VoucherFrame, type NodeInfo, type NodeLoad, type NodeModel, type NodeToGatewayFrame, type ProviderStatus, type RequestFrame } from "@cusp/sdk/node-protocol";
 import { countersign, publicKeyOf, randomNonceHex, receiptV1Hash, requestHashV1, responseHashV1, signReceiptV1, verifyReceiptV1, type Countersignature, type HashedRequest, type ReceiptV1, type SignedReceiptV1 } from "@cusp/sdk/receipt-v1";
 
-import { chainProvider, chainWatchMs, gatewayStatus, latestProviderTx, syncRegistry, type RegistryEnv } from "../chain/registry";
+import { chainProvider, chainWatchMs, gatewayStatus, latestProviderTx, offerFor, syncRegistry, type RegistryEnv } from "../chain/registry";
+import { claim, publishProblem } from "../catalog/community";
 import { acceptedManifest, findModel } from "../catalog/models";
 import { StreamAssembler } from "../chat/assemble";
 import { fees as feesOf, hexSeed, houseProviders, type Env } from "../env";
@@ -72,6 +73,9 @@ interface Link {
   node: NodeInfo;
   send: (f: GatewayToNodeFrame) => void;
 }
+
+/** The model a request names: catalogue models have aliases, community models only their own id. */
+const serves = (model: string) => (m: NodeModel) => (findModel(m.id)?.id ?? m.id) === model;
 
 export interface ServeInput {
   requestId: string;
@@ -200,7 +204,8 @@ type Registration = { status: ProviderStatus; name: string; operator: "cusp" | "
 
 export class ProviderConnection extends DurableObject<Env> {
   private pending = new Map<string, Pending>();
-  private stats = { ttft: [] as number[], tps: [] as number[], lastFlush: 0 };
+  /** Recent first-token times and speeds per model: a node may serve a fast model and a slow one. */
+  private stats = { by: new Map<string, { ttft: number[]; tps: number[] }>(), lastFlush: 0 };
   /** Router inputs (routing/expected.ts): moving averages of the gateway's own measurements. */
   private perf = { prefillTps: null as number | null, gapMs: null as number | null, stallP95Ms: null as number | null, lastWrite: 0, timer: null as ReturnType<typeof setTimeout> | null };
   /** Fan-out gate: prefix hash to the first-token promise of a request still in prefill on this node. */
@@ -542,6 +547,7 @@ export class ProviderConnection extends DurableObject<Env> {
    */
   private async publish(a: { provider: string; signer: string; node: NodeInfo }): Promise<void> {
     const reg = await this.registration(a.provider, a.signer);
+    const house = !!this.houseRegistration(a.provider, a.signer);
     const now = Date.now();
     const load: NodeLoad | undefined = a.node.load;
     const phase = load?.phase ?? "ready";
@@ -555,21 +561,23 @@ export class ProviderConnection extends DurableObject<Env> {
     for (const m of listed) {
       const cat = findModel(m.id);
       const manifest = cat ? acceptedManifest(cat, m.manifestRoot) : undefined;
-      const offered = cat ? reg.offers[cat.id] : undefined;
+      // A name is taken only for a node whose receipt key its provider's wallet registered.
+      const refused = cat || !m.community ? null : reg.status === "unregistered" || house ? publishProblem(m) : await claim(this.env.DB, a.provider, m, now);
+      const community = !cat && !!m.community && !refused;
       // A chain offer prices one manifest; a house offer covers the model.
-      const offer = offered && (!offered.manifestRoot || offered.manifestRoot === m.manifestRoot) ? offered : undefined;
+      const offer = cat || community ? offerFor(reg.offers, cat?.id ?? m.id, m.manifestRoot) : undefined;
       let reason: string | null = null;
-      if (!cat) reason = "model not in the catalogue";
-      else if (!manifest) reason = "manifest root not accepted for this model";
+      if (!cat && !community) reason = refused ?? "model not in the catalogue";
+      else if (cat && !manifest) reason = "manifest root not accepted for this model";
       else if (!offer) reason = reg.status === "unregistered" ? "provider not registered on chain" : "no offer for this model";
       if (reason === null && phase !== "ready") reason = phase === "loading" ? "the engine is loading the model" : "the node is draining";
       const routable = reason === null && (reg.status === "active" || reg.status === "probation") ? 1 : 0;
       stmts.push(
         this.env.DB.prepare(
-          `INSERT INTO endpoints (signer, model, provider, name, operator, manifest_root, quantization, context_length, max_output, supports, price_in, price_out, price_cached, offer_version, status, routable, reason, capacity, inflight, connected, last_seen, engine, gpu_class, phase, phase_since, cold_start_ms)
-           VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, 0, 1, ?19, ?20, ?21, ?22, ?23, ?24)
+          `INSERT INTO endpoints (signer, model, provider, name, operator, manifest_root, quantization, context_length, max_output, supports, price_in, price_out, price_cached, offer_version, status, routable, reason, capacity, inflight, connected, last_seen, engine, gpu_class, phase, phase_since, cold_start_ms, community)
+           VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, 0, 1, ?19, ?20, ?21, ?22, ?23, ?24, ?25)
            ON CONFLICT (signer, model) DO UPDATE SET tier = CASE WHEN manifest_root = ?6 THEN tier ELSE 'signed' END, provider = ?3, name = ?4, operator = ?5, manifest_root = ?6, quantization = ?7, context_length = ?8, max_output = ?9, supports = ?10,
-             price_in = ?11, price_out = ?12, price_cached = ?13, offer_version = ?14, status = ?15, routable = ?16, reason = ?17, capacity = ?18, connected = 1, last_seen = ?19, engine = ?20, gpu_class = ?21, phase = ?22, phase_since = ?23, cold_start_ms = COALESCE(?24, cold_start_ms)`,
+             price_in = ?11, price_out = ?12, price_cached = ?13, offer_version = ?14, status = ?15, routable = ?16, reason = ?17, capacity = ?18, connected = 1, last_seen = ?19, engine = ?20, gpu_class = ?21, phase = ?22, phase_since = ?23, cold_start_ms = COALESCE(?24, cold_start_ms), community = ?25`,
         ).bind(
           a.signer,
           cat?.id ?? m.id,
@@ -595,6 +603,7 @@ export class ProviderConnection extends DurableObject<Env> {
           phase,
           num(load?.since),
           num(load?.coldStartMs),
+          community ? 1 : 0,
         ),
       );
     }
@@ -608,7 +617,7 @@ export class ProviderConnection extends DurableObject<Env> {
     if (!l) return retry(503, "node_offline", "the provider node is not connected");
     if (l.node.load && l.node.load.phase !== "ready") return retry(503, "node_loading", `the provider node is ${l.node.load.phase}`);
     if (this.pending.size >= Math.max(1, l.node.capacity)) return retry(503, "node_busy", "the provider node is at capacity");
-    const nodeModel = l.node.models.find((m) => findModel(m.id)?.id === input.model);
+    const nodeModel = l.node.models.find(serves(input.model));
     if (!nodeModel) return retry(503, "model_gone", "the provider node no longer serves this model");
 
     // Fan-out gate: a request sharing a long prefix with one still in prefill here waits for that leader's first token,
@@ -803,7 +812,7 @@ export class ProviderConnection extends DurableObject<Env> {
     const release = async () => {
       if (input.hold) await ledger.release(input.hold);
     };
-    const nodeModel = a?.node.models.find((m) => findModel(m.id)?.id === input.model);
+    const nodeModel = a?.node.models.find(serves(input.model));
     const usage = p.assembler.usage;
 
     let checks: CuspMeta["checks"] = [];
@@ -844,7 +853,7 @@ export class ProviderConnection extends DurableObject<Env> {
         providerShare = payableShare(cost.provider, cost.total, billed);
         countersig = countersign(hexSeed(this.env.GATEWAY_KEY), { requestId: input.requestId, receiptHash: receiptV1Hash(r), billedMicro: cap.billedMicro, payer: input.account, channel: cap.channel ?? null, cumulativeMicro: cap.cumulativeMicro });
         status = "ok";
-        this.recordStats(r.ttftMs, r.completionTokens, r.latencyMs - r.ttftMs);
+        this.recordStats(input.model, r.ttftMs, r.completionTokens, r.latencyMs - r.ttftMs);
         this.learn(p, r);
         if (a) this.ctx.waitUntil(this.leg2(a.provider, "credit", input.requestId, providerShare));
       } else {
@@ -1061,16 +1070,18 @@ export class ProviderConnection extends DurableObject<Env> {
     await this.env.DB.prepare("UPDATE endpoints SET last_seen = ?, connected = 1, inflight = ? WHERE signer = ?").bind(now, this.pending.size, a.signer).run();
   }
 
-  private recordStats(ttftMs: number, completionTokens: number, decodeMs: number): void {
-    this.stats.ttft.push(ttftMs);
-    if (decodeMs > 0 && completionTokens > 1) this.stats.tps.push((completionTokens * 1000) / decodeMs);
-    if (this.stats.ttft.length > 200) this.stats.ttft.shift();
-    if (this.stats.tps.length > 200) this.stats.tps.shift();
+  private recordStats(model: string, ttftMs: number, completionTokens: number, decodeMs: number): void {
+    const s = this.stats.by.get(model) ?? { ttft: [], tps: [] };
+    this.stats.by.set(model, s);
+    s.ttft.push(ttftMs);
+    if (decodeMs > 0 && completionTokens > 1) s.tps.push((completionTokens * 1000) / decodeMs);
+    if (s.ttft.length > 200) s.ttft.shift();
+    if (s.tps.length > 200) s.tps.shift();
   }
 
   private async flushStats(): Promise<void> {
     const now = Date.now();
-    if (now - this.stats.lastFlush < 60_000 || !this.stats.ttft.length) return;
+    if (now - this.stats.lastFlush < 60_000 || !this.stats.by.size) return;
     this.stats.lastFlush = now;
     const median = (xs: number[]) => {
       const s = [...xs].sort((x, y) => x - y);
@@ -1078,6 +1089,6 @@ export class ProviderConnection extends DurableObject<Env> {
     };
     const a = this.link();
     if (!a) return;
-    await this.env.DB.prepare("UPDATE endpoints SET ttft_p50_ms = ?, tps_p50 = ?, last_seen = ? WHERE signer = ?").bind(median(this.stats.ttft), median(this.stats.tps), now, a.signer).run();
+    await this.env.DB.batch([...this.stats.by].map(([model, s]) => this.env.DB.prepare("UPDATE endpoints SET ttft_p50_ms = ?, tps_p50 = COALESCE(?, tps_p50), last_seen = ? WHERE signer = ? AND model = ?").bind(median(s.ttft), median(s.tps), now, a.signer, model)));
   }
 }

@@ -15,7 +15,7 @@ import { z } from "zod";
 
 import { isPubkey } from "./auth/tokens";
 import { acceptedManifest, findModel } from "./catalog/models";
-import { chainProvider, gatewayStatus, syncRegistry, type ChainProvider } from "./chain/registry";
+import { chainProvider, gatewayStatus, namedOffers, offerFor, syncRegistry, type ChainProvider } from "./chain/registry";
 import { STALE_MS, type EndpointRow } from "./directory/endpoints";
 import { hexSeed, type Env } from "./env";
 import { ApiError, badRequest, notFound } from "./errors";
@@ -84,16 +84,21 @@ export async function faucetStatus(env: OnboardEnv, now = Date.now()): Promise<s
 }
 
 /** What the directory should say about a row, given the provider as read from chain. */
-export function expectedRow(chain: ChainProvider | null, row: Pick<EndpointRow, "signer" | "model" | "manifest_root">): { status: string; offerVersion: number | null } {
+export function expectedRow(chain: ChainProvider | null, row: Pick<EndpointRow, "signer" | "model" | "manifest_root"> & { community?: number }): { status: string; offerVersion: number | null } {
   if (!chain?.signers.includes(row.signer)) return { status: "unregistered", offerVersion: null };
   const cat = findModel(row.model);
-  const offer = cat && acceptedManifest(cat, row.manifest_root) ? chain.offers[cat.id] : undefined;
-  return { status: gatewayStatus(chain.status), offerVersion: offer && offer.manifestRoot === row.manifest_root ? offer.version : null };
+  const known = row.community === 1 || !!(cat && acceptedManifest(cat, row.manifest_root));
+  return { status: gatewayStatus(chain.status), offerVersion: (known && offerFor(chain.offers, cat?.id ?? row.model, row.manifest_root)?.version) || null };
 }
 
 const nodeObject = (env: Env, signer: string) => env.PROVIDERS.get(env.PROVIDERS.idFromName(signer));
 
-type Row = Pick<EndpointRow, "provider" | "signer" | "model" | "manifest_root" | "status" | "offer_version">;
+type Row = Pick<EndpointRow, "provider" | "signer" | "model" | "manifest_root" | "status" | "offer_version" | "community">;
+
+/** This provider's community models, to name its offers by. */
+async function publishedBy(db: D1Database, provider: string): Promise<{ id: string; root: string }[]> {
+  return (await db.prepare("SELECT id, fingerprint AS root FROM community_models WHERE provider = ?").bind(provider).all<{ id: string; root: string }>()).results;
+}
 
 async function refreshStale(env: Env, rows: Row[], chainOf: (provider: string) => Promise<ChainProvider | null>): Promise<number> {
   const stale = new Set<string>();
@@ -105,7 +110,7 @@ async function refreshStale(env: Env, rows: Row[], chainOf: (provider: string) =
   return stale.size;
 }
 
-const CONNECTED = "SELECT provider, signer, model, manifest_root, status, offer_version FROM endpoints WHERE connected = 1 AND operator != 'cusp'";
+const CONNECTED = "SELECT provider, signer, model, manifest_root, status, offer_version, community FROM endpoints WHERE connected = 1 AND operator != 'cusp'";
 
 /**
  * After the cron has read the registry: nodes that stayed connected while their provider registered, re-priced or was
@@ -159,8 +164,9 @@ export function registerOnboardingRoutes<E extends { Bindings: Env }>(app: Hono<
   app.get("/v1/providers/:provider/onboarding", async (c) => {
     const provider = providerParam(c);
     const now = Date.now();
-    const [chain, rows] = await Promise.all([
+    const [chain, published, rows] = await Promise.all([
       chainProvider(c.env.DB, provider),
+      publishedBy(c.env.DB, provider),
       c.env.DB.prepare("SELECT * FROM endpoints WHERE provider = ? AND last_seen > ? ORDER BY connected DESC, last_seen DESC").bind(provider, now - NODE_KEEP_MS).all<EndpointRow>().then((r) => r.results),
     ]);
     const signers = [...new Set(rows.map((r) => r.signer))].slice(0, MAX_NODES);
@@ -180,7 +186,7 @@ export function registerOnboardingRoutes<E extends { Bindings: Env }>(app: Hono<
           // Rows of models a connected node no longer announces stay in the directory, disconnected.
           models: mine.filter((r) => !connected || r.connected === 1).map((r) => {
             const cat = findModel(r.model);
-            return { id: r.model, manifest_root: r.manifest_root, accepted: !!(cat && acceptedManifest(cat, r.manifest_root)), quantization: r.quantization, context_length: r.context_length, max_output: r.max_output, supports: JSON.parse(r.supports) as unknown, routable: r.routable === 1 && connected, reason: r.reason, phase: r.phase };
+            return { id: r.model, manifest_root: r.manifest_root, accepted: r.community === 1 || !!(cat && acceptedManifest(cat, r.manifest_root)), community: r.community === 1, quantization: r.quantization, context_length: r.context_length, max_output: r.max_output, supports: JSON.parse(r.supports) as unknown, routable: r.routable === 1 && connected, reason: r.reason, phase: r.phase };
           }),
         };
       }),
@@ -190,7 +196,7 @@ export function registerOnboardingRoutes<E extends { Bindings: Env }>(app: Hono<
       {
         provider,
         house: auth.houseProviders(c.env).has(provider),
-        chain: chain ? { status: chain.status, name: chain.name, stake_micro: chain.stakeMicro, stake_mint: chain.stakeMint ?? null, signers: chain.signers, offers: chain.offers } : null,
+        chain: chain ? { status: chain.status, name: chain.name, stake_micro: chain.stakeMicro, stake_mint: chain.stakeMint ?? null, signers: chain.signers, offers: namedOffers(chain.offers, published) } : null,
         nodes,
         fund: t ? { usdc_micro: t.usdcMicro.toString(), lamports: t.lamports.toString(), mint: primaryMint(c.env), mint_name: mintName(primaryMint(c.env)) } : null,
       },
@@ -208,7 +214,7 @@ export function registerOnboardingRoutes<E extends { Bindings: Env }>(app: Hono<
     const refreshed = auth.houseProviders(c.env).has(provider) ? 0 : await refreshStale(c.env, results, async () => chain);
     // The same call follows `cusp-node settle`: read the payout channel too, so Earnings shows it now.
     if (chain) await followSettlement(c.env as OnboardEnv, provider).catch((e: unknown) => console.log(`settlement ${provider}: ${String(e)}`));
-    return c.json({ provider, registered: !!chain, status: chain?.status ?? null, signers: chain?.signers ?? [], offers: chain?.offers ?? {}, refreshed }, 200, { "cache-control": "no-store" });
+    return c.json({ provider, registered: !!chain, status: chain?.status ?? null, signers: chain?.signers ?? [], offers: chain ? namedOffers(chain.offers, await publishedBy(c.env.DB, provider)) : {}, refreshed }, 200, { "cache-control": "no-store" });
   });
 
   app.post("/v1/providers/:provider/nodes/:signer/cosign", async (c) => {
