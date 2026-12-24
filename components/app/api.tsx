@@ -41,8 +41,9 @@ const sessionKey = (api: CuspApi, wallet: string) => `cusp.session.${api.baseUrl
 
 function loadSession(api: CuspApi, wallet: string): GatewaySession | null {
   try {
-    const s = JSON.parse(window.localStorage.getItem(sessionKey(api, wallet)) ?? "null") as GatewaySession | null;
-    return s && s.account === wallet && s.expiresAt * 1000 > Date.now() + 60_000 ? s : null;
+    const s = JSON.parse(window.localStorage.getItem(sessionKey(api, wallet)) ?? "null") as Partial<GatewaySession> | null;
+    const ok = !!s && typeof s === "object" && s.account === wallet && typeof s.token === "string" && s.token.length > 0 && typeof s.expiresAt === "number" && Number.isFinite(s.expiresAt);
+    return ok && s.expiresAt! * 1000 > Date.now() + 60_000 ? (s as GatewaySession) : null;
   } catch {
     return null;
   }
@@ -124,14 +125,30 @@ export function ApiProvider({ children }: { children: ReactNode }) {
 
   // One signature on connect: a wallet that just connected to a live gateway signs in right away.
   const tried = useRef<string | null>(null);
+  // Guards: a saved session is checked with the gateway once, and restoring from storage stops after a few tries, so
+  // no combination of wallet events and storage can loop.
+  const checked = useRef<string | null>(null);
+  const restores = useRef<Record<string, number>>({});
   // A session saved in this browser is used as is: a refresh, a reopened tab or the wallet reconnecting on load must
   // not ask for a new signature. This reads storage directly because the effect that loads the session into state
   // runs in the same commit and its update is not visible here yet.
   useEffect(() => {
     if (!ready || !wallet || !api.baseUrl || session || signingIn) return;
-    const saved = loadSession(api, wallet);
+    const rk = `${api.baseUrl}|${wallet}`;
+    const saved = (restores.current[rk] ?? 0) < 3 ? loadSession(api, wallet) : null;
     if (saved) {
+      restores.current[rk] = (restores.current[rk] ?? 0) + 1;
       setSession(saved);
+      if (checked.current !== saved.token) {
+        checked.current = saved.token;
+        // A session the gateway no longer accepts (signed out elsewhere, revoked) is dropped, and one sign-in follows.
+        api.account(saved.token).catch((e: unknown) => {
+          if (e instanceof ApiError && e.status === 401) {
+            window.localStorage.removeItem(sessionKey(api, wallet));
+            setSession((cur) => (cur?.token === saved.token ? null : cur));
+          }
+        });
+      }
       return;
     }
     const k = `${api.baseUrl}|${wallet}`;

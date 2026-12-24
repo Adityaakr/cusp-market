@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
+import { AppErrorBoundary, RESET_SCRIPT } from "@/components/app/AppErrorBoundary";
 import { AppShell } from "@/components/app/AppShell";
 import { StaleBuildReload } from "@/components/app/StaleBuildReload";
 import "@/components/app/theme.css";
@@ -21,8 +22,11 @@ export default function AppLayout({ children }: { children: ReactNode }) {
   return (
     <>
       <style>{fontVars}</style>
+      <script dangerouslySetInnerHTML={{ __html: RESET_SCRIPT }} />
       <StaleBuildReload />
-      <AppShell>{children}</AppShell>
+      <AppErrorBoundary>
+        <AppShell>{children}</AppShell>
+      </AppErrorBoundary>
     </>
   );
 }

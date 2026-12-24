@@ -601,15 +601,26 @@ export function TimingRuler({ marks, label, caption }: { marks: { at: number; la
         const r = b.getBoundingClientRect();
         return { left: r.left, right: r.right, name: b.dataset.sublabel! };
       });
-      const next = rulerLanes(boxes);
+      const next = rulerLanes(boxes).map((l) => Math.min(l, 3));
       const out: Record<string, number> = {};
       boxes.forEach((b, i) => (out[b.name] = next[i]!));
       setLanes((prev) => (JSON.stringify(prev) === JSON.stringify(out) ? prev : out));
     };
     place();
-    const ro = new ResizeObserver(place);
+    // Re-place only when the scale's width changes, at most once a frame.
+    let width = el.clientWidth;
+    let frame = 0;
+    const ro = new ResizeObserver(() => {
+      if (el.clientWidth === width) return;
+      width = el.clientWidth;
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(place);
+    });
     ro.observe(el);
-    return () => ro.disconnect();
+    return () => {
+      ro.disconnect();
+      cancelAnimationFrame(frame);
+    };
   }, [key]);
 
   if (valid.length === 0) return null;

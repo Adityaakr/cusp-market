@@ -7,12 +7,16 @@
 import { useEffect } from "react";
 
 const KEY = "cusp.staleReloadAt";
+const COUNT = "cusp.staleReloads";
 
+/** At most three reloads a tab session, five minutes apart, so a real outage can never become a reload loop. */
 function reloadOnce() {
   try {
     const last = Number(window.sessionStorage.getItem(KEY) ?? 0);
-    if (Date.now() - last < 60_000) return;
+    const count = Number(window.sessionStorage.getItem(COUNT) ?? 0);
+    if (Date.now() - last < 300_000 || count >= 3) return;
     window.sessionStorage.setItem(KEY, String(Date.now()));
+    window.sessionStorage.setItem(COUNT, String(count + 1));
   } catch {
     return;
   }
