@@ -8,7 +8,7 @@
 import { Hono, type Context } from "hono";
 import { cors } from "hono/cors";
 
-import { isPubkey, issueSession, looksLikeApiKey, makeChallenge, newApiKey, readSession, sha256Hex, verifySignin } from "./auth/tokens";
+import { isPubkey, issueSession, looksLikeApiKey, makeChallenge, newApiKey, readSession, sha256Hex, signinOrigin, verifySignin } from "./auth/tokens";
 import { loadingEta, planView, readPlans, recordShed, updateCapacity } from "./capacity/service";
 import { CATALOG, findModel } from "./catalog/models";
 import { prepareChat, MAX_BODY_BYTES } from "./chat/prepare";
@@ -131,7 +131,8 @@ function ledger(env: Env, account: string) {
 app.post("/v1/auth/challenge", async (c) => {
   const body = (await c.req.json().catch(() => ({}))) as { wallet?: unknown };
   if (!isPubkey(body.wallet)) throw badRequest("invalid_wallet", "wallet must be a Solana public key");
-  return c.json(await makeChallenge(c.env.SESSION_SECRET, body.wallet, c.env.SIGNIN_DOMAIN ?? new URL(c.req.url).host));
+  const origin = signinOrigin(c.req.header("origin"), c.env.SIGNIN_ORIGINS, c.env.SIGNIN_DOMAIN ?? new URL(c.req.url).host);
+  return c.json(await makeChallenge(c.env.SESSION_SECRET, body.wallet, origin, c.env.CLUSTER));
 });
 
 app.post("/v1/auth/verify", async (c) => {

@@ -47,11 +47,48 @@ export function isPubkey(s: unknown): s is string {
   }
 }
 
-export async function makeChallenge(secret: string, wallet: string, domain: string, now = Math.floor(Date.now() / 1000)): Promise<Challenge> {
+/** The SIWS chain id for a cluster name (Phantom accepts mainnet, devnet, testnet and localnet). */
+const SIWS_CHAINS = new Set(["mainnet", "devnet", "testnet", "localnet"]);
+
+/**
+ * A Sign In With Solana message (EIP-4361 field order, as Phantom's parser requires): domain line, address, statement,
+ * then URI, Version, Chain ID, Nonce, Issued At, Expiration Time. `origin` is the page asking (its host is the domain,
+ * so the wallet shows no mismatch); the HMAC token binds the exact text.
+ */
+export async function makeChallenge(secret: string, wallet: string, origin: string, cluster = "devnet", now = Math.floor(Date.now() / 1000)): Promise<Challenge> {
   const nonce = encodeBase58(crypto.getRandomValues(new Uint8Array(16)));
   const expiresAt = now + SIGNIN_TTL_SECS;
-  const message = [`${domain} wants you to sign in with your Solana account:`, wallet, "", "Sign in to CUSP (devnet, test tokens only).", "", `Nonce: ${nonce}`, `Issued At: ${new Date(now * 1000).toISOString()}`, `Expiration Time: ${new Date(expiresAt * 1000).toISOString()}`, "Chain ID: solana:devnet"].join("\n");
+  const uri = /^https?:\/\//.test(origin) ? origin : `https://${origin}`;
+  const domain = new URL(uri).host;
+  const message = [
+    `${domain} wants you to sign in with your Solana account:`,
+    wallet,
+    "",
+    "Sign in to CUSP.",
+    "",
+    `URI: ${uri}`,
+    "Version: 1",
+    `Chain ID: ${SIWS_CHAINS.has(cluster) ? cluster : "devnet"}`,
+    `Nonce: ${nonce}`,
+    `Issued At: ${new Date(now * 1000).toISOString()}`,
+    `Expiration Time: ${new Date(expiresAt * 1000).toISOString()}`,
+  ].join("\n");
   return { message, token: b64url(await hmac(secret, `signin\n${message}`)), expiresAt };
+}
+
+/**
+ * The origin to name in a sign-in message: the requesting page's Origin when it is one of ours (SIGNIN_ORIGINS, comma
+ * separated, plus any localhost port), else SIGNIN_DOMAIN or the gateway's own host. An unlisted page gets a message for
+ * another domain, so the wallet warns its user.
+ */
+export function signinOrigin(originHeader: string | null | undefined, allowed: string | undefined, fallbackHost: string): string {
+  const o = (originHeader ?? "").trim().replace(/\/$/, "");
+  if (o) {
+    if (/^http:\/\/(localhost|127\.0\.0\.1)(:\d{1,5})?$/.test(o)) return o;
+    const list = (allowed ?? "").split(",").map((x) => x.trim().replace(/\/$/, "")).filter(Boolean);
+    if (list.includes(o)) return o;
+  }
+  return /^https?:\/\//.test(fallbackHost) ? fallbackHost : `https://${fallbackHost}`;
 }
 
 export type SigninCheck = { ok: true; wallet: string } | { ok: false; reason: string };

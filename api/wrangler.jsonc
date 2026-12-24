@@ -30,6 +30,7 @@
   "triggers": { "crons": ["*/5 * * * *"] },
   "vars": {
     "CLUSTER": "devnet",
+    "SIGNIN_ORIGINS": "https://cusp-app.08quant.workers.dev",
     "FEE_BPS": "200",
     "DEV_SHARE_BPS": "100",
     "STARTER_CREDIT_MICRO": "2000000",

@@ -6,7 +6,7 @@ import { ed25519 } from "@noble/curves/ed25519";
 
 import { encodeBase58 } from "@cusp/sdk/base58";
 
-import { isPubkey, issueSession, looksLikeApiKey, makeChallenge, newApiKey, readSession, verifySignin } from "../src/auth/tokens";
+import { isPubkey, issueSession, looksLikeApiKey, makeChallenge, newApiKey, readSession, signinOrigin, verifySignin } from "../src/auth/tokens";
 import { CATALOG, findModel } from "../src/catalog/models";
 import { StreamAssembler } from "../src/chat/assemble";
 import { prepareChat } from "../src/chat/prepare";
@@ -144,11 +144,23 @@ test("wallet sign-in: challenge, signature, session; tampering fails", async () 
   const wallet = kp.publicKey.toBase58();
   assert.equal(isPubkey(wallet), true);
   assert.equal(isPubkey("nope"), false);
-  const ch = await makeChallenge("secret", wallet, "api.test");
+  const ch = await makeChallenge("secret", wallet, "https://app.test");
+  // Sign In With Solana field order (Phantom refuses anything else).
+  const lines = ch.message.split("\n");
+  assert.equal(lines[0], "app.test wants you to sign in with your Solana account:");
+  assert.equal(lines[1], wallet);
+  assert.deepEqual(lines.slice(5).map((l) => l.split(":")[0]), ["URI", "Version", "Chain ID", "Nonce", "Issued At", "Expiration Time"]);
+  assert.equal(lines[5], "URI: https://app.test");
+  assert.equal(lines[7], "Chain ID: devnet");
+  assert.match(lines[8]!, /^Nonce: [1-9A-HJ-NP-Za-km-z]{8,}$/);
+  assert.equal(signinOrigin("http://localhost:4411", undefined, "api.test"), "http://localhost:4411");
+  assert.equal(signinOrigin("https://app.test/", "https://app.test", "api.test"), "https://app.test");
+  assert.equal(signinOrigin("https://evil.test", "https://app.test", "api.test"), "https://api.test");
+  assert.equal(signinOrigin(undefined, "https://app.test", "api.test"), "https://api.test");
   const sig = encodeBase58(ed25519.sign(new TextEncoder().encode(ch.message), kp.secretKey.slice(0, 32)));
   assert.deepEqual(await verifySignin("secret", { message: ch.message, token: ch.token, signature: sig }), { ok: true, wallet });
   assert.equal((await verifySignin("other", { message: ch.message, token: ch.token, signature: sig })).ok, false);
-  assert.equal((await verifySignin("secret", { message: ch.message.replace("devnet", "mainnet"), token: ch.token, signature: sig })).ok, false);
+  assert.equal((await verifySignin("secret", { message: ch.message.replace("Chain ID: devnet", "Chain ID: mainnet"), token: ch.token, signature: sig })).ok, false);
   const other = Keypair.generate();
   const badSig = encodeBase58(ed25519.sign(new TextEncoder().encode(ch.message), other.secretKey.slice(0, 32)));
   assert.equal((await verifySignin("secret", { message: ch.message, token: ch.token, signature: badSig })).ok, false);

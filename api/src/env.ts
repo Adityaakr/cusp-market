@@ -42,6 +42,8 @@ export interface Env {
   STARTER_CREDIT_MICRO?: string;
   /** Domain shown in the wallet sign-in message. */
   SIGNIN_DOMAIN?: string;
+  /** Pages allowed to name themselves in a sign-in message (comma-separated origins; localhost is always allowed). */
+  SIGNIN_ORIGINS?: string;
   CLUSTER?: string;
 }
 
