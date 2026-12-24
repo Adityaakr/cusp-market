@@ -29,7 +29,7 @@
     "@types/ws": "^8.18.1",
     "esbuild": "^0.25.12",
     "tsx": "^4.23.15",
-    "typescript": "~5.9.3",
+    "typescript": "~7.1.2",
     "ws": "^8.18.3"
   },
   "overrides": {
