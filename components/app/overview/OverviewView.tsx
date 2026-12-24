@@ -1,6 +1,7 @@
 "use client";
 
 /** Developer home: the network at a glance, the three steps to a first call, code to paste, and the models. */
+import { pickLiveModel } from "@/lib/cusp/live-model";
 import { useCopy, useQuery } from "../api";
 import { CodeBlock, MiniLink, PageHeader, Panel } from "../ui";
 import pages from "../pages.module.css";
@@ -12,7 +13,7 @@ import { Quickstart } from "./Quickstart";
 
 export function OverviewView() {
   const models = useQuery((a) => a.models(), []);
-  const first = models.data?.find((m) => m.cusp.endpoints > 0) ?? models.data?.[0];
+  const liveModel = pickLiveModel(models.data);
   const copy = useCopy();
 
   return (
@@ -54,7 +55,7 @@ export function OverviewView() {
       <section className={pages.section}>
         <div className={pages.twoColWide}>
           <Panel title="Quickstart" subtitle="Three steps from nothing to a first answer with a receipt.">
-            <Quickstart model={first?.id ?? "qwen/qwen3-8b"} />
+            <Quickstart model={liveModel} />
           </Panel>
 
           <div className={pages.col}>

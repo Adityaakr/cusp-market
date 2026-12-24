@@ -5,6 +5,8 @@ import { useState, type FormEvent } from "react";
 import type { ApiNewKey } from "@/lib/cusp/api-types";
 import { BUILD_API_URL } from "@/lib/cusp/config";
 import { dateTime, relTime } from "@/lib/cusp/format";
+import { pickLiveModel } from "@/lib/cusp/live-model";
+import { curl } from "@/lib/cusp/snippets";
 import { useAction, useApi, useCopy, useNow, useQuery } from "../api";
 import { SignInGate } from "../SignInGate";
 import { ActionButton, CodeBlock, Empty, ErrorNote, Field, Input, MiniButton, PageHeader, Panel, Skeleton, SourceTag, StatusTag, ui } from "../ui";
@@ -31,6 +33,7 @@ export function KeysView() {
 function KeysBody() {
   const { api, session, bump } = useApi();
   const keys = useQuery((a) => a.keys(session?.token ?? null), [session?.token]);
+  const catalogue = useQuery((a) => a.models(), []);
   const { run, pending } = useAction();
   const copy = useCopy();
   const now = useNow(60_000);
@@ -74,6 +77,11 @@ function KeysBody() {
                 </p>
                 <CodeBlock code={created.key} label="API key" onCopy={(c) => copy(c, "Key copied")} />
                 <CodeBlock code={`export OPENAI_BASE_URL="${api.baseUrl ?? BUILD_API_URL}/v1"\nexport OPENAI_API_KEY="${created.key}"`} label="environment" onCopy={(c) => copy(c, "Environment copied")} />
+                <CodeBlock
+                  code={curl({ baseUrl: api.baseUrl ?? BUILD_API_URL, model: pickLiveModel(catalogue.data), prompt: "Say hello in five words." }).replace("$CUSP_API_KEY", created.key)}
+                  label="first request (curl, a model that is live now)"
+                  onCopy={(c) => copy(c, "Command copied")}
+                />
                 <div>
                   <MiniButton onClick={() => setCreated(null)}>I have stored it</MiniButton>
                 </div>

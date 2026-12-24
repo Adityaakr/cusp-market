@@ -8,6 +8,7 @@ import { useMemo, useState, type FormEvent } from "react";
 import type { ApiNewKey } from "@/lib/cusp/api-types";
 import { BUILD_API_URL, REPO_URL } from "@/lib/cusp/config";
 import { relTime } from "@/lib/cusp/format";
+import { pickLiveModel } from "@/lib/cusp/live-model";
 import { useAction, useApi, useCopy, useNow, useQuery } from "../api";
 import { SignInGate } from "../SignInGate";
 import { ActionButton, CodeBlock, Empty, ErrorNote, Field, Input, KV, MiniButton, MiniLink, PageHeader, Panel, Segmented, Skeleton, SourceTag, StatusTag, ui } from "../ui";
@@ -34,6 +35,8 @@ export function AgentsView() {
   const [key, setKey] = useState<ApiNewKey | null>(null);
   const copy = useCopy();
 
+  const catalogue = useQuery((a) => a.models(), []);
+  const liveModel = pickLiveModel(catalogue.data);
   const base = api.baseUrl ?? BUILD_API_URL;
   const customGateway = base !== BUILD_API_URL;
   const tokensN = Number.parseInt(maxTokens, 10);
@@ -77,7 +80,7 @@ export function AgentsView() {
             `  createCuspPlugin({${customGateway ? ` baseUrl: "${base}",` : ""}${tokensOk ? ` maxTokensPerRequest: ${tokensN},` : ""}${budgetMicro ? ` budgetMicro: ${budgetMicro},` : ""} }),`,
             `);`,
             ``,
-            `const r = await agent.methods.cuspChat(agent, { model: "openai/gpt-oss-20b", messages: [{ role: "user", content: "Hello" }] });`,
+            `const r = await agent.methods.cuspChat(agent, { model: "${liveModel}", messages: [{ role: "user", content: "Hello" }] });`,
             `// r.text, r.provider, r.tier, r.costMicro, r.receiptOk`,
             `const tools = createVercelAITools(agent, agent.actions);`,
           ].join("\n"),
@@ -90,7 +93,7 @@ export function AgentsView() {
             ``,
             `client = OpenAI(base_url="${base}/v1", api_key="${secret}")`,
             `r = client.chat.completions.create(`,
-            `    model="openai/gpt-oss-20b",`,
+            `    model="${liveModel}",`,
             `    messages=[{"role": "user", "content": "Hello"}],`,
             `    max_tokens=${tokensOk ? tokensN : 512},`,
             `)`,
