@@ -41,7 +41,7 @@
     "@types/node": "^22.20.8",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
-    "typescript": "~5.9.3",
+    "typescript": "~7.1.2",
     "wrangler": "^4.173.1"
   },
   "overrides": {
