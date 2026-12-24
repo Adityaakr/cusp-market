@@ -14,8 +14,8 @@ import { signDetached } from "@cusp/sdk/receipt-v1";
 
 import type { KeyFile } from "./keys";
 
-/** What a registration may contain. Closing an offer or moving stake needs no receipt key, so it is never signed here. */
-const ALLOWED = new Map((["register_provider", "add_receipt_key", "upsert_offer"] as const).map((n) => [PROVIDER_INSTRUCTIONS[n] as string, n]));
+/** What a registration may contain. `register_model` only lists a build on chain, at the provider's own cost. Closing an offer or moving stake needs no receipt key, so it is never signed here. */
+const ALLOWED = new Map((["register_provider", "add_receipt_key", "register_model", "upsert_offer"] as const).map((n) => [PROVIDER_INSTRUCTIONS[n] as string, n]));
 interface Message {
   signers: string[];
   writable: (i: number) => boolean;

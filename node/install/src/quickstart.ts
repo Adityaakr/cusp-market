@@ -2,7 +2,8 @@
  * `cusp-node quickstart`: from nothing to a connected node in one guided run.
  *
  *   1. look at the machine (RAM, GPU) and size a model to it;
- *   2. reuse a running engine, or offer to install Ollama and pull a catalogue build that fits;
+ *   2. reuse a running engine, or offer to install Ollama and pull a catalogue build that fits; any other model on this
+ *      machine can be published under the provider's own name instead (publish.ts);
  *   3. `cusp-node init` against that engine (receipt key, provider wallet, model to manifest mapping);
  *   4. offer `cusp-node register` (stake and offers on devnet) when this build has it. It can wait: an unregistered
  *      node already connects and gets admission canaries (docs/spec.md section 5);
@@ -20,8 +21,9 @@ import { describeHardware, detectHardware, type Hardware } from "./hardware";
 import { CATALOG, findModel, fitting, recommend, smallestOllamaNeed, type CatalogModel } from "./models";
 import { cuspHome, gatewayFromEnv, nodeCli, readIdentity, type NodeCli, type NodeIdentity } from "./nodecli";
 import { formatProgress, installPlan, ollamaCreate, ollamaInstalled, ollamaUp, OLLAMA_URL, pullModel, runAttached, startOllama } from "./ollama";
-import { detectLocalModels, type LocalModel } from "./local-models";
+import { detectLocalModels, shellWord, type LocalModel } from "./local-models";
 import { expandPath, inspectModelPath, ModelPathError, type PathModel } from "./model-path";
+import { initWith, prepare, PublishError, type Prepared, type PublishDeps } from "./publish";
 import { installService, serviceKind, type ServiceKind } from "./service";
 import type { Ui } from "./ui";
 import { dashboardUrl } from "../../src/dashboard";
@@ -44,6 +46,8 @@ export interface QuickstartOptions {
   json?: boolean;
   /** A GGUF file or model folder to serve (imported into Ollama without a download). */
   modelPath?: string;
+  /** `<handle>/<model>`: the name to publish a model outside the catalogue under. */
+  as?: string;
 }
 
 export const QUICKSTART_HELP = `cusp-node quickstart: set up and start a CUSP provider node in one run (devnet)
@@ -53,8 +57,10 @@ Options:
   --api <url>        gateway base URL (default: the node's built-in gateway; env CUSP_API)
   --engine-url <url> use this running engine (vLLM, Ollama, llama.cpp, SGLang, LM Studio or any server with the
                      standard chat-completions API) instead of detecting one (env CUSP_ENGINE_URL; --engine is the same)
-  --model-path <p>   serve this GGUF file (imported into Ollama, no download); a model folder is checked and told
-                     how to serve (env CUSP_MODEL_PATH; ~ is expanded)
+  --model-path <p>   serve this GGUF file (imported into Ollama, no download); a model folder is served by the server
+                     that has it loaded (env CUSP_MODEL_PATH; ~ is expanded). A model the catalogue does not list is
+                     loaded, timed and published under your own name
+  --as <name>        that name, <handle>/<model> (default: asked for, or made from the file name)
   --model <id>       CUSP model id to serve, e.g. qwen/qwen3-8b (default: a model already on this machine that the
                      catalogue lists, else a download sized to this machine)
   --provider <addr>  link your wallet by address (env CUSP_PROVIDER); without it init makes a wallet on this machine
@@ -88,6 +94,7 @@ export function parseQuickstartArgs(argv: string[], env: NodeJS.ProcessEnv = pro
     else if (a === "--provider") o.provider = val();
     else if (a === "--dry-run") o.dryRun = true;
     else if (a === "--model-path") o.modelPath = val();
+    else if (a === "--as") o.as = val();
     else if (a === "--json") o.json = true;
     else throw new Error(`unknown option ${a} (see cusp-node quickstart --help)`);
   }
@@ -154,11 +161,13 @@ export interface QuickstartDeps {
     start: () => Promise<boolean>;
     pull: (name: string, url?: string) => Promise<void>;
     /** `ollama create <name>` from a local GGUF file: copies it into Ollama's store, loads nothing. */
-    create?: (name: string, ggufPath: string) => Promise<boolean>;
+    create?: typeof ollamaCreate;
   };
   service?: { kind: () => Promise<ServiceKind>; install: (env: Record<string, string>) => Promise<{ ok: boolean; detail: string }> };
   /** Run `cusp-node start` in the foreground; resolves when it exits. */
   foreground?: () => Promise<number>;
+  /** Overrides for publish.ts, for tests. */
+  publish?: Partial<PublishDeps>;
   /** Models already on this machine (default: detectLocalModels, read-only). */
   local?: (hw: Hardware, engines: FoundEngine[]) => Promise<LocalModel[]>;
 }
@@ -175,7 +184,7 @@ export interface QuickstartResult {
   /** Models found on this machine before any download. */
   local?: LocalModel[];
   /** The model chosen: a CUSP id, and whether it was already on this machine. */
-  model?: { id: string | null; fromMachine: boolean; downloadGiB?: number };
+  model?: { id: string | null; fromMachine: boolean; downloadGiB?: number; community?: boolean };
   /** --dry-run: what a real run would have done, in order. */
   planned?: string[];
   dryRun?: boolean;
@@ -191,7 +200,7 @@ function defaultOllama(ui: Ui, fetchFn: Fetch, home: string): NonNullable<Quicks
       return true;
     },
     start: () => startOllama(join(home, "logs"), fetchFn),
-    create: (name, ggufPath) => ollamaCreate(name, ggufPath),
+    create: ollamaCreate,
     pull: async (name, url = OLLAMA_URL) => {
       let lastKey = "";
       let lastAt = 0;
@@ -258,6 +267,32 @@ export async function quickstart(opts: QuickstartOptions, realDeps: QuickstartDe
     return res;
   }
 
+  /** Install Ollama if the operator agrees, and start it. False (with the reason said) when there is none to use. */
+  const ensureOllama = async (): Promise<boolean> => {
+    if (!(await ollama.installed())) {
+      if (!opts.ollama) {
+        ui.warn("No engine found and --no-ollama was given. Start an engine (Ollama, llama-server, vLLM, LM Studio) and run quickstart again.");
+        return false;
+      }
+      const plan = await installPlan(hw);
+      if (!plan) {
+        ui.warn("No Ollama installer for this system; start an engine yourself and pass --engine <url>.");
+        return false;
+      }
+      if (!(await ui.confirm(`Ollama is not installed. Install it with ${plan.describe}`, true)) || !(await ollama.install(hw))) {
+        ui.warn("Ollama was not installed. Start any engine with the standard chat-completions API and run quickstart again with --engine <url>.");
+        return false;
+      }
+      ui.ok(opts.dryRun ? "would install Ollama" : "Ollama installed");
+    }
+    if (!(await ollama.start())) {
+      ui.warn(`Ollama did not answer at ${OLLAMA_URL}. Check \`ollama serve\` and run quickstart again.`);
+      return false;
+    }
+    ui.ok(opts.dryRun ? `would start Ollama at ${OLLAMA_URL}` : `Ollama is running at ${OLLAMA_URL} (v${(await ollamaUp(deps.fetch)) ?? "?"})`);
+    return true;
+  };
+
   ui.step("2/6 Inference engine");
   let cuspModel: CatalogModel | undefined;
   if (opts.model) {
@@ -267,6 +302,8 @@ export async function quickstart(opts: QuickstartOptions, realDeps: QuickstartDe
   let engine: FoundEngine | null = null;
   /** A model already on this machine that the operator chose to serve. */
   let localPick: LocalModel | null = null;
+  /** A model outside the catalogue to publish: a path, or its name on this machine. */
+  let publish: string | null = null;
   /** A GGUF file the operator pointed to, imported into Ollama under `importName`. */
   let fileImport: PathModel | null = null;
   let engineUrl = opts.engine;
@@ -279,17 +316,19 @@ export async function quickstart(opts: QuickstartOptions, realDeps: QuickstartDe
     const ready = local.filter((m) => m.servable && (!cuspModel || m.model?.id === cuspModel.id));
     if (local.length) {
       ui.ok(`models already on this machine: ${local.length}`);
-      for (const m of local) ui.say(`    ${m.servable ? "ready  " : "no     "} ${m.name}${m.sizeGiB ? ` (${m.sizeGiB} GB)` : ""}: ${m.note}${m.fits === false ? "; more than this machine's memory for a model" : ""}`);
+      for (const m of local) ui.say(`    ${m.servable ? "ready  " : m.publishable ? "publish" : "no     "} ${m.name}${m.sizeGiB ? ` (${m.sizeGiB} GB)` : ""}: ${m.note}${m.fits === false ? "; more than this machine's memory for a model" : ""}`);
     }
+    // Any other chat model here can be served too, under the provider's own name.
+    const others = cuspModel ? [] : local.filter((m) => m.publishable);
     const POINT = { label: "Use a model file or folder I point to, or a running server's URL", value: "point" as const };
     let declined = false;
     let pick: LocalModel | null | "point" = null;
-    if (ready.length) {
+    if (ready.length || (others.length && ui.interactive)) {
       const def = Math.max(0, ready.findIndex((m) => m.fits !== false));
       pick = await ui.choose<LocalModel | null | "point">(
         "Already on this machine (no download). Serve one of these?",
-        [...ready.map((m) => ({ label: `${m.model!.label} ${m.quantization ?? ""} from ${m.source === "openai" ? "the engine" : m.source} (${m.name})${m.exact ? ", the pinned build" : ""}`, value: m })), { label: "No, download a catalogue build instead", value: null }, POINT],
-        ready[def]!.fits === false && fitting(hw, "ollama").length ? ready.length : def,
+        [...ready.map((m) => ({ label: `${m.model!.label} ${m.quantization ?? ""} from ${m.source === "openai" ? "the engine" : m.source} (${m.name})${m.exact ? ", the pinned build" : ""}`, value: m })), ...others.map((m) => ({ label: `${m.name}${m.sizeGiB ? ` (${m.sizeGiB} GB${m.fits === false ? ", tight on this machine" : ""})` : ""}: publish it under your own name`, value: m })), { label: "No, download a catalogue build instead", value: null }, POINT],
+        !ready.length || (ready[def]!.fits === false && fitting(hw, "ollama").length) ? ready.length + others.length : def,
       );
       declined = pick === null;
     } else if (ui.interactive) {
@@ -303,14 +342,15 @@ export async function quickstart(opts: QuickstartOptions, realDeps: QuickstartDe
       }
       if (/^https?:\/\//i.test(answer)) engineUrl = answer;
       else modelPath = answer;
-    } else localPick = pick;
+    } else if (pick?.publishable) publish = pick.url || !pick.path ? pick.name : pick.path;
+    else localPick = pick;
     if (localPick) {
       cuspModel = findModel(localPick.model!.id);
       engine = running.find((e) => (localPick!.source === "ollama" ? e.engine === "ollama" : e.url === localPick!.url)) ?? null;
     } else if (declined) {
       engine = running.find((e) => e.engine === "ollama") ?? null;
     }
-    const found = localPick || declined || engineUrl || modelPath ? [] : running.filter((e) => e.models.length > 0 || e.engine === "ollama");
+    const found = localPick || declined || engineUrl || modelPath || publish ? [] : running.filter((e) => e.models.length > 0 || e.engine === "ollama");
     if (found.length) {
       engine = await ui.choose<FoundEngine | null>(
         "Found a running engine. Serve from it?",
@@ -335,16 +375,20 @@ export async function quickstart(opts: QuickstartOptions, realDeps: QuickstartDe
     res.local = [pm];
     const m = pm.meta;
     ui.ok(`${expandPath(modelPath)}: ${pm.format.toUpperCase()}${m.architecture ? `, ${m.architecture}` : ""}${m.name ? `, ${m.name}` : ""}${m.sizeLabel ? ` ${m.sizeLabel}` : ""}, ${pm.quantization ?? "unknown quantization"}${pm.sizeGiB ? `, ${pm.sizeGiB} GB` : ""}`);
-    if (!pm.servable) {
+    if (pm.servable) {
+      ui.ok(pm.note);
+      if (pm.fits === false) ui.warn(`it needs more than the ${Math.floor(hw.modelMemoryMiB / 1024)} GB this machine has for a model; it may run slowly or fail admission`);
+      fileImport = pm;
+      cuspModel = findModel(pm.model!.id);
+      running ??= await deps.engines();
+      engine = running.find((e) => e.engine === "ollama") ?? null;
+    } else if (pm.publishable) {
+      ui.ok("not a catalogue build: it will be served under your own name");
+      publish = pm.path;
+    } else {
       ui.warn(pm.note);
       return res;
     }
-    ui.ok(pm.note);
-    if (pm.fits === false) ui.warn(`it needs more than the ${Math.floor(hw.modelMemoryMiB / 1024)} GB this machine has for a model; it may run slowly or fail admission`);
-    fileImport = pm;
-    cuspModel = findModel(pm.model!.id);
-    running ??= await deps.engines();
-    engine = running.find((e) => e.engine === "ollama") ?? null;
   }
   if (engineUrl) {
     const url = engineUrl.replace(/\/+$/, "").replace(/\/v1$/, "");
@@ -356,8 +400,32 @@ export async function quickstart(opts: QuickstartOptions, realDeps: QuickstartDe
     ui.ok(`${engine.engine} at ${engine.url}: ${engine.models.join(", ") || "no models yet"}`);
   }
 
+  let published: Prepared | null = null;
+  if (publish && opts.dryRun) {
+    ui.ok(`would hash ${publish}, load it, time a real answer and publish it${opts.as ? ` as ${opts.as}` : " under your own name"}`);
+    res.planned!.push(`cusp-node models publish ${shellWord(publish)}${opts.as ? ` --as ${opts.as}` : ""}`);
+    res.model = { id: opts.as ?? null, fromMachine: true, community: true };
+    res.code = 0;
+    ui.say("");
+    ui.say("  Dry run: nothing was installed, downloaded, registered or started.");
+    return res;
+  }
+  if (publish) {
+    try {
+      const was = identity(home);
+      published = await prepare(
+        { target: publish, as: opts.as },
+        { ui, fetch: deps.fetch, hw, api: httpBase(opts.gateway ?? was.api ?? "https://api.cusp.fi"), provider: opts.provider ?? was.provider, nodeEngine: null, handle: null, engines: deps.engines, local: async () => res.local ?? [], ensureOllama, ...(ollama.create ? { create: ollama.create } : {}), ...deps.publish },
+      );
+    } catch (e) {
+      if (!(e instanceof PublishError)) throw e;
+      ui.warn(e.message);
+      return res;
+    }
+  }
+
   let downloaded = false;
-  const ollamaPath = fileImport ? true : localPick ? localPick.source === "ollama" : !engine || engine.engine === "ollama";
+  const ollamaPath = published ? false : fileImport ? true : localPick ? localPick.source === "ollama" : !engine || engine.engine === "ollama";
   const importName = fileImport ? `cusp-${fileImport.model!.id.split("/")[1]}-${(fileImport.quantization ?? "gguf").toLowerCase()}` : null;
   if (ollamaPath) {
     const rec = recommend(hw);
@@ -396,27 +464,7 @@ export async function quickstart(opts: QuickstartOptions, realDeps: QuickstartDe
       );
     }
     if (!engine) {
-      if (!(await ollama.installed())) {
-        if (!opts.ollama) {
-          ui.warn("No engine found and --no-ollama was given. Start an engine (Ollama, llama-server, vLLM, LM Studio) and run quickstart again.");
-          return res;
-        }
-        const plan = await installPlan(hw);
-        if (!plan) {
-          ui.warn("No Ollama installer for this system; start an engine yourself and pass --engine <url>.");
-          return res;
-        }
-        if (!(await ui.confirm(`Ollama is not installed. Install it with ${plan.describe}`, true)) || !(await ollama.install(hw))) {
-          ui.warn("Ollama was not installed. Start any engine with the standard chat-completions API and run quickstart again with --engine <url>.");
-          return res;
-        }
-        ui.ok(opts.dryRun ? "would install Ollama" : "Ollama installed");
-      }
-      if (!(await ollama.start())) {
-        ui.warn(`Ollama did not answer at ${OLLAMA_URL}. Check \`ollama serve\` and run quickstart again.`);
-        return res;
-      }
-      ui.ok(opts.dryRun ? `would start Ollama at ${OLLAMA_URL}` : `Ollama is running at ${OLLAMA_URL} (v${(await ollamaUp(deps.fetch)) ?? "?"})`);
+      if (!(await ensureOllama())) return res;
       engine = { engine: "ollama", url: OLLAMA_URL, version: null, models: [] };
     }
     const build = cuspModel.ollama!;
@@ -453,25 +501,29 @@ export async function quickstart(opts: QuickstartOptions, realDeps: QuickstartDe
       }
     }
     res.engine = { engine: "ollama", url: engine.url, model: want };
+  } else if (published) {
+    res.engine = { engine: published.engine.kind, url: published.engine.url, model: published.entry.engineModel };
   } else {
     res.engine = { engine: engine!.engine, url: engine!.url, model: localPick?.name ?? engine!.models[0] ?? "" };
   }
-  res.model = { id: cuspModel?.id ?? null, fromMachine: !downloaded, ...(downloaded && cuspModel?.ollama ? { downloadGiB: cuspModel.ollama.downloadGiB } : {}) };
+  res.model = { id: published?.entry.id ?? cuspModel?.id ?? null, fromMachine: !downloaded, ...(published ? { community: true } : {}), ...(downloaded && cuspModel?.ollama ? { downloadGiB: cuspModel.ollama.downloadGiB } : {}) };
   if (fileImport) res.engine.model = importName!;
 
   ui.step("3/6 Node keys and models (cusp-node init)");
   const before = identity(home);
-  const initArgs = ["init", "--engine-url", res.engine.url, "--engine", engineKind(res.engine.engine as FoundEngine["engine"])];
+  const initArgs = published ? [] : ["init", "--engine-url", res.engine.url, "--engine", engineKind(res.engine.engine as FoundEngine["engine"])];
   if (opts.gateway) initArgs.push("--api", httpBase(opts.gateway));
   if (opts.provider) initArgs.push("--provider", opts.provider);
-  if (fileImport && cuspModel) initArgs.push("--map", `${importName}=${cuspModel.id}@${cuspModel.ollama!.manifestRoot}`);
+  if (published) {
+    /* `init --community` serves it by name */
+  } else if (fileImport && cuspModel) initArgs.push("--map", `${importName}=${cuspModel.id}@${cuspModel.ollama!.manifestRoot}`);
   else if (localPick && cuspModel && !(localPick.source === "ollama" && localPick.exact)) {
     // Name the build explicitly: the same quantization as the catalogue's GGUF build, or its full-precision vLLM repo.
     const root = localPick.source === "vllm" || localPick.source === "sglang" ? cuspModel.vllm?.manifestRoot : cuspModel.ollama?.manifestRoot;
     initArgs.push("--map", `${localPick.name}=${cuspModel.id}${root ? `@${root}` : ""}`);
   } else if (!localPick && !ollamaPath && cuspModel && res.engine.model) initArgs.push("--map", `${res.engine.model}=${cuspModel.id}`);
   if (before.configured) initArgs.push("--force");
-  const initCode = await cli.attached(initArgs);
+  const initCode = published ? await initWith(published, cli, initArgs) : await cli.attached(initArgs);
   if (initCode !== 0) {
     ui.warn(`cusp-node init exited with ${initCode}. Fix what it reported and run quickstart again; keys in ${home} are kept.`);
     res.code = initCode;
@@ -497,7 +549,7 @@ export async function quickstart(opts: QuickstartOptions, realDeps: QuickstartDe
   ui.ok(`keys are in ${home}. Back them up with \`cusp-node backup\` or the desktop app: losing the provider wallet loses its stake and earnings.`);
 
   ui.step("4/6 Register on devnet (optional now)");
-  ui.say("    Unregistered nodes connect and get admission canaries, so you can see results before staking.");
+  ui.say(published ? "    A model published under your own name needs no admission: once registered and priced, buyers can ask for it." : "    Unregistered nodes connect and get admission canaries, so you can see results before staking.");
   ui.say("    Registering stakes 10 USDC and posts your prices on the CUSP devnet program; then buyers' traffic is routed.");
   const help = (await cli.captured(["help"], 10_000)).stdout;
   if (!/\bregister\b/.test(help)) {

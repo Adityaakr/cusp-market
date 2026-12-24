@@ -64,9 +64,10 @@ test("Ollama running: its list is read, quantization comes from its details, and
     assert.match(by["qwen3:8b"]!.note, /not its pinned file; admission checks it/);
     // Q8_0 is a real Qwen3 4B, but the catalogue's GGUF build is BF16: never reported as servable or as BF16.
     assert.deepEqual([by["qwen3:4b-q8_0"]!.model?.id, by["qwen3:4b-q8_0"]!.servable, by["qwen3:4b-q8_0"]!.quantization], ["qwen/qwen3-4b", false, "Q8_0"]);
-    assert.match(by["qwen3:4b-q8_0"]!.note, /not in the catalogue yet/);
+    assert.match(by["qwen3:4b-q8_0"]!.note, /not one of them\. Serve it under your own name: cusp-node models publish qwen3:4b-q8_0$/);
     assert.equal(by["llama3.1:8b"]!.model, null);
-    assert.match(by["llama3.1:8b"]!.note, /not in the catalogue yet/);
+    assert.deepEqual([by["llama3.1:8b"]!.publishable, by["qwen3:4b-q8_0"]!.publishable, by["qwen3:8b"]!.publishable], [true, true, false]);
+    assert.match(by["llama3.1:8b"]!.note, /^not a catalogue model\. Serve it under your own name: cusp-node models publish llama3\.1:8b$/);
     assert.equal(by["qwen3:8b"]!.fits, true);
   } finally {
     rmSync(home, { recursive: true, force: true });
@@ -111,7 +112,7 @@ test("GGUF files in the Hugging Face cache, LM Studio's folders and ~/models, an
     assert.match(hf.note, /llama-server -m .*Qwen3-8B-Q4_K_M\.gguf --jinja --port 8080/);
     const mlx = by["mlx-community/Qwen3-8B-4bit"]!;
     assert.deepEqual([mlx.source, mlx.quantization, mlx.servable], ["mlx", "4bit", false]);
-    assert.match(mlx.note, /\(MLX\).*not in the catalogue yet/);
+    assert.match(mlx.note, /\(MLX\).*not one of them\. Serve it under your own name/);
     const lms = by["lmstudio-community/Qwen3-4B-GGUF/Qwen3-4B-BF16.gguf"]!;
     assert.deepEqual([lms.source, lms.model?.id, lms.servable], ["lmstudio", "qwen/qwen3-4b", false]);
     assert.match(lms.note, /lms server start/);

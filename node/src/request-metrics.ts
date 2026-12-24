@@ -83,10 +83,12 @@ export interface WindowSummary {
 /** The last `size` requests, for status and routing hints. */
 export class MetricsWindow {
   private items: { ok: boolean; m: RequestMetrics | null }[] = [];
-  constructor(
-    private readonly size = 500,
-    readonly slo: Slo = DEFAULT_SLO,
-  ) {}
+  private readonly size: number;
+  readonly slo: Slo;
+  constructor(size = 500, slo: Slo = DEFAULT_SLO) {
+    this.size = size;
+    this.slo = slo;
+  }
 
   add(ok: boolean, m: RequestMetrics | null): void {
     this.items.push({ ok, m });

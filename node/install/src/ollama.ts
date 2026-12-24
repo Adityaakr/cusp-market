@@ -68,27 +68,61 @@ export async function installPlan(h: Hardware, r: Run = run): Promise<InstallPla
   return null;
 }
 
-export function runAttached(cmd: string, args: string[]): Promise<number> {
+export function runAttached(cmd: string, args: string[], env: Record<string, string> = {}): Promise<number> {
   return new Promise((resolve) => {
-    const c = spawn(cmd, args, { stdio: "inherit" });
+    const c = spawn(cmd, args, { stdio: "inherit", env: { ...process.env, ...env } });
     c.on("error", () => resolve(127));
     c.on("exit", (code) => resolve(code ?? 1));
   });
 }
 
-/** `ollama create <name>` from a local GGUF file: Ollama copies it into its store; nothing is downloaded or loaded. */
-export async function ollamaCreate(name: string, ggufPath: string): Promise<boolean> {
+/**
+ * `ollama create <name>` from a local GGUF file: Ollama copies it into its store; nothing is downloaded or loaded.
+ * `from` may also be a model Ollama already has, which copies nothing. `numCtx` sets the context it is loaded with.
+ */
+export async function ollamaCreate(name: string, from: string, numCtx?: number, url?: string): Promise<boolean> {
   const { mkdtempSync, rmSync, writeFileSync } = await import("node:fs");
   const { tmpdir } = await import("node:os");
   const { join } = await import("node:path");
   const dir = mkdtempSync(join(tmpdir(), "cusp-modelfile-"));
   const file = join(dir, "Modelfile");
-  writeFileSync(file, `FROM ${ggufPath}\n`);
+  writeFileSync(file, `FROM ${from}\n${numCtx ? `PARAMETER num_ctx ${numCtx}\n` : ""}`);
   try {
-    return (await runAttached("ollama", ["create", name, "-f", file])) === 0;
+    return (await runAttached("ollama", ["create", name, "-f", file], url ? { OLLAMA_HOST: url } : {})) === 0;
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+}
+
+/** Remove a model from Ollama's store. Weights another model shares stay. */
+export async function ollamaRemove(name: string, fetchFn: Fetch = fetch, url = OLLAMA_URL): Promise<void> {
+  await fetchFn(`${url}/api/delete`, { method: "DELETE", headers: { "content-type": "application/json" }, body: JSON.stringify({ model: name }), signal: AbortSignal.timeout(30_000) }).catch(() => undefined);
+}
+
+export interface OllamaShow {
+  /** The weights file: Ollama names it by its own sha256. */
+  file: string | null;
+  digest: string | null;
+  info: Record<string, unknown>;
+  tools: boolean;
+  thinking: boolean;
+  quantization: string | null;
+}
+
+export async function ollamaShow(name: string, fetchFn: Fetch = fetch, url = OLLAMA_URL): Promise<OllamaShow | null> {
+  const r = await fetchFn(`${url}/api/show`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ model: name }), signal: AbortSignal.timeout(10_000) }).catch(() => null);
+  if (!r?.ok) return null;
+  const j = (await r.json()) as { modelfile?: string; model_info?: Record<string, unknown>; capabilities?: string[]; details?: { quantization_level?: string } };
+  const file = /^FROM\s+(\/.+|[A-Za-z]:\\.+)$/m.exec(j.modelfile ?? "")?.[1]?.trim() ?? null;
+  return { file, digest: /sha256[-:]([0-9a-f]{64})$/.exec(file ?? "")?.[1] ?? null, info: j.model_info ?? {}, tools: !!j.capabilities?.includes("tools"), thinking: !!j.capabilities?.includes("thinking"), quantization: j.details?.quantization_level ?? null };
+}
+
+/** The memory a loaded model takes, as Ollama reports it, in MiB. */
+export async function ollamaLoadedMiB(name: string, fetchFn: Fetch = fetch, url = OLLAMA_URL): Promise<number | null> {
+  const r = await fetchFn(`${url}/api/ps`, { signal: AbortSignal.timeout(5_000) }).catch(() => null);
+  if (!r?.ok) return null;
+  const size = ((await r.json()) as { models?: { name?: string; size?: number }[] }).models?.find((m) => m.name === name)?.size;
+  return size ? Math.round(size / 1024 ** 2) : null;
 }
 
 export async function ollamaUp(fetchFn: Fetch = fetch, url = OLLAMA_URL): Promise<string | null> {

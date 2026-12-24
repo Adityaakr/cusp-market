@@ -9,8 +9,8 @@
  * Each model is matched to a catalogue model by family and size (Qwen3 8B, gpt-oss 20B, ...) and keeps the
  * quantization it really has. It is servable only when that quantization is one of the catalogue's builds for the
  * way it would be served (a GGUF quant for Ollama, LM Studio and llama.cpp, the full-precision repo for vLLM and
- * SGLang). Anything else is listed as not in the catalogue yet. Servable is not admitted: the node still passes
- * admission (canaries, token counts) before buyers' traffic is routed to it.
+ * SGLang). Any other chat model is `publishable`: the provider can serve it under its own name (publish.ts). Servable is
+ * not admitted: the node still passes admission (canaries, token counts) before buyers' traffic is routed to it.
  */
 import { readdir, readFile, realpath, stat } from "node:fs/promises";
 import { homedir } from "node:os";
@@ -40,6 +40,8 @@ export interface LocalModel {
   exact: boolean;
   /** True when quickstart can serve it as it is: matched, an accepted quantization, and an engine that serves it. */
   servable: boolean;
+  /** True when it is not a catalogue build but can be served as a community model (`cusp-node models publish`). */
+  publishable: boolean;
   /** Fits the memory a model can use on this machine (null when the size is unknown). */
   fits: boolean | null;
   /** One line for the operator: why it is or is not servable, and how to serve it. */
@@ -134,6 +136,22 @@ async function sizeOf(path: string): Promise<number | null> {
   }
 }
 
+const PART = /-(\d{5})-of-(\d{5})\.gguf$/i;
+/** Part 2 and up of a split GGUF: the model is listed once, by its first part. */
+const laterPart = (file: string) => (PART.exec(file)?.[1] ?? "00001") !== "00001";
+
+/** Every file of a GGUF model: the file itself, or all parts of a split one, in order. */
+export function ggufParts(path: string): string[] {
+  const m = PART.exec(path);
+  if (!m) return [path];
+  return Array.from({ length: Number(m[2]) }, (_, i) => path.replace(PART, `-${String(i + 1).padStart(5, "0")}-of-${m[2]}.gguf`));
+}
+
+async function ggufBytes(path: string): Promise<number | null> {
+  const sizes = await Promise.all(ggufParts(path).map(sizeOf));
+  return sizes.includes(null) ? null : sizes.reduce((a: number, b) => a + b!, 0);
+}
+
 interface Raw {
   source: LocalSource;
   name: string;
@@ -201,9 +219,9 @@ async function lmstudioModels(o: Required<Pick<DetectOptions, "fetch" | "home" |
     for (const pub of await dir(root))
       for (const repo of await dir(join(root, pub)))
         for (const f of await dir(join(root, pub, repo)))
-          if (/\.gguf$/i.test(f) && !/mmproj/i.test(f)) {
+          if (/\.gguf$/i.test(f) && !/mmproj/i.test(f) && !laterPart(f)) {
             const path = join(root, pub, repo, f);
-            out.push({ source: "lmstudio", name: `${pub}/${repo}/${f}`, path, url: null, quantization: quantOf(f), bytes: await sizeOf(path), repo: `${pub}/${repo}` });
+            out.push({ source: "lmstudio", name: `${pub}/${repo}/${f}`, path, url: null, quantization: quantOf(f), bytes: await ggufBytes(path), repo: `${pub}/${repo}` });
           }
   return out;
 }
@@ -217,29 +235,34 @@ async function hfCacheModels(o: Required<Pick<DetectOptions, "home" | "env">>): 
     const repo = d.slice("models--".length).replace("--", "/");
     const snaps = join(hub, d, "snapshots");
     const revs = await dir(snaps);
-    const rev = revs[0];
+    // The snapshot `main` points to, else any: an older download may still be there.
+    const main = (await readFile(join(hub, d, "refs", "main"), "utf8").catch(() => "")).trim();
+    const rev = revs.includes(main) ? main : revs[0];
     if (!rev) continue;
     const files = await dir(join(snaps, rev));
-    const ggufs = files.filter((f) => /\.gguf$/i.test(f) && !/mmproj/i.test(f));
+    const ggufs = files.filter((f) => /\.gguf$/i.test(f) && !/mmproj/i.test(f) && !laterPart(f));
     for (const f of ggufs) {
       const path = join(snaps, rev, f);
-      out.push({ source: "gguf", name: `${repo}/${f}`, path, url: null, quantization: quantOf(f), bytes: await sizeOf(path), repo });
+      out.push({ source: "gguf", name: `${repo}/${f}`, path, url: null, quantization: quantOf(f), bytes: await ggufBytes(path), repo });
     }
-    if (!ggufs.length && (/^mlx-community\//i.test(repo) || /mlx/i.test(repo)) && files.some((f) => f.endsWith(".safetensors"))) {
+    if (ggufs.length || !files.some((f) => f.endsWith(".safetensors"))) continue;
+    const mlx = /^mlx-community\//i.test(repo) || /mlx/i.test(repo);
+    // Full-precision repos: chat models only (an embedding or image model has another architecture).
+    if (mlx || /ForCausalLM|ForConditionalGeneration/.test(await readFile(join(snaps, rev, "config.json"), "utf8").catch(() => ""))) {
       let bytes = 0;
       for (const f of files.filter((x) => x.endsWith(".safetensors"))) bytes += (await sizeOf(join(snaps, rev, f))) ?? 0;
-      out.push({ source: "mlx", name: repo, path: join(snaps, rev), url: null, quantization: quantOf(repo) ?? "MLX", bytes: bytes || null, repo });
+      out.push({ source: mlx ? "mlx" : "hf", name: repo, path: join(snaps, rev), url: null, quantization: quantOf(repo) ?? (mlx ? "MLX" : null), bytes: bytes || null, repo });
     }
   }
   return out;
 }
 
-/** Loose GGUF files in the usual folders, two levels deep. */
+/** Loose GGUF files in the usual folders, two levels deep. A folder this user may not read counts as empty. */
 async function looseGgufs(o: Required<Pick<DetectOptions, "home">>): Promise<Raw[]> {
   const out: Raw[] = [];
   // On a case-insensitive disk (macOS) ~/models and ~/Models are one folder: scan each real folder once.
   const roots = new Set<string>();
-  for (const p of ["models", "Models", ".models", "llama.cpp/models", "llms"]) {
+  for (const p of ["models", "Models", ".models", "llama.cpp/models", "llms", "Downloads", "jan/models", ".cache/llama.cpp", "Library/Caches/llama.cpp", "Library/Application Support/nomic.ai/GPT4All"]) {
     const real = await realpath(join(o.home, p)).catch(() => null);
     if (real) roots.add(real);
   }
@@ -248,8 +271,8 @@ async function looseGgufs(o: Required<Pick<DetectOptions, "home">>): Promise<Raw
       const p = join(root, e);
       const names = /\.gguf$/i.test(e) ? [p] : (await dir(p)).filter((f) => /\.gguf$/i.test(f)).map((f) => join(p, f));
       for (const path of names) {
-        if (/mmproj/i.test(path)) continue;
-        out.push({ source: "gguf", name: basename(path), path, url: null, quantization: quantOf(basename(path)), bytes: await sizeOf(path), repo: null });
+        if (/mmproj/i.test(path) || laterPart(path)) continue;
+        out.push({ source: "gguf", name: basename(path), path, url: null, quantization: quantOf(basename(path)), bytes: await ggufBytes(path), repo: null });
       }
     }
   }
@@ -263,12 +286,27 @@ function needGiB(m: CatalogModel, raw: Raw): number | null {
   return null;
 }
 
+/** Models that do not chat: embeddings, rerankers, speech, image encoders. */
+const NOT_CHAT = /(?:^|[^a-z])(?:embed(?:ding|dings|der)?|rerank(?:er)?|bge|minilm|whisper|clip|siglip|colbert|bert)(?=$|[^a-z])/i;
+
 /** Decide match, servability and the operator's line for one raw find. */
 export function classify(raw: Raw, hw: Hardware | null | undefined): LocalModel {
+  const m = decide(raw, hw);
+  if (m.servable) return m;
+  if (NOT_CHAT.test(raw.name)) return { ...m, note: "not a chat model, so it cannot be served" };
+  // Only builds outside the catalogue: a catalogue build on disk is served as itself.
+  if (m.model && ggufAccepted(m.model.id, m.quantization) && raw.source !== "mlx") return m;
+  return { ...m, publishable: true, note: `${m.note}. Serve it under your own name: cusp-node models publish ${shellWord(raw.path && !raw.url ? raw.path : raw.name)}` };
+}
+
+/** An argument as a person would type it: quoted only when it needs to be. */
+export const shellWord = (s: string) => (/^[\w@%+=:,./~-]+$/.test(s) ? s : `'${s.replace(/'/g, "'\\''")}'`);
+
+function decide(raw: Raw, hw: Hardware | null | undefined): LocalModel {
   const m = familyOf(raw.repo ? `${raw.repo} ${raw.name}` : raw.name);
   const sizeGiB = raw.bytes ? round1(raw.bytes / GiB) : null;
-  const base: LocalModel = { source: raw.source, name: raw.name, path: raw.path, url: raw.url, quantization: raw.quantization, sizeGiB, model: m ? { id: m.id, label: m.label } : null, exact: false, servable: false, fits: null, note: "" };
-  if (!m) return { ...base, note: "not in the catalogue yet, so it cannot be served for paid traffic" };
+  const base: LocalModel = { source: raw.source, name: raw.name, path: raw.path, url: raw.url, quantization: raw.quantization, sizeGiB, model: m ? { id: m.id, label: m.label } : null, exact: false, servable: false, publishable: false, fits: null, note: "" };
+  if (!m) return { ...base, fits: hw && raw.bytes ? raw.bytes / GiB + 1 <= hw.modelMemoryMiB / 1024 : null, note: "not a catalogue model" };
 
   const need = needGiB(m, raw);
   base.fits = hw && need !== null ? need <= hw.modelMemoryMiB / 1024 : null;
@@ -280,12 +318,12 @@ export function classify(raw: Raw, hw: Hardware | null | undefined): LocalModel 
     const full = !!m.vllm && raw.name.toLowerCase() === m.vllm.repo.toLowerCase();
     return full
       ? { ...base, quantization: m.vllm!.quantization, exact: true, servable: true, note: `${m.label} ${m.vllm!.quantization}, the catalogue's ${raw.source === "vllm" ? "vLLM" : "SGLang"} build; served as it is` }
-      : { ...base, note: `${m.label} as ${raw.name}: the catalogue lists ${m.label} as ${builds}; this build is not in the catalogue yet` };
+      : { ...base, note: `${m.label} as ${raw.name}: the catalogue lists ${m.label} as ${builds}; this build is not one of them` };
   }
-  if (raw.source === "mlx") return { ...base, note: `${m.label} ${qLabel} (MLX): the catalogue lists ${m.label} as ${builds}; this build is not in the catalogue yet` };
+  if (raw.source === "mlx") return { ...base, note: `${m.label} ${qLabel} (MLX): the catalogue lists ${m.label} as ${builds}; this build is not one of them` };
 
   const accepted = !!q && q === ggufQuant(m);
-  if (!accepted) return { ...base, note: `${m.label} ${qLabel}: the catalogue lists ${m.label} as ${builds}; this quantization is not in the catalogue yet` };
+  if (!accepted) return { ...base, note: `${m.label} ${qLabel}: the catalogue lists ${m.label} as ${builds}; this quantization is not one of them` };
 
   const exact = !!m.ollama && (raw.name.toLowerCase() === m.ollama.pull.toLowerCase() || raw.name.toLowerCase() === `${m.ollama.pull.toLowerCase()}:latest` || (!!raw.repo && raw.repo.toLowerCase() === hfRepoOfOllama(m.ollama.pull)!.toLowerCase()));
   const pinned = exact ? "the catalogue's pinned build" : `the same model and quantization as the catalogue's build (not its pinned file; admission checks it)`;
@@ -313,6 +351,6 @@ export async function detectLocalModels(opts: DetectOptions = {}): Promise<Local
     seen.add(k);
     return true;
   });
-  const rank = (m: LocalModel) => (m.servable ? 0 : m.model ? 2 : 4) + (m.fits === false ? 1 : 0) - (m.exact ? 0.5 : 0);
+  const rank = (m: LocalModel) => (m.servable ? 0 : m.model ? 2 : m.publishable ? 4 : 6) + (m.fits === false ? 1 : 0) - (m.exact ? 0.5 : 0);
   return all.map((r) => classify(r, opts.hardware)).sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name));
 }

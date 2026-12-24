@@ -23,6 +23,8 @@ const theirs = new ProviderTxBuilder(other.toBase58());
 const reg = b.registerProvider({ name: "my node", stake: 10_000_000n });
 const add = b.addReceiptKey(nodeKey.publicKey);
 
+const entry = b.registerCommunityModel({ model: "ada/m", manifestRoot: ROOT, quantization: "Q4_K_M" });
+
 const web3 = (i: Ix | TransactionInstruction) => (i instanceof TransactionInstruction ? i : new TransactionInstruction({ programId: new PublicKey(i.programId), data: Buffer.from(i.data), keys: i.keys.map((k) => ({ ...k, pubkey: new PublicKey(k.pubkey) })) }));
 function message(ixs: (Ix | TransactionInstruction)[], feePayer = wallet): Uint8Array {
   const tx = new Transaction().add(...ixs.map(web3));
@@ -32,8 +34,8 @@ function message(ixs: (Ix | TransactionInstruction)[], feePayer = wallet): Uint8
 }
 const ask = (m: Uint8Array) => cosign({ t: "cosign", id: "1", message: Buffer.from(m).toString("base64") }, provider, nodeKey);
 
-test("signs this node's registration, with or without offers and compute budget", () => {
-  for (const ixs of [[reg, add], [add], [reg, add, b.upsertOffer(offer)], [ComputeBudgetProgram.setComputeUnitPrice({ microLamports: 1 }), reg, add]]) {
+test("signs this node's registration, with or without offers, a community model's entry and compute budget", () => {
+  for (const ixs of [[reg, add], [add], [reg, add, b.upsertOffer(offer)], [reg, add, entry, b.upsertOffer(offer)], [ComputeBudgetProgram.setComputeUnitPrice({ microLamports: 1 }), reg, add]]) {
     const m = message(ixs);
     const r = ask(m);
     assert.equal(r.error, undefined);
@@ -49,6 +51,7 @@ test("refuses everything else", () => {
     ["spending the receipt key", message([add, drain]), /read-only/],
     ["another wallet's provider", message([theirs.addReceiptKey(nodeKey.publicKey)], other), /fee payer/],
     ["another provider beside this one", message([add, theirs.upsertOffer(offer)]), /signers/],
+    ["a model another wallet lists", message([add, theirs.registerCommunityModel({ model: "ada/m", manifestRoot: ROOT, quantization: "Q4_K_M" })]), /signers/],
     ["another key", message([b.addReceiptKey(other.toBase58())]), /signers/],
     ["no receipt key at all", message([reg]), /signers/],
     ["the key added twice", message([add, add]), /exactly once/],

@@ -57,12 +57,12 @@ test("wrong quantization, unknown family, split parts, single weights files and 
     writeFileSync(join(d, "q8.gguf"), gguf({ ...QWEN3_8B_Q4, "general.file_type": 7 }));
     const q8 = await inspectModelPath(join(d, "q8.gguf"), mac16);
     assert.deepEqual([q8.model?.id, q8.quantization, q8.servable], ["qwen/qwen3-8b", "Q8_0", false]);
-    assert.match(q8.note, /Q8_0: the catalogue lists Qwen3 8B as Q4_K_M GGUF .*not in the catalogue yet/);
+    assert.match(q8.note, /Q8_0: the catalogue lists Qwen3 8B as Q4_K_M GGUF .*not one of them\. Serve it under your own name/);
 
     writeFileSync(join(d, "llama.gguf"), gguf({ "general.architecture": "llama", "general.basename": "Llama-3.1", "general.size_label": "8B", "general.file_type": 15 }));
     const llama = await inspectModelPath(join(d, "llama.gguf"), mac16);
-    assert.deepEqual([llama.model, llama.servable], [null, false]);
-    assert.match(llama.note, /not in the catalogue yet/);
+    assert.deepEqual([llama.model, llama.servable, llama.publishable], [null, false, true]);
+    assert.match(llama.note, /not a catalogue model\. Serve it under your own name: cusp-node models publish /);
 
     writeFileSync(join(d, "Qwen3-8B-Q4_K_M-00002-of-00003.gguf"), gguf(QWEN3_8B_Q4));
     await assert.rejects(inspectModelPath(join(d, "Qwen3-8B-Q4_K_M-00002-of-00003.gguf")), /part 2 of a split GGUF; point at the first part/);
@@ -100,7 +100,7 @@ test("folders: one GGUF inside is used, several are listed, MLX and Hugging Face
     writeFileSync(join(mlx, "model.safetensors"), Buffer.alloc(64));
     const m = await inspectModelPath(mlx, mac16);
     assert.deepEqual([m.format, m.model?.id, m.quantization, m.servable], ["mlx", "qwen/qwen3-8b", "4bit", false]);
-    assert.match(m.note, /\(MLX\).*not in the catalogue yet/);
+    assert.match(m.note, /\(MLX\).*not one of them/);
 
     const hf = join(d, "Qwen3-8B");
     mkdirSync(hf);

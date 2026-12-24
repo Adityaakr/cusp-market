@@ -25,10 +25,10 @@ export const INSTALL_HELP = `  quickstart           set up an engine, init, opti
   doctor [--json]      check this machine, engines, the service and the gateway connection
   backup [--out dir]   copy the node's keys to a folder you choose (keep it offline)
   update [--check] [--auto on|off]   install the latest release (checksum verified, service restarted with a drain)
-  engines [--json]     running engines, models already on this machine (servable or not), and the catalogue
+  engines [--json]     running engines, models already on this machine (ready, or to publish), and the catalogue
                        models that fit; read-only: nothing is started or loaded
-  models <list|inspect|add>   models already on this machine, a GGUF file or model folder checked, or one added
-                       to this node (imported into its Ollama, no download)
+  models <list|inspect|add|publish|unpublish>   models already on this machine, one checked, a catalogue build added
+                       to this node, or any other model that runs here served under your own name
   cloud <up|list|down|gpus>   rent a GPU at Runpod, Vast.ai, Lambda, Modal, AWS, Google Cloud, Akash or io.net and run a node on it
 `;
 
@@ -207,7 +207,7 @@ async function engines(args: string[]): Promise<number> {
     for (const e of found) console.log(`${e.engine} at ${e.url}: ${e.models.join(", ") || "no models"}`);
     if (!found.length) console.log("no engine running on the default ports");
     if (local.length) console.log("already on this machine:");
-    for (const m of local) console.log(`  ${m.servable ? "ready" : "no   "}  ${m.name}: ${m.note}`);
+    for (const m of local) console.log(`  ${m.servable ? "ready  " : m.publishable ? "publish" : "no     "}  ${m.name}: ${m.note}`);
     if (rec) console.log(`recommended: ${rec.model.id} (${rec.why})`);
   }
   return 0;

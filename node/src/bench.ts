@@ -63,6 +63,25 @@ async function one(t: BenchTarget, prompt: string, maxTokens: number, f?: Fetch,
   }
 }
 
+/**
+ * Does this machine really run the model, and how fast? One short request loads it, a second one is timed, so the
+ * speed is not the loading time. Throws with the engine's own reason when it cannot load or answer.
+ */
+export async function measureModel(t: BenchTarget, o: { maxTokens?: number; timeoutMs?: number; fetch?: Fetch } = {}): Promise<{ tps: number; ttftMs: number; loadMs: number; tokens: number }> {
+  const timeoutMs = o.timeoutMs ?? 300_000;
+  const run = async (prompt: string, maxTokens: number) => {
+    const r = await one(t, prompt, maxTokens, o.fetch, timeoutMs);
+    if (!r.m) throw new Error(r.error === "timeout" || /abort/i.test(r.error ?? "") ? `no complete answer within ${Math.round(timeoutMs / 1000)} s` : (r.error ?? "no answer"));
+    if (!r.m.completionTokens) throw new Error("the engine answered with no text");
+    return r.m;
+  };
+  const load = await run("Say hello.", 4);
+  const m = await run(PROMPT(1), o.maxTokens ?? 48);
+  // Engines that send a short answer in one piece give no gaps to time: use the whole request instead.
+  const tps = m.decodeTps ?? (m.completionTokens * 1000) / Math.max(1, m.latencyMs);
+  return { tps: Math.round(tps * 10) / 10 || 0.1, ttftMs: Math.round(m.ttftMs), loadMs: Math.round(load.latencyMs), tokens: m.completionTokens };
+}
+
 export async function runStep(t: BenchTarget, concurrency: number, o: { perStream?: number; maxTokens?: number; slo?: Slo; fetch?: Fetch } = {}): Promise<StepResult> {
   const perStream = o.perStream ?? 2;
   const slo = o.slo ?? DEFAULT_SLO;

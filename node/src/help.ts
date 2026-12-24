@@ -22,6 +22,7 @@ const INIT = (d: HelpDefaults) => `  --engine-url URL    Engine base URL (defaul
   --provider PUBKEY   Provider authority (your wallet); default: generate authority.json in the node directory
   --authority PATH    Use this Solana keypair file as the provider authority
   --map A=B           Map engine model A to CUSP model B (B = <id>, <id>@<manifestRoot>, or hf:<repo>[:<file>]); repeatable
+  --community FILE    Publish the model described in this file (what cusp-node models publish writes)
   --capacity N        Requests served at once (default: the engine's parallel slots, or an estimate)
   --status-port N     Local status server on 127.0.0.1 (default ${d.statusPort}; 0 disables)
   --expect REPO       Do not wait for the engine: it will serve this Hugging Face repo (with --engine and --engine-url)

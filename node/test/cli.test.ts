@@ -69,14 +69,15 @@ test("init writes keys and a config mapped to the gateway catalogue", async () =
   assert.equal(readFileSync(join(home, "receipt-key.json"), "utf8"), key, "keys survive --force");
 });
 
-test("init refuses when nothing maps, and explains --map", async () => {
+test("init refuses when nothing maps, and explains models publish and --map", async () => {
   const h2 = mkdtempSync(join(tmpdir(), "cusp-node-cli-"));
   const odd = new FakeEngine({ modelPath: "/models/qwen3-8b-Q3_K_M.gguf", modelName: "odd" });
   await odd.start();
   const r = await run(["init", "--api", gw.url, "--engine-url", odd.url, "--home", h2]);
   assert.notEqual(r.status, 0);
   assert.match(r.stdout, /no catalogue manifest matches/);
-  assert.match(r.stderr, /use --map/);
+  assert.match(r.stdout, /--map <engine-model>=<cusp-id>/);
+  assert.match(r.stderr, /cusp-node models publish/);
   const m = await run(["init", "--api", gw.url, "--engine-url", odd.url, "--home", h2, "--map", `odd=qwen/qwen3-8b@${QWEN8B_Q4}`, "--status-port", "0"]);
   assert.equal(m.status, 0, m.stderr);
   assert.match(m.stdout, /mapped by the operator/);

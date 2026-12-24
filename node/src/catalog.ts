@@ -7,13 +7,12 @@
  * anything else with `--map <engine-model>=<cusp-id>` or pin a build straight from the Hub with
  * `--map <engine-model>=hf:<repo>[:<file>]`. A model that matches nothing is not announced.
  */
-import { createHash } from "node:crypto";
-import { createReadStream } from "node:fs";
 import { basename } from "node:path";
 
 import { buildManifest, HubClient } from "../../gateway/src/registry/hub";
 import type { ServedModel } from "./config";
 import type { EngineModelInfo, EngineProbe, Fetch } from "./engines/types";
+import { sha256File } from "./hash";
 
 export interface CatalogueManifest {
   root: string;
@@ -120,7 +119,8 @@ export interface MatchOptions {
 export async function matchModels(probe: EngineProbe, o: MatchOptions): Promise<MatchResult[]> {
   const out: MatchResult[] = [];
   for (const e of probe.models) {
-    const target = o.maps[e.name];
+    // Ollama lists what it imported as `name` under `name:latest`.
+    const target = o.maps[e.name] ?? o.maps[e.name.replace(/:latest$/, "")];
     if (target?.startsWith("hf:")) {
       const spec = target.slice(3);
       const [repoRev, file] = spec.split(":") as [string, string | undefined];
@@ -160,16 +160,9 @@ export async function matchModels(probe: EngineProbe, o: MatchOptions): Promise<
     }
     const hit = autoMatch(o.catalogue, e);
     if (hit) out.push({ engineModel: e.name, model: served(e.name, hit.model, hit.manifest, e, "catalogue"), reason: `matched by ${hit.how}` });
-    else out.push({ engineModel: e.name, model: null, reason: "no catalogue manifest matches; map it with --map <engine-model>=<cusp-id> or --map <engine-model>=hf:<repo>[:<file>]" });
+    else out.push({ engineModel: e.name, model: null, reason: "no catalogue manifest matches; serve it under your own name with cusp-node models publish, or map it with --map <engine-model>=<cusp-id>" });
   }
   return out;
-}
-
-/** SHA-256 of a local file, streamed. */
-export async function sha256File(path: string): Promise<string> {
-  const h = createHash("sha256");
-  for await (const chunk of createReadStream(path, { highWaterMark: 8 * 1024 * 1024 })) h.update(chunk as Buffer);
-  return h.digest("hex");
 }
 
 /**

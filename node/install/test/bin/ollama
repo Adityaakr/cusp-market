@@ -1,0 +1,21 @@
+#!/usr/bin/env node
+/** `ollama create <name> -f <Modelfile>` against stub-engine.mjs, for tests where no real Ollama may run. */
+async function main([cmd, name, flag, file]) {
+  if (cmd === "--version") return 0;
+  if (cmd !== "create" || flag !== "-f") {
+    console.error(`stub ollama: only "create <name> -f <file>", got: ${process.argv.slice(2).join(" ")}`);
+    return 1;
+  }
+  const { existsSync, readFileSync, statSync } = await import("node:fs");
+  const from = /^FROM (.+)$/m.exec(readFileSync(file, "utf8"))[1];
+  const size = existsSync(from) ? statSync(from).size : 0;
+  const r = await fetch(`${process.env.OLLAMA_HOST || "http://127.0.0.1:11434"}/api/create`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ model: name, from, size }) });
+  return r.ok ? 0 : 1;
+}
+main(process.argv.slice(2)).then(
+  (code) => process.exit(code),
+  (e) => {
+    console.error(`stub ollama: ${e.message}`);
+    process.exit(1);
+  },
+);

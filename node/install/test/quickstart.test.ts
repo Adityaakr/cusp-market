@@ -125,12 +125,12 @@ test("a model already in Ollama under a library tag is offered first and served 
   const r = await quickstart(base({ provider: SIGNER }), d);
   assert.equal(r.code, 0, d.ui.lines.join("\n"));
   assert.ok(d.ui.lines.some((l) => /ready\s+qwen3:8b/.test(l)));
-  assert.ok(d.ui.lines.some((l) => /no\s+llama3:8b: not in the catalogue yet/.test(l)));
+  assert.ok(d.ui.lines.some((l) => /publish\s+llama3:8b: not a catalogue model\. Serve it under your own name/.test(l)));
   assert.deepEqual(log[0], ["init", "--engine-url", "http://127.0.0.1:11434", "--engine", "ollama", "--provider", SIGNER, "--map", `qwen3:8b=qwen/qwen3-8b@${QWEN8_ROOT}`]);
   assert.deepEqual([r.engine?.model, r.model?.fromMachine, r.local?.length], ["qwen3:8b", true, 2]);
 });
 
-test("a local model of a quantization the catalogue does not list is shown but never offered; quickstart downloads the pinned build instead", async () => {
+test("with nobody to ask, a build the catalogue does not list is shown as publishable, and quickstart downloads the pinned build", async () => {
   const log: string[][] = [];
   const pulls: string[] = [];
   const d = deps(log, {
@@ -139,7 +139,7 @@ test("a local model of a quantization the catalogue does not list is shown but n
   });
   const r = await quickstart(base(), d);
   assert.equal(r.code, 0, d.ui.lines.join("\n"));
-  assert.ok(d.ui.lines.some((l) => /no\s+qwen3:8b-q8_0: Qwen3 8B Q8_0: .*not in the catalogue yet/.test(l)));
+  assert.ok(d.ui.lines.some((l) => /publish\s+qwen3:8b-q8_0: Qwen3 8B Q8_0: .*not one of them/.test(l)));
   assert.deepEqual(pulls, [QWEN8]);
   assert.deepEqual(r.model, { id: "qwen/qwen3-8b", fromMachine: false, downloadGiB: 4.7 });
 });
@@ -276,9 +276,19 @@ test("--model-path <gguf>: inspected from its header, imported into Ollama (no d
     assert.equal((await quickstart(base({ modelPath: join(dir, "missing.gguf") }), bad)).code, 2);
     assert.ok(bad.ui.lines.some((l) => l.includes("does not exist")));
     writeFileSync(join(dir, "q8.gguf"), gguf({ "general.basename": "Qwen3", "general.size_label": "8B", "general.file_type": 7 }));
-    const q8 = deps([], { ollama: { installed: async () => true, install: async () => assert.fail(), start: async () => assert.fail(), pull: async () => assert.fail(), create: async () => assert.fail("never imports an unlisted build") } });
+    // A build the catalogue does not list goes to the publish flow, never in as the catalogue model.
+    const q8log: string[][] = [];
+    const imported: string[] = [];
+    const q8 = deps(q8log, {
+      fetch: async () => new Response("{}", { status: 404 }),
+      engines: async () => [{ engine: "ollama", url: "http://127.0.0.1:11434", version: "0.40.25", models: [] }],
+      ollama: { installed: async () => true, install: async () => assert.fail(), start: async () => assert.fail(), pull: async () => assert.fail(), create: async (n) => (imported.push(n), true) },
+      publish: { measure: async () => { throw new Error("out of memory"); } },
+    });
     assert.equal((await quickstart(base({ modelPath: join(dir, "q8.gguf") }), q8)).code, 1);
-    assert.ok(q8.ui.lines.some((l) => /Q8_0.*not in the catalogue yet/.test(l)));
+    assert.ok(q8.ui.lines.some((l) => /not a catalogue build: it will be served under your own name/.test(l)));
+    assert.ok(q8.ui.lines.some((l) => /does not run on this machine: out of memory/.test(l)));
+    assert.deepEqual([imported, q8log], [["cusp-q8:latest"], []]);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

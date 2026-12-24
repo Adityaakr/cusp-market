@@ -5,7 +5,8 @@
  *
  * register sends, in order and only what is missing:
  *   1. `register_model` for a served build the program does not know, only with --register-models (it is shared state:
- *      the entry is built from the pinned Hugging Face manifest and must hash to the catalogue's root);
+ *      the entry is built from the pinned Hugging Face manifest and must hash to the catalogue's root). A community
+ *      model's entry holds only its name and fingerprint, so it needs no flag and goes with the offer in step 3;
  *   2. `register_provider` with the stake (test USDC on devnet) and `add_receipt_key` for this node's key, which the
  *      authority and the receipt key both sign;
  *   3. `upsert_offer` for every served model: prices, context, max output, quantization tier and capabilities.
@@ -125,7 +126,7 @@ export async function register(o: RegisterOptions): Promise<RegisterResult> {
 
   // 1. Model entries.
   for (const m of o.config.models) {
-    if (await c.client.fetchModel(m.manifestRoot)) continue;
+    if (m.community || (await c.client.fetchModel(m.manifestRoot))) continue;
     if (!o.registerModels) throw new Error(`${m.id} (manifest ${m.manifestRoot.slice(0, 12)}…) is not registered on chain; pass --register-models to register it from its pinned Hugging Face manifest`);
     if (!m.repo || !m.commit) throw new Error(`${m.id}: the config has no pinned repo and commit to build the manifest from`);
     log(`building the manifest of ${m.repo}@${m.commit.slice(0, 8)}${m.file ? ` ${m.file}` : ""} from the Hub …`);
@@ -157,11 +158,12 @@ export async function register(o: RegisterOptions): Promise<RegisterResult> {
 const builder = (c: Ctx, settlementMint?: PublicKey) => new ProviderTxBuilder(c.authority.toBase58(), c.client.programId.toBase58(), settlementMint?.toBase58());
 
 async function upsertOffers(c: Ctx, models: ServedModel[], prices: Map<string, Prices>): Promise<Step[]> {
-  const offers = models.map((m) => {
+  const offers: OfferSpec[] = [];
+  for (const m of models) {
     const p = prices.get(m.id);
     if (!p) throw new Error(`no price for ${m.id}: pass --price-in and --price-out (USDC per 1M tokens)`);
-    return offerSpec(m, p);
-  });
+    offers.push({ ...offerSpec(m, p), ...(m.community && !(await c.client.fetchModel(m.manifestRoot)) ? { newModel: true } : {}) });
+  }
   const out: Step[] = [];
   for (const t of builder(c).plan({ offers })) out.push(await send(c, `upsert_offer ${t.models.map((id) => `${id} (${models.find((m) => m.id === id)!.quantization})`).join(", ")}`, transaction(t)));
   return out;

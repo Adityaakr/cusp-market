@@ -16,8 +16,11 @@ import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { MAX_COMMUNITY_MODELS } from "@cusp/sdk/community";
+
 import { parseArgs, type Args } from "./args";
 import { estimateCapacity } from "./capacity";
+import { communityServed, type CommunityEntry } from "./community";
 import { fetchCatalogue, ggufLabel, matchModels, verifyWeights, type CatalogueModel } from "./catalog";
 import { dashboardUrl, nextSteps } from "./dashboard";
 import { readConfig, secureApi, writeConfig, type NodeConfig, type ServedModel } from "./config";
@@ -128,10 +131,21 @@ async function cmdInit(args: Args, home: NodeHome): Promise<void> {
     if (i <= 0) throw new Error(`--map ${m}: expected <engine-model>=<target>`);
     maps[m.slice(0, i)] = m.slice(i + 1);
   }
-  const matches = await matchModels(probe, { catalogue, maps });
+  // `models publish` hands over the model it measured; it is then the one this node serves, beside any --map. Models
+  // published earlier stay for as long as the engine has them.
+  const publish = args.get("community");
+  const had = existsSync(home.config) ? readConfig(home.config).models.filter((m) => m.source === "community") : [];
+  const fresh = publish ? [communityServed(JSON.parse(readFileSync(publish, "utf8")) as CommunityEntry)] : [];
+  const kept = had.filter((m) => probe.models.some((x) => x.name === m.engineModel) && !fresh.some((n) => n.id === m.id || n.manifestRoot === m.manifestRoot || n.engineModel === m.engineModel));
+  const community = [...fresh, ...kept];
+  if (community.length > MAX_COMMUNITY_MODELS) throw new Error(`a node can publish at most ${MAX_COMMUNITY_MODELS} community models; remove one with cusp-node models unpublish <name>`);
+  for (const m of community) if (!probe.models.some((x) => x.name === m.engineModel)) throw new Error(`${probe.kind} at ${probe.url} does not list ${m.engineModel}`);
+  for (const m of community) say(`  ✓ ${m.engineModel} → ${m.id} ${m.quantization} (sha256 ${m.manifestRoot.slice(0, 12)}…): published by you`);
+  const rest = probe.models.filter((x) => !community.some((m) => m.engineModel === x.name) && (!publish || maps[x.name]));
+  const matches = await matchModels({ ...probe, models: rest }, { catalogue, maps });
   for (const r of matches) say(`  ${r.model ? "✓" : "·"} ${r.engineModel}${r.model ? ` → ${r.model.id} ${r.model.quantization} (manifest ${r.model.manifestRoot.slice(0, 12)}…)` : ""}: ${r.reason}`);
-  const models = matches.flatMap((r) => (r.model ? [r.model] : []));
-  if (!models.length) throw new Error("no local model maps to a CUSP model; see the lines above, then use --map");
+  const models = [...matches.flatMap((r) => (r.model ? [r.model] : [])), ...community];
+  if (!models.length) throw new Error("no local model is served yet; see the lines above, then run cusp-node models publish <name> to serve one under your own name");
   for (const p of replicaProbes.slice(1)) {
     const missing = models.filter((m) => !p.models.some((x) => x.name === m.engineModel));
     if (missing.length) throw new Error(`replica ${p.url} does not serve ${missing.map((m) => m.engineModel).join(", ")}; every replica must serve the same models`);
@@ -139,6 +153,7 @@ async function cmdInit(args: Args, home: NodeHome): Promise<void> {
 
   if (args.has("verify-weights")) {
     for (const m of models) {
+      if (m.community) continue; // hashed when it was published
       const path = probe.models.find((x) => x.name === m.engineModel)?.path;
       if (!path || !existsSync(path)) {
         say(`  weights ${m.id}: the engine does not expose a local file path; skipped`);
@@ -178,6 +193,10 @@ async function cmdInit(args: Args, home: NodeHome): Promise<void> {
     const r = await concurrencyRamp({ url: probe.url, kind: probe.kind, engineModel: m.engineModel }, { max: args.num("max") ?? Math.max(capacity, fitStreams ?? 1, 1) * 2, slo: { ttftMs: args.num("slo-ttft") ?? 2000, gapP95Ms: args.num("slo-gap") ?? 150 }, onStep: (s) => say(`  ${fmtStep(s)}`) });
     capacity = r.capacity;
     why = `ramp test: ${r.stoppedBecause}`;
+  }
+  if (community.length && !args.has("capacity") && !args.has("bench")) {
+    capacity = 1;
+    why = "one request at a time, so this machine stays usable; raise it with --capacity or cusp-node bench --apply";
   }
   say(`capacity     ${capacity} at once (${why})`);
 

@@ -172,8 +172,8 @@ only watches its wallet holds just the second. The dashboard builds the transact
 builder `cusp-node register` uses), the gateway relays its message to the node as `cosign`, and the wallet signs last
 and sends. A node that can do this lists `cosign` in `features`. The node trusts neither the browser nor the gateway:
 it signs only a legacy message whose fee payer is its own provider, whose two signers are that wallet and its receipt
-key (read-only), and which holds nothing but `register_provider`, exactly one `add_receipt_key` and `upsert_offer` for
-that provider, plus compute budget (`node/src/cosign.ts`).
+key (read-only), and which holds nothing but `register_provider`, exactly one `add_receipt_key`, `register_model` and
+`upsert_offer` for that provider, plus compute budget (`node/src/cosign.ts`).
 
 **Registration changes.** The gateway re-reads a provider when its page or `cusp-node register`, `offer`, `stake` or
 `settle` asks (`POST /v1/providers/{authority}/sync`), and all of them on its schedule. While a node is connected it also

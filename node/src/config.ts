@@ -11,8 +11,8 @@ export interface ServedModel extends NodeModel {
   repo: string | null;
   commit: string | null;
   file: string | null;
-  /** How the mapping was decided: the gateway catalogue, a Hub pin, or the operator's `--map`. */
-  source: "catalogue" | "hub" | "operator";
+  /** How the mapping was decided: the gateway catalogue, a Hub pin, the operator's `--map`, or `models publish`. */
+  source: "catalogue" | "hub" | "operator" | "community";
   /** Set when `init --verify-weights` hashed the local weights file and it matched the pinned manifest. */
   weightsChecked: { path: string; sha256: string; at: string } | null;
 }
@@ -67,7 +67,7 @@ export function writeConfig(path: string, c: NodeConfig): void {
 
 /** The `models` list the node announces in `hello` (engine names stay local). */
 export function announcedModels(c: Pick<NodeConfig, "models">): NodeModel[] {
-  return c.models.map(({ id, manifestRoot, quantization, kvCacheDtype, contextLength, maxOutput, supports }) => ({ id, manifestRoot, quantization, kvCacheDtype, contextLength, maxOutput, supports }));
+  return c.models.map(({ id, manifestRoot, quantization, kvCacheDtype, contextLength, maxOutput, supports, community }) => ({ id, manifestRoot, quantization, kvCacheDtype, contextLength, maxOutput, supports, ...(community ? { community } : {}) }));
 }
 
 /**

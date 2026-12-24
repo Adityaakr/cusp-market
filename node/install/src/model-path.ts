@@ -11,7 +11,7 @@ import { basename, isAbsolute, join, resolve } from "node:path";
 
 import type { Hardware } from "./hardware";
 import { quantOf as quantOfName } from "./local-models";
-import { classify, ggufAccepted, type LocalModel } from "./local-models";
+import { classify, ggufAccepted, ggufParts, type LocalModel } from "./local-models";
 
 export type ModelFormat = "gguf" | "mlx" | "hf";
 
@@ -19,6 +19,33 @@ export interface PathModel extends LocalModel {
   format: ModelFormat;
   /** What the file says about itself (GGUF metadata or config.json), for the operator. */
   meta: { architecture: string | null; name: string | null; sizeLabel: string | null; parameters: number | null };
+  /** The model it was made from, when the file says. */
+  base: string | null;
+  /** Every weights file, for the fingerprint. */
+  files: string[];
+  /** The longest context the model was made for, and the memory each token of context takes (null when not stated). */
+  contextLength: number | null;
+  kvBytesPerToken: number | null;
+}
+
+/** `org/repo` of the model a GGUF says it was made from. */
+export function baseOf(meta: Record<string, unknown>): string | null {
+  const url = meta["general.base_model.0.repo_url"];
+  return typeof url === "string" ? (/^https:\/\/huggingface\.co\/([\w.-]+\/[\w.-]+)\/?$/.exec(url)?.[1] ?? null) : null;
+}
+
+/** Context length and KV-cache size from GGUF metadata (also Ollama's `model_info`, which has the same keys). */
+export function contextFacts(meta: Record<string, unknown>): { contextLength: number | null; kvBytesPerToken: number | null } {
+  const n = (k: string) => {
+    const v = meta[`${String(meta["general.architecture"])}.${k}`];
+    return typeof v === "number" && v > 0 ? v : null;
+  };
+  const [layers, embd, heads] = [n("block_count"), n("embedding_length"), n("attention.head_count")];
+  const head = embd && heads ? embd / heads : null;
+  const [key, value] = [n("attention.key_length") ?? head, n("attention.value_length") ?? head];
+  // Keys and values, 16 bits each, for every layer.
+  const kv = layers && heads && key && value ? layers * (n("attention.head_count_kv") ?? heads) * (key + value) * 2 : null;
+  return { contextLength: n("context_length"), kvBytesPerToken: kv };
 }
 
 /** `~`, `~/x`, relative and quoted paths (as a terminal's drag-and-drop or tab completion leaves them). */
@@ -123,12 +150,18 @@ async function inspectGguf(path: string, size: number, hw: Hardware | null | und
   const file = basename(path);
   const split = /-(\d{5})-of-(\d{5})\.gguf$/i.exec(file);
   if (split && split[1] !== "00001") throw new ModelPathError(`${file} is part ${Number(split[1])} of a split GGUF; point at the first part (…-00001-of-${split[2]}.gguf)`);
+  const files = ggufParts(path);
+  for (const f of files.slice(1)) {
+    const part = await stat(f).catch(() => null);
+    if (!part) throw new ModelPathError(`${file} is split into ${files.length} files and ${basename(f)} is missing`);
+    size += part.size;
+  }
   // Name the model from its own metadata first ("Qwen3 8B"), then the file name.
   const label = [baseName && sizeLabel ? `${baseName} ${sizeLabel}` : null, name, file].filter(Boolean).join(" ");
   const m = classify({ source: "gguf", name: label, path, url: null, quantization: ft ?? quantOfName(file), bytes: size, repo: null }, hw);
   const ok = !!m.model && ggufAccepted(m.model.id, m.quantization);
   const note = ok ? `${m.model!.label} ${m.quantization}, the same model and quantization as the catalogue's GGUF build; quickstart imports it into Ollama (no download; admission checks it)` : m.note;
-  return { ...m, servable: ok, note, name: file, format: "gguf", meta: { architecture: arch, name: name ?? baseName, sizeLabel, parameters: typeof meta["general.parameter_count"] === "number" ? (meta["general.parameter_count"] as number) : null } };
+  return { ...m, servable: ok, note, name: file, format: "gguf", meta: { architecture: arch, name: name ?? baseName, sizeLabel, parameters: typeof meta["general.parameter_count"] === "number" ? (meta["general.parameter_count"] as number) : null }, base: baseOf(meta), files, ...contextFacts(meta) };
 }
 
 async function inspectFolder(path: string, hw: Hardware | null | undefined): Promise<PathModel> {
@@ -137,7 +170,7 @@ async function inspectFolder(path: string, hw: Hardware | null | undefined): Pro
   if (ggufs.length === 1) return inspectModelPath(join(path, ggufs[0]!), hw);
   if (ggufs.length > 1) throw new ModelPathError(`${path} holds ${ggufs.length} GGUF files; point at one of them: ${ggufs.slice(0, 6).join(", ")}${ggufs.length > 6 ? ", …" : ""}`);
   if (!files.includes("config.json")) throw new ModelPathError(`${path} has no config.json and no .gguf file, so it is not a model folder`);
-  let cfg: { model_type?: string; architectures?: string[]; quantization?: { bits?: number }; quantization_config?: { bits?: number; quant_method?: string }; torch_dtype?: string; _name_or_path?: string } = {};
+  let cfg: { model_type?: string; architectures?: string[]; quantization?: { bits?: number }; quantization_config?: { bits?: number; quant_method?: string }; torch_dtype?: string; _name_or_path?: string; max_position_embeddings?: number; text_config?: { max_position_embeddings?: number } } = {};
   try {
     cfg = JSON.parse(await readFile(join(path, "config.json"), "utf8"));
   } catch {
@@ -157,7 +190,7 @@ async function inspectFolder(path: string, hw: Hardware | null | undefined): Pro
     : m.model
       ? `${m.model.label} (${quant ?? "unknown dtype"}) in Hugging Face format: serve it with vLLM (\`vllm serve ${path} --served-model-name <repo>\`), then run quickstart --engine-url http://127.0.0.1:8000`
       : m.note;
-  return { ...m, name: folder, source: mlx ? "mlx" : "hf", servable: false, note, format: mlx ? "mlx" : "hf", meta: { architecture: cfg.architectures?.[0] ?? cfg.model_type ?? null, name: cfg._name_or_path ?? null, sizeLabel: null, parameters: null } };
+  return { ...m, name: folder, source: mlx ? "mlx" : "hf", servable: false, note, format: mlx ? "mlx" : "hf", meta: { architecture: cfg.architectures?.[0] ?? cfg.model_type ?? null, name: cfg._name_or_path ?? null, sizeLabel: null, parameters: null }, base: null, files: weights.sort().map((f) => join(path, f)), contextLength: cfg.max_position_embeddings ?? cfg.text_config?.max_position_embeddings ?? null, kvBytesPerToken: null };
 }
 
 /** Inspect a path without loading anything. Throws ModelPathError with a plain reason for anything that is not a model. */
