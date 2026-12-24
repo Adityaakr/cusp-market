@@ -259,6 +259,31 @@
   overflow-wrap: anywhere;
 }
 
+.methodIcon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  color: var(--color-black);
+}
+
+.walletRow:disabled {
+  cursor: default;
+  opacity: 0.55;
+}
+
+.noWalletLine {
+  padding: 10px 14px 6px;
+  color: var(--color-text-secondary);
+}
+
+.noWalletLine a {
+  color: var(--color-black);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
 .noWallet {
   display: flex;
   flex-direction: column;

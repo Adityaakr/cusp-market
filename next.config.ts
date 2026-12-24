@@ -1,4 +1,5 @@
 import type { NextConfig } from "next";
+import { PRIVY_APP_ID_COMMITTED, PRIVY_CLIENT_ID_COMMITTED } from "./lib/cusp/privy";
 
 /** Sent with every response. The Content-Security-Policy needs a nonce per response, so site-worker.mjs adds it. */
 const SECURITY_HEADERS = [
@@ -17,6 +18,12 @@ const nextConfig: NextConfig = {
   reactStrictMode: true,
   // The CUSP SDK ships TypeScript source (sdk/src) and is linked as a local package.
   transpilePackages: ["@cusp/sdk"],
+  // Privy sign-in is dormant until its app ID is set (lib/cusp/privy.ts). Inlined at build, so with no ID the code
+  // that loads Privy is dropped from the bundle entirely.
+  env: {
+    NEXT_PUBLIC_PRIVY_APP_ID: process.env.NEXT_PUBLIC_PRIVY_APP_ID || PRIVY_APP_ID_COMMITTED,
+    NEXT_PUBLIC_PRIVY_CLIENT_ID: process.env.NEXT_PUBLIC_PRIVY_CLIENT_ID || PRIVY_CLIENT_ID_COMMITTED,
+  },
   turbopack: {
     resolveAlias: {
       fs: { browser: "./lib/shims/empty.js" },

@@ -26,3 +26,12 @@ test("a page is never cached apart from its policy", () => {
   assert.equal(h.get("x-frame-options"), "DENY");
   assert.match(h.get("content-security-policy")!, /nonce-n'/);
 });
+
+test("with Privy set up, only its own frames and captcha script are added", () => {
+  const d = directives(siteCsp("abc", true));
+  assert.deepEqual(d.get("frame-src"), ["https://auth.privy.io", "https://verify.walletconnect.com", "https://verify.walletconnect.org", "https://challenges.cloudflare.com"]);
+  assert.deepEqual(d.get("script-src"), ["'self'", "'nonce-abc'", "https://challenges.cloudflare.com"]);
+  assert.deepEqual(d.get("frame-ancestors"), ["'none'"]);
+  assert.ok(!siteCsp("abc", true).includes("unsafe-eval"));
+  assert.deepEqual(directives(siteCsp("abc", false)).get("frame-src"), ["'none'"]);
+});

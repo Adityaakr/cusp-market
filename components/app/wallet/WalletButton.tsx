@@ -1,8 +1,10 @@
 "use client";
 
 /**
- * Sign-in button and sheet. Sign-in is an external Solana wallet: the Wallet Standard wallets the browser has
- * (Phantom, Solflare, Backpack…), or the Mobile Wallet Adapter on Android. With none, the sheet links to Phantom and,
+ * Sign-in button and sheet. When Privy is set up (lib/cusp/privy.ts) the sheet opens with email, Google and passkey,
+ * each of which gives the user a Solana wallet. Then, or alone when it is not, the external Solana wallets: the
+ * Wallet Standard wallets the browser has (Phantom, Solflare, Backpack…), or the Mobile Wallet Adapter on Android.
+ * With none, the sheet links to Phantom and,
  * on a phone, opens CUSP inside the Phantom app. A browser that still holds a key from an earlier email sign-in (or
  * the browser key) is offered that account too, so its credits stay reachable; no new ones are made. Connecting
  * signs in to the gateway with one message signature (components/app/api.tsx). Signed in, it shows the account's
@@ -14,9 +16,11 @@ import { AnimatePresence, motion } from "motion/react";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { accountLabel, savedAccountEmails } from "@/lib/cusp/account";
+import { PRIVY_METHODS, PRIVY_WALLET_NAME, type PrivyMethod } from "@/lib/cusp/privy";
 import { addr, fromMicro, usdc } from "@/lib/cusp/format";
 import { springDrawer } from "@/lib/tokens";
 import { useApi, useQuery } from "../api";
+import { usePrivyBridge } from "../privy/PrivyHost";
 import { useToast } from "../Toast";
 import { AnimatedNumber, cx } from "../ui";
 import { AccountAdapter, AccountWalletName } from "./AccountAdapter";
@@ -79,7 +83,16 @@ export function WalletButton({ full }: { full?: boolean }) {
     accountAdapter.setEmail(email);
     choose(AccountWalletName);
   };
-  const accountEmail = wallet?.adapter.name === AccountWalletName ? (wallet.adapter as AccountAdapter).email : null;
+  const privy = usePrivyBridge();
+  const embedded = wallet?.adapter.name === PRIVY_WALLET_NAME;
+  const accountEmail = wallet?.adapter.name === AccountWalletName ? (wallet.adapter as AccountAdapter).email : embedded ? (privy?.label ?? null) : null;
+  // Privy's options show once it is ready: if it cannot start (no network, a misconfigured app), the sheet is the
+  // wallet-only one, with no button that does nothing.
+  const privyOn = !!privy?.ready;
+  const startPrivy = (method: PrivyMethod) => {
+    setModal(false);
+    privy?.login(method);
+  };
 
   // External wallets only. The two browser-held adapters stay registered so saved sessions reconnect, but are listed
   // below only when this browser already holds their key.
@@ -87,6 +100,7 @@ export function WalletButton({ full }: { full?: boolean }) {
     (w) =>
       w.adapter.name !== AccountWalletName &&
       w.adapter.name !== LocalWalletName &&
+      w.adapter.name !== PRIVY_WALLET_NAME &&
       (w.readyState === WalletReadyState.Installed || w.readyState === WalletReadyState.Loadable),
   );
   const [saved, setSaved] = useState<{ emails: string[]; browserKey: boolean; touch: boolean; here: string }>({ emails: [], browserKey: false, touch: false, here: "" });
@@ -150,7 +164,7 @@ export function WalletButton({ full }: { full?: boolean }) {
             transition={springDrawer}
           >
             <div className={styles.menuHead}>
-              <span className="t-subtitle">{accountEmail ? "CUSP account" : (wallet?.adapter.name ?? "Wallet")}</span>
+              <span className="t-subtitle">{accountEmail || embedded ? "CUSP account" : (wallet?.adapter.name ?? "Wallet")}</span>
               {accountEmail ? <span className={styles.menuEmail}>{accountEmail}</span> : null}
               <span className={styles.menuAddress}>{signer.publicKey}</span>
             </div>
@@ -187,6 +201,7 @@ export function WalletButton({ full }: { full?: boolean }) {
               onClick={() => {
                 signOut();
                 disconnect();
+                if (embedded) void privy?.logout();
                 setMenu(false);
               }}
             >
@@ -209,7 +224,7 @@ export function WalletButton({ full }: { full?: boolean }) {
               className={styles.modal}
               role="dialog"
               aria-modal="true"
-              aria-label="Connect a wallet"
+              aria-label={privyOn ? "Sign in to CUSP" : "Connect a wallet"}
               initial={{ opacity: 0, y: 30, scale: 0.96 }}
               animate={{ opacity: 1, y: 0, scale: 1 }}
               exit={{ opacity: 0, y: 20, scale: 0.98 }}
@@ -218,11 +233,32 @@ export function WalletButton({ full }: { full?: boolean }) {
             >
               <div className={styles.modalHead}>
                 <p className="t-subtitle">[ sign in ]</p>
-                <h2 className="t-title-24">Connect a wallet</h2>
+                <h2 className="t-title-24">{privyOn ? "Sign in to CUSP" : "Connect a wallet"}</h2>
                 <p className={cx("t-body-14", styles.modalSub)}>
-                  Sign in with your Solana wallet. You approve one message to prove the address is yours; it costs nothing and moves no funds.
+                  {privyOn
+                    ? "Use your email, Google or a passkey and your account comes with a Solana wallet for USDC. Or connect a wallet you already have."
+                    : "Sign in with your Solana wallet. You approve one message to prove the address is yours; it costs nothing and moves no funds."}
                 </p>
               </div>
+              {privyOn ? (
+                <>
+                  <ul className={styles.walletList}>
+                    {PRIVY_METHODS.map((m) => (
+                      <li key={m.id}>
+                        <button type="button" className={styles.walletRow} onClick={() => startPrivy(m.id)}>
+                          <span className={styles.methodIcon} aria-hidden="true">
+                            <MethodIcon id={m.id} />
+                          </span>
+                          <span className={styles.walletName}>{m.label}</span>
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                  <p className={styles.divider}>
+                    <span>or use a Solana wallet</span>
+                  </p>
+                </>
+              ) : null}
               {listed.length ? (
                 <ul className={styles.walletList}>
                   {listed.map((w, i) => (
@@ -241,6 +277,13 @@ export function WalletButton({ full }: { full?: boolean }) {
                     </motion.li>
                   ))}
                 </ul>
+              ) : privyOn ? (
+                <p className={cx("t-body-14", styles.noWalletLine)}>
+                  No Solana wallet in this browser.{" "}
+                  <a href={saved.touch && saved.here ? `https://phantom.app/ul/browse/${encodeURIComponent(saved.here)}?ref=${encodeURIComponent(new URL(saved.here).origin)}` : "https://phantom.app/download"} target="_blank" rel="noreferrer">
+                    {saved.touch ? "Open in Phantom ↗" : "Get a wallet ↗"}
+                  </a>
+                </p>
               ) : (
                 <div className={styles.noWallet}>
                   <p className={styles.noWalletTitle}>No Solana wallet in this browser yet</p>
@@ -300,5 +343,32 @@ export function WalletButton({ full }: { full?: boolean }) {
         ) : null}
       </AnimatePresence>
     </div>
+  );
+}
+
+/** Line icons for the Privy sign-in methods, drawn in the text colour. */
+function MethodIcon({ id }: { id: PrivyMethod }) {
+  const common = { width: 20, height: 20, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 1.6, strokeLinecap: "round" as const, strokeLinejoin: "round" as const };
+  if (id === "email")
+    return (
+      <svg {...common}>
+        <rect x="3" y="5" width="18" height="14" rx="2" />
+        <path d="m4 7 8 6 8-6" />
+      </svg>
+    );
+  if (id === "google")
+    return (
+      <svg {...common}>
+        <path d="M20.5 12.2c0-.6-.1-1.2-.2-1.7H12v3.3h4.8a4.2 4.2 0 0 1-1.8 2.7v2.2h2.9c1.7-1.6 2.6-3.9 2.6-6.5Z" />
+        <path d="M12 21c2.4 0 4.4-.8 5.9-2.2L15 16.5c-.8.5-1.8.9-3 .9-2.3 0-4.3-1.6-5-3.7H4v2.3A9 9 0 0 0 12 21Z" />
+        <path d="M7 13.7a5.4 5.4 0 0 1 0-3.4V8H4a9 9 0 0 0 0 8l3-2.3Z" />
+        <path d="M12 6.6c1.3 0 2.5.5 3.4 1.3l2.6-2.6A9 9 0 0 0 4 8l3 2.3c.7-2.1 2.7-3.7 5-3.7Z" />
+      </svg>
+    );
+  return (
+    <svg {...common}>
+      <circle cx="8" cy="12" r="4" />
+      <path d="M12 12h9M18 12v3M21 12v2" />
+    </svg>
   );
 }
