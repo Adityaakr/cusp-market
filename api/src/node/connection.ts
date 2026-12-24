@@ -158,6 +158,10 @@ export class ProviderConnection extends DurableObject<Env> {
   private async runBuiltin(b: BuiltinNode, f: RequestFrame): Promise<void> {
     const m = WORKERS_AI_MODELS[String(f.body.model)];
     if (!m || !this.env.AI) return this.onError({ t: "error", id: f.id, status: 503, code: "model_not_served", message: "not served by the Workers AI house node", retryable: true });
+    const budgetKey = `house-tokens:${new Date().toISOString().slice(0, 10)}`;
+    const budget = Number(this.env.HOUSE_AI_DAILY_TOKENS ?? 300_000);
+    const used = (await this.ctx.storage.get<number>(budgetKey)) ?? 0;
+    if (used >= budget) return this.onError({ t: "error", id: f.id, status: 503, code: "house_budget", message: "the CUSP house node has used today's free allowance; it resets at 00:00 UTC", retryable: true });
     const ac = new AbortController();
     this.builtinAborts.set(f.id, ac);
     const started = Date.now();
@@ -214,6 +218,7 @@ export class ProviderConnection extends DurableObject<Env> {
         nonce: randomNonceHex(),
       };
       this.onDone({ t: "done", id: f.id, receipt: signReceiptV1(b.key, receipt) });
+      await this.ctx.storage.put(budgetKey, ((await this.ctx.storage.get<number>(budgetKey)) ?? 0) + receipt.promptTokens + receipt.completionTokens);
     } catch (e) {
       this.onError({ t: "error", id: f.id, status: 502, code: ac.signal.aborted ? "cancelled" : "upstream_error", message: String((e as Error).message ?? e).slice(0, 300), retryable: asm.chunks === 0 });
     } finally {
@@ -528,9 +533,15 @@ export class ProviderConnection extends DurableObject<Env> {
         countersig = countersign(hexSeed(this.env.GATEWAY_KEY), { requestId: input.requestId, receiptHash: receiptV1Hash(r), billedMicro: cap.billedMicro, payer: input.account, channel: cap.channel, cumulativeMicro: cap.cumulativeMicro });
         status = "ok";
         this.recordStats(r.ttftMs, r.completionTokens, r.latencyMs - r.ttftMs);
+        if (a) this.ctx.waitUntil(this.leg2(a.provider, "credit", input.requestId, providerShare));
       } else {
         await ledger.release(input.hold);
         status = ok ? "empty" : "receipt_fault";
+        if (!ok && a) {
+          const price: OfferPrice = { priceIn: BigInt(input.offer.priceIn), priceOut: BigInt(input.offer.priceOut), priceCached: BigInt(input.offer.priceCached) };
+          const claimed = providerCost({ promptTokens: r.promptTokens, completionTokens: r.completionTokens, cachedTokens: r.cachedTokens }, price);
+          this.ctx.waitUntil(this.leg2(a.provider, "withhold", input.requestId, claimed, checks.filter((c) => !c.ok).map((c) => c.name).join(", ")));
+        }
       }
     } else {
       await ledger.release(input.hold);
@@ -593,6 +604,25 @@ export class ProviderConnection extends DurableObject<Env> {
         .then(() => this.flushStats())
         .catch(() => undefined),
     );
+  }
+
+  /**
+   * Leg 2 (lane M's ProviderLedger): credit the provider's share of a checked response, or withhold a faulty one so it
+   * is never paid. A credit can return the next cumulative voucher, which goes straight to a connected node.
+   */
+  private async leg2(provider: string, op: "credit" | "withhold", requestId: string, amount: bigint, reason = ""): Promise<void> {
+    try {
+      const pl = this.env.PROVIDER_LEDGER.get(this.env.PROVIDER_LEDGER.idFromName(provider));
+      if (op === "withhold") {
+        await pl.withhold(provider, requestId, amount.toString(), reason);
+        return;
+      }
+      if (amount <= 0n) return;
+      const voucher = await pl.credit(provider, requestId, amount.toString());
+      if (voucher) this.link()?.send(voucher);
+    } catch (e) {
+      console.error("leg2", op, provider, requestId, String(e));
+    }
   }
 
   private lastSeenWrite = 0;
