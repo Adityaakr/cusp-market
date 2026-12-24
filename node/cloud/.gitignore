@@ -1,0 +1,8 @@
+# Terraform state holds receipt keys
+.terraform/
+.terraform.lock.hcl
+*.tfstate
+*.tfstate.*
+*.tfvars
+# receipt keys from `cusp-node cloud keys`
+keys/

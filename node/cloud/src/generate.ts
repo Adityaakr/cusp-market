@@ -1,0 +1,86 @@
+/**
+ * Writes the files that repeat what the code knows: ready-made provider templates, and the setup script, catalogue and
+ * sizes the Terraform modules and the Helm chart read. A test fails when they are out of date.
+ *
+ *   npm run --prefix node/cloud generate
+ */
+import { mkdirSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+
+import { CATALOG } from "../../install/src/models";
+import { GPUS, PROVIDERS, type ProviderId } from "./gpus";
+import { CLOUDS } from "./providers";
+import { sizeFor } from "./sizing";
+import { buildSpec } from "./spec";
+import { userData } from "./userdata";
+
+const IMAGE = "registry.example/cusp-gpu-node:latest";
+const WALLET = "YOUR_PROVIDER_WALLET_PUBLIC_KEY";
+
+/** The setup script as a Terraform template. Terraform's own markers in the script are escaped by doubling them. */
+export function setupTemplate(): string {
+  const render = (autoUpdate: boolean) =>
+    userData({ image: "@@IMAGE@@", env: { "@@ENV@@": "" }, secrets: {} }, { autoUpdate, dockerLogOptions: "@@LOG@@" })
+      .split("${").join("$${")
+      .split("%{").join("%%{")
+      .split("@@ENV@@=").join("${env_file}")
+      .split("@@IMAGE@@").join("${image}")
+      .split("@@LOG@@").join("${docker_log_options}");
+  const on = render(true);
+  const off = render(false);
+  let a = 0;
+  while (on[a] === off[a]) a++;
+  a = on.lastIndexOf("\n", a - 1) + 1;
+  const tail = off.slice(a);
+  if (!on.endsWith(tail)) throw new Error("the auto-update block is no longer one insertion");
+  return `${on.slice(0, a)}%{ if auto_update ~}\n${on.slice(a, on.length - tail.length)}%{ endif ~}\n${tail}`;
+}
+
+export function catalogue(): unknown {
+  const models = CATALOG.filter((m) => m.vllm);
+  return {
+    builds: Object.fromEntries(models.map((m) => [m.id, { repo: m.vllm!.repo, revision: m.vllm!.revision, tool_parser: m.vllm!.toolParser ?? "" }])),
+    machines: Object.fromEntries(GPUS.map((g) => [g.id, { aws: g.names.aws ?? "", gcp: g.names.gcp ?? "" }])),
+    sizes: Object.fromEntries(
+      models.map((m) => [
+        m.id,
+        Object.fromEntries(
+          GPUS.map((g) => [g.id, sizeFor(m.id, g)] as const)
+            .filter(([, s]) => s.fits)
+            .map(([id, s]) => [id, { max_model_len: s.maxModelLen, capacity: s.capacity }]),
+        ),
+      ]),
+    ),
+  };
+}
+
+const GPU_FOR: Record<ProviderId, string> = { runpod: "rtx4090", vast: "rtx4090", lambda: "a10", modal: "l4", aws: "l4", gcp: "l4", akash: "rtx4090", ionet: "rtx4090" };
+
+/** Path under node/cloud, and contents. */
+export function generated(): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const id of PROVIDERS) {
+    if (id === "aws" || id === "gcp") continue; // the Terraform modules cover these two
+    const gpu = GPUS.find((g) => g.id === GPU_FOR[id])!;
+    const spec = buildSpec({ name: "cusp-node", image: IMAGE, provider: WALLET, receiptKey: "[receipt-key]", sizing: sizeFor("qwen/qwen3-8b", gpu) });
+    const plan = CLOUDS[id].plan({ ...spec, ...(id === "ionet" ? { hours: 24 } : {}) });
+    out[`templates/${plan.file!}`] = plan.body + (plan.body.endsWith("\n") ? "" : "\n");
+  }
+  const cat = JSON.stringify(catalogue(), null, 2) + "\n";
+  for (const cloud of ["aws", "gcp"]) {
+    out[`terraform/${cloud}/setup.sh.tftpl`] = setupTemplate();
+    out[`terraform/${cloud}/catalogue.json`] = cat;
+  }
+  out["helm/cusp-gpu-node/catalogue.json"] = cat;
+  return out;
+}
+
+if (process.argv[1]?.endsWith("generate.ts")) {
+  const root = join(dirname(fileURLToPath(import.meta.url)), "..");
+  for (const [path, text] of Object.entries(generated())) {
+    mkdirSync(dirname(join(root, path)), { recursive: true });
+    writeFileSync(join(root, path), text);
+    console.log(path);
+  }
+}

@@ -9,6 +9,9 @@
     "typecheck": "../node_modules/.bin/tsc -p tsconfig.json",
     "test": "node --import ../../scripts/test/ts-resolve.mjs --test test/*.test.ts",
     "test:image": "../node_modules/.bin/tsx test/image/run.ts",
-    "lint": "shellcheck docker/*.sh"
+    "lint": "shellcheck docker/*.sh test/*.sh",
+    "generate": "node --import ../../scripts/test/ts-resolve.mjs src/generate.ts",
+    "test:setup": "../node_modules/.bin/tsx test/image/setup.ts",
+    "test:terraform": "sh test/terraform.sh"
   }
 }

@@ -1,0 +1,10 @@
+{
+  "image": "registry.example/cusp-gpu-node:latest",
+  "label": "cusp-node",
+  "disk": 51,
+  "runtype": "args",
+  "args": [],
+  "env": "-e CUSP_PROVIDER=YOUR_PROVIDER_WALLET_PUBLIC_KEY -e VLLM_MODEL=Qwen/Qwen3-8B -e VLLM_REVISION=b968826d9c46dd6066d109eabc6255188de91218 -e VLLM_MAX_MODEL_LEN=32768 -e VLLM_GPU_MEMORY_UTILIZATION=0.90 -e VLLM_TENSOR_PARALLEL=1 -e VLLM_TOOL_PARSER=hermes -e CUSP_CAPACITY=8 -e CUSP_RECEIPT_KEY=<secret>",
+  "target_state": "running",
+  "cancel_unavail": true
+}

@@ -9,6 +9,7 @@
 #   CUSP_PROVIDER       required: your provider wallet's public key. Never put the wallet's private key here.
 #   CUSP_RECEIPT_KEY    the node's receipt key, a 64-number JSON array (secret). Without it a key is created in the data
 #                       directory, and is lost with the disk.
+#   CUSP_RECEIPT_KEY_FILE   the same, read from a file (a mounted Kubernetes secret)
 #   VLLM_MODEL          required: Hugging Face repo to serve, one of the catalogue's pinned builds
 #   VLLM_REVISION       required: the pinned commit
 #   VLLM_MAX_MODEL_LEN  32768    VLLM_GPU_MEMORY_UTILIZATION  0.90    VLLM_TENSOR_PARALLEL  1    VLLM_TOOL_PARSER  none
@@ -47,6 +48,10 @@ die() { log "$*"; exit 64; }
 umask 077
 mkdir -p "$CUSP_NODE_HOME" "$HF_HOME" "$VLLM_CACHE_ROOT" || die "cannot write to $DATA"
 
+if [ -n "${CUSP_RECEIPT_KEY_FILE:-}" ]; then
+  [ -r "$CUSP_RECEIPT_KEY_FILE" ] || die "cannot read CUSP_RECEIPT_KEY_FILE $CUSP_RECEIPT_KEY_FILE"
+  CUSP_RECEIPT_KEY="$(cat "$CUSP_RECEIPT_KEY_FILE")"
+fi
 if [ -n "${CUSP_RECEIPT_KEY:-}" ]; then
   printf '%s' "$CUSP_RECEIPT_KEY" >"$CUSP_NODE_HOME/receipt-key.json"
 fi
@@ -74,6 +79,20 @@ if [ -n "${VLLM_TOOL_PARSER:-}" ]; then VLLM_ARGS+=(--enable-auto-tool-choice --
 if [ -n "${VLLM_EXTRA_ARGS:-}" ]; then
   read -r -a extra <<<"$VLLM_EXTRA_ARGS"
   VLLM_ARGS+=("${extra[@]}")
+fi
+
+# The image's CUDA can be newer than the host's driver. NVIDIA's compatibility libraries bridge that on datacenter
+# GPUs (not on GeForce cards), and vLLM's image ships them behind this switch.
+if command -v nvidia-smi >/dev/null 2>&1; then
+  nvidia-smi --query-gpu=name,memory.total,driver_version --format=csv,noheader 2>/dev/null | while read -r line; do log "GPU: $line"; done
+  host_cuda="$(nvidia-smi 2>/dev/null | sed -n 's/.*CUDA Version: *\([0-9][0-9]*\.[0-9][0-9]*\).*/\1/p' | head -1)"
+  image_cuda="$(printf '%s' "${CUDA_VERSION:-}" | cut -d. -f1,2)"
+  if [ -n "$host_cuda" ] && [ -n "$image_cuda" ] && [ "$host_cuda" != "$image_cuda" ] && [ "$(printf '%s\n%s\n' "$host_cuda" "$image_cuda" | sort -V | head -1)" = "$host_cuda" ]; then
+    log "the driver supports CUDA $host_cuda and this image uses $image_cuda: turning on CUDA compatibility"
+    export VLLM_ENABLE_CUDA_COMPATIBILITY=1
+  fi
+else
+  log "nvidia-smi is not available in this container: was it started with a GPU?"
 fi
 
 vllm_pid=""

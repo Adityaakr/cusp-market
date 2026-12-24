@@ -10,7 +10,7 @@ import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { parseArgs, type Args } from "../../src/args";
-import { generateKey, writeKeyFile } from "../../src/keys";
+import { generateKey, loadOrCreateKey, writeKeyFile } from "../../src/keys";
 import { CATALOG, findModel } from "../../install/src/models";
 import { cuspHome, gatewayFromEnv, readIdentity } from "../../install/src/nodecli";
 import { terminalUi, type Ui } from "../../install/src/ui";
@@ -26,6 +26,7 @@ export const CLOUD_HELP = `cusp-node cloud: run a CUSP provider node on a rented
   cloud up --provider P --gpu G [options]   rent a GPU and start a node on it (asks before it spends)
   cloud list                                your cloud nodes and their state at the provider
   cloud down <name>                         stop one and stop paying for it
+  cloud keys --count N --out DIR            make receipt keys for the Terraform modules or the Helm chart
 
   --provider P     ${PROVIDERS.join(" | ")}
   --gpu G          ${GPUS.map((g) => g.id).join(" | ")}
@@ -168,9 +169,9 @@ async function up(d: Deps, args: Args): Promise<number> {
   const model = pickModel(gpu, gpus, args.get("model"));
   const sizing = sizeFor(model, gpu, gpus, context ?? DEFAULT_CONTEXT);
   if (gpus > 1 && sizeFor(model, gpu, 1, context ?? DEFAULT_CONTEXT).fits) ui.warn(`${model} fits on one ${gpu.label}. ${gpus} separate nodes (--count ${gpus}) usually serve more requests than one split node.`);
-  const wallet = args.get("wallet") ?? d.localWallet() ?? (dry ? "11111111111111111111111111111111" : undefined);
+  const wallet = args.get("wallet") ?? d.localWallet() ?? (dry ? "YOUR_PROVIDER_WALLET_PUBLIC_KEY" : undefined);
   if (!wallet) throw new Error("--wallet: your provider wallet's public key (or run `cusp-node init` here first)");
-  if (!/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(wallet)) throw new Error("--wallet must be a public key, not a key file");
+  if (!dry && !/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(wallet)) throw new Error("--wallet must be a public key, not a key file");
   const image = args.get("image") ?? ctx.env.CUSP_GPU_IMAGE ?? (dry ? "registry.example/cusp-gpu-node:latest" : undefined);
   if (!image) throw new Error("--image: no public GPU image is published yet. Build node/cloud/docker, push it to a registry the provider can pull from, and pass its name");
 
@@ -326,6 +327,22 @@ function gpus(d: Deps, args: Args): number {
   return 0;
 }
 
+/** One key file per node, `<prefix>-0.json` and up: the names a Kubernetes StatefulSet gives its pods. */
+function keys(d: Deps, args: Args): number {
+  const out = args.get("out");
+  const count = args.num("count") ?? 1;
+  const prefix = args.get("prefix") ?? "cusp-gpu-node";
+  if (!out || out === "true") throw new Error("usage: cusp-node cloud keys --count N --out DIR [--prefix NAME]");
+  if (!Number.isInteger(count) || count < 1 || count > 200) throw new Error("--count must be between 1 and 200");
+  if (!/^[a-z][a-z0-9-]{0,50}$/.test(prefix)) throw new Error("--prefix: lower-case letters, digits and dashes");
+  for (let i = 0; i < count; i++) {
+    const { key, created } = loadOrCreateKey(join(out, `${prefix}-${i}.json`));
+    d.ui.say(`${prefix}-${i}  ${key.publicKey}${created ? "" : "  (kept)"}`);
+  }
+  d.ui.say(`\nThe files in ${out} are secret: keep them out of git. Register these public keys as receipt keys of your provider.`);
+  return 0;
+}
+
 export async function cloud(argv: string[], deps?: Deps): Promise<number> {
   const args = parseArgs(argv, ["yes", "dry-run", "json", "all", "community", "help"]);
   const cmd = args._[0];
@@ -343,6 +360,8 @@ export async function cloud(argv: string[], deps?: Deps): Promise<number> {
         return await list(d, args);
       case "down":
         return await down(d, args._[1]);
+      case "keys":
+        return keys(d, args);
       case "gpus":
         return gpus(d, args);
       default:
