@@ -235,12 +235,16 @@ pub struct SetProviderStatus<'info> {
 
 /// An attestor admits (`Probation`, `Active`), demotes or suspends a provider, publishing the reason off chain and
 /// its hash here. `Exiting` follows only from the provider's own stake: an exiting provider can only be suspended.
+/// A suspended provider that unstaked below the minimum keeps the status `Suspended`, so every status but `Suspended`
+/// also needs the minimum stake: otherwise lifting the suspension would list a provider with nothing at stake.
 pub fn handle_set_provider_status(ctx: Context<SetProviderStatus>, status: ProviderStatus, reason_hash: [u8; 32]) -> Result<()> {
     let who = ctx.accounts.signer.key();
     require!(ctx.accounts.config.is_attestor(&who), CuspError::NotAttestor);
     require!(status != ProviderStatus::Exiting, CuspError::InvalidStatus);
+    let min = ctx.accounts.config.min_stake;
     let p = &mut ctx.accounts.provider;
     require!(p.status != ProviderStatus::Exiting || status == ProviderStatus::Suspended, CuspError::InvalidStatus);
+    require!(status == ProviderStatus::Suspended || p.stake >= min, CuspError::StakeTooSmall);
     p.status = status;
     p.status_reason = reason_hash;
     p.status_at = Clock::get()?.unix_timestamp;

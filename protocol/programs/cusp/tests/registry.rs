@@ -271,3 +271,33 @@ fn the_claim_verifier_corrects_a_squatted_model_entry() {
     let m: ModelEntry = env.load(&model_pda(&root));
     assert_eq!((m.slug.as_str(), m.hf_repo.as_str(), m.registered_by), ("qwen/qwen3-8b", "Qwen/Qwen3-8B", squatter.pubkey()));
 }
+
+#[test]
+fn a_suspended_provider_cannot_be_readmitted_without_its_stake() {
+    let mut env = Env::new();
+    let p = env.provider_with_stake(10);
+    let a = p.authority();
+    let att = env.attestor.insecure_clone();
+
+    // Suspended, then everything unstaked: the status stays Suspended, with nothing left at stake.
+    let ix = env.ix_set_provider_status(&att.pubkey(), &a, ProviderStatus::Suspended);
+    env.exec(&att, ix).unwrap();
+    let ix = env.ix_request_unstake(&a, 10 * USDC);
+    env.exec(&p.kp, ix).unwrap();
+    assert_eq!((env.provider(&a).stake, env.provider(&a).status), (0, ProviderStatus::Suspended));
+
+    for s in [ProviderStatus::Active, ProviderStatus::Probation, ProviderStatus::Registered] {
+        let ix = env.ix_set_provider_status(&att.pubkey(), &a, s);
+        expect_err(env.exec(&att, ix), "StakeTooSmall");
+    }
+
+    // With the stake back it can be admitted again.
+    env.advance(UNBONDING);
+    let ix = env.ix_withdraw_stake(&a);
+    env.exec(&p.kp, ix).unwrap();
+    let ix = env.ix_add_stake(&a, 10 * USDC);
+    env.exec(&p.kp, ix).unwrap();
+    let ix = env.ix_set_provider_status(&att.pubkey(), &a, ProviderStatus::Active);
+    env.exec(&att, ix).unwrap();
+    assert_eq!(env.provider(&a).status, ProviderStatus::Active);
+}
