@@ -1,87 +1,158 @@
 [
   {
+    "kind": "admission",
+    "id": "adm-nb-qwen3-8b",
+    "at": 1796997600000,
     "provider": "4S4G8c6SLPnWDYAG1ivbVsfSLHeVAcochwBdAfipjZPK",
+    "signer": "6Mv96nvrppUJ9yFjUUrAeBc11qTmgtnUFsyW8J5L8tJn",
     "model": "qwen/qwen3-8b",
-    "ran_at": 1796997600000,
+    "manifestRoot": "1b5a3500ad508a15737ea1b60c5bf157ed4fbbcd140a328713cb07c43dbac95e",
     "passed": true,
     "checks": [
       {
-        "name": "Health",
+        "name": "health",
         "ok": true,
-        "detail": "Connected, answered ping within 80 ms."
+        "detail": "Connected and answered a ping in 80 ms."
       },
       {
-        "name": "Models match offers",
+        "name": "offer",
         "ok": true,
-        "detail": "Serves qwen/qwen3-8b with manifest 1b5a35…c95e, as offered."
+        "detail": "Serves qwen/qwen3-8b with manifest 1b5a35…c95e, as offered on chain."
       },
       {
-        "name": "Streaming usage",
+        "name": "receipt-stream",
         "ok": true,
-        "detail": "Final chunk carried usage from the engine."
+        "detail": "Streamed answer carried a valid receipt and engine usage."
       },
       {
-        "name": "Tool calls",
+        "name": "receipt-json",
         "ok": true,
-        "detail": "6 of 6 tool-call probes returned valid JSON arguments."
+        "detail": "Non-streamed answer carried a valid receipt."
       },
       {
-        "name": "Canary band",
+        "name": "canary-band",
         "ok": true,
         "detail": "40 temperature-0 canaries inside Qwen3 8B's reference band."
       },
       {
-        "name": "Token parity",
+        "name": "token-parity",
         "ok": true,
         "detail": "Usage matched the pinned tokenizer on 40 of 40 replies."
       },
       {
-        "name": "Throughput",
-        "ok": true,
-        "detail": "88 tok/s p50 at 8 concurrent requests."
-      }
-    ]
-  },
-  {
-    "provider": "4S4G8c6SLPnWDYAG1ivbVsfSLHeVAcochwBdAfipjZPK",
-    "model": "qwen/qwen3-4b",
-    "ran_at": 1797001200000,
-    "passed": true,
-    "checks": [
-      {
-        "name": "Health",
-        "ok": true,
-        "detail": "Connected, answered ping within 80 ms."
-      },
-      {
-        "name": "Models match offers",
-        "ok": true,
-        "detail": "Serves qwen/qwen3-4b with manifest 7b8560…2955, as offered."
-      },
-      {
-        "name": "Streaming usage",
-        "ok": true,
-        "detail": "Final chunk carried usage from the engine."
-      },
-      {
-        "name": "Tool calls",
+        "name": "tool-calls",
         "ok": true,
         "detail": "6 of 6 tool-call probes returned valid JSON arguments."
       },
       {
-        "name": "Canary band",
+        "name": "throughput",
+        "ok": true,
+        "detail": "88 tok/s p50 at the declared capacity of 8."
+      }
+    ]
+  },
+  {
+    "kind": "admission",
+    "id": "adm-nb-qwen3-4b",
+    "at": 1797001200000,
+    "provider": "4S4G8c6SLPnWDYAG1ivbVsfSLHeVAcochwBdAfipjZPK",
+    "signer": "6Mv96nvrppUJ9yFjUUrAeBc11qTmgtnUFsyW8J5L8tJn",
+    "model": "qwen/qwen3-4b",
+    "manifestRoot": "7b8560a1e603745e261ff8570530afe903940bc3eef96c51961f179e385e2955",
+    "passed": true,
+    "checks": [
+      {
+        "name": "health",
+        "ok": true,
+        "detail": "Connected and answered a ping in 80 ms."
+      },
+      {
+        "name": "offer",
+        "ok": true,
+        "detail": "Serves qwen/qwen3-4b with manifest 7b8560…2955, as offered on chain."
+      },
+      {
+        "name": "receipt-stream",
+        "ok": true,
+        "detail": "Streamed answer carried a valid receipt and engine usage."
+      },
+      {
+        "name": "receipt-json",
+        "ok": true,
+        "detail": "Non-streamed answer carried a valid receipt."
+      },
+      {
+        "name": "canary-band",
         "ok": true,
         "detail": "40 temperature-0 canaries inside Qwen3 4B's reference band."
       },
       {
-        "name": "Token parity",
+        "name": "token-parity",
         "ok": true,
         "detail": "Usage matched the pinned tokenizer on 40 of 40 replies."
       },
       {
-        "name": "Throughput",
+        "name": "tool-calls",
         "ok": true,
-        "detail": "131 tok/s p50 at 8 concurrent requests."
+        "detail": "6 of 6 tool-call probes returned valid JSON arguments."
+      },
+      {
+        "name": "throughput",
+        "ok": true,
+        "detail": "131 tok/s p50 at the declared capacity of 8."
+      }
+    ]
+  },
+  {
+    "kind": "admission",
+    "id": "adm-nb-gpt-oss-20b",
+    "at": 1798016400000,
+    "provider": "4S4G8c6SLPnWDYAG1ivbVsfSLHeVAcochwBdAfipjZPK",
+    "signer": "6Mv96nvrppUJ9yFjUUrAeBc11qTmgtnUFsyW8J5L8tJn",
+    "model": "openai/gpt-oss-20b",
+    "manifestRoot": "8d89d09b590b50dab0b18195a95d65774de2cbf0704f0a0729e2fd36cfe1ff9f",
+    "passed": false,
+    "checks": [
+      {
+        "name": "health",
+        "ok": true,
+        "detail": "Connected and answered a ping in 85 ms."
+      },
+      {
+        "name": "offer",
+        "ok": true,
+        "detail": "Serves openai/gpt-oss-20b with the pinned MXFP4 manifest, as offered on chain."
+      },
+      {
+        "name": "receipt-stream",
+        "ok": true,
+        "detail": "Streamed answer carried a valid receipt and engine usage."
+      },
+      {
+        "name": "receipt-json",
+        "ok": true,
+        "detail": "Non-streamed answer carried a valid receipt."
+      },
+      {
+        "name": "canary-band",
+        "ok": true,
+        "detail": "40 temperature-0 canaries inside gpt-oss 20B's reference band."
+      },
+      {
+        "name": "token-parity",
+        "ok": true,
+        "detail": "Usage matched the pinned tokenizer on 40 of 40 replies."
+      },
+      {
+        "name": "tool-calls",
+        "ok": true,
+        "detail": "Tools are not offered for this endpoint; skipped."
+      },
+      {
+        "name": "throughput",
+        "ok": false,
+        "detail": "19 tok/s p50 at the declared capacity of 8, under the 25 tok/s floor; 3 of 40 requests timed out.",
+        "fix": "Lower --capacity to what the GPU sustains (cusp-node init --capacity 4 --force), or move this model to a larger GPU, then restart the node. Admission runs again on reconnect."
       }
     ]
   }

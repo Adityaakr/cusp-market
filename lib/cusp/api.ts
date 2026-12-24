@@ -13,7 +13,7 @@ import type {
   ApiAccount,
   ApiAdmission,
   ApiChallenge,
-  ApiEarnings,
+  ApiProviderActivity,
   ApiEndpoints,
   ApiGeneration,
   ApiKeyRow,
@@ -170,12 +170,24 @@ export class CuspApi {
     return this.read<ApiNetworkLedger>("/v1/network/ledger", () => fx.networkLedger);
   }
 
-  admission(provider: string): Promise<Sourced<ApiAdmission[]>> {
-    return this.read<ApiAdmission[]>(`/v1/node/admission?provider=${encodeURIComponent(provider)}`, () => fx.admission.filter((a) => a.provider === provider || provider === fx.SAMPLE_PROVIDER));
+  /**
+   * The verifier's latest admission and canary reports for a provider (docs/spec.md section 10). Accepts the same
+   * answers as the node (`{ reports }`, `{ admission }`, an array or one report); a 404 that is not a missing route
+   * means nothing has run yet.
+   */
+  async admission(provider: string): Promise<Sourced<ApiAdmission[]>> {
+    try {
+      const r = await this.read<unknown>(`/v1/node/admission?provider=${encodeURIComponent(provider)}`, () => fx.admission.filter((a) => a.provider === provider || provider === fx.SAMPLE_PROVIDER));
+      return { data: parseAdmission(r.data), source: r.source };
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 404) return { data: [], source: "live" };
+      throw e;
+    }
   }
 
-  earnings(provider: string): Promise<Sourced<ApiEarnings>> {
-    return this.read<ApiEarnings>(`/v1/node/earnings?provider=${encodeURIComponent(provider)}`, () => ({ ...fx.earnings, provider }));
+  /** Not served yet: the provider dashboard's nodes, last 24 hours, recent errors and earnings. */
+  activity(provider: string): Promise<Sourced<ApiProviderActivity>> {
+    return this.read<ApiProviderActivity>(`/v1/providers/${encodeURIComponent(provider)}/activity`, () => ({ ...fx.activity, provider }));
   }
 
   devVaults(): Promise<Sourced<DevVault[]>> {
@@ -254,6 +266,20 @@ export class CuspApi {
     }
     return { assembler: a, headers, ttftMs: ttft, latencyMs: performance.now() - t0 };
   }
+}
+
+/** Latest report per model and manifest, from any of the answer shapes the node accepts (node/src/admission.ts). */
+export function parseAdmission(j: unknown): ApiAdmission[] {
+  if (!j) return [];
+  const o = j as { reports?: unknown; admission?: unknown };
+  const raw = Array.isArray(j) ? j : o.reports !== undefined ? o.reports : o.admission !== undefined ? o.admission : j;
+  const list = (Array.isArray(raw) ? raw : [raw]).filter((x): x is ApiAdmission => !!x && typeof x === "object" && typeof (x as ApiAdmission).model === "string" && typeof (x as ApiAdmission).passed === "boolean" && Array.isArray((x as ApiAdmission).checks));
+  const latest = new Map<string, ApiAdmission>();
+  for (const r of list) {
+    const k = `${r.model}@${r.manifestRoot}`;
+    if (!latest.has(k) || latest.get(k)!.at < r.at) latest.set(k, r);
+  }
+  return [...latest.values()].sort((a, b) => a.model.localeCompare(b.model));
 }
 
 async function toError(res: Response): Promise<ApiError> {

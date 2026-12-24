@@ -6,7 +6,7 @@
 import type {
   ApiAccount,
   ApiAdmission,
-  ApiEarnings,
+  ApiProviderActivity,
   ApiEndpoint,
   ApiGeneration,
   ApiKeyRow,
@@ -22,7 +22,7 @@ import type {
 import accountJson from "./account.json" with { type: "json" };
 import admissionJson from "./admission.json" with { type: "json" };
 import devVaultsJson from "./dev-vaults.json" with { type: "json" };
-import earningsJson from "./earnings.json" with { type: "json" };
+import activityJson from "./activity.json" with { type: "json" };
 import endpointsJson from "./endpoints.json" with { type: "json" };
 import generationsJson from "./generations.json" with { type: "json" };
 import keysJson from "./keys.json" with { type: "json" };
@@ -57,7 +57,7 @@ export const networkStats = networkStatsJson as unknown as ApiNetworkStats;
 export const status = statusJson as unknown as ApiStatus;
 export const networkLedger = networkLedgerJson as unknown as ApiNetworkLedger;
 export const admission = admissionJson as unknown as ApiAdmission[];
-export const earnings = earningsJson as unknown as ApiEarnings;
+export const activity = activityJson as unknown as ApiProviderActivity;
 export const devVaults = devVaultsJson as unknown as DevVault[];
 export const playground = playgroundJson as unknown as RecordedExchange[];
 export const meta = metaJson as { generated_for: string; sample_provider: string; gateway_key: string; fee_bps: number; dev_share_bps: number; note: string };

@@ -1,0 +1,276 @@
+{
+  "provider": "4S4G8c6SLPnWDYAG1ivbVsfSLHeVAcochwBdAfipjZPK",
+  "nodes": [
+    {
+      "node": "6Mv96nvrppUJ9yFjUUrAeBc11qTmgtnUFsyW8J5L8tJn",
+      "version": "0.4.1",
+      "connected": true,
+      "last_seen": 1798027191000,
+      "engine": "sglang 0.4.6",
+      "gpu_class": "rtx-4090-24gb",
+      "models": [
+        "qwen/qwen3-8b",
+        "qwen/qwen3-4b",
+        "openai/gpt-oss-20b"
+      ],
+      "in_flight": 3,
+      "capacity": 8,
+      "phase": "serving"
+    }
+  ],
+  "hours": [
+    {
+      "hour": 1797944400000,
+      "requests": 31,
+      "ok": 31,
+      "errors": 0,
+      "earned_micro": "3658"
+    },
+    {
+      "hour": 1797948000000,
+      "requests": 22,
+      "ok": 22,
+      "errors": 0,
+      "earned_micro": "2596"
+    },
+    {
+      "hour": 1797951600000,
+      "requests": 18,
+      "ok": 18,
+      "errors": 0,
+      "earned_micro": "2124"
+    },
+    {
+      "hour": 1797955200000,
+      "requests": 12,
+      "ok": 12,
+      "errors": 0,
+      "earned_micro": "1416"
+    },
+    {
+      "hour": 1797958800000,
+      "requests": 9,
+      "ok": 9,
+      "errors": 0,
+      "earned_micro": "1062"
+    },
+    {
+      "hour": 1797962400000,
+      "requests": 11,
+      "ok": 11,
+      "errors": 0,
+      "earned_micro": "1298"
+    },
+    {
+      "hour": 1797966000000,
+      "requests": 20,
+      "ok": 20,
+      "errors": 0,
+      "earned_micro": "2360"
+    },
+    {
+      "hour": 1797969600000,
+      "requests": 38,
+      "ok": 37,
+      "errors": 1,
+      "earned_micro": "4366"
+    },
+    {
+      "hour": 1797973200000,
+      "requests": 55,
+      "ok": 55,
+      "errors": 0,
+      "earned_micro": "6490"
+    },
+    {
+      "hour": 1797976800000,
+      "requests": 61,
+      "ok": 61,
+      "errors": 0,
+      "earned_micro": "7198"
+    },
+    {
+      "hour": 1797980400000,
+      "requests": 66,
+      "ok": 66,
+      "errors": 0,
+      "earned_micro": "7788"
+    },
+    {
+      "hour": 1797984000000,
+      "requests": 70,
+      "ok": 70,
+      "errors": 0,
+      "earned_micro": "8260"
+    },
+    {
+      "hour": 1797987600000,
+      "requests": 64,
+      "ok": 64,
+      "errors": 0,
+      "earned_micro": "7552"
+    },
+    {
+      "hour": 1797991200000,
+      "requests": 58,
+      "ok": 58,
+      "errors": 0,
+      "earned_micro": "6844"
+    },
+    {
+      "hour": 1797994800000,
+      "requests": 52,
+      "ok": 52,
+      "errors": 0,
+      "earned_micro": "6136"
+    },
+    {
+      "hour": 1797998400000,
+      "requests": 57,
+      "ok": 57,
+      "errors": 0,
+      "earned_micro": "6726"
+    },
+    {
+      "hour": 1798002000000,
+      "requests": 49,
+      "ok": 49,
+      "errors": 0,
+      "earned_micro": "5782"
+    },
+    {
+      "hour": 1798005600000,
+      "requests": 41,
+      "ok": 41,
+      "errors": 0,
+      "earned_micro": "4838"
+    },
+    {
+      "hour": 1798009200000,
+      "requests": 47,
+      "ok": 47,
+      "errors": 0,
+      "earned_micro": "5546"
+    },
+    {
+      "hour": 1798012800000,
+      "requests": 53,
+      "ok": 53,
+      "errors": 0,
+      "earned_micro": "6254"
+    },
+    {
+      "hour": 1798016400000,
+      "requests": 44,
+      "ok": 41,
+      "errors": 3,
+      "earned_micro": "4838"
+    },
+    {
+      "hour": 1798020000000,
+      "requests": 39,
+      "ok": 39,
+      "errors": 0,
+      "earned_micro": "4602"
+    },
+    {
+      "hour": 1798023600000,
+      "requests": 36,
+      "ok": 36,
+      "errors": 0,
+      "earned_micro": "4248"
+    },
+    {
+      "hour": 1798027200000,
+      "requests": 34,
+      "ok": 34,
+      "errors": 0,
+      "earned_micro": "4012"
+    }
+  ],
+  "errors": [
+    {
+      "at": 1798015200000,
+      "node": "6Mv96nvrppUJ9yFjUUrAeBc11qTmgtnUFsyW8J5L8tJn",
+      "model": "openai/gpt-oss-20b",
+      "code": "timeout",
+      "message": "No first token within 30 s; the request went to the next provider and was not billed.",
+      "request_id": "01JFWZ8Q3V2B7M4N6P8R0T2X4Z"
+    },
+    {
+      "at": 1798014960000,
+      "node": "6Mv96nvrppUJ9yFjUUrAeBc11qTmgtnUFsyW8J5L8tJn",
+      "model": "openai/gpt-oss-20b",
+      "code": "timeout",
+      "message": "No first token within 30 s; the request went to the next provider and was not billed.",
+      "request_id": "01JFWZ5D9G1H3K5M7P9R1T3V5X"
+    },
+    {
+      "at": 1798014540000,
+      "node": "6Mv96nvrppUJ9yFjUUrAeBc11qTmgtnUFsyW8J5L8tJn",
+      "model": "openai/gpt-oss-20b",
+      "code": "timeout",
+      "message": "No first token within 30 s; the request went to the next provider and was not billed.",
+      "request_id": null
+    },
+    {
+      "at": 1797969600000,
+      "node": "6Mv96nvrppUJ9yFjUUrAeBc11qTmgtnUFsyW8J5L8tJn",
+      "model": "qwen/qwen3-8b",
+      "code": "receipt_fault",
+      "message": "Receipt response hash did not match the streamed answer; the request was not billed and its share was withheld.",
+      "request_id": "01JFVY2C4E6G8J0L2N4Q6S8U0W"
+    }
+  ],
+  "earnings": {
+    "today_micro": "118400",
+    "week_micro": "796210",
+    "unsettled_micro": "41380",
+    "withheld_micro": "236",
+    "days": [
+      {
+        "day": "2026-12-17",
+        "requests": 910,
+        "earned_micro": "96120"
+      },
+      {
+        "day": "2026-12-18",
+        "requests": 1040,
+        "earned_micro": "110400"
+      },
+      {
+        "day": "2026-12-19",
+        "requests": 980,
+        "earned_micro": "104800"
+      },
+      {
+        "day": "2026-12-20",
+        "requests": 1210,
+        "earned_micro": "128300"
+      },
+      {
+        "day": "2026-12-21",
+        "requests": 1130,
+        "earned_micro": "120090"
+      },
+      {
+        "day": "2026-12-22",
+        "requests": 1180,
+        "earned_micro": "118100"
+      },
+      {
+        "day": "2026-12-23",
+        "requests": 760,
+        "earned_micro": "118400"
+      }
+    ],
+    "vouchers": [
+      {
+        "channel": "9sarupU1PtzavfaoGokAbthCHyDgVLhpMpG1fMPQe2kb",
+        "cumulativeMicro": "796210",
+        "settledMicro": "754830",
+        "issued_at": 1798027110000
+      }
+    ]
+  }
+}

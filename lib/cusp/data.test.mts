@@ -196,3 +196,29 @@ test("every receipt field has an inline explanation, in the receipt's own key se
   assert.deepEqual(Object.keys(RECEIPT_FIELDS).sort(), keys);
   for (const row of receiptRows(g.receipt!.receipt)) assert.ok(row.help.length > 10 && row.value.length > 0, row.key);
 });
+
+test("hardware check mirrors the installer's memory rules", async () => {
+  const { qualify, modelMemoryGb, guessMachine } = await import("./hardware.ts");
+  assert.equal(modelMemoryGb({ kind: "apple", memGb: 16 }), 10);
+  assert.equal(modelMemoryGb({ kind: "cpu", memGb: 16 }), 9);
+  const mac8 = qualify({ kind: "apple", memGb: 8 });
+  assert.equal(mac8.qualifies, false);
+  assert.match(mac8.why, /at least 12 GB/);
+  const mac16 = qualify({ kind: "apple", memGb: 16 });
+  assert.deepEqual(mac16.fits.map((f) => f.id), ["qwen/qwen3-8b"]);
+  const g24 = qualify({ kind: "nvidia", memGb: 24 });
+  assert.deepEqual(g24.fits.map((f) => `${f.id}:${f.engine}`), ["qwen/qwen3-8b:vllm", "qwen/qwen3-4b:vllm", "openai/gpt-oss-20b:vllm"]);
+  assert.equal(qualify({ kind: "nvidia", memGb: 80 }).fits.length, 4);
+  assert.equal(guessMachine({ renderer: "ANGLE (Apple, ANGLE Metal Renderer: Apple M3 Pro, Unspecified Version)" }), "apple-16");
+  assert.equal(guessMachine({ renderer: "ANGLE (NVIDIA, NVIDIA GeForce RTX 4090 Direct3D11)" }), "nvidia-24");
+});
+
+test("admission answers parse like the node parses them, latest per model", async () => {
+  const { parseAdmission } = await import("./api.ts");
+  const base = { provider: "p", signer: null, manifestRoot: "m", checks: [] };
+  const r = parseAdmission({ reports: [{ ...base, model: "a", at: 1, passed: false }, { ...base, model: "a", at: 2, passed: true }, { ...base, model: "b", at: 1, passed: true }, { nope: 1 }] });
+  assert.deepEqual(r.map((x) => `${x.model}:${x.passed}`), ["a:true", "b:true"]);
+  assert.equal(parseAdmission(null).length, 0);
+  assert.equal(parseAdmission({ ...base, model: "c", at: 1, passed: true }).length, 1);
+  assert.ok(fx.admission.some((a) => !a.passed && a.checks.some((c) => !c.ok && c.fix)), "the sample has a failed check with a fix");
+});

@@ -28,7 +28,7 @@ import type {
   AnchorProof,
   ApiAccount,
   ApiAdmission,
-  ApiEarnings,
+  ApiProviderActivity,
   ApiEndpoint,
   ApiGeneration,
   ApiKeyRow,
@@ -659,48 +659,69 @@ const networkLedger: ApiNetworkLedger = {
 
 export const SAMPLE_PROVIDER = authority("northbeam");
 
+const NB_NODE = signerOf("northbeam");
+const manifestOf = (model: string) => CATALOG.find((m) => m.id === model)!.manifests[0]!.root;
+const passing = (model: string, name: string, tps: number) => [
+  { name: "health", ok: true, detail: "Connected and answered a ping in 80 ms." },
+  { name: "offer", ok: true, detail: `Serves ${model} with manifest ${manifestOf(model).slice(0, 6)}…${manifestOf(model).slice(-4)}, as offered on chain.` },
+  { name: "receipt-stream", ok: true, detail: "Streamed answer carried a valid receipt and engine usage." },
+  { name: "receipt-json", ok: true, detail: "Non-streamed answer carried a valid receipt." },
+  { name: "canary-band", ok: true, detail: `40 temperature-0 canaries inside ${name}'s reference band.` },
+  { name: "token-parity", ok: true, detail: "Usage matched the pinned tokenizer on 40 of 40 replies." },
+  { name: "tool-calls", ok: true, detail: "6 of 6 tool-call probes returned valid JSON arguments." },
+  { name: "throughput", ok: true, detail: `${tps} tok/s p50 at the declared capacity of 8.` },
+];
+
 const admission: ApiAdmission[] = [
+  { kind: "admission", id: "adm-nb-qwen3-8b", at: NOW - 12 * DAY + 2 * HOUR, provider: SAMPLE_PROVIDER, signer: NB_NODE, model: "qwen/qwen3-8b", manifestRoot: manifestOf("qwen/qwen3-8b"), passed: true, checks: passing("qwen/qwen3-8b", "Qwen3 8B", 88) },
+  { kind: "admission", id: "adm-nb-qwen3-4b", at: NOW - 12 * DAY + 3 * HOUR, provider: SAMPLE_PROVIDER, signer: NB_NODE, model: "qwen/qwen3-4b", manifestRoot: manifestOf("qwen/qwen3-4b"), passed: true, checks: passing("qwen/qwen3-4b", "Qwen3 4B", 131) },
   {
+    kind: "admission",
+    id: "adm-nb-gpt-oss-20b",
+    at: NOW - 3 * HOUR,
     provider: SAMPLE_PROVIDER,
-    model: "qwen/qwen3-8b",
-    ran_at: NOW - 12 * DAY + 2 * HOUR,
-    passed: true,
+    signer: NB_NODE,
+    model: "openai/gpt-oss-20b",
+    manifestRoot: manifestOf("openai/gpt-oss-20b"),
+    passed: false,
     checks: [
-      { name: "Health", ok: true, detail: "Connected, answered ping within 80 ms." },
-      { name: "Models match offers", ok: true, detail: "Serves qwen/qwen3-8b with manifest 1b5a35…c95e, as offered." },
-      { name: "Streaming usage", ok: true, detail: "Final chunk carried usage from the engine." },
-      { name: "Tool calls", ok: true, detail: "6 of 6 tool-call probes returned valid JSON arguments." },
-      { name: "Canary band", ok: true, detail: "40 temperature-0 canaries inside Qwen3 8B's reference band." },
-      { name: "Token parity", ok: true, detail: "Usage matched the pinned tokenizer on 40 of 40 replies." },
-      { name: "Throughput", ok: true, detail: "88 tok/s p50 at 8 concurrent requests." },
-    ],
-  },
-  {
-    provider: SAMPLE_PROVIDER,
-    model: "qwen/qwen3-4b",
-    ran_at: NOW - 12 * DAY + 3 * HOUR,
-    passed: true,
-    checks: [
-      { name: "Health", ok: true, detail: "Connected, answered ping within 80 ms." },
-      { name: "Models match offers", ok: true, detail: "Serves qwen/qwen3-4b with manifest 7b8560…2955, as offered." },
-      { name: "Streaming usage", ok: true, detail: "Final chunk carried usage from the engine." },
-      { name: "Tool calls", ok: true, detail: "6 of 6 tool-call probes returned valid JSON arguments." },
-      { name: "Canary band", ok: true, detail: "40 temperature-0 canaries inside Qwen3 4B's reference band." },
-      { name: "Token parity", ok: true, detail: "Usage matched the pinned tokenizer on 40 of 40 replies." },
-      { name: "Throughput", ok: true, detail: "131 tok/s p50 at 8 concurrent requests." },
+      { name: "health", ok: true, detail: "Connected and answered a ping in 85 ms." },
+      { name: "offer", ok: true, detail: "Serves openai/gpt-oss-20b with the pinned MXFP4 manifest, as offered on chain." },
+      { name: "receipt-stream", ok: true, detail: "Streamed answer carried a valid receipt and engine usage." },
+      { name: "receipt-json", ok: true, detail: "Non-streamed answer carried a valid receipt." },
+      { name: "canary-band", ok: true, detail: "40 temperature-0 canaries inside gpt-oss 20B's reference band." },
+      { name: "token-parity", ok: true, detail: "Usage matched the pinned tokenizer on 40 of 40 replies." },
+      { name: "tool-calls", ok: true, detail: "Tools are not offered for this endpoint; skipped." },
+      { name: "throughput", ok: false, detail: "19 tok/s p50 at the declared capacity of 8, under the 25 tok/s floor; 3 of 40 requests timed out.", fix: "Lower --capacity to what the GPU sustains (cusp-node init --capacity 4 --force), or move this model to a larger GPU, then restart the node. Admission runs again on reconnect." },
     ],
   },
 ];
 
-const earnings: ApiEarnings = {
+const hourly = [31, 22, 18, 12, 9, 11, 20, 38, 55, 61, 66, 70, 64, 58, 52, 57, 49, 41, 47, 53, 44, 39, 36, 34];
+const nbPrice = (n: number) => Math.round(n * 1180 * 0.1); // about 118 micro-USDC per request at Northbeam's prices
+const activity: ApiProviderActivity = {
   provider: SAMPLE_PROVIDER,
-  today_micro: "118400",
-  week_micro: "796210",
-  unsettled_micro: "41380",
-  days: Array.from({ length: 7 }, (_, i) => ({ day: new Date(NOW - (6 - i) * DAY).toISOString().slice(0, 10), requests: [910, 1040, 980, 1210, 1130, 1180, 760][i]!, earned_micro: String([96120, 110400, 104800, 128300, 120090, 118100, 118400][i]) })),
-  vouchers: [
-    { channel: pub("leg2:northbeam"), cumulativeMicro: "796210", settledMicro: "754830", issued_at: NOW - 90_000, expiresAt: NOW + DAY },
+  nodes: [
+    { node: NB_NODE, version: "0.4.1", connected: true, last_seen: NOW - 9_000, engine: "sglang 0.4.6", gpu_class: "rtx-4090-24gb", models: ["qwen/qwen3-8b", "qwen/qwen3-4b", "openai/gpt-oss-20b"], in_flight: 3, capacity: 8, phase: "serving" },
   ],
+  hours: hourly.map((n, i) => {
+    const errors = i === 20 ? 3 : i === 7 ? 1 : 0;
+    return { hour: NOW - (23 - i) * HOUR, requests: n, ok: n - errors, errors, earned_micro: String(nbPrice(n - errors)) };
+  }),
+  errors: [
+    { at: NOW - 3 * HOUR - 20 * 60_000, node: NB_NODE, model: "openai/gpt-oss-20b", code: "timeout", message: "No first token within 30 s; the request went to the next provider and was not billed.", request_id: "01JFWZ8Q3V2B7M4N6P8R0T2X4Z" },
+    { at: NOW - 3 * HOUR - 24 * 60_000, node: NB_NODE, model: "openai/gpt-oss-20b", code: "timeout", message: "No first token within 30 s; the request went to the next provider and was not billed.", request_id: "01JFWZ5D9G1H3K5M7P9R1T3V5X" },
+    { at: NOW - 3 * HOUR - 31 * 60_000, node: NB_NODE, model: "openai/gpt-oss-20b", code: "timeout", message: "No first token within 30 s; the request went to the next provider and was not billed.", request_id: null },
+    { at: NOW - 16 * HOUR, node: NB_NODE, model: "qwen/qwen3-8b", code: "receipt_fault", message: "Receipt response hash did not match the streamed answer; the request was not billed and its share was withheld.", request_id: "01JFVY2C4E6G8J0L2N4Q6S8U0W" },
+  ],
+  earnings: {
+    today_micro: "118400",
+    week_micro: "796210",
+    unsettled_micro: "41380",
+    withheld_micro: "236",
+    days: Array.from({ length: 7 }, (_, i) => ({ day: new Date(NOW - (6 - i) * DAY).toISOString().slice(0, 10), requests: [910, 1040, 980, 1210, 1130, 1180, 760][i]!, earned_micro: String([96120, 110400, 104800, 128300, 120090, 118100, 118400][i]) })),
+    vouchers: [{ channel: pub("leg2:northbeam"), cumulativeMicro: "796210", settledMicro: "754830", issued_at: NOW - 90_000 }],
+  },
 };
 
 const devVaults: DevVault[] = CATALOG.map((m, i) => ({
@@ -731,7 +752,7 @@ const files: Record<string, unknown> = {
   "status.json": status,
   "network-ledger.json": networkLedger,
   "admission.json": admission,
-  "earnings.json": earnings,
+  "activity.json": activity,
   "dev-vaults.json": devVaults,
   "playground.json": playground,
   "meta.json": { generated_for: new Date(NOW).toISOString(), sample_provider: SAMPLE_PROVIDER, gateway_key: publicKeyOf(GATEWAY), fee_bps: FEE_BPS, dev_share_bps: DEV_BPS, note: "Sample data for the CUSP app. Providers, prices and traffic are invented; receipts are signed with fixed sample keys." },

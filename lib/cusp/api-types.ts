@@ -316,17 +316,27 @@ export interface ApiSignin {
 
 /* ---------- provider console, developer console, network (not served yet) ---------- */
 
+/** One check in a verifier admission report (verifier/src/api/contract.ts `Check`). */
 export interface AdmissionCheck {
   name: string;
-  ok: boolean | null;
-  detail: string;
+  ok: boolean;
+  detail?: string;
+  /** The operator's next step when the check failed (verifier/src/operator.ts). */
+  fix?: string;
 }
 
-/** `GET /v1/node/admission?provider=`. */
+/**
+ * `GET /v1/node/admission?provider=` item: the verifier's latest admission or canary report per model and manifest
+ * (docs/spec.md section 10; the report shape is verifier/src/api/contract.ts).
+ */
 export interface ApiAdmission {
+  kind?: "admission";
+  id?: string;
+  at: number;
   provider: string;
+  signer: string | null;
   model: string;
-  ran_at: number;
+  manifestRoot: string;
   passed: boolean;
   checks: AdmissionCheck[];
 }
@@ -336,7 +346,6 @@ export interface VoucherRow {
   cumulativeMicro: string;
   settledMicro: string;
   issued_at: number;
-  expiresAt: number;
 }
 
 export interface EarningsDay {
@@ -346,12 +355,58 @@ export interface EarningsDay {
 }
 
 export interface ApiEarnings {
-  provider: string;
   today_micro: string;
   week_micro: string;
+  /** Credited but not yet settled to the provider's wallet. */
   unsettled_micro: string;
+  /** Held back over the last 7 days for responses whose receipts failed checks, or usage the recount disallowed. */
+  withheld_micro: string;
   days: EarningsDay[];
+  /** The latest leg-2 voucher per channel. */
   vouchers: VoucherRow[];
+}
+
+/** A node the provider runs, as the gateway sees its connection. */
+export interface NodeRow {
+  node: string;
+  version: string | null;
+  connected: boolean;
+  last_seen: number;
+  engine: string | null;
+  gpu_class: string | null;
+  models: string[];
+  in_flight: number;
+  capacity: number;
+  /** "serving" | "loading" | "draining" | "offline" */
+  phase: string;
+}
+
+export interface ActivityHour {
+  hour: number;
+  requests: number;
+  ok: number;
+  errors: number;
+  earned_micro: string;
+}
+
+export interface ErrorRow {
+  at: number;
+  node: string;
+  model: string;
+  /** Feed status: error, timeout, empty, receipt_fault, rate_limited. */
+  code: string;
+  message: string;
+  request_id: string | null;
+}
+
+/** Not served yet: `GET /v1/providers/{authority}/activity`, the provider dashboard (docs/provider-journey.md step 7). */
+export interface ApiProviderActivity {
+  provider: string;
+  nodes: NodeRow[];
+  /** The last 24 hours, oldest first. */
+  hours: ActivityHour[];
+  errors: ErrorRow[];
+  earnings: ApiEarnings;
 }
 
 export type ClaimState = "unclaimed" | "pending" | "challenged" | "claimed";
