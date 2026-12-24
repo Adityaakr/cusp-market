@@ -1,0 +1,74 @@
+# cusp-node: typecheck, tests and the bundle on every change, then the whole provider journey on a throwaway local
+# validator with a stub engine: install, register (stake, receipt key, offer), admission, paid requests with leg-2
+# vouchers, settle, withdraw and unstake (node/test/live/journey-localnet.ts). No secret is needed and nothing is sent
+# to devnet or mainnet: the two program binaries are read with `solana program dump` (read-only RPC calls), and the
+# payment-channels binary must match the sha256 pinned in sdk/src/payment-channels.ts.
+name: node
+
+on:
+  push:
+    branches: [main]
+    paths: &paths ["node/**", "sdk/**", "gateway/src/registry/**", ".github/workflows/node.yml"]
+  pull_request:
+    paths: *paths
+
+permissions:
+  contents: read
+
+concurrency:
+  group: node-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  unit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: for d in sdk node; do npm ci --no-audit --no-fund --prefix "$d"; done
+      - run: npm run typecheck --prefix node
+      - run: npm test --prefix node
+      - run: npm run build --prefix node && node node/dist/cusp-node.mjs version
+
+  journey-localnet:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      SOLANA_VERSION: v4.1.2
+      CUSP_V2_PROGRAM: 84DvD6Dz8e9JZFkGRassg9Bh1vL6t46bmM4ACBedFscE
+      CHANNELS_PROGRAM: CHNLxYvVA28MJP9PrFuDXccuoGXAx7jBacfLEkahyGsX
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: for d in sdk node; do npm ci --no-audit --no-fund --prefix "$d"; done
+      - uses: actions/cache@v4
+        with:
+          path: ~/.local/share/solana
+          key: solana-${{ env.SOLANA_VERSION }}
+      - name: Solana CLI
+        run: |
+          [ -x "$HOME/.local/share/solana/install/active_release/bin/solana-test-validator" ] || sh -c "$(curl -sSfL "https://release.anza.xyz/$SOLANA_VERSION/install")"
+          echo "$HOME/.local/share/solana/install/active_release/bin" >> "$GITHUB_PATH"
+      - name: Program binaries (read-only dumps)
+        run: |
+          mkdir -p "$RUNNER_TEMP/so"
+          solana program dump -u mainnet-beta "$CHANNELS_PROGRAM" "$RUNNER_TEMP/so/payment_channels.so"
+          solana program dump -u devnet "$CUSP_V2_PROGRAM" "$RUNNER_TEMP/so/cusp-v2.so"
+          sha256sum "$RUNNER_TEMP"/so/*.so
+      - name: Provider journey on localnet
+        working-directory: node
+        env:
+          CUSP_SF_SO: ${{ runner.temp }}/so/payment_channels.so
+          CUSP_V2_SO: ${{ runner.temp }}/so/cusp-v2.so
+        run: npx tsx test/live/journey-localnet.ts "$RUNNER_TEMP/journey-localnet.json"
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: node-journey-localnet
+          path: ${{ runner.temp }}/journey-localnet.json
+          if-no-files-found: ignore
