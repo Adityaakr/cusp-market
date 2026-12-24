@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from "next";
-import { JetBrains_Mono } from "next/font/google";
+import { Archivo, JetBrains_Mono } from "next/font/google";
 import localFont from "next/font/local";
 import type { ReactNode } from "react";
 import { Footer } from "@/components/layout/Footer";
@@ -20,6 +20,8 @@ const satoshi = localFont({
   display: "swap",
 });
 const jetbrainsMono = JetBrains_Mono({ subsets: ["latin"], variable: "--font-jetbrains-mono", display: "swap" });
+// Archivo (Omnibus-Type, SIL Open Font License): the extended heavy cut is the display face of the CUSP system.
+const archivo = Archivo({ subsets: ["latin"], axes: ["wdth"], variable: "--font-archivo", display: "swap" });
 
 const siteTitle = `${brand.name}: ${brand.tagline.toLowerCase()}`;
 
@@ -37,7 +39,7 @@ export const viewport: Viewport = {
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
-    <html lang="en" className={`${satoshi.variable} ${jetbrainsMono.variable}`}>
+    <html lang="en" className={`${satoshi.variable} ${jetbrainsMono.variable} ${archivo.variable}`}>
       <body>
         <IconSprite />
         <MotionProvider>

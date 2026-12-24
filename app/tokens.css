@@ -1,3 +1,5 @@
+@import "./styles/cusp-system.css"; /* the shared CUSP design system (site and app); the names below map onto it */
+
 /*
  * CUSP design tokens.
  * Extracted read-only from the Verseo Framer template (project uLN7GjiGrGQYOwtSEZCZ):
