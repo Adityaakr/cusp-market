@@ -219,3 +219,18 @@ test("voucher pull requests are signed exactly as sdk/src/request-auth.ts verifi
   assert.ok(v.ok, v.reason);
   assert.equal(sdk.verifyRequestAuth(header, { ...req, owner: key.publicKey }, 1_800_000_010).ok, false);
 });
+
+test("offer terms: prices in micro-USDC per 1M tokens, capability flags, quantization tier from the served build", async () => {
+  const { offerTerms, usdcPerMillion } = await import("../src/register");
+  const { OFFER_JSON, OFFER_REASONING, OFFER_STREAMING, OFFER_TOOLS } = await import("@cusp/sdk/program");
+  assert.equal(usdcPerMillion("0.10"), 100_000n);
+  assert.equal(usdcPerMillion("2"), 2_000_000n);
+  assert.throws(() => usdcPerMillion("0.1234567"));
+  assert.throws(() => usdcPerMillion("-1"));
+  const m = { id: "qwen/qwen3-8b", quantization: "int4", contextLength: 32768, maxOutput: 8192, supports: { tools: true, json: true, reasoning: true, logprobs: false } } as Parameters<typeof offerTerms>[0];
+  const t = offerTerms(m, { priceIn: 100_000n, priceOut: 300_000n, priceCached: 50_000n });
+  assert.equal(t.flags, OFFER_STREAMING | OFFER_TOOLS | OFFER_JSON | OFFER_REASONING);
+  assert.equal(t.quantization, "int4");
+  assert.equal(t.contextLength, 32768);
+  assert.throws(() => offerTerms(m, { priceIn: 1n, priceOut: 1n, priceCached: 2n }), /cached-token price/);
+});

@@ -44,6 +44,8 @@ Commands
   earnings    Show leg-2 vouchers received from the gateway (--chain: compare with the channel accounts)
   settle      Settle and distribute the latest leg-2 vouchers on devnet (permissionless; you pay the fee)
   withdraw    Send test USDC from the provider authority to another wallet (--to PUBKEY [--amount 1.5])
+  register    Register this provider on the CUSP program (devnet): stake, this node's receipt key, an offer per model
+  offer       Re-price (a new offer version) or --close the offers
   checks      Admission and canary results from the verifier, with what to fix
   login       Use an existing Solana wallet as the provider authority (--keypair PATH, or --pubkey PUBKEY)
   plan        The memory math for this machine: which model and quantization fit, how many streams, and the
@@ -85,6 +87,14 @@ start options
   --drain-timeout S   On SIGINT/SIGTERM, stop taking requests and wait this long for in-flight ones (default 30);
                       a second signal stops at once
   --health-port N     Serve /metrics (Prometheus), /healthz and /readyz on every interface (or $CUSP_HEALTH_PORT)
+
+register and offer options
+  --price-in USDC     Price per 1M input tokens, e.g. 0.10; --price-out USDC per 1M output tokens;
+                      --price-cached USDC per 1M cached input tokens (default: the input price)
+  --stake USDC        register: test USDC to stake (default: the program's minimum)
+  --name NAME         register: provider name (at most 32 characters)
+  --register-models   register: also register a served build the program does not know yet, from its pinned manifest
+  --model ID          offer: only this model (repeatable); --close: close the offer instead
 
 settle and earnings --chain options
   --rpc URL           Solana RPC (default: config rpc, $CUSP_RPC, or the public devnet endpoint)
@@ -453,6 +463,67 @@ async function cmdBench(args: Args, home: NodeHome): Promise<void> {
   } else if (r.capacity !== cfg.capacity) say("run with --apply to advertise it");
 }
 
+async function pricesFrom(args: Args, models: { id: string }[]): Promise<Map<string, import("./register").Prices>> {
+  const { usdcPerMillion } = await import("./register");
+  const out = new Map<string, import("./register").Prices>();
+  const pin = args.get("price-in");
+  const pout = args.get("price-out");
+  if (!pin || !pout) return out;
+  const p = { priceIn: usdcPerMillion(pin), priceOut: usdcPerMillion(pout), priceCached: usdcPerMillion(args.get("price-cached") ?? pin) };
+  for (const m of models) out.set(m.id, p);
+  return out;
+}
+
+function printSteps(steps: import("./register").Step[]): void {
+  for (const s of steps) {
+    if (s.signature) say(`  ${s.what}: ${s.signature}`);
+    else say(`  ${s.what}: unsigned, sign with your wallet and send:\n    ${s.unsigned}`);
+  }
+}
+
+async function cmdRegister(args: Args, home: NodeHome): Promise<void> {
+  const cfg = readConfig(home.config);
+  const { register } = await import("./register");
+  const { DEVNET_RPC } = await import("./settle");
+  const prices = await pricesFrom(args, cfg.models);
+  const stake = args.get("stake");
+  const r = await register({
+    rpc: args.get("rpc") ?? cfg.rpc ?? process.env.CUSP_RPC ?? DEVNET_RPC,
+    config: cfg,
+    receiptKey: readKeyFile(cfg.receiptKeyPath),
+    authorityKey: cfg.authorityKeyPath ? readKeyFile(cfg.authorityKeyPath) : null,
+    name: args.get("name") ?? `cusp-node ${cfg.gpuClass ?? "provider"}`.slice(0, 32),
+    stake: stake ? (await import("./withdraw")).parseAmount(stake) : null,
+    prices,
+    registerModels: args.has("register-models"),
+    log: (s) => !args.has("json") && say(s),
+  });
+  if (args.has("json")) return say(JSON.stringify(r, (_k, v) => (typeof v === "bigint" ? v.toString() : v), 2));
+  say(`provider ${r.provider}`);
+  printSteps(r.steps);
+  if (!r.steps.length) say("  nothing to do: already registered with this receipt key and these offers");
+  if (r.view) say(`on chain: ${r.view.status}, stake ${fmtUsdc(r.view.stake)} test USDC, ${r.view.receiptKeys} receipt key(s), ${r.view.offers} offer(s)`);
+}
+
+async function cmdOffer(args: Args, home: NodeHome): Promise<void> {
+  const cfg = readConfig(home.config);
+  const { offer } = await import("./register");
+  const { DEVNET_RPC } = await import("./settle");
+  const only = args.all("model");
+  const r = await offer({
+    rpc: args.get("rpc") ?? cfg.rpc ?? process.env.CUSP_RPC ?? DEVNET_RPC,
+    config: cfg,
+    receiptKey: readKeyFile(cfg.receiptKeyPath),
+    authorityKey: cfg.authorityKeyPath ? readKeyFile(cfg.authorityKeyPath) : null,
+    prices: await pricesFrom(args, cfg.models),
+    only,
+    close: args.has("close"),
+  });
+  if (args.has("json")) return say(JSON.stringify(r, null, 2));
+  printSteps(r.steps);
+  for (const o of r.offers) say(`  ${o.model}: ${o.active === null ? "no offer" : `version ${o.version}, ${o.active ? "active" : "closed"}`}`);
+}
+
 async function cmdChecks(args: Args, home: NodeHome): Promise<void> {
   const cfg = readConfig(home.config);
   const { pullAdmission, hintFor } = await import("./admission");
@@ -543,6 +614,10 @@ async function dispatch(cmd: string | undefined, args: Args, home: NodeHome): Pr
       return cmdLogin(args, home);
     case "plan":
       return cmdPlan(args, home);
+    case "register":
+      return cmdRegister(args, home);
+    case "offer":
+      return cmdOffer(args, home);
     case "bench":
       return cmdBench(args, home);
     case "version":
@@ -564,7 +639,7 @@ async function dispatch(cmd: string | undefined, args: Args, home: NodeHome): Pr
  * and maps a rejection to exit code 1).
  */
 export async function main(argv = process.argv.slice(2)): Promise<number> {
-  const args = normalize(parseArgs(argv, ["json", "force", "verify-weights", "help", "yes", "chain", "no-distribute", "bench", "apply", "all", "unified", "nvlink"]));
+  const args = normalize(parseArgs(argv, ["json", "force", "verify-weights", "help", "yes", "chain", "no-distribute", "bench", "apply", "all", "unified", "nvlink", "register-models", "close"]));
   const home = nodeHome(args.get("home") || process.env.CUSP_NODE_HOME || process.env.CUSP_HOME || undefined);
   await dispatch(args._[0], args, home);
   return 0;
