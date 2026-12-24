@@ -102,6 +102,18 @@ export class VoucherStore {
 
   private save(): void {
     if (!this.path) return;
+    // `cusp-node settle` may run while `start` holds this book: keep the higher settled mark from disk.
+    if (existsSync(this.path)) {
+      try {
+        const disk = JSON.parse(readFileSync(this.path, "utf8")) as VoucherBook;
+        for (const [ch, r] of Object.entries(disk.channels ?? {})) {
+          const mine = this.book.channels[ch];
+          if (mine && BigInt(r.settled) > BigInt(mine.settled)) mine.settled = r.settled;
+        }
+      } catch {
+        /* a torn or foreign file: ours wins */
+      }
+    }
     const tmp = `${this.path}.tmp`;
     writeFileSync(tmp, JSON.stringify(this.book, null, 2) + "\n", { mode: 0o600 });
     renameSync(tmp, this.path);

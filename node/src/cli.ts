@@ -33,7 +33,8 @@ Commands
   init        Generate keys, detect the local engine and its models, map them to CUSP models
   start       Connect to the gateway and serve requests
   status      Show connection, models, in-flight requests, today's requests and earnings
-  earnings    Show leg-2 vouchers received from the gateway
+  earnings    Show leg-2 vouchers received from the gateway (--chain: compare with the channel accounts)
+  settle      Settle and distribute the latest leg-2 vouchers on devnet (permissionless; you pay the fee)
   version     Print the version
 
 Common options
@@ -52,6 +53,12 @@ init options
   --verify-weights    Hash each local weights file and check it against the pinned manifest
   --catalogue FILE    Read the model catalogue from a file instead of <api>/v1/models
   --force             Overwrite an existing config (keys are always kept)
+
+settle and earnings --chain options
+  --rpc URL           Solana RPC (default: config rpc, $CUSP_RPC, or the public devnet endpoint)
+  --cluster NAME      devnet (default) | localnet-mainnet-binary (a local validator running the mainnet program build)
+  --fee-payer PATH    Keypair that pays the fee (default: the provider authority from init)
+  --no-distribute     Settle only; distribute later
 `;
 
 const say = (s = ""): void => void process.stdout.write(s + "\n");
@@ -221,11 +228,42 @@ async function cmdEarnings(args: Args, home: NodeHome): Promise<void> {
   if (args.has("json")) return say(JSON.stringify({ today: store.earnedToday().toString(), total: store.total().toString(), unsettled: store.unsettled().toString(), channels: store.book.channels }, null, 2));
   if (!rows.length) return say("no vouchers yet: the gateway sends one after each checked response once your provider has a payout channel");
   say(`today ${fmtUsdc(store.earnedToday())} · total ${fmtUsdc(store.total())} · unsettled ${fmtUsdc(store.unsettled())} test USDC`);
-  for (const [ch, r] of rows) say(`  ${ch}: cumulative ${fmtUsdc(r.latest.cumulative)}, settled ${fmtUsdc(r.settled)}, last ${new Date(r.receivedAt).toISOString()}`);
+  let chain: Map<string, { depositMicro: bigint; settledMicro: bigint } | null> | null = null;
+  if (args.has("chain")) {
+    const cfg = readConfig(home.config);
+    const { readChannel, DEVNET_RPC } = await import("./settle");
+    const { Connection } = await import("@solana/web3.js");
+    const conn = new Connection(args.get("rpc") ?? cfg.rpc ?? process.env.CUSP_RPC ?? DEVNET_RPC, "confirmed");
+    chain = new Map();
+    for (const [ch] of rows) chain.set(ch, await readChannel(conn, ch));
+  }
+  for (const [ch, r] of rows) {
+    const c = chain?.get(ch);
+    const onChain = chain ? (c ? `; on chain: deposit ${fmtUsdc(c.depositMicro)}, settled ${fmtUsdc(c.settledMicro)}` : "; not found on chain") : "";
+    say(`  ${ch}: cumulative ${fmtUsdc(r.latest.cumulative)}, settled ${fmtUsdc(r.settled)}, last ${new Date(r.receivedAt).toISOString()}${onChain}`);
+  }
+}
+
+async function cmdSettle(args: Args, home: NodeHome): Promise<void> {
+  const cfg = readConfig(home.config);
+  const { settleAll, DEVNET_RPC, TREASURY_OWNERS } = await import("./settle");
+  const cluster = (args.get("cluster") ?? "devnet") as keyof typeof TREASURY_OWNERS;
+  if (!(cluster in TREASURY_OWNERS)) throw new Error(`--cluster must be one of ${Object.keys(TREASURY_OWNERS).join(", ")}`);
+  const rpc = args.get("rpc") ?? cfg.rpc ?? process.env.CUSP_RPC ?? DEVNET_RPC;
+  const payerPath = args.get("fee-payer") ?? cfg.authorityKeyPath;
+  if (!payerPath) throw new Error("settle needs a key to pay the fee: pass --fee-payer <keypair file> (the provider authority from init is used when this node holds it)");
+  if (!existsSync(home.vouchers)) return say("no vouchers to settle yet");
+  const store = new VoucherStore(home.vouchers);
+  const results = await settleAll({ rpc, cluster, feePayer: readKeyFile(payerPath), store, provider: cfg.provider, distribute: !args.has("no-distribute") });
+  if (args.has("json")) return say(JSON.stringify(results, null, 2));
+  for (const r of results) {
+    if (r.skipped) say(`  ${r.channel}: ${r.skipped}`);
+    else say(`  ${r.channel}: settled ${fmtUsdc(r.settledBeforeMicro)} → ${fmtUsdc(r.settledAfterMicro)} test USDC, tx ${r.signature}`);
+  }
 }
 
 export async function main(argv = process.argv.slice(2)): Promise<void> {
-  const args = parseArgs(argv, ["json", "force", "verify-weights", "help", "yes"]);
+  const args = parseArgs(argv, ["json", "force", "verify-weights", "help", "yes", "chain", "no-distribute"]);
   const cmd = args._[0];
   const home = nodeHome(args.get("home") ?? undefined);
   switch (cmd) {
@@ -237,6 +275,8 @@ export async function main(argv = process.argv.slice(2)): Promise<void> {
       return cmdStatus(args, home);
     case "earnings":
       return cmdEarnings(args, home);
+    case "settle":
+      return cmdSettle(args, home);
     case "version":
     case "--version":
       return say(NODE_VERSION);
