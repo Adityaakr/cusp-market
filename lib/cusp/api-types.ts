@@ -312,6 +312,16 @@ export interface ApiSignin {
   session: string;
   expiresAt: number;
   balance: ApiBalance;
+  /** Whether this sign-in created the account with starter credits, found an existing one, or hit the daily limit. */
+  starter?: "granted" | "existing" | "limited";
+}
+
+/** `POST /v1/credits/faucet`. */
+export interface ApiFaucet {
+  account: string;
+  grantedMicro: string;
+  balance: ApiBalance;
+  nextClaimAt: number;
 }
 
 /* ---------- provider console, developer console, network (not served yet) ---------- */

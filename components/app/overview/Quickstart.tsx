@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * Quickstart stepper: 1 Sign in, 2 Create an API key, 3 Make your first call. Each step is done from real state
+ * Quickstart stepper: 1 Sign in, 2 Get free credits, 3 Create an API key, 4 Make your first call. Each step is done from real state
  * (a gateway session, an active key, a request in Activity); the first unfinished step is the active one and holds
  * its action. With sample data nothing is tracked, so no step claims to be done.
  */
@@ -9,7 +9,10 @@ import { useWallet } from "@solana/wallet-adapter-react";
 import { useState, type ReactNode } from "react";
 import type { ApiNewKey } from "@/lib/cusp/api-types";
 import { BUILD_API_URL } from "@/lib/cusp/config";
+import { canClaim } from "@/lib/cusp/credits";
+import { microUsdc } from "@/lib/cusp/format";
 import { curl } from "@/lib/cusp/snippets";
+import { ClaimCredits } from "../account/ClaimCredits";
 import { useAction, useApi, useCopy, useQuery } from "../api";
 import { ActionButton, MiniButton, MiniLink, cx } from "../ui";
 import { useWalletModal } from "../wallet/WalletButton";
@@ -26,12 +29,15 @@ export function Quickstart({ model }: { model: string }) {
   const token = session?.token ?? null;
   const keys = useQuery((a) => a.keys(token), [token], { enabled: live && !!token });
   const usage = useQuery((a) => a.usage(token, { limit: 1 }), [token], { enabled: live && !!token, refreshMs: 15_000 });
+  const account = useQuery((a) => a.account(token), [token], { enabled: live && !!token });
 
   const base = api.baseUrl ?? BUILD_API_URL;
   const signedIn = live && !!session;
   const hasKey = signedIn && (!!created || (keys.data ?? []).some((k) => !k.revoked_at));
   const called = signedIn && (usage.data?.length ?? 0) > 0;
-  const done = [signedIn, hasKey, called];
+  const balance = account.data?.balance ?? null;
+  const funded = signedIn && !!balance && (!canClaim(balance) || called);
+  const done = [signedIn, funded, hasKey, called];
   const active = live ? done.findIndex((d) => !d) : -1;
   const code = curl({ baseUrl: base, model, prompt: "Say hello in five words." }).replace("$CUSP_API_KEY", created?.key ?? "$CUSP_API_KEY");
 
@@ -46,7 +52,7 @@ export function Quickstart({ model }: { model: string }) {
   return (
     <ol className={styles.stepper}>
       <Step n={1} title="Sign in" done={done[0]!} active={active === 0}>
-        <p>{signedIn ? "This browser holds a session for your wallet." : "Connect a Solana wallet and sign one short message. No transaction, no fee. New accounts get starter credits while the daily allowance lasts."}</p>
+        <p>{signedIn ? "This browser holds a session for your wallet." : "Connect a Solana wallet and sign one short message. No transaction, no fee."}</p>
         {!signedIn && live ? (
           <div className={styles.stepActions}>
             {publicKey ? (
@@ -60,7 +66,12 @@ export function Quickstart({ model }: { model: string }) {
         ) : null}
       </Step>
 
-      <Step n={2} title="Create an API key" done={done[1]!} active={active === 1}>
+      <Step n={2} title="Get free credits" done={done[1]!} active={active === 1}>
+        <p>{funded ? `You have ${microUsdc(balance!.creditsMicro)} of credits. Requests are billed per token from them.` : "Test network: claim free credits for this wallet. They pay for your first requests."}</p>
+        {signedIn && balance && canClaim(balance) ? <ClaimCredits onClaimed={() => account.reload()} /> : null}
+      </Step>
+
+      <Step n={3} title="Create an API key" done={done[2]!} active={active === 2}>
         <p>{hasKey ? "You have an active key. Manage keys on the API keys page." : "Your apps and agents send it as the Bearer token. It is shown once, so copy it when it appears."}</p>
         {created ? (
           <div className={styles.secret}>
@@ -78,7 +89,7 @@ export function Quickstart({ model }: { model: string }) {
         </div>
       </Step>
 
-      <Step n={3} title="Make your first call" done={done[2]!} active={active === 2} last>
+      <Step n={4} title="Make your first call" done={done[3]!} active={active === 3} last>
         <p>{called ? "Your requests and their receipts are in Activity." : "Point the SDK or agent you already use at this base URL, or paste the command below in a terminal."}</p>
         <div className={styles.secret}>
           <code>{base}/v1</code>

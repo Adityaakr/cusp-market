@@ -31,3 +31,29 @@
   line-height: 1.55;
   color: var(--ink-2);
 }
+
+/* Free test credits: the claim button, its rule in plain words, and what went wrong if it did. */
+.claim {
+  display: grid;
+  gap: 8px;
+}
+
+.claimRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 16px;
+}
+
+.claimRule {
+  font-size: var(--fs-app-small);
+  color: var(--ink-2);
+}
+
+.claimError {
+  margin: 0;
+  font-size: var(--fs-app-small);
+  color: var(--ink);
+  border-left: 3px solid var(--now);
+  padding-left: 10px;
+}

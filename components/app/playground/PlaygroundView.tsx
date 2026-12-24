@@ -12,10 +12,13 @@ import { useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import type { ChatRequest } from "@/lib/cusp/api";
 import { BUILD_API_URL } from "@/lib/cusp/config";
+import { canClaim, chatErrorMessage, isOutOfCredits } from "@/lib/cusp/credits";
+import { pickLiveModel } from "@/lib/cusp/live-model";
 import * as fx from "@/lib/cusp/fixtures";
 import { addr, microUsdc, ms } from "@/lib/cusp/format";
 import { ChatAssembler } from "@/lib/cusp/stream";
 import { TIERS } from "@/lib/cusp/tiers";
+import { ClaimCredits } from "../account/ClaimCredits";
 import { useApi, useQuery } from "../api";
 import { Snippets } from "../overview/Snippets";
 import { ReceiptCard } from "../receipt/ReceiptCard";
@@ -76,7 +79,7 @@ export function PlaygroundView() {
   const threadEnd = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    if (!model && models.data?.length) setModel((models.data.find((m) => m.cusp.endpoints > 0) ?? models.data[0]!).id);
+    if (!model && models.data?.length) setModel(pickLiveModel(models.data));
   }, [model, models.data]);
 
   const provider = useMemo(() => {
@@ -89,6 +92,8 @@ export function PlaygroundView() {
   }, [sort, max, tier]);
 
   const live = api.source === "live";
+  const account = useQuery((a) => a.account(session?.token ?? null), [session?.token], { enabled: live && !!session });
+  const lowCredits = live && !!session && !!account.data && canClaim(account.data.balance);
   const last = turns[turns.length - 1];
   const busy = !!last && !last.run.done;
   const canSend = !!model && draft.trim().length > 0 && !busy && (!live || !!session);
@@ -99,14 +104,14 @@ export function PlaygroundView() {
     threadEnd.current?.scrollIntoView({ block: "end", behavior: "smooth" });
   }, [turns.length, last?.run.assembler.text.length]);
 
-  function buildRequest(prompt: string): ChatRequest {
+  function buildRequest(prompt: string, useModel = model): ChatRequest {
     const messages: ChatRequest["messages"] = [];
     for (const t of turns) {
       if (t.run.error || !t.run.assembler.text) continue;
       messages.push({ role: "user", content: t.prompt }, { role: "assistant", content: t.run.assembler.text });
     }
     messages.push({ role: "user", content: prompt });
-    const r: ChatRequest = { model, messages };
+    const r: ChatRequest = { model: useModel, messages };
     const mt = Number(maxTokens);
     if (maxTokens && Number.isFinite(mt) && mt > 0) r.max_tokens = Math.floor(mt);
     if (provider) r.provider = provider;
@@ -117,17 +122,18 @@ export function PlaygroundView() {
     setTurns((ts) => ts.map((t, j) => (j === i ? { ...t, run: { ...t.run, ...patch } } : t)));
   }
 
-  async function send(text = draft) {
+  /** Send a prompt; `replace` resends a failed turn in its own place instead of adding a new one. */
+  async function send(text = draft, replace?: number, useModel = model) {
     const prompt = text.trim();
     if (!prompt) return;
     abort.current?.abort();
     const ctrl = new AbortController();
     abort.current = ctrl;
-    const run: Run = { request: buildRequest(prompt), assembler: new ChatAssembler(), headers: {}, ttftMs: null, latencyMs: null, done: false, sample: !live, error: null };
-    const i = turns.length;
-    setTurns((ts) => [...ts, { prompt, run }]);
+    const run: Run = { request: buildRequest(prompt, useModel), assembler: new ChatAssembler(), headers: {}, ttftMs: null, latencyMs: null, done: false, sample: !live, error: null };
+    const i = replace ?? turns.length;
+    setTurns((ts) => (replace != null ? ts.map((t, j) => (j === replace ? { prompt, run } : t)) : [...ts, { prompt, run }]));
     setSelected(null);
-    setDraft("");
+    if (replace == null) setDraft("");
     if (!live) return replay(i, run, ctrl.signal);
     try {
       const res = await api.chat(session!.token, run.request, { signal: ctrl.signal, onDelta: () => force((n) => n + 1) });
@@ -243,15 +249,35 @@ export function PlaygroundView() {
               {!live ? <p className={styles.fine}>Sample data: answers are a recording with a sample receipt. Connect a gateway in Settings to chat for real.</p> : null}
             </div>
           ) : (
-            turns.map((t, i) => <TurnView key={i} turn={t} active={i === shown} onSelect={() => setSelected(i)} model={model} onRetry={() => void send(t.prompt)} />)
+            turns.map((t, i) => (
+              <TurnView
+                key={i}
+                turn={t}
+                active={i === shown}
+                onSelect={() => setSelected(i)}
+                model={model}
+                onRetry={() => void send(t.prompt, i)}
+                liveModel={pickLiveModel(models.data, { except: t.run.request.model })}
+                onSwitch={(m) => {
+                  setModel(m);
+                  void send(t.prompt, i, m);
+                }}
+              />
+            ))
           )}
           <div ref={threadEnd} />
         </div>
 
+        {lowCredits && !(last?.run.error && isOutOfCredits(last.run.error)) ? (
+          <div className={styles.creditOffer}>
+            <span>Your credits are nearly used up. Test network: claim free credits to keep chatting.</span>
+            <ClaimCredits label="Claim free credits" small onClaimed={() => account.reload()} />
+          </div>
+        ) : null}
         <div className={styles.composer}>
           {needsSignIn ? (
             <div className={styles.composerGate}>
-              <span>Sign in with your wallet to chat. New accounts get starter credits while the daily allowance lasts.</span>
+              <span>Sign in with your wallet to chat. New accounts get free credits.</span>
               {signInButton}
             </div>
           ) : (
@@ -304,14 +330,30 @@ export function PlaygroundView() {
           </Panel>
         )}
         <Panel title="Use it in code" subtitle="Standard chat-completions API. Drop-in: change the base URL and key.">
-          <Snippets input={{ baseUrl: api.baseUrl ?? BUILD_API_URL, model: model || "qwen/qwen3-8b", provider, prompt: last?.prompt ?? SUGGESTIONS[0]! }} kinds={["ts", "curl", "py"]} />
+          <Snippets input={{ baseUrl: api.baseUrl ?? BUILD_API_URL, model: model || pickLiveModel(models.data), provider, prompt: last?.prompt ?? SUGGESTIONS[0]! }} kinds={["ts", "curl", "py"]} />
         </Panel>
       </aside>
     </div>
   );
 }
 
-function TurnView({ turn, active, onSelect, model, onRetry }: { turn: Turn; active: boolean; onSelect: () => void; model: string; onRetry: () => void }) {
+function TurnView({
+  turn,
+  active,
+  onSelect,
+  model,
+  onRetry,
+  liveModel,
+  onSwitch,
+}: {
+  turn: Turn;
+  active: boolean;
+  onSelect: () => void;
+  model: string;
+  onRetry: () => void;
+  liveModel: string;
+  onSwitch: (model: string) => void;
+}) {
   const { run } = turn;
   const a = run.assembler;
   const meta = a.meta;
@@ -325,8 +367,24 @@ function TurnView({ turn, active, onSelect, model, onRetry }: { turn: Turn; acti
             Sample data: a recorded answer to a fixed prompt{run.request.model !== model ? `, from ${run.request.model} (no recording exists for this model)` : ""}.
           </p>
         ) : null}
-        {run.error ? (
-          <ErrorNote error={run.error} onRetry={onRetry} />
+        {run.error && isOutOfCredits(run.error) ? (
+          <div className={styles.creditOffer}>
+            <span>You are out of credits. Claim free credits and this message is sent again.</span>
+            <ClaimCredits label="Claim free credits" small onClaimed={onRetry} />
+          </div>
+        ) : run.error && (run.error as { code?: string }).code === "no_provider_available" ? (
+          <div className={styles.creditOffer}>
+            <span>
+              No provider is serving {run.request.model} right now. {liveModel} is live: switch to it and this message is sent again.
+            </span>
+            <div>
+              <MiniButton solid onClick={() => onSwitch(liveModel)}>
+                Switch to {liveModel}
+              </MiniButton>
+            </div>
+          </div>
+        ) : run.error ? (
+          <ErrorNote error={new Error(chatErrorMessage(run.error))} onRetry={onRetry} />
         ) : (
           <>
             {a.thinking ? (

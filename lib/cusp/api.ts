@@ -23,6 +23,7 @@ import type {
   ApiNewKey,
   ApiProviderDetail,
   ApiProviderSummary,
+  ApiFaucet,
   ApiSignin,
   ApiStatus,
   ApiUsageRow,
@@ -43,13 +44,16 @@ export class ApiError extends Error {
   readonly status: number;
   readonly code: string;
   readonly type: string;
+  /** Unix ms when a rate-limited call may be made again, when the gateway says. */
+  readonly retryAt: number | null;
 
-  constructor(status: number, code: string, message: string, type = "api_error") {
+  constructor(status: number, code: string, message: string, type = "api_error", retryAt: number | null = null) {
     super(message);
     this.name = "ApiError";
     this.status = status;
     this.code = code;
     this.type = type;
+    this.retryAt = retryAt;
   }
 }
 
@@ -229,6 +233,12 @@ export class CuspApi {
     return this.request<ApiNewKey>("/v1/keys", { method: "POST", token: session, body: JSON.stringify({ name }) });
   }
 
+  /** Claims free credits for a signed-in wallet whose balance is nearly empty (rate limited by the gateway). */
+  faucet(session: string): Promise<ApiFaucet> {
+    if (!this.baseUrl) throw new SampleOnlyError("Claiming credits");
+    return this.request<ApiFaucet>("/v1/credits/faucet", { method: "POST", token: session });
+  }
+
   /** Ends every session of this account issued before now (API keys keep working). */
   signout(session: string): Promise<{ signed_out: string }> {
     if (!this.baseUrl) throw new SampleOnlyError("Signing out");
@@ -289,14 +299,14 @@ export function parseAdmission(j: unknown): ApiAdmission[] {
 }
 
 async function toError(res: Response): Promise<ApiError> {
-  let body: { error?: { message?: string; type?: string; code?: string } } = {};
+  let body: { error?: { message?: string; type?: string; code?: string; retry_at?: number } } = {};
   try {
     body = (await res.json()) as typeof body;
   } catch {
     /* not JSON */
   }
   const e = body.error ?? {};
-  return new ApiError(res.status, e.code ?? `http_${res.status}`, e.message ?? `${res.status} ${res.statusText}`, e.type);
+  return new ApiError(res.status, e.code ?? `http_${res.status}`, e.message ?? `${res.status} ${res.statusText}`, e.type, typeof e.retry_at === "number" ? e.retry_at : null);
 }
 
 /** Display split of an endpoint's shown price: provider, CUSP fee, model developer share, royalty (spec section 3). */

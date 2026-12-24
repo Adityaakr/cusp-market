@@ -12,6 +12,8 @@ import type { ApiSignin } from "@/lib/cusp/api-types";
 import { readApiUrl, saveApiUrl } from "@/lib/cusp/config";
 import { base58Encode } from "@/lib/cusp/crypto";
 import { useToast } from "./Toast";
+import { canClaim } from "@/lib/cusp/credits";
+import { microUsdc } from "@/lib/cusp/format";
 
 export interface GatewaySession {
   account: string;
@@ -85,6 +87,16 @@ export function ApiProvider({ children }: { children: ReactNode }) {
       const r: ApiSignin = await api.verify({ message: ch.message, token: ch.token, signature: base58Encode(sig) });
       const s: GatewaySession = { account: r.account, token: r.session, expiresAt: r.expiresAt };
       window.localStorage.setItem(sessionKey(api, wallet), JSON.stringify(s));
+      // A new user should never meet an empty balance: an account that signs in with less than the faucet's floor
+      // claims its free credits right away. If the gateway says no, Credits and the Playground offer it again.
+      if (canClaim(r.balance)) {
+        try {
+          const f = await api.faucet(r.session);
+          toast.push({ tone: "success", title: `Signed in. Added ${microUsdc(f.grantedMicro)} of free credits to get you started.` });
+        } catch {
+          /* rate limited or off: the claim buttons say why */
+        }
+      }
       setSession(s);
       setVersion((v) => v + 1);
       return s;

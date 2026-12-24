@@ -2,12 +2,14 @@
 
 /** Credits: what is left, what is held for requests in flight, what was spent, and the latest charges. */
 import Link from "next/link";
+import { canClaim } from "@/lib/cusp/credits";
 import { microUsdc, relTime, tokens } from "@/lib/cusp/format";
 import { useApi, useNow, useQuery } from "../api";
 import { SignInGate } from "../SignInGate";
-import { Empty, ErrorNote, KV, MiniLink, Note, PageHeader, Panel, Skeleton, SourceTag, Stat, StatGrid, StatusTag, ui } from "../ui";
+import { Empty, ErrorNote, KV, MiniLink, PageHeader, Panel, Skeleton, SourceTag, Stat, StatGrid, StatusTag, ui } from "../ui";
 import pages from "../pages.module.css";
 import styles from "./Account.module.css";
+import { ClaimCredits } from "./ClaimCredits";
 
 export function CreditsView() {
   const { api } = useApi();
@@ -20,7 +22,7 @@ export function CreditsView() {
         description="Every request is billed per token at the provider's posted price, plus 3% for CUSP's fee and the model developer's share. The worst case is held while a request runs, and the actual cost is charged when it ends."
         actions={<MiniLink href="/app/activity">See every request</MiniLink>}
       />
-      <SignInGate title="Sign in to see your credits" body="New accounts get starter credits when they first sign in, while the daily allowance lasts.">
+      <SignInGate title="Sign in to see your credits" body="Sign in with your wallet and claim free credits to start.">
         <CreditsBody />
       </SignInGate>
     </>
@@ -37,11 +39,11 @@ function CreditsBody() {
   if (account.error) return <ErrorNote error={account.error} onRetry={account.reload} />;
   return (
     <>
-      {b && !b.starterGranted && b.creditsMicro === "0" && b.spentMicro === "0" ? (
+      {b && canClaim(b) ? (
         <section className={pages.section}>
-          <Note tone="warn">
-            This account did not receive starter credits: each network gets a few new accounts a day, and today&apos;s allowance was used. Try again tomorrow, or top up through a payment channel once it opens.
-          </Note>
+          <Panel title="Free credits" subtitle="Test network: claim free credits below.">
+            <ClaimCredits />
+          </Panel>
         </section>
       ) : null}
       <section className={pages.section}>
@@ -99,9 +101,9 @@ function CreditsBody() {
             )}
           </Panel>
 
-          <Panel title="Add credits" subtitle="Top-ups through a payment channel are coming.">
+          <Panel title="Add credits" subtitle="Pay per request from your own wallet with a payment session.">
             <div className={pages.stack}>
-              <p className={styles.para}>Soon you will open a payment channel from your wallet: deposit once, and each request is paid by a signed voucher, without a transaction per request. Close the channel at any time to get the rest back.</p>
+              <p className={styles.para}>Open a payment session from your wallet: deposit once into a payment channel, and each request is paid by a voucher your key signs after it checks the receipt. There is no transaction per request, and closing the channel returns what is left.</p>
               {b?.channel ? (
                 <KV
                   rows={[
@@ -112,8 +114,14 @@ function CreditsBody() {
                   ]}
                 />
               ) : (
-                <p className={pages.fine}>Until then, requests are paid from the starter credits your account received at first sign-in.</p>
+                <p className={pages.fine}>The CUSP SDK and the agent tools open the session for you. Free credits above cover trying things out.</p>
               )}
+              <div className={styles.claimRow}>
+                <MiniLink href="/docs/payments" solid>
+                  How payment sessions work
+                </MiniLink>
+                <MiniLink href="/app/agents">Set up an agent</MiniLink>
+              </div>
             </div>
           </Panel>
         </div>
