@@ -13,6 +13,8 @@ export interface Hardware {
   /** Apple silicon shares RAM with the GPU. */
   unifiedMemory: boolean;
   gpuClass: string | null;
+  /** How multiple GPUs talk: NVLink makes tensor parallelism worth it; over PCIe, run replicas. */
+  interconnect?: "nvlink" | "pcie" | null;
 }
 
 const run = (cmd: string, args: string[]): string | null => {
@@ -52,6 +54,8 @@ export function detectHardware(): Hardware {
       if (name && mib && Number.isFinite(Number(mib))) gpus.push({ name, vramGb: Number(mib) / 1024 });
     }
   }
+  let interconnect: Hardware["interconnect"] = null;
+  if (gpus.length > 1) interconnect = /\bNV\d+\b/.test(run("nvidia-smi", ["topo", "-m"]) ?? "") ? "nvlink" : "pcie";
   const h = { platform: p, cpu, ramGb, gpus, unifiedMemory };
-  return { ...h, gpuClass: gpuClassOf(h) };
+  return { ...h, gpuClass: gpuClassOf(h), interconnect };
 }
