@@ -23,6 +23,7 @@ import { ApiError, badRequest, errorResponse, noProvider, notFound, paymentRequi
 import { allowedOrigin, API_CSP, bearerIs, BoundedCache, clientNetwork, playgroundPage, readBody, readJson, SECURITY_HEADERS } from "./http";
 import { randomU32, ulid } from "./ids";
 import { registerVerifierRoutes } from "./verifier/routes";
+import { serveMcp } from "./mcp";
 import { readTotals, registerNetworkRoutes, ttftMedian } from "./network";
 import { DAY_MS, faucetConfig, faucetDecision } from "./faucet";
 import { syncRegistry } from "./chain/registry";
@@ -58,8 +59,8 @@ app.use("*", async (c, next) => {
   return cors({
     origin: () => origin,
     allowMethods: ["GET", "HEAD", "POST", "DELETE"],
-    allowHeaders: ["authorization", "content-type", "x-cusp-auth", "x-cusp-channel", "x-cusp-session", "x-cusp-voucher", "x-payment"],
-    exposeHeaders: ["cusp-request-id", "cusp-provider", "cusp-model", "cusp-requested-model", "cusp-fallback-reason", "cusp-manifest-root", "cusp-tier", "cusp-cost-micro"],
+    allowHeaders: ["authorization", "content-type", "x-cusp-auth", "x-cusp-channel", "x-cusp-session", "x-cusp-voucher", "x-payment", "payment-signature", "mcp-protocol-version"],
+    exposeHeaders: ["mcp-protocol-version", "payment-required", "payment-response", "cusp-request-id", "cusp-provider", "cusp-model", "cusp-requested-model", "cusp-fallback-reason", "cusp-manifest-root", "cusp-tier", "cusp-cost-micro"],
     maxAge: 600,
   })(c, next);
 });
@@ -122,8 +123,13 @@ app.get("/", (c) =>
     docs: "https://github.com/Adityaakr/cusp-market/blob/main/docs/spec.md",
     openai_base_url: new URL("/v1", c.req.url).toString(),
     playground: new URL("/playground", c.req.url).toString(),
+    mcp: new URL("/mcp", c.req.url).toString(),
   }),
 );
+
+/* ---------- MCP (src/mcp.ts): the SDK's MCP core over streamable HTTP, against this gateway's own routes ---------- */
+
+app.all("/mcp", (c) => serveMcp(c.req.raw, (r) => app.fetch(r, c.env, c.executionCtx)));
 
 /* ---------- auth ---------- */
 

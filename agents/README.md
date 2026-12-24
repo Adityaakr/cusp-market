@@ -1,7 +1,9 @@
 # CUSP for agents
 
 How an agent finds, pays for and checks inference on CUSP, the open marketplace for AI inference. Every surface here
-shares one flow, `CuspBuyer` (`src/buyer.ts`), built on `@cusp/sdk/api`:
+shares one flow, `CuspBuyer` (`@cusp/sdk/buyer`, re-exported from `src/buyer.ts`), built on `@cusp/sdk/api`, and one
+set of MCP tools, `@cusp/sdk/mcp`, which the gateway also serves at `https://api.cusp.fi/mcp`. The public guide an
+agent follows is `../public/agents.md` (https://cusp.fi/agents.md); the hub is https://cusp.fi/agents.
 
 1. **Find**: `models()` and `endpoints(model)`: price split, quantization, tier, score and speed per provider.
 2. **Pay and call**: `chat()` through the gateway with an API key, or with a wallet that signs in for one (a signed
@@ -14,36 +16,42 @@ Spend limits are enforced before a request is sent: `maxTokensPerRequest` (defau
 
 | Surface | File | Entry point |
 |---|---|---|
-| MCP server (stdio) | `src/mcp/server.ts` | `npx tsx src/mcp/server.ts` with `CUSP_API_KEY` or `CUSP_WALLET` |
+| MCP server (remote) | `../api/src/mcp.ts` over `../sdk/src/mcp.ts` | `https://api.cusp.fi/mcp`, streamable HTTP, `Authorization: Bearer cusp_sk_...` |
+| MCP server (stdio) | `src/mcp/server.ts` | `npx tsx src/mcp/server.ts` with `CUSP_API_KEY` and/or `CUSP_WALLET` |
+| x402 reference agent | `examples/x402-agent.ts` over `../sdk/src/x402.ts` | `CUSP_WALLET=... npx tsx examples/x402-agent.ts --max-usdc 0.01 "question"` |
 | Solana Agent Kit plugin | `src/agent-kit/plugin.ts` | `createCuspPlugin({ baseUrl?, maxTokensPerRequest?, budgetMicro? })` |
 | pay.sh upstream | `src/pay/house-buyer.ts`, `../distribution/pay/cusp-gate.yml` | `pay gate api` in front of the house buyer |
 
-The pay.sh listing, the agent skill and the Solana MCP source entry live in `../distribution/`. `../public/llms.txt`
-is served by the site and exposed by the MCP server as `cusp://llms.txt`.
-
-The gateway runs on devnet, test tokens only: `https://api.cusp.fi`.
+The pay.sh listing, the agent skill and the Solana MCP source entry live in `../distribution/`. The skill is also served
+at https://cusp.fi/skills/cusp/SKILL.md (`../public/skills/cusp/SKILL.md`, kept identical by a site test).
 
 ## MCP
 
-| Tool | Does | Spends |
+| Tool | Does | Needs |
 |---|---|---|
-| `cusp_models` | Live models, cheapest price, endpoint count, tiers | no |
-| `cusp_endpoints` | Every provider endpoint for a model | no |
-| `cusp_chat` | One chat completion with its receipt checked; takes OpenRouter's `provider` preferences | test credits |
-| `cusp_receipt` | A past request's receipt, countersignature, anchor and audit | no |
-| `cusp_account` | Credits, held and spent | no |
+| `cusp_models` | Live models, cheapest price, endpoint count, tiers | nothing |
+| `cusp_endpoints` | Every provider endpoint for a model | nothing |
+| `cusp_quote` | The most a request can cost (from the 402), every way to pay it | nothing |
+| `cusp_verify_receipt` | A receipt's provider signature and gateway countersignature, by id or `cusp` object | nothing |
+| `cusp_receipt` | A past request's receipt, countersignature, anchor and audit | nothing |
+| `cusp_top_up` | Faucet, deposit address and mints, pay per request | nothing |
+| `cusp_chat` | One chat completion with its receipt checked; takes OpenRouter's `provider` preferences | key |
+| `cusp_account` | Credits, held and spent | key |
+| `cusp_chat_x402` | One chat paid per request from the wallet, under `CUSP_X402_MAX_MICRO` | wallet (stdio) |
 
-| Variable | Meaning |
+| Variable (stdio) | Meaning |
 |---|---|
-| `CUSP_API_URL` | gateway origin; default the public devnet gateway |
+| `CUSP_API_URL` | gateway origin; default the public gateway |
 | `CUSP_API_KEY` | a `cusp_sk_` key |
-| `CUSP_WALLET` | a Solana keypair file that signs in for a key when there is none; without either, only read-only tools |
+| `CUSP_WALLET` | a Solana keypair file: signs in for a key when there is none, and pays x402 requests |
 | `CUSP_MAX_TOKENS` | per-request `max_tokens` ceiling, default 2048 |
-| `CUSP_BUDGET_MICRO` | total micro-USDC this server may spend |
+| `CUSP_BUDGET_MICRO` | total micro-USDC of credits this server may spend |
+| `CUSP_X402_MAX_MICRO` | total micro-USDC this server may pay with x402, default 100000 |
 | `CUSP_GATEWAY_KEY` | pin the gateway's countersigning key |
 
 ```bash
-claude mcp add cusp --env CUSP_API_KEY=cusp_sk_... -- npx tsx /path/to/cusp/agents/src/mcp/server.ts
+claude mcp add --transport http cusp https://api.cusp.fi/mcp --header "Authorization: Bearer $CUSP_API_KEY"   # remote
+claude mcp add cusp --env CUSP_WALLET=$HOME/.config/solana/id.json -- npx tsx /path/to/cusp/agents/src/mcp/server.ts   # local, x402
 ```
 
 No key? `npx tsx sdk/examples/signin.ts` signs in with a fresh Solana key and prints one.

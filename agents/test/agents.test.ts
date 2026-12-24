@@ -1,14 +1,20 @@
 /**
  * Offline checks of every agent surface against an in-process fake gateway (test/fake-gateway.ts): the buyer, the
  * Solana Agent Kit plugin registered on a real SolanaAgentKit (actions run through Agent Kit's own executeAction),
- * the MCP server driven by the MCP SDK client over an in-memory transport, and the pay.sh house buyer over HTTP.
+ * the MCP server driven by the MCP SDK client over an in-memory transport and over streamable HTTP (the gateway's
+ * /mcp handler), x402 pay-per-request with a spend cap, and the pay.sh house buyer over HTTP.
  * test/live.test.ts runs the same surfaces against a real api/ (scripts/agents-e2e.sh).
  */
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { createServer } from "node:http";
+
 import { CuspApi } from "@cusp/sdk/api";
+import { bearerKey, handleMcpHttp } from "@cusp/sdk/mcp";
+import { X402Client, X402SpendError } from "@cusp/sdk/x402";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { Keypair } from "@solana/web3.js";
 import { createVercelAITools, executeAction, KeypairWallet, SolanaAgentKit } from "solana-agent-kit";
@@ -17,7 +23,7 @@ import { createCuspPlugin } from "../src/agent-kit/plugin";
 import { CuspBuyer } from "../src/buyer";
 import { createCuspMcpServer } from "../src/mcp/server";
 import { startHouseBuyer } from "../src/pay/house-buyer";
-import { fakeGateway, KEY, MANIFEST, PROVIDER } from "./fake-gateway";
+import { fakeGateway, KEY, MANIFEST, priceFor, PROVIDER } from "./fake-gateway";
 
 const RPC = "http://127.0.0.1:1"; // never reached: nothing here sends a transaction
 const BASE = "http://gw.test";
@@ -97,8 +103,8 @@ test("Agent Kit: the agent's own wallet signs in, and CUSP_CHAT returns a checke
   assert.equal(models[0]!.id, "qwen/qwen3-8b");
 });
 
-async function mcp(buyer: CuspBuyer) {
-  const server = createCuspMcpServer({ buyer, llmsTxt: "# CUSP" });
+async function mcp(buyer: CuspBuyer, x402?: Parameters<typeof createCuspMcpServer>[0]["x402"]) {
+  const server = createCuspMcpServer({ buyer, x402, agentsMd: "# CUSP" });
   const [a, b] = InMemoryTransport.createLinkedPair();
   const client = new Client({ name: "test", version: "0" });
   await Promise.all([server.connect(a), client.connect(b)]);
@@ -106,23 +112,113 @@ async function mcp(buyer: CuspBuyer) {
 }
 
 const text = (r: unknown) => JSON.parse((r as { content: { text: string }[] }).content[0]!.text);
+const FREE = ["cusp_endpoints", "cusp_models", "cusp_quote", "cusp_receipt", "cusp_top_up", "cusp_verify_receipt"];
 
-test("MCP: read-only without a key; with one, cusp_chat returns a checked answer", async () => {
+test("MCP: only free tools without a key; with one, cusp_chat returns a checked answer", async () => {
   const g = fakeGateway();
   const ro = await mcp(new CuspBuyer({ baseUrl: BASE, fetch: g.fetch }));
-  assert.deepEqual((await ro.listTools()).tools.map((t) => t.name).sort(), ["cusp_endpoints", "cusp_models", "cusp_receipt"]);
+  assert.deepEqual((await ro.listTools()).tools.map((t) => t.name).sort(), FREE);
+  const needsKey = (await ro.callTool({ name: "cusp_chat", arguments: { model: "m", messages: ask } })) as { isError?: boolean; content: { text: string }[] };
+  assert.equal(needsKey.isError, true);
+  assert.match(needsKey.content[0]!.text, /needs a CUSP API key/);
   const c = await mcp(new CuspBuyer({ baseUrl: BASE, apiKey: KEY, fetch: g.fetch }));
-  assert.deepEqual((await c.listTools()).tools.map((t) => t.name).sort(), ["cusp_account", "cusp_chat", "cusp_endpoints", "cusp_models", "cusp_receipt"]);
+  assert.deepEqual((await c.listTools()).tools.map((t) => t.name).sort(), [...FREE, "cusp_account", "cusp_chat"].sort());
   assert.equal(text(await c.callTool({ name: "cusp_models", arguments: {} }))[0].id, "qwen/qwen3-8b");
   assert.equal(text(await c.callTool({ name: "cusp_endpoints", arguments: { model: "qwen/qwen3-8b" } }))[0].tier, "signed");
   const r = text(await c.callTool({ name: "cusp_chat", arguments: { model: "qwen/qwen3-8b", messages: ask, provider: { sort: "latency" } } }));
   assert.deepEqual([r.text, r.receiptOk, r.costMicro], ["Seven.", true, "31"]);
   assert.equal(text(await c.callTool({ name: "cusp_receipt", arguments: { requestId: r.requestId } })).id, r.requestId);
+  const v = text(await c.callTool({ name: "cusp_verify_receipt", arguments: { requestId: r.requestId } }));
+  assert.equal(v.receiptOk, true, v.failedChecks.join(","));
+  assert.ok(v.checks.some((x: { name: string }) => x.name === "countersignature"));
   assert.equal(text(await c.callTool({ name: "cusp_account", arguments: {} })).mode, "credits");
   const err = (await c.callTool({ name: "cusp_endpoints", arguments: { model: "nope" } })) as { isError?: boolean };
   assert.equal(err.isError, true);
-  const res = await c.readResource({ uri: "cusp://llms.txt" });
+  const bad = (await c.callTool({ name: "cusp_chat", arguments: { model: "qwen/qwen3-8b", messages: [] } })) as { isError?: boolean; content: { text: string }[] };
+  assert.equal(bad.isError, true);
+  assert.match(bad.content[0]!.text, /invalid arguments/);
+  const res = await c.readResource({ uri: "cusp://agents.md" });
   assert.equal((res.contents[0] as { text: string }).text, "# CUSP");
+});
+
+test("MCP: cusp_quote reads the 402 price without paying, cusp_top_up lists the ways to add credits", async () => {
+  const g = fakeGateway();
+  const c = await mcp(new CuspBuyer({ baseUrl: BASE, fetch: g.fetch, maxTokensPerRequest: 256 }));
+  const q = text(await c.callTool({ name: "cusp_quote", arguments: { model: "qwen/qwen3-8b", maxTokens: 1000 } }));
+  assert.deepEqual([q.maxTokens, q.maxCostMicro, q.options[0].scheme, q.options[0].assetName], [256, priceFor(256), "exact", "CUSP USDC"]);
+  assert.equal(g.x402Paid.length, 0);
+  const t = text(await c.callTool({ name: "cusp_top_up", arguments: {} }));
+  assert.equal(t.deposit.mints[0].name, "CUSP USDC");
+  assert.match(t.faucet.how, /credits\/faucet/);
+  const tampered = new CuspBuyer({ baseUrl: BASE, apiKey: KEY, fetch: g.fetch });
+  const r = await tampered.chat({ model: "qwen/qwen3-8b", messages: ask });
+  const cusp = (await new CuspApi({ baseUrl: BASE, fetch: g.fetch }).generation(r.requestId!)) as unknown as { receipt: { receipt: { model: string } } };
+  cusp.receipt.receipt.model = "other/model";
+  const v = await tampered.verifyReceipt({ cusp: { requestId: r.requestId!, provider: PROVIDER, model: "other/model", manifestRoot: MANIFEST, tier: "signed", costMicro: "31", receipt: cusp.receipt as never, countersignature: (cusp as never as { countersignature: never }).countersignature } });
+  assert.equal(v.receiptOk, false, "an edited receipt fails its signature");
+  assert.ok(v.failedChecks.includes("signature"));
+});
+
+test("x402: pays the quoted price from the wallet, never above the cap, and checks the receipt", async () => {
+  const g = fakeGateway();
+  const payer = Keypair.generate();
+  const client = new X402Client({ payer, baseUrl: BASE, fetch: g.fetch, maxTotalMicro: 150n });
+  const r = await client.chat({ model: "qwen/qwen3-8b", messages: ask, max_tokens: 64 });
+  assert.equal(r.completion.choices[0]!.message.content, "Seven.");
+  assert.equal(r.check.ok, true, r.check.checks.filter((c) => !c.ok).map((c) => c.name).join(","));
+  assert.deepEqual([r.paidMicro, r.spentMicro, r.payment?.payer], [priceFor(64), priceFor(64), payer.publicKey.toBase58()]);
+  assert.deepEqual(g.x402Paid, [{ payer: payer.publicKey.toBase58(), amount: priceFor(64) }]);
+  // 65 spent of 150: a request priced 101 is refused before anything is signed.
+  await assert.rejects(client.chat({ model: "qwen/qwen3-8b", messages: ask, max_tokens: 100 }), X402SpendError);
+  assert.equal(g.x402Paid.length, 1);
+  assert.equal(client.remainingMicro, 85n);
+});
+
+test("MCP: cusp_chat_x402 is offered only with a wallet payer", async () => {
+  const g = fakeGateway();
+  const client = new X402Client({ payer: Keypair.generate(), baseUrl: BASE, fetch: g.fetch, maxTotalMicro: 1000n });
+  const c = await mcp(new CuspBuyer({ baseUrl: BASE, fetch: g.fetch }), {
+    chat: async (i) => {
+      const r = await client.chat({ model: i.model, messages: i.messages, max_tokens: i.maxTokens ?? 32 });
+      return { text: r.completion.choices[0]!.message.content, paidMicro: r.paidMicro, receiptOk: r.check.ok };
+    },
+  });
+  assert.ok((await c.listTools()).tools.some((t) => t.name === "cusp_chat_x402"));
+  const r = text(await c.callTool({ name: "cusp_chat_x402", arguments: { model: "qwen/qwen3-8b", messages: ask, maxTokens: 32 } }));
+  assert.deepEqual([r.text, r.paidMicro, r.receiptOk], ["Seven.", priceFor(32), true]);
+});
+
+test("MCP over streamable HTTP (the gateway's /mcp handler) with the MCP SDK client: the bearer key unlocks cusp_chat", async () => {
+  const g = fakeGateway();
+  const server = createServer(async (req, res) => {
+    const chunks: Buffer[] = [];
+    for await (const ch of req) chunks.push(ch as Buffer);
+    const headers = new Headers();
+    for (const [k, v] of Object.entries(req.headers)) if (typeof v === "string") headers.set(k, v);
+    const request = new Request(`http://127.0.0.1${req.url}`, { method: req.method, headers, body: req.method === "POST" ? Buffer.concat(chunks) : undefined });
+    const out = await handleMcpHttp(request, (r) => ({ buyer: new CuspBuyer({ baseUrl: BASE, apiKey: bearerKey(r), fetch: g.fetch }) }));
+    const outHeaders: Record<string, string> = {};
+    out.headers.forEach((v, k) => (outHeaders[k] = v));
+    res.writeHead(out.status, outHeaders);
+    res.end(Buffer.from(await out.arrayBuffer()));
+  });
+  await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
+  const url = new URL(`http://127.0.0.1:${(server.address() as { port: number }).port}/mcp`);
+  try {
+    const anon = new Client({ name: "anon", version: "0" });
+    await anon.connect(new StreamableHTTPClientTransport(url));
+    assert.deepEqual((await anon.listTools()).tools.map((t) => t.name).sort(), FREE);
+    await anon.close();
+    const keyed = new Client({ name: "keyed", version: "0" });
+    await keyed.connect(new StreamableHTTPClientTransport(url, { requestInit: { headers: { authorization: `Bearer ${KEY}` } } }));
+    assert.ok((await keyed.listTools()).tools.some((t) => t.name === "cusp_chat"));
+    const r = text(await keyed.callTool({ name: "cusp_chat", arguments: { model: "qwen/qwen3-8b", messages: ask } }));
+    assert.deepEqual([r.text, r.receiptOk], ["Seven.", true]);
+    await keyed.close();
+    assert.equal((await fetch(url)).status, 405, "no server-to-client stream: stateless");
+  } finally {
+    server.close();
+  }
 });
 
 test("house buyer: relays checked answers with usage for pay to meter, refuses unchecked ones", async () => {

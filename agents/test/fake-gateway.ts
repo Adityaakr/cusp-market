@@ -1,8 +1,11 @@
 /**
- * A CUSP gateway in one function, for offline tests: wallet sign-in, keys, models, endpoints, generation and chat
- * (streamed or not) answered with a node-signed receipt v1 and a gateway countersignature, the way api/ answers.
+ * A CUSP gateway in one function, for offline tests: wallet sign-in, keys, models, endpoints, generation, the deposit
+ * address, and chat (streamed or not) answered with a node-signed receipt v1 and a gateway countersignature, the way
+ * api/ answers. A chat with no key gets the 402 price (x402 v2, exact) and is served once it carries a payment whose
+ * transfer is signed by the payer; `x402Paid` records each.
  */
-import { verifyDetached, countersign, publicKeyOf, randomNonceHex, receiptV1Hash, requestHashV1, responseHashV1, signReceiptV1, type ReceiptV1 } from "@cusp/sdk/receipt-v1";
+import { VersionedTransaction } from "@solana/web3.js";
+import { decodeB64Json, encodeB64Json, verifyDetached, countersign, publicKeyOf, randomNonceHex, receiptV1Hash, requestHashV1, responseHashV1, signReceiptV1, type ReceiptV1 } from "@cusp/sdk/receipt-v1";
 import { decodeBase58 } from "@cusp/sdk/base58";
 
 const seed = (n: number) => ({ seed: new Uint8Array(32).fill(n) });
@@ -11,16 +14,24 @@ export const GATEWAY = seed(12);
 export const PROVIDER = publicKeyOf(seed(13));
 export const MANIFEST = "ef".repeat(32);
 export const KEY = "cusp_sk_FAKEFAKEFAKEFAKEFAKEFAKEFAKEFAKE";
+export const FEE_PAYER = "Bu3fAQeYWEwcfUNgnRh8XVw6YLBk5jd9yQE7kg47quq5";
+export const PAY_TO = "EwDHMD6nGU1WpDLcurpMyk4qeMH2z3fXVAPabTsBSPz8";
+export const CUSP_USDC = "2Q1KG8qHz6xvzxcLCERcSRpUUKbnTnyLZmprzfXEYNum";
+/** The fake's x402 price for any request: micro-USDC per max_tokens token, plus one. */
+export const priceFor = (maxTokens: number) => String(maxTokens + 1);
 
 export interface FakeGateway {
   fetch: typeof fetch;
   calls: { method: string; path: string; body: unknown; auth: string | null }[];
   signedIn: string[];
+  x402Paid: { payer: string; amount: string }[];
 }
 
 export function fakeGateway(opts: { tamper?: boolean; answer?: string } = {}): FakeGateway {
   const calls: FakeGateway["calls"] = [];
   const signedIn: string[] = [];
+  const x402Paid: FakeGateway["x402Paid"] = [];
+  const served = new Map<string, unknown>();
   const answer = opts.answer ?? "Seven.";
   const f = async (url: string | URL | Request, init: RequestInit = {}): Promise<Response> => {
     const u = new URL(String(url));
@@ -49,14 +60,34 @@ export function fakeGateway(opts: { tamper?: boolean; answer?: string } = {}): F
       case "/v1/account":
         if (!authed) return err(401, "authentication_error", "invalid_api_key", "missing or invalid API key");
         return Response.json({ account: "w", balance: { account: "w", creditsMicro: "2000000", heldMicro: "0", spentMicro: "31", starterGranted: true }, mode: "credits", cluster: "devnet" });
-      case "/v1/generation":
-        return Response.json({ id: u.searchParams.get("id"), model: "qwen/qwen3-8b", provider: PROVIDER, status: "ok", tier: "signed", cost_micro: "31", usage: { prompt_tokens: 7, completion_tokens: 2, cached_tokens: 0 }, receipt: null, countersignature: null, anchor: null, audit: null, created_at: 0 });
+      case "/v1/generation": {
+        const id = u.searchParams.get("id")!;
+        const c = served.get(id) as { receipt: unknown; countersignature: unknown } | undefined;
+        return Response.json({ id, model: "qwen/qwen3-8b", provider: PROVIDER, status: "ok", tier: "signed", cost_micro: "31", usage: { prompt_tokens: 7, completion_tokens: 2, cached_tokens: 0 }, receipt: c?.receipt ?? null, countersignature: c?.countersignature ?? null, anchor: null, audit: null, created_at: 0 });
+      }
+      case "/v1/credits/deposit":
+        return Response.json({ address: PAY_TO, cluster: "devnet", mints: [{ mint: CUSP_USDC, name: "CUSP USDC", decimals: 6, tokenAccount: "ATA" }], minMicro: "1000000", maxMicro: "1000000000" });
       case "/v1/chat/completions":
         break;
       default:
         return err(404, "not_found_error", "route_not_found", `no route ${u.pathname}`);
     }
-    if (!authed) return err(401, "authentication_error", "invalid_api_key", "missing or invalid API key");
+    let paid: { payer: string; amount: string } | null = null;
+    if (!headers.authorization) {
+      const amount = priceFor(body.max_tokens ?? 512);
+      const offer = { scheme: "exact", network: "solana:EtWTRABZaYq6iMfeYKouRu166VU2xqa1", amount, asset: CUSP_USDC, payTo: PAY_TO, maxTimeoutSeconds: 60, extra: { feePayer: FEE_PAYER, recentBlockhash: "8Pv4ZjQUtqjZSdfdmT4LPxb7EUtBW44D3YCLYrmXkAD7", transactionVersions: [0] } };
+      const required = { x402Version: 2, error: "PAYMENT-SIGNATURE header is required", resource: { url: u.href, description: "CUSP inference" }, accepts: [offer] };
+      const sigHeader = headers["payment-signature"];
+      if (!sigHeader) return Response.json(required, { status: 402, headers: { "payment-required": encodeB64Json(required) } });
+      const p = decodeB64Json<{ accepted: { amount: string }; payload: { transaction: string } }>(sigHeader);
+      const tx = VersionedTransaction.deserialize(Buffer.from(p.payload.transaction, "base64"));
+      const keys = tx.message.staticAccountKeys.map((k) => k.toBase58());
+      const signer = keys[1]!;
+      const signed = verifyDetached(signer, tx.message.serialize(), Buffer.from(tx.signatures[1]!).toString("hex"));
+      if (keys[0] !== FEE_PAYER || !signed || p.accepted.amount !== amount) return err(402, "payment_error", "invalid_payment", "payment does not match the offer");
+      paid = { payer: signer, amount };
+      x402Paid.push(paid);
+    } else if (!authed) return err(401, "authentication_error", "invalid_api_key", "missing or invalid API key");
     const requestId = "01JFAKE000000000000000000" + String(calls.length).padStart(2, "0");
     const hashed = { model: body.model, messages: body.messages, tools: body.tools ?? null, tool_choice: body.tool_choice ?? null, response_format: body.response_format ?? null, max_tokens: body.max_tokens ?? 512, temperature: body.temperature ?? null, top_p: null, top_k: null, seed: body.seed ?? 99, stop: null };
     const receipt: ReceiptV1 = {
@@ -67,7 +98,9 @@ export function fakeGateway(opts: { tamper?: boolean; answer?: string } = {}): F
     };
     const cs = countersign(GATEWAY, { requestId, receiptHash: receiptV1Hash(receipt), billedMicro: "31", payer: "w", channel: null, cumulativeMicro: null });
     const cusp = { requestId, provider: PROVIDER, model: body.model, manifestRoot: MANIFEST, tier: "signed", costMicro: "31", receipt: signReceiptV1(NODE, receipt), countersignature: cs };
-    if (!body.stream) return Response.json({ id: requestId, object: "chat.completion", created: 1, model: body.model, choices: [{ index: 0, message: { role: "assistant", content: answer }, finish_reason: "stop" }], usage: { prompt_tokens: 7, completion_tokens: 2 }, cusp });
+    served.set(requestId, cusp);
+    const payHeaders: Record<string, string> = paid ? { "payment-response": encodeB64Json({ success: true, payer: paid.payer, transaction: "5fakeSig", network: "solana:EtWTRABZaYq6iMfeYKouRu166VU2xqa1", amount: paid.amount }) } : {};
+    if (!body.stream) return Response.json({ id: requestId, object: "chat.completion", created: 1, model: body.model, choices: [{ index: 0, message: { role: "assistant", content: answer }, finish_reason: "stop" }], usage: { prompt_tokens: 7, completion_tokens: 2 }, cusp }, { headers: payHeaders });
     const frames = [
       { id: requestId, object: "chat.completion.chunk", created: 1, model: body.model, choices: [{ index: 0, delta: { role: "assistant", content: answer.slice(0, 3) }, finish_reason: null }] },
       { id: requestId, object: "chat.completion.chunk", created: 1, model: body.model, choices: [{ index: 0, delta: { content: answer.slice(3) }, finish_reason: "stop" }] },
@@ -75,5 +108,5 @@ export function fakeGateway(opts: { tamper?: boolean; answer?: string } = {}): F
     ];
     return new Response(frames.map((x) => `data: ${JSON.stringify(x)}\n\n`).join("") + "data: [DONE]\n\n", { headers: { "content-type": "text/event-stream" } });
   };
-  return { fetch: f as typeof fetch, calls, signedIn };
+  return { fetch: f as typeof fetch, calls, signedIn, x402Paid };
 }
