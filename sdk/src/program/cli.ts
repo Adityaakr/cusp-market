@@ -6,6 +6,9 @@
  *   tsx src/program/cli.ts init-config   --payer KEYPAIR --usdc-mint MINT --admin KEY --operator KEY
  *                                        --attestors K1[,K2,K3] --claim-verifier KEY --pauser KEY [--rpc URL]
  *   tsx src/program/cli.ts set-usdc-mint --admin-keypair KEYPAIR --usdc-mint MINT [--rpc URL]
+ *   tsx src/program/cli.ts set-role      --admin-keypair KEYPAIR --role operator|attestor|claimVerifier|pauser --key KEY
+ *                                        [--slot N] [--rpc URL]
+ *   tsx src/program/cli.ts set-claim-window --admin-keypair KEYPAIR --secs N [--rpc URL]
  *
  * Both are idempotent: `init-config` does nothing once the config exists (except switching to --usdc-mint when the
  * config holds another mint and --payer is its admin); `set-usdc-mint` does nothing when the mint already matches.
@@ -16,7 +19,7 @@ import { pathToFileURL } from "node:url";
 import { Connection, Keypair, PublicKey, Transaction, sendAndConfirmTransaction } from "@solana/web3.js";
 
 import { CuspProgramClient } from "./client";
-import { CUSP_V2_PROGRAM_ID, DEVNET_GENESIS_HASH, DEVNET_PARAMS, DEVNET_RPC } from "./constants";
+import { CUSP_V2_PROGRAM_ID, DEVNET_GENESIS_HASH, DEVNET_PARAMS, DEVNET_RPC, type Role } from "./constants";
 
 function args(argv: string[]) {
   const out: Record<string, string> = {};
@@ -85,6 +88,36 @@ async function main() {
     console.log(`set_usdc_mint ${sig}`);
     return status(client);
   }
+  if (cmd === "set-role") {
+    const admin = keypair(need(o, "admin-keypair"));
+    const role = need(o, "role") as Role;
+    if (!["operator", "attestor", "claimVerifier", "pauser"].includes(role)) throw new Error(`unknown role ${role}`);
+    const key = new PublicKey(need(o, "key"));
+    const slot = Number(o.slot ?? 0);
+    const c = await client.fetchConfig();
+    const current = role === "operator" ? c.operator : role === "claimVerifier" ? c.claimVerifier : role === "pauser" ? c.pauser : c.attestors[slot];
+    if (current?.equals(key)) {
+      console.log(`${role}${role === "attestor" ? ` slot ${slot}` : ""} already ${key.toBase58()}`);
+      return;
+    }
+    const sig = await sendAndConfirmTransaction(connection, new Transaction().add(await client.setRole(admin.publicKey, role, key, slot)), [admin], { commitment: "confirmed" });
+    console.log(`set_role ${role}${role === "attestor" ? ` slot ${slot}` : ""} ${key.toBase58()} ${sig}`);
+    return status(client);
+  }
+  if (cmd === "set-claim-window") {
+    const admin = keypair(need(o, "admin-keypair"));
+    const secs = Number(need(o, "secs"));
+    if (!Number.isInteger(secs) || secs <= 0) throw new Error("--secs must be a positive integer");
+    const c = await client.fetchConfig();
+    if (c.claimWindowSecs === secs) {
+      console.log(`claim window already ${secs}s`);
+      return;
+    }
+    const params = { feeBps: c.feeBps, devShareBps: c.devShareBps, maxRoyaltyBps: c.maxRoyaltyBps, minStake: c.minStake, unbondingSecs: c.unbondingSecs, claimWindowSecs: secs, unclaimedSweepSecs: c.unclaimedSweepSecs };
+    const sig = await sendAndConfirmTransaction(connection, new Transaction().add(await client.updateConfig(admin.publicKey, params)), [admin], { commitment: "confirmed" });
+    console.log(`update_config claim window ${secs}s ${sig}`);
+    return status(client);
+  }
   if (cmd === "init-config") {
     if (await client.configExists()) {
       console.log("init_config already done");
@@ -115,7 +148,7 @@ async function main() {
     console.log(`init_config ${sig}`);
     return status(client);
   }
-  throw new Error(`unknown command ${cmd ?? ""}: use status, init-config or set-usdc-mint`);
+  throw new Error(`unknown command ${cmd ?? ""}: use status, init-config, set-usdc-mint, set-role or set-claim-window`);
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
