@@ -27,7 +27,9 @@ export function AppShell({ children }: { children: ReactNode }) {
           <footer className={styles.footer}>
             <span className={styles.footBrand}>
               <LogoMark size={16} tone="current" />
-              <span>CUSP · the open marketplace for AI inference</span>
+              <span>CUSP</span>
+              <span className={styles.footRule} aria-hidden="true" />
+              <span>The open marketplace for AI inference</span>
             </span>
             <span className={styles.footLinks}>
               <Link href="/">Site</Link>

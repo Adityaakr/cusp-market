@@ -78,3 +78,10 @@
 .footBrand svg {
   color: var(--app-logo);
 }
+
+/* A thin vertical rule between the name and the line, never a dot. */
+.footRule {
+  width: 1px;
+  height: 14px;
+  background: var(--line-strong);
+}
