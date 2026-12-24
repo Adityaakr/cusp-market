@@ -1,8 +1,7 @@
 /**
- * "CUSP account": the embedded Solana key behind an email sign-in, exposed through the wallet adapter so every
- * screen signs the same way whichever way the user signed in. In this build the key lives in this browser's
- * storage, one per email (see lib/cusp/account.ts for what that does and does not prove). An account vendor
- * replaces this adapter when decision K9 is made.
+ * "CUSP account": the embedded Solana key behind an earlier email sign-in, kept in this browser's storage, one per
+ * email. New email sign-ups are closed (sign-in is an external wallet); this adapter stays so a browser that holds
+ * one of these keys reconnects to it and its credits stay reachable. It never creates a key: see `storageKey`.
  */
 import type { WalletName } from "@solana/wallet-adapter-base";
 import { ACCOUNT_SESSION_KEY, embeddedKeyStorageKey, normalizeEmail } from "@/lib/cusp/account";
@@ -35,8 +34,9 @@ export class AccountAdapter extends LocalWalletAdapter {
 
   protected storageKey(): string {
     const email = this.email;
-    if (!email) throw new Error("Enter an email to sign in.");
-    return embeddedKeyStorageKey(email);
+    const key = email ? embeddedKeyStorageKey(email) : null;
+    if (!key || !window.localStorage.getItem(key)) throw new Error("Connect a Solana wallet to sign in.");
+    return key;
   }
 
   async disconnect(): Promise<void> {

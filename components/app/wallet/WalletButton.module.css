@@ -259,69 +259,60 @@
   overflow-wrap: anywhere;
 }
 
-.emailForm {
+.noWallet {
   display: flex;
   flex-direction: column;
   gap: 8px;
-  padding: 16px;
+  padding: 18px;
   border: 1px solid var(--color-border);
   border-radius: var(--radius-lg);
   background: var(--color-white);
 }
 
-.emailLabel {
-  font-size: 13px;
+.noWalletTitle {
+  font-size: 15px;
   font-weight: 500;
 }
 
-.emailRow {
+.noWalletActions {
   display: flex;
+  flex-wrap: wrap;
   gap: 8px;
+  margin-top: 6px;
 }
 
-.emailInput {
-  flex: 1;
-  min-width: 0;
-  height: 44px;
-  padding: 0 12px;
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-xs);
-  background: var(--color-white);
-  font: inherit;
-  font-size: 15px;
-  color: var(--color-black);
-}
-
-.emailInput:focus-visible {
-  outline: none;
-  border-color: var(--color-black);
-}
-
-.emailInput[aria-invalid="true"] {
-  border-color: var(--color-red);
-}
-
-.emailSubmit {
-  flex: none;
-  height: 44px;
+.getWallet,
+.getWalletQuiet {
+  display: inline-flex;
+  align-items: center;
+  height: 40px;
   padding: 0 16px;
-  border: 0;
+  border: 1px solid var(--color-black);
   border-radius: var(--radius-xs);
-  background: var(--color-black);
-  color: var(--color-white);
   font: inherit;
-  font-size: 15px;
+  font-size: 14px;
+  text-decoration: none;
   cursor: pointer;
   transition: background-color 0.2s ease;
 }
 
-.emailSubmit:hover {
+.getWallet {
+  background: var(--color-black);
+  color: var(--color-white);
+}
+
+.getWallet:hover {
   background: var(--color-black-hover);
 }
 
-.emailError {
-  font-size: 13px;
-  color: var(--color-red);
+.getWalletQuiet {
+  background: var(--color-white);
+  color: var(--color-black);
+  border-color: var(--color-border-strong);
+}
+
+.getWalletQuiet:hover {
+  background: var(--color-bg-alt);
 }
 
 .modalNote {

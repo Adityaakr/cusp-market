@@ -85,7 +85,7 @@ function CreditsBody() {
     <>
       {b && canClaim(b) ? (
         <section className={pages.section}>
-          <Panel title="Free credits" subtitle="Test network: claim free credits below.">
+          <Panel title="Free credits" subtitle="Claim free credits for this wallet to start.">
             <ClaimCredits />
           </Panel>
         </section>

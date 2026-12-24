@@ -266,7 +266,7 @@ export function PlaygroundView() {
 
         {lowCredits && !(last?.run.error && isOutOfCredits(last.run.error)) ? (
           <div className={styles.creditOffer}>
-            <span>Your credits are nearly used up. Test network: claim free credits to keep chatting.</span>
+            <span>Your credits are nearly used up. Claim free credits to keep chatting.</span>
             <ClaimCredits label="Claim free credits" small onClaimed={() => account.reload()} />
           </div>
         ) : null}

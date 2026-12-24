@@ -67,7 +67,7 @@ export function Quickstart({ model }: { model: string }) {
       </Step>
 
       <Step n={2} title="Get free credits" done={done[1]!} active={active === 1}>
-        <p>{funded ? `You have ${microUsdc(balance!.creditsMicro)} of credits. Requests are billed per token from them.` : "Test network: claim free credits for this wallet. They pay for your first requests."}</p>
+        <p>{funded ? `You have ${microUsdc(balance!.creditsMicro)} of credits. Requests are billed per token from them.` : "Claim free credits for this wallet. They pay for your first requests."}</p>
         {signedIn && balance && canClaim(balance) ? <ClaimCredits onClaimed={() => account.reload()} /> : null}
       </Step>
 

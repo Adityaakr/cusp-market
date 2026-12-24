@@ -19,7 +19,9 @@ import { base58Decode, base58Encode, generateKeypair, keypairFromSecret, sign, t
 import { checkSignInMessage } from "@/lib/cusp/siws-check";
 
 export const LocalWalletName = "CUSP Local Wallet" as WalletName<"CUSP Local Wallet">;
-const STORAGE_KEY = "cusp.local.wallet";
+/** Where the browser key is kept. The sign-in sheet offers this adapter only when a key is already saved here. */
+export const LOCAL_WALLET_KEY = "cusp.local.wallet";
+const STORAGE_KEY = LOCAL_WALLET_KEY;
 
 const ICON =
   "data:image/svg+xml;base64," +
