@@ -4,6 +4,11 @@ name: node-gpu-image
 
 on:
   workflow_dispatch:
+    inputs:
+      publish:
+        description: Publish this version (off only checks the published image)
+        type: boolean
+        default: true
 
 permissions:
   contents: read
@@ -14,7 +19,7 @@ concurrency:
 
 jobs:
   publish:
-    if: github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main' && inputs.publish
     runs-on: ubuntu-latest
     timeout-minutes: 60
     permissions:
@@ -58,3 +63,27 @@ jobs:
             --label org.opencontainers.image.version="$version" --label org.opencontainers.image.revision="$GITHUB_SHA" \
             --metadata-file "$RUNNER_TEMP/image.json" -t "$image" node/cloud/docker
           echo "$image@$(node -p "require('$RUNNER_TEMP/image.json')['containerimage.digest']")" | tee -a "$GITHUB_STEP_SUMMARY"
+
+  # The test above uses a stub base. This runs the published image itself, without a login, on its real vLLM base.
+  check:
+    needs: publish
+    if: ${{ !cancelled() && (needs.publish.result == 'success' || !inputs.publish) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Run the published image
+        env:
+          OWNER: ${{ github.repository_owner }}
+        run: |
+          set -euo pipefail
+          df -h / | tail -1
+          image="ghcr.io/$(printf '%s' "$OWNER" | tr '[:upper:]' '[:lower:]')/cusp-node:$(node -p 'require("./node/package.json").version')-cuda"
+          docker pull -q "$image"
+          df -h / | tail -1
+          docker run --rm --entrypoint sh "$image" -c '. /etc/os-release; echo "$PRETTY_NAME"; command -v vllm; cusp-node version'
+          code=0; said="$(docker run --rm "$image" 2>&1)" || code=$?
+          echo "$said"
+          [ "$code" = 64 ] && printf '%s' "$said" | grep -q "set CUSP_PROVIDER"
