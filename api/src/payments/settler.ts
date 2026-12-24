@@ -7,8 +7,9 @@
  *   voucher passes the ceiling (15 minutes, well inside the 1-hour grace), it claims. Claims are packed 4 per
  *   transaction (`[ed25519, settle] × 4`), then `distribute` moves the settled money to the vault.
  * - CLOSING (the buyer called `request_close`): the grace clock runs and after it anyone can `seal`. The settler
- *   answers at once with the payee-signed `settle_and_seal` carrying the best voucher, plus `distribute`, in one
- *   transaction.
+ *   stops new requests on the channel, waits for those in flight to be billed (each ends within minutes, and never
+ *   past the last 20 minutes of the grace), then answers with the payee-signed `settle_and_seal` carrying the best
+ *   voucher, plus `distribute`, in one transaction.
  * - SEALED by someone else: `distribute`, and any voucher above `settled` is reported as lost.
  *
  * The lifecycle key is the leg-1 payee and signs `settle_and_seal`; it also pays the fees unless Kora takes over
@@ -60,11 +61,15 @@ interface Tracked {
 /** Where the settler reads vouchers and reports what landed on chain. The engine's sessions implement it. */
 export interface VoucherSource {
   best(session: string): Promise<ChannelVoucher | null>;
+  /** Requests being served on the session's channel and not billed yet. */
+  inFlight?(session: string): Promise<number>;
   /** The chain moved: refresh the session's settled watermark and status. */
   update(session: string, channel: string, info: { settledMicro: string; status: "open" | "closing" | "closed"; depositMicro: string }): Promise<void>;
 }
 
 const CH = "ch:";
+/** How long before a closing channel can be sealed by anyone the settler stops waiting for requests in flight. */
+const CLOSE_MARGIN_SECS = 20 * 60;
 
 export class Settler {
   private readonly cfg: Required<Omit<SettlerConfig, "programId" | "now">> & { programId: string; now: () => number };
@@ -130,7 +135,14 @@ export class Settler {
             const unsettled = BigInt(ahead.cumulative) - ch.settled;
             if (unsettled >= this.cfg.settleAtMicro || this.cfg.now() - t.firstUnsettledAt >= this.cfg.maxUnsettledAgeMs) claims.push({ t, ch, v: ahead });
           } else if (ch.status === "closing") {
-            events.push(this.event("close_requested", [t.address], { closureStartedAt: Number(ch.closureStartedAt), sealableAfter: Number(ch.closureStartedAt) + ch.gracePeriod, unsettled: ahead ? (BigInt(ahead.cumulative) - ch.settled).toString() : "0" }));
+            const sealableAfter = Number(ch.closureStartedAt) + ch.gracePeriod;
+            await source.update(t.session, t.address, { settledMicro: ch.settled.toString(), status: "closing", depositMicro: ch.deposit.toString() });
+            const inFlight = (await source.inFlight?.(t.session)) ?? 0;
+            if (inFlight > 0 && this.cfg.now() / 1000 < sealableAfter - CLOSE_MARGIN_SECS) {
+              events.push(this.event("close_requested", [t.address], { sealableAfter, inFlight }));
+              continue;
+            }
+            events.push(this.event("close_requested", [t.address], { closureStartedAt: Number(ch.closureStartedAt), sealableAfter, unsettled: ahead ? (BigInt(ahead.cumulative) - ch.settled).toString() : "0" }));
             events.push(...(await this.sealAndDistribute(t, ch, ahead, source, false)));
           } else if (ch.status === "sealed") {
             if (ahead) events.push(this.event("lost_vouchers", [t.address], { settled: ch.settled.toString(), heldUpTo: ahead.cumulative }));

@@ -33,6 +33,8 @@ export interface AccountLedgerStub {
   bestVoucher(account: string, session?: string): Promise<ChannelVoucher | null>;
   useNonce(account: string, signer: string, nonce: string, session?: string): Promise<boolean>;
   syncChannel(account: string, address: string, info: SyncInfo, session?: string): Promise<boolean>;
+  inFlight(account: string, session?: string): Promise<number>;
+  beginClose(account: string, session?: string): Promise<{ ok: boolean; inFlight: number }>;
 }
 
 /** The `ProviderLedger` RPC surface the engine uses. */
@@ -72,6 +74,8 @@ export function doBackends(env: { LEDGER: unknown; PROVIDER_LEDGER: unknown }): 
         release: async (requestId) => (await stub.release(holdRef(requestId)), true),
         bestVoucher: () => stub.bestVoucher(a, s),
         syncChannel: (address, info) => stub.syncChannel(a, address, info, s),
+        inFlight: () => stub.inFlight(a, s),
+        beginClose: () => stub.beginClose(a, s),
         view: () => stub.view(a, s),
         useNonce: (signer, nonce) => stub.useNonce(a, signer, nonce, s),
       };

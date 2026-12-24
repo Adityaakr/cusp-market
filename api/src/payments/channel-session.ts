@@ -232,6 +232,33 @@ export class ChannelSessionCore {
     });
   }
 
+  /** Requests being served against the channel right now, not billed yet. */
+  inFlight(): Promise<number> {
+    return this.lock.run(async () => {
+      const s = await this.state();
+      return (await this.liveHolds()).filter((h) => h.source === "channel" && h.channel === s.channel?.address).length;
+    });
+  }
+
+  /**
+   * Stop taking requests before a cooperative close. Refused while requests are in flight: closing pays out what is
+   * billed so far and refunds the rest, so those requests would be served, paid to their providers and never collected.
+   */
+  beginClose(): Promise<{ ok: boolean; inFlight: number }> {
+    return this.lock.run(async () => {
+      const s = await this.state();
+      const ch = s.channel;
+      if (!ch) return { ok: false, inFlight: 0 };
+      const inFlight = (await this.liveHolds()).filter((h) => h.source === "channel" && h.channel === ch.address).length;
+      if (inFlight) return { ok: false, inFlight };
+      if (ch.status === "open") {
+        ch.status = "closing";
+        await this.storage.put(STATE, s);
+      }
+      return { ok: true, inFlight: 0 };
+    });
+  }
+
   /** What a hold of `amount` would use, without reserving anything. */
   quote(amountMicro: string, voucher?: ChannelVoucher | null): Promise<QuoteResult> {
     const amount = big(amountMicro);

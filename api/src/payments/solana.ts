@@ -222,6 +222,15 @@ export interface AccountInfo {
 
 export type Commitment = "processed" | "confirmed" | "finalized";
 
+/** Whether `s` is a base58 32-byte address. */
+export function isAddress(s: string): boolean {
+  try {
+    return decodeBase58(s).length === 32;
+  } catch {
+    return false;
+  }
+}
+
 export class RpcError extends Error {
   readonly code: number | null;
   readonly logs: string[];

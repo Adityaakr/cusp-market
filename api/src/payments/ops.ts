@@ -33,6 +33,7 @@ interface ProviderLedgerRpc {
 interface AccountLedgerRpc {
   bestVoucher(account: string, session?: string): Promise<ChannelVoucher | null>;
   syncChannel(account: string, address: string, info: { depositMicro: string; settledMicro: string; status: "open" | "closing" | "closed" }, session?: string): Promise<boolean>;
+  inFlight(account: string, session?: string): Promise<number>;
 }
 interface Namespace<T> {
   idFromName(name: string): DurableObjectId;
@@ -156,6 +157,10 @@ function accountVouchers(ns: Namespace<AccountLedgerRpc>): VoucherSource {
     best: (session) => {
       const { stub, loc } = at(session);
       return stub.bestVoucher(loc.account, loc.session);
+    },
+    inFlight: (session) => {
+      const { stub, loc } = at(session);
+      return stub.inFlight(loc.account, loc.session);
     },
     update: async (session, channel, info) => {
       const { stub, loc } = at(session);

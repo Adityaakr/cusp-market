@@ -46,6 +46,8 @@ export interface SimNode {
   welcomed: Promise<{ status: string; gateway: string }>;
   served: () => number;
   setPhase: (p: NodePhase) => void;
+  /** Answer every request with an engine error before the first token (retryable on another node). */
+  setBroken: (broken: boolean) => void;
   /** Models the gateway asked this node to keep loaded. */
   warmed: string[];
 }
@@ -100,6 +102,7 @@ export function startSimNode(o: SimOptions): SimNode {
   const ws = new WebSocket(url, "cusp-node.v1");
   const inflight = new Map<string, AbortController>();
   let served = 0;
+  let broken = false;
   let resolveWelcome!: (v: { status: string; gateway: string }) => void;
   const welcomed = new Promise<{ status: string; gateway: string }>((r) => (resolveWelcome = r));
   const models: NodeModel[] = o.models.map((m) => ({ id: m.id, manifestRoot: m.manifestRoot, quantization: m.quantization, kvCacheDtype: null, contextLength: 32768, maxOutput: 16384, supports: { tools: true, json: true, reasoning: true, logprobs: false } }));
@@ -135,6 +138,7 @@ export function startSimNode(o: SimOptions): SimNode {
   async function serve(f: RequestFrame): Promise<void> {
     const model = o.models.find((m) => m.id === f.body.model);
     if (!model) return void send({ t: "error", id: f.id, status: 404, code: "model_not_served", message: "not served here", retryable: true });
+    if (broken) return void send({ t: "error", id: f.id, status: 502, code: "engine_error", message: "the engine is down", retryable: true });
     const ac = new AbortController();
     inflight.set(f.id, ac);
     const started = Date.now();
@@ -193,7 +197,7 @@ export function startSimNode(o: SimOptions): SimNode {
     }
   }
 
-  return { close: () => ws.close(), welcomed, served: () => served, warmed, setPhase: (p) => void send({ t: "status", inflight: inflight.size, capacity: info.capacity, ...inPhase(p) }) };
+  return { close: () => ws.close(), welcomed, served: () => served, warmed, setBroken: (b) => void (broken = b), setPhase: (p) => void send({ t: "status", inflight: inflight.size, capacity: info.capacity, ...inPhase(p) }) };
 }
 
 function parseModel(spec: string): SimModel {

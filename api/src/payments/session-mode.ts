@@ -15,14 +15,12 @@
  * The request signature must come from the same key as the voucher; the session then checks that key against the
  * channel's `authorized_signer` (from chain at first use, through `chainSessionAdmission`). Nonces are single use.
  */
-import { decodeBase58 } from "@cusp/sdk/base58";
-
 import { admitChannel, leg1Splits, type AdmissionPolicy } from "./admission";
 import type { ChannelInfo } from "./channel-session";
 import { decodeChannel } from "./channels";
 import type { CuspPaymentEngine } from "./engine";
 import { AUTH_HEADER, verifyRequestAuth } from "./request-auth";
-import type { SolanaRpc } from "./solana";
+import { isAddress, type SolanaRpc } from "./solana";
 import type { AccountRef } from "./types";
 import { decodeVoucherHeader } from "./voucher";
 
@@ -32,14 +30,6 @@ export const VOUCHER_HEADER = "x-cusp-voucher";
 export type SessionRequest =
   | { ok: true; account: AccountRef; signer: string }
   | { ok: false; status: 400 | 401 | 402; code: string; message: string };
-
-const isAddress = (s: string) => {
-  try {
-    return decodeBase58(s).length === 32;
-  } catch {
-    return false;
-  }
-};
 
 /** Whether a request is a session-mode request (it pins a channel). */
 export function isSessionRequest(headers: Headers): boolean {

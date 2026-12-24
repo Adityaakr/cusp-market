@@ -136,6 +136,14 @@ export class AccountLedger extends DurableObject<PaymentsEnv> {
     return (await this.ready(account, session)).useNonce(signer, nonce);
   }
 
+  async inFlight(account: string, session?: string): Promise<number> {
+    return (await this.ready(account, session)).inFlight();
+  }
+
+  async beginClose(account: string, session?: string): Promise<{ ok: boolean; inFlight: number }> {
+    return (await this.ready(account, session)).beginClose();
+  }
+
   /** Chain state after a settle, top-up, `request_close` or close (from the settler or the chain sync cron). */
   async syncChannel(account: string, address: string, info: { depositMicro: string; settledMicro: string; status: "open" | "closing" | "closed" }, session?: string): Promise<boolean> {
     return (await this.ready(account, session)).syncChannel(address, info);

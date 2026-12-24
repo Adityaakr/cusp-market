@@ -24,6 +24,8 @@ export interface ChannelSessionApi {
   release(requestId: string): Promise<boolean>;
   bestVoucher(): Promise<ChannelVoucher | null>;
   syncChannel(address: string, info: { depositMicro: string; settledMicro: string; status: "open" | "closing" | "closed" }): Promise<boolean>;
+  inFlight(): Promise<number>;
+  beginClose(): Promise<{ ok: boolean; inFlight: number }>;
   view(): Promise<BalanceView>;
   useNonce(signer: string, nonce: string): Promise<boolean>;
 }
@@ -139,10 +141,16 @@ export class CuspPaymentEngine implements PaymentEngine {
     return s.useNonce(signer, nonce);
   }
 
+  /** Stop a payer's channel taking requests, before closing it; refused while some are in flight. */
+  async beginClose(account: AccountRef): Promise<{ ok: boolean; inFlight: number }> {
+    return this.backends.session(sessionKeyOf(account)).beginClose();
+  }
+
   /** The settler's view of the sessions: their best vouchers, and where chain state goes after a claim or close. */
   voucherSource(): VoucherSource {
     return {
       best: (session) => this.backends.session(session).bestVoucher(),
+      inFlight: (session) => this.backends.session(session).inFlight(),
       update: async (session, channel, info) => {
         await this.backends.session(session).syncChannel(channel, info);
       },

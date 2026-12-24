@@ -469,7 +469,7 @@ app.post("/v1/chat/completions", async (c) => {
   const created = Math.floor(Date.now() / 1000);
 
   /** Send the request to the candidates in order until one answers; a retryable failure moves on to the next. */
-  const dispatch = async (pay: { requestId: string; account: string; keyHash: string | null; hold?: Hold; ledgerName?: string; external?: { ceilingMicro: bigint } }): Promise<Response | null> => {
+  const dispatch = async (pay: { requestId: string; account: string; keyHash: string | null; hold?: Hold; ledgerName?: string; external?: { ceilingMicro: bigint }; release?: () => Promise<void> }): Promise<Response | null> => {
     let last: Response | null = null;
     for (const e of candidates) {
       // A request without max_tokens gets the model's default clamped to this endpoint's max output; the receipt's
@@ -512,6 +512,7 @@ app.post("/v1/chat/completions", async (c) => {
       }
       return res;
     }
+    await pay.release?.();
     // Busy, gone or restarting nodes are missing capacity; an engine that failed (502) is not.
     if (!last || last.status === 503) c.executionCtx.waitUntil(recordShed(c.env.DB, model.id));
     return last ? new Response(last.body, { status: last.status, headers: { "content-type": "application/json" } }) : null;
@@ -530,12 +531,14 @@ app.post("/v1/chat/completions", async (c) => {
   if (mode === "session") {
     const sr = await sessionRequest(headers, "POST", new URL(c.req.url).pathname, text, engine!);
     if (!sr.ok) throw new ApiError(sr.status, sr.status === 402 ? "insufficient_balance" : sr.status === 401 ? "authentication_error" : "invalid_request_error", sr.code, sr.message);
+    // By signer too: whether this key is the channel's own is only known at the hold, and a stranger must not use up the
+    // channel's limit.
+    if (c.env.RATE_LIMITER && !(await c.env.RATE_LIMITER.limit({ key: `chan:${channel}:${sr.signer}` })).success) throw rateLimited();
     const requestId = ulid();
     const held = await engine!.hold(sr.account, requestId, worst);
     if (!held.ok) throw paymentRequired(`this request may cost up to ${micro(worst)} USDC; the channel can cover ${micro(held.availableMicro)}${held.reason ? ` (${held.reason})` : ""}`, { needed_micro: held.neededMicro, available_micro: held.availableMicro });
-    const res = await dispatch({ requestId, account: channel!, keyHash: null, hold: held.hold, ledgerName: `chan:${channel}` });
+    const res = await dispatch({ requestId, account: channel!, keyHash: null, hold: held.hold, ledgerName: `chan:${channel}`, release: () => engine!.release(held.hold) });
     if (res) return res;
-    await engine!.release(held.hold);
     throw noProvider("no provider answered");
   }
 
@@ -547,9 +550,8 @@ app.post("/v1/chat/completions", async (c) => {
     if (held.code === "daily_cap" || held.code === "key_cap") throw new ApiError(429, "rate_limit_error", held.code === "key_cap" ? "key_spend_cap" : "daily_spend_cap", `${held.reason}; the cap resets at 00:00 UTC`);
     throw paymentRequired(`this request may cost up to ${micro(worst)} USDC; ${micro(held.availableMicro)} is available. Add credits: open a payment channel from the app (Credits), or pay per request with no key (x402)`, { needed_micro: held.neededMicro, available_micro: held.availableMicro, top_up: "https://cusp-app.08quant.workers.dev/app/credits" });
   }
-  const res = await dispatch({ requestId, account, keyHash, hold: held.hold });
+  const res = await dispatch({ requestId, account, keyHash, hold: held.hold, release: () => led.release(held.hold) });
   if (res) return res;
-  await led.release(held.hold);
   throw noProvider("no provider answered");
 });
 

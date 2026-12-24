@@ -21,9 +21,10 @@ import { decodeChannel, PAYMENT_CHANNELS_PROGRAM, type SplitEntry } from "./chan
 import type { CuspPaymentEngine } from "./engine";
 import { makeChallenge, MppError, parseCredential, PAYMENT_RECEIPT_HEADER, PROBLEM_BASE, receipt, verifyOpen, verifyProof, wwwAuthenticate, type Credential, type SessionTerms } from "./mpp";
 import { Settler, type VoucherSource } from "./settler";
-import { cosignTransaction, type SolanaRpc, type TxSigner } from "./solana";
+import { cosignTransaction, isAddress, RpcError, type SolanaRpc, type TxSigner } from "./solana";
 import { MemoryStorage } from "./storage";
-import type { AccountRef, Hold } from "./types";
+import { PaymentError, type AccountRef, type Hold } from "./types";
+import { checkChannelVoucher } from "./voucher";
 import {
   batchRequirements,
   batchResponse,
@@ -92,6 +93,15 @@ export type Serve = (ctx: { account: AccountRef; requestId: string; ceilingMicro
 
 const problem = (kind: string, detail: string) => ({ type: `${PROBLEM_BASE}${kind}`, title: kind, status: 402, detail });
 const json = (status: number, body: unknown, headers: Record<string, string> = {}) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json", ...headers } });
+
+/** For the log: an RPC URL can carry an API key. */
+const logged = (e: unknown) => String(e).replace(/https?:\/\/\S+/g, "<url>");
+/** Why a transaction failed, for the payer: what the chain said, never an internal error's text. */
+const chainReason = (e: unknown) => {
+  if (e instanceof RpcError) return e.message;
+  console.error("front door", logged(e));
+  return "the transaction could not be sent or confirmed";
+};
 
 export function isFrontDoorRequest(h: Headers): boolean {
   return h.has(X402_PAYMENT_SIGNATURE) || (h.get("authorization") ?? "").startsWith("Payment ");
@@ -190,8 +200,9 @@ export class FrontDoor {
     try {
       served = await serve({ account, requestId, ceilingMicro });
     } catch (e) {
+      console.error("front door serve", requestId, logged(e));
       await this.cfg.engine.release(h.hold);
-      served = { status: 502, json: { error: { message: e instanceof Error ? e.message : String(e), type: "upstream_error" } }, actualMicro: 0n, receipt: null };
+      served = { status: 502, json: { error: { message: "the request could not be served", type: "upstream_error" } }, actualMicro: 0n, receipt: null };
       return { served, hold: h.hold, billed: 0n };
     }
     if (served.status >= 400 || !served.receipt || served.actualMicro <= 0n) {
@@ -236,19 +247,28 @@ export class FrontDoor {
       const action = cred.payload.action;
       if (action === "open") return await this.mppOpen(cred, ceilingMicro, serve);
       const channel = String(cred.payload.channelId ?? "");
+      if (!isAddress(channel)) throw new MppError("malformed-credential", "channelId is not an address");
       const proof = verifyProof(cred.payload.authentication, channel);
       const account: AccountRef = { id: channel, session: { channel, voucher: null } };
       const view = await this.cfg.engine.view(account);
       if (!view.channel || view.channel.address !== channel) throw new MppError("verification-failed", "no open session for this channel");
       if (view.channel.payer !== proof.payer) throw new MppError("verification-failed", "the bearer proof is not the channel payer's");
-      if (view.channel.status !== "open") throw new MppError("verification-failed", "the session is closed");
+      // A close that failed on chain leaves the session closing: it takes no more calls, and the close can be retried.
+      if (view.channel.status !== "open" && !(action === "close" && view.channel.status === "closing")) throw new MppError("verification-failed", "the session is closed");
       if (action === "use") return await this.mppServe(account, cred, ceilingMicro, serve);
       if (action === "close") return await this.mppClose(account, cred);
       throw new MppError("verification-failed", `action ${String(action)} is not supported on an operator-signed session`);
     } catch (e) {
       if (e instanceof MppError) return refuse(e);
+      if (e instanceof PaymentError) return refuse(new MppError("verification-failed", e.message));
       throw e;
     }
+  }
+
+  /** Stop the channel taking calls; false while some are still being served (see ChannelSessionCore.beginClose). */
+  private async canClose(account: AccountRef): Promise<Response | null> {
+    const c = await this.cfg.engine.beginClose(account);
+    return c.ok ? null : json(409, { error: { message: `${c.inFlight} request(s) on this channel are still being served; close it when they have finished`, type: "invalid_request_error", code: "requests_in_flight" } }, { "retry-after": "5" });
   }
 
   private async mppOpen(cred: Credential, ceilingMicro: bigint, serve: Serve): Promise<Response> {
@@ -261,7 +281,7 @@ export class FrontDoor {
     try {
       await this.sendCosigned(v.open.tx);
     } catch (e) {
-      throw new MppError("verification-failed", `open failed on chain: ${e instanceof Error ? e.message : String(e)}`);
+      throw new MppError("verification-failed", `open failed on chain: ${chainReason(e)}`);
     }
     const acct = await this.cfg.rpc.getAccountInfo(v.channel);
     if (!acct) throw new MppError("verification-failed", "channel not found after open");
@@ -301,6 +321,8 @@ export class FrontDoor {
 
   private async mppClose(account: AccountRef, cred: Credential): Promise<Response> {
     const channel = account.session!.channel;
+    const busy = await this.canClose(account);
+    if (busy) return busy;
     const view = await this.cfg.engine.view(account);
     const deposit = BigInt(view.channel?.depositMicro ?? "0");
     const spent = BigInt(view.channel?.spentMicro ?? "0");
@@ -341,7 +363,7 @@ export class FrontDoor {
       try {
         signature = await this.sendCosigned(v.open.tx);
       } catch (e) {
-        return refuse("invalid_batch_settlement_svm_deposit_transaction", `broadcast failed: ${e instanceof Error ? e.message : String(e)}`);
+        return refuse("invalid_batch_settlement_svm_deposit_transaction", `broadcast failed: ${chainReason(e)}`);
       }
       const acct = await this.cfg.rpc.getAccountInfo(v.channel);
       if (!acct) return refuse("invalid_batch_settlement_svm_channel_state", "channel not found after the deposit");
@@ -374,6 +396,14 @@ export class FrontDoor {
       return this.batchServe({ ...base, session: { channel, voucher, flat: true } }, cc.payer, ceilingMicro, serve, refuse, null);
     }
     if (type === "refund") {
+      // Everything in channelConfig is public on chain, so the client proves it is the payer with its voucher for the
+      // accepted cumulative amount (scheme_batch_settlement_svm.md section 4.3, REQUIRED in client mode).
+      const voucher = batchVoucher(p.payload.voucher, channel, cc.payerAuthorizer);
+      const ok = checkChannelVoucher(voucher, { channel, signer: cc.payerAuthorizer, nowSecs: Math.floor(this.now() / 1000) });
+      if (!ok.ok) return refuse("invalid_batch_settlement_svm_voucher_signature", ok.reason);
+      if (voucher.cumulative !== view.channel.spentMicro) return refuse("invalid_batch_settlement_svm_cumulative_amount_mismatch", `a refund's voucher must be for the ${view.channel.spentMicro} charged`);
+      const busy = await this.canClose(base);
+      if (busy) return busy;
       const deposit = BigInt(view.channel.depositMicro);
       const closed = await this.closeNow(channel);
       return json(200, { refunded: (deposit - closed.settled).toString(), channel }, {
@@ -416,7 +446,7 @@ export class FrontDoor {
     try {
       signature = await this.sendCosigned(v.tx);
     } catch (e) {
-      return refuse("invalid_exact_svm_payload_transaction_simulation_failed", e instanceof Error ? e.message : String(e));
+      return refuse("invalid_exact_svm_payload_transaction_simulation_failed", chainReason(e));
     }
     // The money is in the vault: book it as this payer's credit and bill it with a fixed-price hold.
     await this.cfg.engine.grantCredits(account, v.amount);

@@ -391,6 +391,21 @@ async function main(): Promise<void> {
     assert.deepEqual(sessionTurns.map((r) => r.signer), [s0.signer, s0.signer, s0.signer], "a session stays on its node");
     step("prefix and session affinity", { leader: leader.signer.slice(0, 6), followers: followers.map((r) => r.signer.slice(0, 6)), prefixBlocks: fgen.timing.prefix_blocks, session: s0.signer.slice(0, 6) });
 
+    // Failover: the session's node breaks before its first token, the other one answers, and that answer is billed.
+    const [broken, spare] = s0.signer === affA.publicKey.toBase58() ? [na, nb] : [nb, na];
+    broken.setBroken(true);
+    const spareBefore = spare.served();
+    const moved2 = await fetch(`${BASE}/v1/chat/completions`, { method: "POST", headers: { authorization: `Bearer ${keyRes.key}` }, body: JSON.stringify({ model: "google/gemma-4-26b-a4b-it", max_tokens: 8, messages: [{ role: "user", content: "turn 5" }], prompt_cache_key: "conversation-42" }) });
+    const answered = (await moved2.json()) as { cusp: { costMicro: string } };
+    assert.equal(spare.served(), spareBefore + 1);
+    assert.ok(BigInt(answered.cusp.costMicro) > 0n, "the second node's answer is paid for");
+    spare.setBroken(true);
+    const down = await fetch(`${BASE}/v1/chat/completions`, { method: "POST", headers: { authorization: `Bearer ${keyRes.key}` }, body: JSON.stringify({ model: "google/gemma-4-26b-a4b-it", max_tokens: 8, messages: [{ role: "user", content: "turn 6" }] }) });
+    assert.equal(down.status, 502);
+    const idle = (await (await fetch(`${BASE}/v1/account`, { headers: { authorization: `Bearer ${keyRes.key}` } })).json()) as { balance: { heldMicro: string } };
+    assert.equal(idle.balance.heldMicro, "0", "nothing stays held when every node failed");
+    step("failover is billed once, and a failed request holds nothing", { costMicro: answered.cusp.costMicro });
+
     results.ok = true;
   } catch (e) {
     results.ok = false;

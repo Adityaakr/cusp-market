@@ -87,7 +87,7 @@ export function parsePaymentHeader(header: string): PaymentPayload {
   } catch {
     throw new X402Error("invalid_payload", "PAYMENT-SIGNATURE is not base64 JSON");
   }
-  if (!p || p.x402Version !== 2 || typeof p.accepted !== "object" || typeof p.payload !== "object") throw new X402Error("invalid_payload", "not an x402 v2 PaymentPayload");
+  if (!p || p.x402Version !== 2 || typeof p.accepted !== "object" || !p.accepted || typeof p.payload !== "object" || !p.payload) throw new X402Error("invalid_payload", "not an x402 v2 PaymentPayload");
   return p;
 }
 
@@ -249,7 +249,7 @@ export function checkBatchConfig(p: PaymentPayload, t: BatchTerms, amount: bigin
   }
   if (p.payload.type !== "refund" && a.amount !== amount.toString()) throw new X402Error("invalid_batch_settlement_svm_requirements_mismatch", `amount ${a.amount} is not this request's price ${amount}`);
   const cc = p.payload.channelConfig as BatchChannelConfig | undefined;
-  if (!cc || typeof cc.payer !== "string" || typeof cc.payerAuthorizer !== "string" || typeof cc.salt !== "string" || typeof cc.openSlot !== "number") throw new X402Error("invalid_batch_settlement_svm_payload", "channelConfig is missing or incomplete");
+  if (!cc || typeof cc.payer !== "string" || typeof cc.payerAuthorizer !== "string" || typeof cc.salt !== "string" || !Number.isSafeInteger(cc.openSlot) || cc.openSlot < 0) throw new X402Error("invalid_batch_settlement_svm_payload", "channelConfig is missing or incomplete");
   if (cc.voucherSigner !== undefined && cc.voucherSigner !== "client") throw new X402Error("invalid_batch_settlement_svm_voucher_signer", "only client voucher mode is offered");
   if (cc.receiver !== t.payTo || cc.token !== t.asset || cc.withdrawDelay !== t.withdrawDelay || (cc.receiverAuthorizer !== undefined && cc.receiverAuthorizer !== t.receiverAuthorizer)) {
     throw new X402Error("invalid_batch_settlement_svm_channel_config", "channelConfig does not bind CUSP's terms");

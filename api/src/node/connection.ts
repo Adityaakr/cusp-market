@@ -701,7 +701,7 @@ export class ProviderConnection extends DurableObject<Env> {
           cap = await ledger.capture(input.hold, cost.total.toString());
         }
         billed = BigInt(cap.billedMicro);
-          providerShare = payableShare(cost.provider, cost.total, billed);
+        providerShare = payableShare(cost.provider, cost.total, billed);
         countersig = countersign(hexSeed(this.env.GATEWAY_KEY), { requestId: input.requestId, receiptHash: receiptV1Hash(r), billedMicro: cap.billedMicro, payer: input.account, channel: cap.channel ?? null, cumulativeMicro: cap.cumulativeMicro });
         status = "ok";
         this.recordStats(r.ttftMs, r.completionTokens, r.latencyMs - r.ttftMs);
@@ -716,7 +716,8 @@ export class ProviderConnection extends DurableObject<Env> {
           this.ctx.waitUntil(this.leg2(a.provider, "withhold", input.requestId, claimed, checks.filter((c) => !c.ok).map((c) => c.name).join(", ")));
         }
       }
-    } else {
+    } else if (!(error?.retryable && p.assembler.chunks === 0)) {
+      // A failure the Worker may retry on another node keeps the hold: it pays for that node's answer.
       await release();
     }
 
