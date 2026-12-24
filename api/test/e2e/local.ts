@@ -163,6 +163,10 @@ async function main(): Promise<void> {
     assert.equal(cappedKey.daily_cap_micro, "1");
     const over = await authed(cappedKey.key, "/v1/chat/completions", { method: "POST", body: JSON.stringify({ model: "qwen/qwen3-8b", max_tokens: 100, messages: [{ role: "user", content: "hi" }] }) });
     assert.deepEqual([over.status, ((await over.json()) as { error: { code: string } }).error.code], [429, "key_spend_cap"]);
+    const keyRows = async () => ((await (await authed(s1, "/v1/keys")).json()) as { data: { name: string; last_used_at: number | null }[] }).data;
+    let used = (await keyRows()).find((k) => k.name === "capped")!.last_used_at;
+    for (let i = 0; i < 20 && !used; i++) (await new Promise((r) => setTimeout(r, 100)), (used = (await keyRows()).find((k) => k.name === "capped")!.last_used_at));
+    assert.ok(used && Date.now() - used < 60_000, "a used key says when it was last used");
     assert.equal((await authed(s1, "/v1/auth/signout", { method: "POST" })).status, 200);
     assert.equal((await authed(s1, "/v1/keys")).status, 401);
     assert.equal((await authed(await signIn(), "/v1/keys")).status, 200);

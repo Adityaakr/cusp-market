@@ -145,6 +145,8 @@ interface KeyRow {
 /** Keys seen by this isolate; null for one that does not exist. A key revoked elsewhere stops working within the lifetime. */
 const keyCache = new BoundedCache<KeyRow | null>(10_000);
 const KEY_CACHE_MS = 30_000;
+/** "Last used" on a key is written at most this often. */
+const KEY_USED_MS = 5 * 60_000;
 
 /** A session's account, unless the wallet has signed out since the session was issued. */
 async function sessionAccount(c: Context<App>, token: string): Promise<string | null> {
@@ -171,7 +173,9 @@ async function authenticate(c: Context<App>): Promise<{ account: string; keyHash
   const hash = await sha256Hex(token);
   let row = keyCache.get(hash);
   if (row === undefined) {
-    const r = await c.env.DB.prepare("SELECT account, daily_cap_micro FROM api_keys WHERE hash = ? AND revoked_at IS NULL").bind(hash).first<{ account: string; daily_cap_micro: string | null }>();
+    const r = await c.env.DB.prepare("SELECT account, daily_cap_micro, last_used_at FROM api_keys WHERE hash = ? AND revoked_at IS NULL").bind(hash).first<{ account: string; daily_cap_micro: string | null; last_used_at: number | null }>();
+    const now = Date.now();
+    if (r && (r.last_used_at ?? 0) < now - KEY_USED_MS) c.executionCtx.waitUntil(c.env.DB.prepare("UPDATE api_keys SET last_used_at = ? WHERE hash = ?").bind(now, hash).run());
     row = r ? { account: r.account, cap: r.daily_cap_micro } : null;
     keyCache.set(hash, row, KEY_CACHE_MS);
   }
