@@ -90,34 +90,47 @@
   font-size: 14px;
 }
 
+/* Each figure takes the label row and the value row of the whole line, so values share a baseline even when one label
+   needs two lines. The dividers are the 1px gaps. */
 .stats {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0 1px;
   border-top: 2px solid var(--cusp-ink);
+  border-bottom: 1px solid var(--cusp-line);
+  background: var(--cusp-line);
 }
 
 .stats > div {
   display: grid;
-  gap: var(--cusp-space-2);
-  padding: var(--cusp-space-5) var(--cusp-space-5) var(--cusp-space-5) 0;
-  border-bottom: 1px solid var(--cusp-line);
-}
-
-.stats > div + div {
-  padding-left: var(--cusp-space-5);
-  border-left: 1px solid var(--cusp-line);
+  grid-row: span 2;
+  grid-template-rows: subgrid;
+  row-gap: var(--cusp-space-2);
+  min-width: 0;
+  padding: var(--cusp-space-5);
+  background: var(--cusp-bg-raised);
 }
 
 .stats dt {
   font-size: var(--cusp-fs-body-sm);
+  line-height: 1.4;
   color: var(--cusp-ink-3);
 }
 
 .stats dd {
+  margin: 0;
   font-family: var(--cusp-font-mono);
   font-size: var(--cusp-fs-figure);
+  line-height: 1.2;
   font-variant-numeric: tabular-nums;
   letter-spacing: -0.02em;
+  white-space: nowrap;
+}
+
+.stats small {
+  font-size: 0.5em;
+  letter-spacing: 0;
+  color: var(--cusp-ink-3);
 }
 
 .foot {
@@ -144,8 +157,7 @@
   .stats {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-  .stats > div:nth-child(3) {
-    padding-left: 0;
-    border-left: 0;
+  .stats > div:nth-child(n + 3) {
+    border-top: 1px solid var(--cusp-line);
   }
 }

@@ -24,5 +24,9 @@ export function PageHeader({ label, title, description, aside }: { label: string
 
 /** Page body: the shared container with the section rhythm below the header. */
 export function PageBody({ children, narrow = false }: { children: ReactNode; narrow?: boolean }) {
-  return <div className={`${styles.body} ${narrow ? styles.narrow : ""}`}>{children}</div>;
+  return (
+    <div className={styles.sheet}>
+      <div className={`${styles.body} ${narrow ? styles.narrow : ""}`}>{children}</div>
+    </div>
+  );
 }

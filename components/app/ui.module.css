@@ -1166,6 +1166,24 @@ th.num {
   .statGrid > .stat:last-child:nth-child(odd) {
     grid-column: 1 / -1;
   }
+
+  /* Two tiles share a row on a phone: a long label takes a second line and a money value always fits whole, with the
+     label, value and hint rows lined up across the pair. */
+  .stat {
+    display: grid;
+    grid-row: span 3;
+    grid-template-rows: subgrid;
+    row-gap: 8px;
+  }
+
+  .statLabel {
+    white-space: normal;
+  }
+
+  .statValue {
+    font-size: 17px;
+    line-height: 1.3;
+  }
 }
 
 /* ---------- CUSP identity layer (inbox 019): photo-finish blended with the ruled, dense structure ---------- */

@@ -43,6 +43,11 @@
   min-width: 0;
 }
 
+/* The page's own ground, full width: the footer's gradient reaches up behind the page and must not show through it. */
+.sheet {
+  background: var(--cusp-bg);
+}
+
 .body {
   /* The content column lines up with the header's. */
   max-width: calc(var(--cusp-container) + 2 * var(--cusp-margin));

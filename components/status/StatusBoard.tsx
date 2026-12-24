@@ -6,6 +6,7 @@
  * reached the board says so.
  */
 import { useEffect, useState } from "react";
+import { ms, num } from "@/lib/cusp/format";
 import { apiBase } from "@/lib/site";
 import styles from "./StatusBoard.module.css";
 
@@ -35,6 +36,20 @@ function tone(value: string): "ok" | "warn" | "bad" {
   if (value === "ok" || value === "operational" || value === "credits") return "ok";
   if (value === "down") return "bad";
   return "warn";
+}
+
+/** One figure of the last hour: "1,185 ms" with its unit set smaller, always on one line. */
+function Figure({ label, value }: { label: string; value: string }) {
+  const [figure, unit] = value.split(" ");
+  return (
+    <div>
+      <dt>{label}</dt>
+      <dd>
+        {figure}
+        {unit ? <small> {unit}</small> : null}
+      </dd>
+    </div>
+  );
 }
 
 export function StatusBoard() {
@@ -114,22 +129,10 @@ export function StatusBoard() {
       <section className={styles.group} aria-labelledby="status-traffic">
         <h2 id="status-traffic" className={styles.h}>Last hour</h2>
         <dl className={styles.stats}>
-          <div>
-            <dt>Requests</dt>
-            <dd>{lh ? lh.n : "…"}</dd>
-          </div>
-          <div>
-            <dt>Succeeded</dt>
-            <dd>{lh ? (lh.n ? `${Math.round(((lh.ok ?? 0) / lh.n) * 100)}%` : "–") : "…"}</dd>
-          </div>
-          <div>
-            <dt>{lh && lh.ttft_p50_ms == null && lh.ttft_ms != null ? "Avg. time to first token" : "Median time to first token"}</dt>
-            <dd>{lh ? ((lh.ttft_p50_ms ?? lh.ttft_ms) != null ? `${Math.round((lh.ttft_p50_ms ?? lh.ttft_ms)!)} ms` : "–") : "…"}</dd>
-          </div>
-          <div>
-            <dt>Status check took</dt>
-            <dd>{data ? `${data.checked_in_ms} ms` : "…"}</dd>
-          </div>
+          <Figure label="Requests" value={lh ? num(lh.n) : "…"} />
+          <Figure label="Succeeded" value={lh ? (lh.n ? `${Math.round(((lh.ok ?? 0) / lh.n) * 100)}%` : "–") : "…"} />
+          <Figure label={lh && lh.ttft_p50_ms == null && lh.ttft_ms != null ? "Avg. first token" : "Median first token"} value={lh ? ms(lh.ttft_p50_ms ?? lh.ttft_ms) : "…"} />
+          <Figure label="Status check took" value={data ? ms(data.checked_in_ms) : "…"} />
         </dl>
       </section>
 
