@@ -19,7 +19,7 @@ function parse(text: string): Map<string, number> {
   const out = new Map<string, number>();
   for (const line of text.trim().split("\n")) {
     if (line.startsWith("#")) continue;
-    const m = /^([a-z_]+(?:\{.*\})?) (-?[\d.e+-]+)$/.exec(line);
+    const m = /^([a-zA-Z_:][a-zA-Z0-9_:]*(?:\{.*\})?) (-?[\d.e+-]+)$/.exec(line);
     assert.ok(m, `not a Prometheus sample: ${line}`);
     out.set(m[1]!, Number(m[2]));
   }
@@ -62,6 +62,8 @@ test("health endpoints and metrics follow the node", async () => {
     assert.equal(m.get(`cusp_node_tokens_total{model="${MODEL}",kind="completion"}`), ok.receipt!.receipt.completionTokens);
     assert.equal(m.get(`cusp_node_ttft_seconds_bucket{model="${MODEL}",le="+Inf"}`), 1);
     assert.equal(m.get("cusp_node_connected"), 1);
+    assert.ok(m.get("cusp_node_window_cache_hit_ratio")! > 0, "the window's cache hits are exported");
+    assert.equal(m.get("cusp_node_window_goodput_ratio"), 0.5, "one of two recent requests succeeded within the SLO");
     assert.ok(m.get("cusp_node_cold_start_seconds")! > 0);
     assert.equal((await get("/status")).status, 404, "the detailed status stays on the local port");
   } finally {

@@ -95,6 +95,20 @@ export class Metrics {
     metric("cusp_node_tokens_total", "counter", "Tokens served, as the engine counted them.", each((l, m) => [`cusp_node_tokens_total{${l},kind="prompt"} ${m.prompt}`, `cusp_node_tokens_total{${l},kind="completion"} ${m.completion}`]));
     metric("cusp_node_ttft_seconds", "histogram", "Time to first token of successful requests.", each((l, m) => m.ttft.lines("cusp_node_ttft_seconds", l)));
     metric("cusp_node_request_seconds", "histogram", "Total time of successful requests.", each((l, m) => m.latency.lines("cusp_node_request_seconds", l)));
+    // The rolling window (last 500 requests) and the engine's own gauges, when known.
+    const w = s.window;
+    if (w && w.n) {
+      if (w.gapP95Ms !== null) gauge("cusp_node_window_gap_p95_seconds", "p95 inter-chunk gap over the recent window.", w.gapP95Ms / 1000);
+      if (w.decodeTpsP50 !== null) gauge("cusp_node_window_decode_tokens_per_second", "Median decode speed over the recent window.", w.decodeTpsP50);
+      if (w.cacheHitRatio !== null) gauge("cusp_node_window_cache_hit_ratio", "Share of prompt tokens served from the prefix cache, recent window.", w.cacheHitRatio);
+      if (w.goodput !== null) gauge("cusp_node_window_goodput_ratio", "Share of recent requests that succeeded within the SLO.", w.goodput);
+    }
+    const es = s.engineStats;
+    if (es) {
+      if (es.running !== null) gauge("cusp_node_engine_running_requests", "Sequences the engine is decoding, from its /metrics.", es.running);
+      if (es.waiting !== null) gauge("cusp_node_engine_waiting_requests", "Requests queued inside the engine, from its /metrics.", es.waiting);
+      if (es.kvUsage !== null) gauge("cusp_node_engine_kv_cache_usage_ratio", "KV cache in use, 0 to 1, from the engine's /metrics.", es.kvUsage);
+    }
     gauge("cusp_node_earned_test_usdc", "Vouchers received so far, in devnet test USDC.", usdc(s.total.earnedMicro));
     gauge("cusp_node_unsettled_test_usdc", "Vouchers not settled yet, in devnet test USDC.", usdc(s.total.unsettledMicro));
     return out.join("\n") + "\n";
