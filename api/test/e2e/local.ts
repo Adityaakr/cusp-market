@@ -21,6 +21,7 @@ import { encodeBase58 } from "@cusp/sdk/base58";
 import { receiptV1Hash, seedFromSecretKey, verifyCountersignature, verifyReceiptV1, type Countersignature, type SignedReceiptV1 } from "@cusp/sdk/receipt-v1";
 
 import { signRequest } from "../../src/payments/request-auth";
+import { verifierAuthMessage } from "../../src/verifier/routes";
 import { startSimNode } from "./node-sim";
 
 const API_DIR = join(dirname(fileURLToPath(import.meta.url)), "../..");
@@ -65,6 +66,7 @@ async function main(): Promise<void> {
   const gatewaySeed = Keypair.generate().secretKey.slice(0, 32);
   const house = Keypair.generate();
   const houseNode = Keypair.generate();
+  const verifier = Keypair.generate();
   const coldNode = Keypair.generate();
   const affinity = Keypair.generate();
   const affA = Keypair.generate();
@@ -84,7 +86,7 @@ async function main(): Promise<void> {
   const mig = spawnSync("npx", ["wrangler", "d1", "migrations", "apply", "cusp-api", "--local", "--persist-to", persist], { cwd: API_DIR, encoding: "utf8", env: { ...process.env, CI: "1" } });
   if (mig.status !== 0) throw new Error(`migrations failed: ${mig.stderr || mig.stdout}`);
 
-  const vars = { STARTER_CREDIT_MICRO: STARTER, GATEWAY_KEY: hex(gatewaySeed), SESSION_SECRET: hex(Keypair.generate().secretKey.slice(0, 32)), ADMIN_TOKEN: "e2e-admin", HOUSE_PROVIDERS: JSON.stringify(houseProviders) };
+  const vars = { STARTER_CREDIT_MICRO: STARTER, GATEWAY_KEY: hex(gatewaySeed), SESSION_SECRET: hex(Keypair.generate().secretKey.slice(0, 32)), ADMIN_TOKEN: "e2e-admin", HOUSE_PROVIDERS: JSON.stringify(houseProviders), VERIFIER_KEYS: verifier.publicKey.toBase58() };
   const dev: ChildProcess = spawn("npx", ["wrangler", "dev", "--local", "--port", String(PORT), "--ip", "127.0.0.1", "--persist-to", persist, ...Object.entries(vars).flatMap(([k, v]) => ["--var", `${k}:${v}`])], { cwd: API_DIR, env: { ...process.env, CI: "1" }, stdio: ["ignore", "pipe", "pipe"] });
   let devLog = "";
   dev.stdout?.on("data", (d) => (devLog += d));
@@ -217,6 +219,43 @@ async function main(): Promise<void> {
     assert.equal(bad2.ledger.owedMicro, "0");
     assert.equal(bad2.ledger.withholds, 1);
     step("provider earnings (leg 2)", { house: leg2.ledger, tamperer: bad2.ledger });
+
+    // The verifier reads the feed and posts reports with its own key; admission and activity are public reads.
+    const vseed = verifier.secretKey.slice(0, 32);
+    const vcall = (method: string, pathQ: string, body = "") => {
+      const ts = Math.floor(Date.now() / 1000);
+      const nonce = hex(crypto.getRandomValues(new Uint8Array(16)));
+      const sig = hex(ed25519.sign(verifierAuthMessage(method, pathQ, ts, nonce, body), vseed));
+      const auth = `v1 signer=${verifier.publicKey.toBase58()} ts=${ts} nonce=${nonce} sig=${sig}`;
+      return fetch(`${BASE}${pathQ}`, { method, headers: { "x-cusp-verifier": auth, "content-type": "application/json" }, ...(body ? { body } : {}) });
+    };
+    assert.equal((await fetch(`${BASE}/v1/verifier/feed`)).status, 401);
+    type Feed = { records: { requestId: string; provider: string; status: string; manifestRoot: string; request: { messages: unknown[] } | null; response: { content: string | null } | null; receipt: unknown; offer: { feeBps: number } | null }[]; next: string };
+    const feed = (await (await vcall("GET", "/v1/verifier/feed?limit=50")).json()) as Feed;
+    const okRec = feed.records.find((r) => r.status === "ok" && r.provider === house.publicKey.toBase58());
+    assert.ok(okRec && okRec.request?.messages.length && okRec.response?.content && okRec.receipt && okRec.manifestRoot && okRec.offer?.feeBps === 300, JSON.stringify(feed.records[0]));
+    const page2 = (await (await vcall("GET", `/v1/verifier/feed?after=${feed.next}`)).json()) as Feed;
+    assert.ok(page2.records.every((r) => !feed.records.some((f) => f.requestId === r.requestId)));
+    const admission = { kind: "admission", id: `adm-${house.publicKey.toBase58()}-1`, at: Date.now(), provider: house.publicKey.toBase58(), signer: houseNode.publicKey.toBase58(), model: "qwen/qwen3-8b", manifestRoot: okRec.manifestRoot, passed: true, checks: [{ name: "manifest", ok: true }] };
+    const reportsBody = JSON.stringify({ items: [admission] });
+    assert.deepEqual(await (await vcall("POST", "/v1/verifier/reports", reportsBody)).json(), { accepted: 1, applied: 0 });
+    assert.deepEqual(await (await vcall("POST", "/v1/verifier/reports", reportsBody)).json(), { accepted: 0, applied: 0 }, "idempotent by id");
+    const adm = (await (await fetch(`${BASE}/v1/node/admission?provider=${house.publicKey.toBase58()}`)).json()) as { reports: { passed: boolean; model: string }[] };
+    assert.equal(adm.reports.length, 1);
+    assert.equal(adm.reports[0]!.passed, true);
+    // A recount that disallowed usage: the buyer gets it back, the provider's next voucher is held back by it.
+    const before = (await (await fetch(`${BASE}/v1/account`, { headers: { authorization: `Bearer ${keyRes.key}` } })).json()) as { balance: { creditsMicro: string } };
+    const credit = { kind: "credit", id: `cr-${okRec.requestId}`, at: Date.now(), requestId: okRec.requestId, buyer: "x", provider: house.publicKey.toBase58(), buyerMicro: "7", providerMicro: "5", reason: "usage_over_report", disallowed: { prompt: 0, completion: 1 } };
+    assert.deepEqual(await (await vcall("POST", "/v1/verifier/reports", JSON.stringify({ items: [credit] }))).json(), { accepted: 1, applied: 1 });
+    const after = (await (await fetch(`${BASE}/v1/account`, { headers: { authorization: `Bearer ${keyRes.key}` } })).json()) as { balance: { creditsMicro: string } };
+    assert.equal(BigInt(after.balance.creditsMicro) - BigInt(before.balance.creditsMicro), 7n);
+    type Activity = { nodes: { node: string; connected: boolean; models: string[]; phase: string }[]; hours: { requests: number }[]; errors: unknown[]; earnings: { week_micro: string; withheld_micro: string } };
+    const act = (await (await fetch(`${BASE}/v1/providers/${house.publicKey.toBase58()}/activity`)).json()) as Activity;
+    assert.equal(act.hours.length, 24);
+    assert.ok(act.nodes.some((n) => n.node === houseNode.publicKey.toBase58() && n.connected), JSON.stringify(act.nodes));
+    assert.ok(act.hours.reduce((a, h) => a + h.requests, 0) >= 2 && BigInt(act.earnings.week_micro) > 0n, JSON.stringify(act.earnings));
+    assert.equal(act.earnings.withheld_micro, "5");
+    step("verifier feed, reports, admission and activity", { feed: feed.records.length, admission: adm.reports[0]!.passed, activity: { nodes: act.nodes.length, earnings: act.earnings.week_micro } });
 
     const models = (await (await fetch(`${BASE}/v1/models`)).json()) as { data: { id: string; cusp: { endpoints: number } }[] };
     const status = (await (await fetch(`${BASE}/v1/status`)).json()) as { status: string };

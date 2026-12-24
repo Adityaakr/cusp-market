@@ -20,6 +20,7 @@ import { builtinNode } from "./house/workers-ai";
 import { handleNodeVouchers, nodeVouchersDeps } from "./payments/node-vouchers";
 import { ApiError, badRequest, errorResponse, noProvider, notFound, paymentRequired, rateLimited, unauthorized } from "./errors";
 import { randomU32, ulid } from "./ids";
+import { registerVerifierRoutes } from "./verifier/routes";
 import type { ServeInput } from "./node/connection";
 import playground from "./playground/playground.html";
 import { displayPrice, worstCase } from "./pricing";
@@ -321,6 +322,8 @@ app.get("/v1/generation", async (c) => {
   });
 });
 
+registerVerifierRoutes(app);
+
 /* ---------- chat ---------- */
 
 /** Prefix routes seen in this isolate: a fan-out burst lands together even before its D1 rows are written. */
@@ -561,5 +564,7 @@ export default {
     await publishHouse(env);
     await updateCapacity(env);
     await env.DB.prepare("DELETE FROM prefix_routes WHERE at < ?").bind(Date.now() - 6 * PREFIX_TTL_MS).run();
+    // The verifier's feed bodies live 7 days; its nonces only need to outlast the 120 s clock skew.
+    await env.DB.batch([env.DB.prepare("DELETE FROM request_bodies WHERE created_at < ?").bind(Date.now() - 7 * 86_400_000), env.DB.prepare("DELETE FROM verifier_nonces WHERE at < ?").bind(Date.now() - 600_000)]);
   },
 } satisfies ExportedHandler<Env>;

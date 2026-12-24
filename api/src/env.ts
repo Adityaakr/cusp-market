@@ -44,6 +44,8 @@ export interface Env {
   SIGNIN_DOMAIN?: string;
   /** Pages allowed to name themselves in a sign-in message (comma-separated origins; localhost is always allowed). */
   SIGNIN_ORIGINS?: string;
+  /** Verifier public keys allowed on /v1/verifier/* (comma-separated base58). */
+  VERIFIER_KEYS?: string;
   CLUSTER?: string;
 }
 

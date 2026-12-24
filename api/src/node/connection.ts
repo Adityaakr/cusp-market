@@ -17,6 +17,7 @@ import type { Hold } from "../payments/types";
 import { builtinNode, normalizeEvent, sseEvents, upstreamBody, WORKERS_AI_MODELS, WORKERS_AI_UPSTREAM, type BuiltinNode } from "../house/workers-ai";
 import { buyerCost, estimatePromptTokens, providerCost, type OfferPrice } from "../pricing";
 import { LOAD_SLOWDOWN } from "../routing/expected";
+import { offerTerms } from "../verifier/routes";
 
 const HELLO_TIMEOUT_MS = 5_000;
 const HEARTBEAT_MS = 20_000;
@@ -696,11 +697,18 @@ export class ProviderConnection extends DurableObject<Env> {
     p.finish({ ok: status === "ok", meta, error });
 
     const r = receipt?.receipt;
+    const h = input.hashed;
+    // What the verifier's feed recounts and scores (verifier/src/api/contract.ts FeedRecord), kept 7 days.
+    const feedRequest = { messages: h.messages, tools: h.tools ?? null, tool_choice: h.tool_choice ?? null, response_format: h.response_format ?? null, max_tokens: h.max_tokens ?? null, temperature: h.temperature ?? null, top_p: h.top_p ?? null, top_k: h.top_k ?? null, seed: h.seed ?? null, stop: h.stop ?? null };
+    const answer = p.assembler.chunks > 0 ? p.assembler.assembled() : null;
+    const feedResponse = answer ? { content: answer.content, reasoning: answer.reasoning ?? null, tool_calls: answer.tool_calls ?? null, finish_reason: answer.finish_reason } : null;
+    const db = this.env.DB;
     this.ctx.waitUntil(
-      this.env.DB.prepare(
+      db.batch([
+      db.prepare(
         `INSERT OR REPLACE INTO requests (id, account, key_hash, provider, signer, model, status, billed_micro, provider_micro, prompt_tokens, completion_tokens, cached_tokens, ttft_ms, latency_ms, receipt_hash, tier, receipt, countersig, error, created_at,
-           queue_ms, gw_ttft_ms, gw_total_ms, gap_mean_ms, stall_p95_ms, prefix_blocks, hedged)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+           queue_ms, gw_ttft_ms, gw_total_ms, gap_mean_ms, stall_p95_ms, prefix_blocks, hedged, manifest_root, offer, error_status, below_capacity)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       )
         .bind(
           input.requestId,
@@ -730,8 +738,13 @@ export class ProviderConnection extends DurableObject<Env> {
           timing.stallP95Ms,
           input.prefix?.blocks ?? null,
           input.hedge ? 1 : 0,
-        )
-        .run()
+          nodeModel?.manifestRoot ?? null,
+          JSON.stringify(offerTerms(this.env, input.offer)),
+          error ? error.status : null,
+          error ? (p.utilAtStart < 1 ? 1 : 0) : null,
+        ),
+      db.prepare("INSERT OR REPLACE INTO request_bodies (id, request, response, created_at) VALUES (?, ?, ?, ?)").bind(input.requestId, JSON.stringify(feedRequest), feedResponse ? JSON.stringify(feedResponse) : null, input.created * 1000),
+      ])
         .then(() => this.flushStats())
         .catch(() => undefined),
     );
