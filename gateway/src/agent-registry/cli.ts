@@ -33,7 +33,8 @@ import { fileURLToPath } from "node:url";
 
 import { Keypair, LAMPORTS_PER_SOL, PublicKey } from "@solana/web3.js";
 import { computeSealHash, createSealParams } from "8004-solana";
-import { CuspPdas, signingKeyFromSecret, signReceipt, sha256Hex, type ServeReceipt } from "@cusp/sdk";
+import { signingKeyFromSecret, signReceipt, sha256Hex, type ServeReceipt } from "@cusp/sdk";
+import { CuspV2Pdas as CuspPdas } from "@cusp/sdk/program";
 import { deliveryOutcome, outcomeHash, type CuspOutcome, type NewFeedbackEvent, type ProviderCard } from "@cusp/sdk/agent-registry";
 
 import { flags, need } from "../shared/http";

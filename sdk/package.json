@@ -1,7 +1,7 @@
 {
   "name": "@cusp/sdk",
   "version": "0.1.0",
-  "description": "Typed TypeScript client for the CUSP protocol (Solana program) and the CUSP inference gateway.",
+  "description": "TypeScript client for CUSP, the open marketplace for AI inference: the public API, receipt checks, session-mode payments, the node protocol and the program v2 client.",
   "license": "Apache-2.0",
   "private": true,
   "type": "module",
@@ -21,8 +21,7 @@
     "./base58": "./src/base58.ts",
     "./agent-registry": "./src/agent-registry.ts",
     "./payment-channels": "./src/payment-channels.ts",
-    "./program": "./src/program/index.ts",
-    "./idl/cusp.json": "./src/idl/cusp.json"
+    "./program": "./src/program/index.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit",

@@ -1,15 +1,12 @@
 {
   "name": "@cusp/gateway",
   "version": "0.1.0",
-  "description": "CUSP OpenAI-compatible inference gateway, provider node and a labeled stub model server for local runs.",
+  "description": "Reused CUSP building blocks imported by api/, node/ and verifier/: payment-channel spot code, metering, the Hugging Face manifest registry, bench and the Agent Registry mirror.",
   "license": "Apache-2.0",
   "private": true,
   "type": "module",
   "scripts": {
-    "gateway": "tsx src/gateway.ts",
-    "provider-node": "tsx src/provider-node.ts",
     "stub-model": "tsx src/stub-model.ts",
-    "e2e": "tsx src/e2e/cycle.ts",
     "typecheck": "tsc --noEmit",
     "test": "tsx --test test/*.test.ts"
   },

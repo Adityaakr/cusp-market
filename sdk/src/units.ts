@@ -20,18 +20,13 @@ export function formatUsdc(micro: bigint | number, opts: { decimals?: number } =
   return `${neg ? "-" : ""}$${whole.toLocaleString("en-US")}${frac ? "." + frac : ""}`;
 }
 
-/** A per-1M-token price in dollars to the on-chain unit (micro-USDC per 1M tokens): pricePerM("0.30") = 300_000n. */
+/** A per-1M-token price in dollars to micro-USDC per 1M tokens: pricePerM("0.30") = 300_000n. */
 export function pricePerM(dollars: number | string): bigint {
   return usdc(dollars);
 }
 
 export function formatPricePerM(price: bigint | number): string {
   return `${formatUsdc(price)}/1M`;
-}
-
-/** Millions of inference tokens to claim base units: millionTokens(1_000) = 1e9. */
-export function millionTokens(m: number | bigint): bigint {
-  return BigInt(m) * 1_000_000n;
 }
 
 export function formatTokens(tokens: bigint | number): string {
@@ -56,15 +51,4 @@ export function bpsFloor(amount: bigint, bps: number): bigint {
 
 export function bpsCeil(amount: bigint, bps: number): bigint {
   return (amount * BigInt(bps) + BigInt(BPS) - 1n) / BigInt(BPS);
-}
-
-/** YYYYMM label for a delivery month. */
-export function deliveryMonth(d: Date): number {
-  return d.getUTCFullYear() * 100 + d.getUTCMonth() + 1;
-}
-
-export function formatDeliveryMonth(yyyymm: number): string {
-  const y = Math.floor(yyyymm / 100);
-  const m = yyyymm % 100;
-  return new Date(Date.UTC(y, m - 1, 1)).toLocaleString("en-US", { month: "short", year: "numeric", timeZone: "UTC" });
 }

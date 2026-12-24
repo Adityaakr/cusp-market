@@ -16,7 +16,7 @@ export function stubWeightsHash(label: string): string {
 const VOCAB = (
   "forward market inference block claim token provider buyer escrow bond auction clearing price uniform sealed " +
   "commit reveal advance release voucher channel receipt delivery window throughput latency uptime score curve " +
-  "resale order board slash penalty refund model weights attest verify spot check route gateway agent request " +
+  "result order board slash penalty refund model weights attest verify spot check route gateway agent request " +
   "response stream batch settle solana program account ledger slot epoch validator signature hash proof " +
   "capacity demand supply discount spot reserve month quantity minute second fee developer funding release " +
   "open marketplace identity reputation payment usage meter record track measure compare reference output"

@@ -6,7 +6,7 @@ import { createMint, getOrCreateAssociatedTokenAccount, mintTo } from "@solana/s
 import { Connection, Keypair, LAMPORTS_PER_SOL, PublicKey } from "@solana/web3.js";
 
 import { signingKeyFromSecret, type SigningKey } from "./crypto";
-import type { SessionState, VoucherStore } from "./gateway-client";
+import type { SessionState, SessionStore } from "./session";
 
 /** Read a Solana CLI keypair file (a JSON array of 64 bytes). */
 export function loadKeypair(path: string): Keypair {
@@ -53,20 +53,28 @@ export async function mintLocalUsdc(connection: Connection, authority: Keypair, 
   return acct.address;
 }
 
-// ---------------------------------------------------------------- gateway sessions
+// ---------------------------------------------------------------- session mode
 
-/** A session store in a JSON file, so an agent that restarts resumes from its own latest signed vouchers. */
-export class FileVoucherStore implements VoucherStore {
+/** A `CuspSession` store in a JSON file (mode 0600), so a restarted buyer never re-signs or forgets a bill. */
+export class FileSessionStore implements SessionStore {
   constructor(readonly path: string) {}
-  load(): SessionState | null {
+  load(channel: string): SessionState | null {
     try {
-      return JSON.parse(readFileSync(this.path, "utf8")) as SessionState;
+      const all = JSON.parse(readFileSync(this.path, "utf8")) as Record<string, SessionState>;
+      return all[channel] ?? null;
     } catch {
       return null;
     }
   }
   save(state: SessionState): void {
+    let all: Record<string, SessionState> = {};
+    try {
+      all = JSON.parse(readFileSync(this.path, "utf8")) as Record<string, SessionState>;
+    } catch {
+      /* first save */
+    }
+    all[state.channel] = state;
     mkdirSync(dirname(this.path), { recursive: true });
-    writeFileSync(this.path, JSON.stringify(state), { mode: 0o600 });
+    writeFileSync(this.path, JSON.stringify(all), { mode: 0o600 });
   }
 }

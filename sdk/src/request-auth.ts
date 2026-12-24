@@ -74,7 +74,7 @@ export type RequestAuthResult = { ok: true; signer: PublicKey; nonce: string; ts
  */
 export function verifyRequestAuth(header: string | undefined | null, req: Omit<RequestAuthFields, "ts" | "nonce">, now = Math.floor(Date.now() / 1000), maxSkew = REQUEST_AUTH_MAX_SKEW_SECS): RequestAuthResult {
   const a = parseRequestAuth(header);
-  if (!a) return { ok: false, reason: `send ${HEADERS.auth}: a request signed by your channel's session key (CuspGatewaySession does this)` };
+  if (!a) return { ok: false, reason: `send ${HEADERS.auth}: a request signed by your channel's session key (CuspSession in @cusp/sdk/session does this)` };
   if (Math.abs(now - a.ts) > maxSkew) return { ok: false, reason: `request signed at ${a.ts}, ${now - a.ts}s from the gateway clock; the limit is ${maxSkew}s` };
   const ok = verify(a.signer, requestAuthMessage({ ...req, ts: a.ts, nonce: a.nonce }), hexToBytes(a.sig));
   if (!ok) return { ok: false, reason: "request signature does not verify" };
