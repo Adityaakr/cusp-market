@@ -65,6 +65,26 @@ test("verifier requests are signed; a stale, foreign or altered request is refus
   assert.ok(!verifyVerifierRequest(h, "POST", "/v1/verifier/reports", "{}", ["11111111111111111111111111111111"], 1000).ok);
 });
 
+test("recount: a Qwen3-style template with thinking off bills the empty thinking block as prompt, and only then", () => {
+  // A tokenizer whose template takes enable_thinking: thinking off adds 4 prompt tokens, as Qwen3's does.
+  const qwenLike = {
+    hasChatTemplate: true,
+    templateText: "{%- if enable_thinking is defined and enable_thinking is false %}<think>\n\n</think>\n\n{%- endif %}",
+    promptIds: (_m: unknown, extra: Record<string, unknown> = {}) => new Array(20 + (extra.enable_thinking === false ? 4 : 0)).fill(1),
+    count: (text: string) => text.split(" ").filter(Boolean).length,
+  } as unknown as Parameters<typeof recount>[0];
+  const messages = [{ role: "user", content: "hi" }];
+  const answer = { content: "one two three", reasoning: null, tool_calls: null, finish_reason: "stop" };
+  const off = recount(qwenLike, { requestId: "q1", request: { messages }, response: answer, reported: { prompt: 24, completion: 3, cached: 0 }, billedMicro: 10n, offer: OFFER });
+  assert.ok(off.recountable && off.usageOk && off.counted.prompt === 24, "thinking off: the 4-token block is the engine's prompt");
+  const on = recount(qwenLike, { requestId: "q2", request: { messages }, response: answer, reported: { prompt: 20, completion: 3, cached: 0 }, billedMicro: 10n, offer: OFFER });
+  assert.ok(on.recountable && on.usageOk && on.counted.prompt === 20, "a plain prompt still counts as it is");
+  const thought = recount(qwenLike, { requestId: "q3", request: { messages }, response: { ...answer, reasoning: "let me see" }, reported: { prompt: 24, completion: 9, cached: 0 }, billedMicro: 10n, offer: OFFER });
+  assert.ok(thought.recountable && thought.counted.prompt === 20, "an answer that reasoned gets no thinking-off prompt");
+  const plain = recount({ ...(qwenLike as object), templateText: "{{ messages }}" } as unknown as Parameters<typeof recount>[0], { requestId: "q4", request: { messages }, response: answer, reported: { prompt: 24, completion: 3, cached: 0 }, billedMicro: 10n, offer: OFFER });
+  assert.ok(plain.recountable && plain.counted.prompt === 20, "a template without the switch is unchanged");
+});
+
 test("recount: honest usage passes; usage padded by 3% is cut back and the excess credited", () => {
   const messages = [{ role: "user", content: "the world is good" }];
   const out = stubGenerate("honest", messages, 256);

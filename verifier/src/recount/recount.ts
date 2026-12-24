@@ -47,11 +47,25 @@ export function generatedText(tok: PinnedTokenizer, r: RecountInput["response"])
   return `<think>\n${r.reasoning}\n</think>\n\n${content}`;
 }
 
+/**
+ * Prompt tokens as the engine rendered them. Templates with an `enable_thinking` switch (Qwen3) render an empty thinking
+ * block into the prompt when thinking is off (`<think>\n\n</think>\n\n` after the assistant header, 4 tokens on Qwen3),
+ * which engines run with thinking off (llama.cpp `--reasoning off`) bill as prompt. That rendering counts only for an
+ * answer with no reasoning at all, and only when the engine reported at least that many prompt tokens.
+ */
+export function promptCount(tok: PinnedTokenizer, i: RecountInput, extra: Record<string, unknown> = {}): number {
+  const messages = i.request.messages as ChatMessage[];
+  const base = tok.promptIds(messages, extra).length;
+  if (i.response.reasoning !== null || !(tok.templateText ?? "").includes("enable_thinking")) return base;
+  const off = tok.promptIds(messages, { ...extra, enable_thinking: false }).length;
+  return off > base && i.reported.prompt >= off ? off : base;
+}
+
 export function recount(tok: PinnedTokenizer, i: RecountInput): RecountResult {
   if (i.response.tool_calls && i.response.tool_calls.length) return { recountable: false, reason: "tool calls" };
   if (!tok.hasChatTemplate) return { recountable: false, reason: "no pinned chat template" };
   const extra = i.request.tools && i.request.tools.length ? { tools: i.request.tools } : {};
-  const prompt = tok.promptIds(i.request.messages as ChatMessage[], extra).length;
+  const prompt = promptCount(tok, i, extra);
   const completion = tok.count(generatedText(tok, i.response));
   const cached = Math.min(i.reported.cached, i.reported.prompt);
   const m = meter({ prompt: i.reported.prompt, completion: i.reported.completion }, { prompt, completion, cachedPrompt: cached }, i.response.finish_reason ?? "stop");
