@@ -108,3 +108,22 @@ test("usage root: the developer's leaf is exactly the 1% share of independent-bu
   assert.equal(booked.totalMicro, expected);
   assert.ok(store.reports("usage").some((r) => r.kind === "usage" && r.root === day.root && r.totalMicro === expected.toString()));
 });
+
+test("a request the chat template refuses is set aside, and the feed goes on past it", async () => {
+  const client = new GatewayClient(gw.url, keyFor("v4 verifier"));
+  const all = (await client.feed("", 500)).records;
+  const bad = all[0]!.requestId;
+  const tok = Object.create(stubTokenizer(), {
+    promptIds: { value: (m: { content: string }[], extra: Record<string, unknown>) => {
+      if (m[0]!.content === (all[0]!.request.messages as { content: string }[])[0]!.content) throw new Error("Conversation roles must alternate");
+      return stubTokenizer().promptIds(m as never, extra);
+    } },
+  }) as ReturnType<typeof stubTokenizer>;
+  const store = new Store();
+  const v = new Verifier({ gateway: client, keys: [], store, reference: {} as never, tokenizer: () => Promise.resolve(tok), listedManifests: () => [STUB_MANIFEST] });
+  assert.equal(await v.ingestFeed(), all.length);
+  assert.ok(store.hasRecount(bad));
+  const rows = store.recounts(all[0]!.provider, all[0]!.manifestRoot, 0);
+  assert.equal(rows.filter((r) => !r.recountable).length, all.filter((r) => JSON.stringify(r.request.messages) === JSON.stringify(all[0]!.request.messages)).length);
+  assert.ok(rows.some((r) => r.recountable));
+});

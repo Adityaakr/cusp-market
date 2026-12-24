@@ -88,6 +88,18 @@ export function decideUsage(rows: RecountRow[], p: UsagePolicy = DEFAULT_USAGE_P
   return { flagged, recounted: counted.length, recountable: rows.length, overShare, excess };
 }
 
+/**
+ * A buyer picks the messages and a provider the answer, and a chat template may refuse either. Such a request counts as
+ * one that cannot be recounted; if it threw instead, the feed would stop at it and nobody's usage would be checked again.
+ */
+function recountSafely(...a: Parameters<typeof recount>): RecountResult {
+  try {
+    return recount(...a);
+  } catch (e) {
+    return { recountable: false, reason: `the recount failed: ${String((e as Error)?.message ?? e).slice(0, 200)}` };
+  }
+}
+
 const reportId = (...parts: (string | number)[]) => createHash("sha256").update(parts.join("|")).digest("hex").slice(0, 32);
 
 export interface Verdict {
@@ -187,7 +199,7 @@ export class Verifier {
       const tok = this.o.tokenizer(rec.manifestRoot);
       if (tok) {
         const r = rec.receipt.receipt;
-        const rc = recount(await tok, { requestId: rec.requestId, request: { messages: rec.request.messages, tools: rec.request.tools }, response: rec.response, reported: { prompt: r.promptTokens, completion: r.completionTokens, cached: r.cachedTokens }, billedMicro: BigInt(rec.billedMicro), offer: rec.offer });
+        const rc = recountSafely(await tok, { requestId: rec.requestId, request: { messages: rec.request.messages, tools: rec.request.tools }, response: rec.response, reported: { prompt: r.promptTokens, completion: r.completionTokens, cached: r.cachedTokens }, billedMicro: BigInt(rec.billedMicro), offer: rec.offer });
         this.bookRecount(rec.requestId, ep, rc, rec.buyer, r.completionTokens);
         // The developer's share follows what the buyer finally pays: credited requests count at the recount.
         const fair = rc.recountable && !rc.usageOk ? { promptTokens: rc.metered.billed.prompt, completionTokens: rc.metered.billed.completion, cachedTokens: rc.metered.billed.cachedPrompt } : undefined;
