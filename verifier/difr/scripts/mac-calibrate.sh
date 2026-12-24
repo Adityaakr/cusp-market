@@ -13,7 +13,11 @@
 #
 # Items already collected in OUT_DIR (NAME.items.json) are reused, so challengers can be added to a finished run.
 # Refuses to start while any other model process runs (llama-server, ollama, mlx, a DiFR reference), and stops every
-# process it started on exit, error or interrupt.
+# process it started on exit, error, interrupt or timeout.
+#
+#   MODEL_SLOT_LOCK=FILE  a machine-wide slot lock: taken atomically (noclobber) before the first model starts, the run
+#                         refused if it is held, deleted when the run ends; MODEL_SLOT_LOG=FILE gets a release line
+#   MAX_MINUTES=60        the whole run is stopped after this long
 set -euo pipefail
 
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -26,7 +30,9 @@ tokenizer_root="${TOKENIZER_ROOT:-$root}" quant="${QUANT:-int4}" gpu="${GPU_CLAS
 port="${PORT:-18090}" rport="${REFERENCE_PORT:-18765}"
 engine_version="$(llama-server --version 2>&1 | sed -n 's/.*build \([0-9]*\).*/b\1/p' | head -1)"
 
-pid=""
+max_minutes="${MAX_MINUTES:-60}" lock="${MODEL_SLOT_LOCK:-}" lane="${LANE:-cusp-verifier}"
+
+pid="" locked="" watchdog="" outcome="aborted"
 stop() {
   if [ -n "$pid" ]; then
     kill "$pid" 2>/dev/null || true
@@ -34,11 +40,32 @@ stop() {
     pid=""
   fi
 }
-trap stop EXIT INT TERM
+release() {
+  stop
+  [ -n "$watchdog" ] && kill "$watchdog" 2>/dev/null || true
+  if [ -n "$locked" ]; then
+    rm -f "$lock"
+    locked=""
+    [ -n "${MODEL_SLOT_LOG:-}" ] && echo "- $(date +%s) $lane released; $(basename "$pinned") llama.cpp $engine_version (Mac llama.cpp class) Token-DiFR calibration: $outcome; evidence $out" >>"$MODEL_SLOT_LOG"
+  fi
+  return 0
+}
+trap release EXIT
+trap 'release; exit 130' INT TERM
+
+if [ -n "$lock" ]; then
+  if ! (set -o noclobber; echo "$lane $$ $(date +%s) $(basename "$pinned") llama.cpp-$engine_version $max_minutes" >"$lock") 2>/dev/null; then
+    echo "model slot held: $(cat "$lock" 2>/dev/null)" >&2
+    exit 2
+  fi
+  locked=1
+fi
+(sleep $((max_minutes * 60)) && echo "run exceeded $max_minutes min; stopping" >&2 && kill -TERM $$) &
+watchdog=$!
 
 guard() {
   # Match process names (and python running the reference), not command lines that merely mention them.
-  if pgrep -lx "llama-server|ollama|llama-cli" >&2 || pgrep -lf "python[0-9.]* .*(mlx_lm|cusp_difr\.server)" >&2; then
+  if pgrep -lx "llama-server|ollama|llama-cli" >&2 || pgrep -lf "^[^ ]*python[0-9.]* .*(mlx_lm|cusp_difr\.server)" >&2; then
     echo "another model process is running (above); refusing to start a second one" >&2
     exit 2
   fi
@@ -84,4 +111,5 @@ wait_up "http://127.0.0.1:$rport/health" "$out/reference.log"
   --engine llama.cpp --engine-version "$engine_version" --gpu-class "$gpu" --honest-items "$out/honest.items.json" \
   ${challengers[@]+"${challengers[@]}"} --db "$out/verifier.sqlite" --out "$out/calibration.json") | tee "$out/summary.txt"
 stop
-echo "done in $(($(date +%s) - started))s; no model process left: $(pgrep -fl 'llama-server|cusp_difr.server' || echo none)" | tee -a "$out/summary.txt"
+outcome="$(grep -E '^(calibrated|challenger)' "$out/summary.txt" | tr '\n' ';' | sed 's/;$//')"
+echo "done in $(($(date +%s) - started))s; no model process left: $(pgrep -lx llama-server || pgrep -lf '^[^ ]*python[0-9.]* .*cusp_difr\.server' || echo none)" | tee -a "$out/summary.txt"
