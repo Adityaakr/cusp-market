@@ -239,6 +239,21 @@ impl OpenWeightsPool {
     pub const VAULT_SEED: &'static [u8] = b"pool_usdc";
 }
 
+/// A mint providers may stake in besides the settlement mint (`Config.usdc_mint`): a 1:1 USD stablecoin with 6
+/// decimals, such as Circle's USDC beside CUSP's devnet test USDC. A provider picks its stake mint at registration;
+/// its stake vault keeps that mint for good.
+#[account]
+#[derive(InitSpace)]
+pub struct StakeMint {
+    pub mint: Pubkey,
+    pub added_at: i64,
+    pub bump: u8,
+}
+
+impl StakeMint {
+    pub const SEED: &'static [u8] = b"stake_mint";
+}
+
 #[derive(AnchorSerialize, AnchorDeserialize, Clone, Copy, Debug, PartialEq, Eq, InitSpace, Default)]
 pub enum ProviderStatus {
     /// Staked and registered; admission has not passed yet.

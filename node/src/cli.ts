@@ -94,6 +94,8 @@ register and offer options
   --price-in USDC     Price per 1M input tokens, e.g. 0.10; --price-out USDC per 1M output tokens;
                       --price-cached USDC per 1M cached input tokens (default: the input price)
   --stake USDC        register: test USDC to stake (default: the program's minimum)
+  --stake-mint MINT   register: stake in cusp (CUSP test USDC, the default), circle (Circle's devnet USDC) or a mint
+                      address the program allows
   --name NAME         register: provider name (at most 32 characters)
   --register-models   register: also register a served build the program does not know yet, from its pinned manifest
   --model ID          offer: only this model (repeatable); --close: close the offer instead
@@ -513,6 +515,14 @@ function printSteps(steps: import("./register").Step[]): void {
   }
 }
 
+/** `cusp` (the settlement mint) is the default; `circle` is Circle's devnet USDC; anything else is a mint address. */
+function stakeMintArg(v: string | undefined): string | null {
+  if (!v || v === "cusp") return null;
+  if (v === "circle") return "4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU";
+  if (!/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(v)) throw new Error("--stake-mint must be cusp, circle or a mint address");
+  return v;
+}
+
 async function cmdRegister(args: Args, home: NodeHome): Promise<void> {
   const cfg = readConfig(home.config);
   const { register } = await import("./register");
@@ -526,6 +536,7 @@ async function cmdRegister(args: Args, home: NodeHome): Promise<void> {
     authorityKey: cfg.authorityKeyPath ? readKeyFile(cfg.authorityKeyPath) : null,
     name: args.get("name") ?? `cusp-node ${cfg.gpuClass ?? "provider"}`.slice(0, 32),
     stake: stake ? (await import("./withdraw")).parseAmount(stake) : null,
+    stakeMint: stakeMintArg(args.get("stake-mint")),
     prices,
     registerModels: args.has("register-models"),
     log: (s) => !args.has("json") && say(s),

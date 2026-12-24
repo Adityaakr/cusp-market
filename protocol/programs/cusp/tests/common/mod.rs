@@ -388,6 +388,17 @@ impl Env {
         )
     }
 
+    pub fn ix_allow_stake_mint(&self, admin: &Pubkey, mint: Pubkey) -> Instruction {
+        self.ix(
+            cusp::instruction::AllowStakeMint {}.data(),
+            cusp::accounts::AllowStakeMint { admin: *admin, config: self.config, mint, stake_mint: pda(&[b"stake_mint", mint.as_ref()]), system_program: solana_sdk_ids::system_program::ID },
+        )
+    }
+
+    pub fn ix_disallow_stake_mint(&self, admin: &Pubkey, mint: Pubkey) -> Instruction {
+        self.ix(cusp::instruction::DisallowStakeMint {}.data(), cusp::accounts::DisallowStakeMint { admin: *admin, config: self.config, stake_mint: pda(&[b"stake_mint", mint.as_ref()]) })
+    }
+
     pub fn ix_update_config(&self, admin: &Pubkey, params: ConfigParams) -> Instruction {
         self.ix(cusp::instruction::UpdateConfig { params }.data(), self.admin_only(admin))
     }

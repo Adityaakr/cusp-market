@@ -44,7 +44,7 @@ A share of every request funds the developers of the open model that served it.
 |---|---|
 | Cluster | `devnet`, genesis `EtWTRABZaYq6iMfeYKouRu166VU2xqa1wcaWoxPkrZBG` |
 | Public RPC | `https://api.devnet.solana.com` (100 requests per 10 s per IP; servers use their own RPC URL from env) |
-| Settlement and stake mint | `2Q1KG8qHz6xvzxcLCERcSRpUUKbnTnyLZmprzfXEYNum`: CUSP test USDC, classic SPL Token, 6 decimals, mint authority the CUSP owner key, no freeze authority. One mint for program v2 config (`init_config`), the api's leg 1 and leg 2 (`LEG2_MINT`) and the node's settlement; every component takes it as configuration, never as a constant. Circle's devnet USDC (`4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU`, 6 decimals) is accepted from buyers too: `PAYMENT_MINTS` lists every mint leg 1 accepts, 1:1 USD, and the ledger stays in USD. |
+| Settlement and stake mint | `2Q1KG8qHz6xvzxcLCERcSRpUUKbnTnyLZmprzfXEYNum`: CUSP test USDC, classic SPL Token, 6 decimals, mint authority the CUSP owner key, no freeze authority. One mint for program v2 config (`init_config`), the api's leg 1 and leg 2 (`LEG2_MINT`) and the node's settlement; every component takes it as configuration, never as a constant. Circle's devnet USDC (`4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU`, 6 decimals) is accepted too: buyers pay and top up in it (`PAYMENT_MINTS`, 1:1 USD, the ledger stays in USD), providers may be paid in it (`/v1/account/payout`) and may stake in it (`allow_stake_mint`). |
 | Payment channels program (Solana Foundation) | `CHNLxYvVA28MJP9PrFuDXccuoGXAx7jBacfLEkahyGsX` |
 | Agent registry (8004) | `8oo4J9tBB3Hna1jRQ3rWvJjojqM5DYTDJo5cejUuJy3C` (optional mirror) |
 | Solana Attestation Service | `22zoJMtdu4tQc2PzL74ZUT7FrwgB1Udec8DdW4yw4BdG` (v1.1) |
@@ -349,7 +349,8 @@ Instructions:
 - **Models:** `register_model` (anyone), `attest_model_claim` (claim verifier), `challenge_model_claim` (anyone),
   `finalize_model_claim` (anyone, after the window), `withdraw_royalty` (claimed payout), `sweep_unclaimed` (anyone,
   after `unclaimed_sweep_secs`).
-- **Providers:** `register_provider` (stake ≥ min_stake, transferred to a stake vault), `update_provider`,
+- **Providers:** `register_provider` (stake ≥ min_stake, transferred to a stake vault, in the settlement mint or in
+  a mint the admin allowed: its `StakeMint` PDA `["stake_mint", mint]` is the one remaining account), `update_provider`,
   `add_receipt_key`, `remove_receipt_key`, `add_stake`, `request_unstake`, `withdraw_stake` (after unbonding),
   `set_provider_status` (attestor, with a reason hash).
 - **Offers:** `upsert_offer` (bumps version), `close_offer`.
@@ -396,6 +397,11 @@ Mainnet will use 100 USDC, 14 days, 14 days and 12 months.
   vault is `["pool_usdc", mint]` and `OpenWeightsPool.vault` points at it. Devnet settles in CUSP's test USDC
   (`2Q1KG8qHz6xvzxcLCERcSRpUUKbnTnyLZmprzfXEYNum`, minted by the CUSP owner key); Circle's USDC stays the default
   and the mainnet mint.
+- `allow_stake_mint` / `disallow_stake_mint` (admin) add or remove a mint providers may stake in besides the
+  settlement mint (6 decimals; on mainnet only USDC), as a `StakeMint` account. A provider's stake vault keeps the mint
+  it was created with, and `add_stake`, `request_unstake` and `withdraw_stake` move only that mint, so disallowing a
+  mint stops new registrations in it, never a staked provider's own money. Devnet allows Circle's devnet USDC
+  (`4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU`); `cusp-node login --register --stake-mint circle` stakes in it.
 
 ## 9. Score
 

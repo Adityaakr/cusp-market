@@ -27,6 +27,13 @@ pub struct UsdcMintSet {
 }
 
 #[event]
+pub struct StakeMintSet {
+    pub mint: Pubkey,
+    pub allowed: bool,
+    pub by: Pubkey,
+}
+
+#[event]
 pub struct RoleSet {
     pub role: Role,
     pub slot: u8,

@@ -89,6 +89,14 @@ pub mod cusp {
         instructions::config::handle_set_usdc_mint(ctx)
     }
 
+    pub fn allow_stake_mint(ctx: Context<AllowStakeMint>) -> Result<()> {
+        instructions::config::handle_allow_stake_mint(ctx)
+    }
+
+    pub fn disallow_stake_mint(ctx: Context<DisallowStakeMint>) -> Result<()> {
+        instructions::config::handle_disallow_stake_mint(ctx)
+    }
+
     pub fn set_paused(ctx: Context<SetPaused>, paused: bool) -> Result<()> {
         instructions::config::handle_set_paused(ctx, paused)
     }

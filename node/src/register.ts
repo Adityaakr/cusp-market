@@ -85,6 +85,8 @@ export interface RegisterOptions {
   name: string;
   /** Micro test USDC; at least the program's minimum stake. */
   stake: bigint | null;
+  /** The stake mint when it is not the settlement mint: one the admin allowed (Circle's USDC on devnet). */
+  stakeMint?: string | null;
   prices: Map<string, Prices>;
   registerModels?: boolean;
   /** Base manifests per served root (from the catalogue), recorded on a new model entry. */
@@ -137,7 +139,7 @@ export async function register(o: RegisterOptions): Promise<RegisterResult> {
   if (!view) {
     const stake = o.stake ?? cfg.minStake;
     if (stake < cfg.minStake) throw new Error(`the minimum stake is ${cfg.minStake} micro-USDC`);
-    const ixs = [await c.client.registerProvider(c.authority, { name: o.name, stake })];
+    const ixs = [await c.client.registerProvider(c.authority, { name: o.name, stake, ...(o.stakeMint ? { stakeMint: new PublicKey(o.stakeMint) } : {}) })];
     if (!keyOwner) ixs.push(await c.client.addReceiptKey(c.authority, c.receiptKey.publicKey));
     steps.push(await send(c, `register_provider (stake ${stake}) + add_receipt_key`, new Transaction().add(...ixs), keyOwner ? [] : [c.receiptKey]));
   } else if (!keyOwner) {

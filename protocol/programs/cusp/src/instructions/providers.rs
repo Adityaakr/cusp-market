@@ -1,6 +1,10 @@
 //! Providers join without a listing process: one transaction with `register_provider` (stake ≥ `min_stake`, moved
 //! into a stake vault owned by the provider's PDA) and `add_receipt_key` for each node key, then `upsert_offer` per
 //! model. The verifier admits them by setting the status; nobody else gates the listing.
+//!
+//! Stake is in the settlement mint (`Config.usdc_mint`) or in a mint the admin allowed with `allow_stake_mint`, whose
+//! `StakeMint` PDA the registration passes as its one remaining account. The stake vault keeps the mint it was
+//! created with, and `add_stake`, `request_unstake` and `withdraw_stake` move only that mint.
 
 use anchor_lang::prelude::*;
 use anchor_spl::token::{Mint, Token, TokenAccount};
@@ -16,7 +20,7 @@ use crate::{
 pub struct RegisterProvider<'info> {
     #[account(mut)]
     pub authority: Signer<'info>,
-    #[account(mut, seeds = [Config::SEED], bump = config.bump, has_one = usdc_mint @ CuspError::InvalidMint)]
+    #[account(mut, seeds = [Config::SEED], bump = config.bump)]
     pub config: Box<Account<'info, Config>>,
     #[account(init, payer = authority, space = 8 + Provider::INIT_SPACE, seeds = [Provider::SEED, authority.key().as_ref()], bump)]
     pub provider: Box<Account<'info, Provider>>,
@@ -34,6 +38,7 @@ pub fn handle_register_provider(ctx: Context<RegisterProvider>, name: String, ma
     check_string(&name, MAX_NAME)?;
     check_optional_string(&manifest_uri, MAX_URI)?;
     require!(stake >= ctx.accounts.config.min_stake, CuspError::StakeTooSmall);
+    check_stake_mint(&ctx.accounts.config, &ctx.accounts.usdc_mint.key(), ctx.remaining_accounts, ctx.program_id)?;
     pay_from_user(
         &ctx.accounts.token_program,
         ctx.accounts.authority_usdc.to_account_info(),
@@ -137,14 +142,29 @@ pub fn handle_remove_receipt_key(ctx: Context<RemoveReceiptKey>) -> Result<()> {
     Ok(())
 }
 
+/// The settlement mint, or one the admin allowed: its `StakeMint` PDA must be the first remaining account.
+fn check_stake_mint(config: &Config, mint: &Pubkey, remaining: &[AccountInfo], program_id: &Pubkey) -> Result<()> {
+    if *mint == config.usdc_mint {
+        return Ok(());
+    }
+    let allowed = remaining.first().ok_or(CuspError::InvalidMint)?;
+    let (pda, _) = Pubkey::find_program_address(&[StakeMint::SEED, mint.as_ref()], program_id);
+    require_keys_eq!(*allowed.key, pda, CuspError::InvalidMint);
+    require_keys_eq!(*allowed.owner, *program_id, CuspError::InvalidMint);
+    let data = allowed.try_borrow_data()?;
+    require!(data.len() >= 8 && data[..8] == *StakeMint::DISCRIMINATOR, CuspError::InvalidMint);
+    Ok(())
+}
+
 #[derive(Accounts)]
 pub struct ProviderStake<'info> {
     pub authority: Signer<'info>,
-    #[account(seeds = [Config::SEED], bump = config.bump, has_one = usdc_mint @ CuspError::InvalidMint)]
+    #[account(seeds = [Config::SEED], bump = config.bump)]
     pub config: Box<Account<'info, Config>>,
     #[account(mut, seeds = [Provider::SEED, authority.key().as_ref()], bump = provider.bump, has_one = authority @ CuspError::NotProvider, has_one = stake_vault @ CuspError::WrongAccount)]
     pub provider: Box<Account<'info, Provider>>,
-    #[account(mut)]
+    /// The provider's own vault: its mint is the provider's stake mint.
+    #[account(mut, constraint = stake_vault.mint == usdc_mint.key() @ CuspError::InvalidMint)]
     pub stake_vault: Box<Account<'info, TokenAccount>>,
     #[account(mut, token::mint = usdc_mint, token::authority = authority)]
     pub authority_usdc: Box<Account<'info, TokenAccount>>,

@@ -396,8 +396,27 @@ export class CuspProgramClient {
 
   // Providers.
 
-  private async stakeAccounts(authority: PublicKey, authorityUsdc?: PublicKey) {
-    const usdcMint = await this.usdcMint();
+  /** The mint a provider stakes in: its stake vault's, else the settlement mint. */
+  async stakeMintOf(authority: PublicKey): Promise<PublicKey> {
+    const vault = await this.connection.getAccountInfo(this.pdas.stakeVault(authority));
+    return vault && vault.data.length >= 32 ? new PublicKey(vault.data.subarray(0, 32)) : this.usdcMint();
+  }
+
+  /** Lets providers stake in `mint` too (6 decimals); providers already staked keep their mint. */
+  allowStakeMint(admin: PublicKey, mint: PublicKey) {
+    return this.program.methods
+      .allowStakeMint()
+      .accountsStrict({ admin, config: this.pdas.config(), mint, stakeMint: this.pdas.stakeMint(mint), systemProgram: SystemProgram.programId })
+      .instruction();
+  }
+
+  /** No new provider may register with `mint`; those staked in it keep staking and withdrawing. */
+  disallowStakeMint(admin: PublicKey, mint: PublicKey) {
+    return this.program.methods.disallowStakeMint().accountsStrict({ admin, config: this.pdas.config(), stakeMint: this.pdas.stakeMint(mint) }).instruction();
+  }
+
+  private async stakeAccounts(authority: PublicKey, authorityUsdc?: PublicKey, mint?: PublicKey) {
+    const usdcMint = mint ?? (await this.stakeMintOf(authority));
     return {
       authority,
       config: this.pdas.config(),
@@ -409,11 +428,19 @@ export class CuspProgramClient {
     };
   }
 
-  /** Stake comes from `authorityUsdc` (default: the authority's USDC associated token account). */
-  async registerProvider(authority: PublicKey, a: { name: string; manifestUri?: string; manifestHash?: Root; stake: Amount; authorityUsdc?: PublicKey }) {
+  /**
+   * Stake comes from `authorityUsdc` (default: the authority's associated token account of the stake mint). The stake
+   * mint is the settlement mint unless `stakeMint` names another one the admin allowed (`allowStakeMint`); the
+   * provider keeps it for good.
+   */
+  async registerProvider(authority: PublicKey, a: { name: string; manifestUri?: string; manifestHash?: Root; stake: Amount; authorityUsdc?: PublicKey; stakeMint?: PublicKey }) {
+    const settlement = await this.usdcMint();
+    const mint = a.stakeMint ?? settlement;
+    const extra = mint.equals(settlement) ? [] : [{ pubkey: this.pdas.stakeMint(mint), isSigner: false, isWritable: false }];
     return this.program.methods
       .registerProvider(a.name, a.manifestUri ?? "", a.manifestHash ? arr32(a.manifestHash) : ZERO32, bn(a.stake))
-      .accountsStrict({ ...(await this.stakeAccounts(authority, a.authorityUsdc)), systemProgram: SystemProgram.programId })
+      .accountsStrict({ ...(await this.stakeAccounts(authority, a.authorityUsdc, mint)), systemProgram: SystemProgram.programId })
+      .remainingAccounts(extra)
       .instruction();
   }
 
@@ -593,6 +620,7 @@ export class CuspProgramClient {
     stake: Amount;
     offers: { manifestRoot: Root; terms: OfferTerms }[];
     authorityUsdc?: PublicKey;
+    stakeMint?: PublicKey;
   }): Promise<Transaction[]> {
     const first = [await this.registerProvider(a.authority, a), await this.addReceiptKey(a.authority, a.receiptKey)];
     const offers = await Promise.all(a.offers.map((o) => this.upsertOffer(a.authority, o.manifestRoot, o.terms)));

@@ -40,6 +40,7 @@ export const SEEDS = {
   devVaultUsdc: "devvault_usdc",
   provider: "provider",
   stake: "stake",
+  stakeMint: "stake_mint",
   receiptKey: "rkey",
   offer: "offer",
   anchor: "anchor",

@@ -219,6 +219,9 @@ export type Cusp = {
         },
         {
           "name": "stakeVault",
+          "docs": [
+            "The provider's own vault: its mint is the provider's stake mint."
+          ],
           "writable": true,
           "relations": [
             "provider"
@@ -229,10 +232,7 @@ export type Cusp = {
           "writable": true
         },
         {
-          "name": "usdcMint",
-          "relations": [
-            "config"
-          ]
+          "name": "usdcMint"
         },
         {
           "name": "tokenProgram",
@@ -245,6 +245,82 @@ export type Cusp = {
           "type": "u64"
         }
       ]
+    },
+    {
+      "name": "allowStakeMint",
+      "discriminator": [
+        112,
+        101,
+        184,
+        114,
+        102,
+        47,
+        183,
+        244
+      ],
+      "accounts": [
+        {
+          "name": "admin",
+          "writable": true,
+          "signer": true,
+          "relations": [
+            "config"
+          ]
+        },
+        {
+          "name": "config",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "mint"
+        },
+        {
+          "name": "stakeMint",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  115,
+                  116,
+                  97,
+                  107,
+                  101,
+                  95,
+                  109,
+                  105,
+                  110,
+                  116
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "mint"
+              }
+            ]
+          }
+        },
+        {
+          "name": "systemProgram",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": []
     },
     {
       "name": "anchorEpoch",
@@ -626,6 +702,76 @@ export type Cusp = {
           }
         }
       ]
+    },
+    {
+      "name": "disallowStakeMint",
+      "discriminator": [
+        163,
+        175,
+        136,
+        222,
+        12,
+        19,
+        237,
+        166
+      ],
+      "accounts": [
+        {
+          "name": "admin",
+          "writable": true,
+          "signer": true,
+          "relations": [
+            "config"
+          ]
+        },
+        {
+          "name": "config",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "stakeMint",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  115,
+                  116,
+                  97,
+                  107,
+                  101,
+                  95,
+                  109,
+                  105,
+                  110,
+                  116
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "stakeMint.mint",
+                "account": "stakeMint"
+              }
+            ]
+          }
+        }
+      ],
+      "args": []
     },
     {
       "name": "distributePool",
@@ -1344,10 +1490,7 @@ export type Cusp = {
           "writable": true
         },
         {
-          "name": "usdcMint",
-          "relations": [
-            "config"
-          ]
+          "name": "usdcMint"
         },
         {
           "name": "tokenProgram",
@@ -1517,6 +1660,9 @@ export type Cusp = {
         },
         {
           "name": "stakeVault",
+          "docs": [
+            "The provider's own vault: its mint is the provider's stake mint."
+          ],
           "writable": true,
           "relations": [
             "provider"
@@ -1527,10 +1673,7 @@ export type Cusp = {
           "writable": true
         },
         {
-          "name": "usdcMint",
-          "relations": [
-            "config"
-          ]
+          "name": "usdcMint"
         },
         {
           "name": "tokenProgram",
@@ -2628,6 +2771,9 @@ export type Cusp = {
         },
         {
           "name": "stakeVault",
+          "docs": [
+            "The provider's own vault: its mint is the provider's stake mint."
+          ],
           "writable": true,
           "relations": [
             "provider"
@@ -2638,10 +2784,7 @@ export type Cusp = {
           "writable": true
         },
         {
-          "name": "usdcMint",
-          "relations": [
-            "config"
-          ]
+          "name": "usdcMint"
         },
         {
           "name": "tokenProgram",
@@ -2767,6 +2910,19 @@ export type Cusp = {
         247,
         64,
         237
+      ]
+    },
+    {
+      "name": "stakeMint",
+      "discriminator": [
+        11,
+        109,
+        108,
+        81,
+        110,
+        171,
+        173,
+        56
       ]
     }
   ],
@@ -3029,6 +3185,19 @@ export type Cusp = {
         209,
         114,
         219
+      ]
+    },
+    {
+      "name": "stakeMintSet",
+      "discriminator": [
+        64,
+        100,
+        108,
+        203,
+        171,
+        52,
+        84,
+        59
       ]
     },
     {
@@ -4928,6 +5097,51 @@ export type Cusp = {
                 "name": "providerStatus"
               }
             }
+          }
+        ]
+      }
+    },
+    {
+      "name": "stakeMint",
+      "docs": [
+        "A mint providers may stake in besides the settlement mint (`Config.usdc_mint`): a 1:1 USD stablecoin with 6",
+        "decimals, such as Circle's USDC beside CUSP's devnet test USDC. A provider picks its stake mint at registration;",
+        "its stake vault keeps that mint for good."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "mint",
+            "type": "pubkey"
+          },
+          {
+            "name": "addedAt",
+            "type": "i64"
+          },
+          {
+            "name": "bump",
+            "type": "u8"
+          }
+        ]
+      }
+    },
+    {
+      "name": "stakeMintSet",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "mint",
+            "type": "pubkey"
+          },
+          {
+            "name": "allowed",
+            "type": "bool"
+          },
+          {
+            "name": "by",
+            "type": "pubkey"
           }
         ]
       }

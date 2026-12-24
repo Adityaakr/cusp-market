@@ -301,3 +301,72 @@ fn a_suspended_provider_cannot_be_readmitted_without_its_stake() {
     env.exec(&att, ix).unwrap();
     assert_eq!(env.provider(&a).status, ProviderStatus::Active);
 }
+
+/// The same instruction against `mint`: the payer's token account and the mint (accounts 4 and 5 of
+/// `register_provider` and of the stake instructions).
+fn in_mint(mut ix: anchor_lang::solana_program::instruction::Instruction, owner: &Pubkey, mint: &Pubkey) -> anchor_lang::solana_program::instruction::Instruction {
+    ix.accounts[4].pubkey = ata(owner, mint);
+    ix.accounts[5].pubkey = *mint;
+    ix
+}
+
+#[test]
+fn providers_stake_in_a_second_mint_the_admin_allowed() {
+    let mut env = Env::new();
+    let admin = env.admin.insecure_clone();
+    let circle = env.create_mint(6);
+    let kp = env.wallet(5);
+    let a = kp.pubkey();
+    let acct = env.create_ata(&a, &circle);
+    let mint_ix = anchor_spl::token::spl_token::instruction::mint_to(&anchor_spl::token::spl_token::id(), &circle, &acct, &admin.pubkey(), &[], 50 * USDC).unwrap();
+    send(&mut env.svm, &admin, &[&admin], &[mint_ix]).unwrap();
+    let allowed = pda(&[b"stake_mint", circle.as_ref()]);
+    let register = |env: &Env, name_the_mint: bool| {
+        let mut ix = in_mint(env.ix_register_provider(&a, "circle-node", "", 20 * USDC), &a, &circle);
+        if name_the_mint {
+            ix.accounts.push(anchor_lang::prelude::AccountMeta::new_readonly(allowed, false));
+        }
+        ix
+    };
+
+    // Not allowed yet.
+    for named in [false, true] {
+        let ix = register(&env, named);
+        expect_err(env.exec(&kp, ix), "InvalidMint");
+    }
+    // Only the admin allows a mint, and only a 6-decimal one.
+    let ix = env.ix_allow_stake_mint(&a, circle);
+    expect_err(env.exec(&kp, ix), "NotAdmin");
+    let nine = env.create_mint(9);
+    let ix = env.ix_allow_stake_mint(&admin.pubkey(), nine);
+    expect_err(env.exec(&admin, ix), "InvalidMint");
+    let ix = env.ix_allow_stake_mint(&admin.pubkey(), circle);
+    let meta = env.run_as(&admin, ix).unwrap();
+    assert_eq!(events::<StakeMintSet>(&meta).len(), 1);
+
+    // Allowed: a registration that names the mint's StakeMint account stakes in it.
+    let ix = register(&env, false);
+    expect_err(env.exec(&kp, ix), "InvalidMint");
+    let ix = register(&env, true);
+    env.exec(&kp, ix).unwrap();
+    assert_eq!((env.balance(&stake_vault_pda(&a)), env.provider(&a).stake), (20 * USDC, 20 * USDC));
+    assert_eq!(env.balance(&acct), 30 * USDC);
+
+    // Stake moves stay in the vault's mint: the settlement mint is refused against this vault.
+    let ix = env.ix_add_stake(&a, USDC);
+    expect_err(env.exec(&kp, ix), "InvalidMint");
+    // Disallowing the mint stops new registrations only; this provider keeps staking and withdrawing in it.
+    let ix = env.ix_disallow_stake_mint(&admin.pubkey(), circle);
+    env.exec(&admin, ix).unwrap();
+    assert!(!env.exists(&allowed));
+    let ix = in_mint(env.ix_add_stake(&a, 5 * USDC), &a, &circle);
+    env.exec(&kp, ix).unwrap();
+    assert_eq!(env.provider(&a).stake, 25 * USDC);
+    let ix = in_mint(env.ix_request_unstake(&a, 25 * USDC), &a, &circle);
+    env.exec(&kp, ix).unwrap();
+    env.advance(UNBONDING);
+    let ix = in_mint(env.ix_withdraw_stake(&a), &a, &circle);
+    env.exec(&kp, ix).unwrap();
+    assert_eq!(env.balance(&acct), 50 * USDC);
+    assert_eq!(env.usdc_of(&a), 5 * USDC, "the settlement-mint balance never moved");
+}

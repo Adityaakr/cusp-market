@@ -59,6 +59,10 @@ export class CuspV2Pdas {
   stakeVault(authority: PublicKey) {
     return this.find([enc(SEEDS.stake), authority.toBytes()]);
   }
+  /** A mint providers may stake in besides the settlement mint (`allow_stake_mint`). */
+  stakeMint(mint: PublicKey) {
+    return this.find([enc(SEEDS.stakeMint), mint.toBytes()]);
+  }
   receiptKey(key: PublicKey) {
     return this.find([enc(SEEDS.receiptKey), key.toBytes()]);
   }

@@ -10,7 +10,7 @@ use anchor_spl::token::{Mint, Token, TokenAccount};
 
 use crate::{
     error::CuspError,
-    events::{AdminAccepted, AdminProposed, ConfigUpdated, PauseSet, Role, RoleSet, UsdcMintSet},
+    events::{AdminAccepted, AdminProposed, ConfigUpdated, PauseSet, Role, RoleSet, StakeMintSet, UsdcMintSet},
     instructions::shared::check_usdc_mint,
     state::*,
 };
@@ -143,6 +143,45 @@ pub fn handle_set_usdc_mint(ctx: Context<SetUsdcMint>) -> Result<()> {
     pool.vault = ctx.accounts.pool_vault.key();
     pool.vault_bump = ctx.bumps.pool_vault;
     emit!(UsdcMintSet { mint: c.usdc_mint, pool_vault: pool.vault, by: ctx.accounts.admin.key() });
+    Ok(())
+}
+
+#[derive(Accounts)]
+pub struct AllowStakeMint<'info> {
+    #[account(mut)]
+    pub admin: Signer<'info>,
+    #[account(seeds = [Config::SEED], bump = config.bump, has_one = admin @ CuspError::NotAdmin)]
+    pub config: Box<Account<'info, Config>>,
+    pub mint: Box<Account<'info, Mint>>,
+    #[account(init, payer = admin, space = 8 + StakeMint::INIT_SPACE, seeds = [StakeMint::SEED, mint.key().as_ref()], bump)]
+    pub stake_mint: Box<Account<'info, StakeMint>>,
+    pub system_program: Program<'info, System>,
+}
+
+/// Lets providers stake in `mint` too (6 decimals; on mainnet only USDC). Providers already staked keep their mint.
+pub fn handle_allow_stake_mint(ctx: Context<AllowStakeMint>) -> Result<()> {
+    check_usdc_mint(&ctx.accounts.mint.key(), ctx.accounts.mint.decimals)?;
+    let m = &mut ctx.accounts.stake_mint;
+    m.mint = ctx.accounts.mint.key();
+    m.added_at = Clock::get()?.unix_timestamp;
+    m.bump = ctx.bumps.stake_mint;
+    emit!(StakeMintSet { mint: m.mint, allowed: true, by: ctx.accounts.admin.key() });
+    Ok(())
+}
+
+#[derive(Accounts)]
+pub struct DisallowStakeMint<'info> {
+    #[account(mut)]
+    pub admin: Signer<'info>,
+    #[account(seeds = [Config::SEED], bump = config.bump, has_one = admin @ CuspError::NotAdmin)]
+    pub config: Box<Account<'info, Config>>,
+    #[account(mut, close = admin, seeds = [StakeMint::SEED, stake_mint.mint.as_ref()], bump = stake_mint.bump)]
+    pub stake_mint: Box<Account<'info, StakeMint>>,
+}
+
+/// No new provider may register with that mint. Providers staked in it keep staking, unbonding and withdrawing.
+pub fn handle_disallow_stake_mint(ctx: Context<DisallowStakeMint>) -> Result<()> {
+    emit!(StakeMintSet { mint: ctx.accounts.stake_mint.mint, allowed: false, by: ctx.accounts.admin.key() });
     Ok(())
 }
 
