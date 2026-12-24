@@ -22,7 +22,7 @@ import { startSimNode } from "../test/e2e/node-sim";
 
 const API_DIR = join(dirname(fileURLToPath(import.meta.url)), "..");
 const STATE = join(API_DIR, ".wrangler/dev-stack");
-const PORT = Number(process.env.CUSP_PORT ?? 18787);
+const PORT = Number(process.env.CUSP_PORT ?? 8787);
 const BASE = `http://127.0.0.1:${PORT}`;
 const ENGINE = process.env.CUSP_ENGINE ?? "stub";
 const ENGINE_MODEL = process.env.CUSP_ENGINE_MODEL ?? "stub";
