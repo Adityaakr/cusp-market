@@ -1,9 +1,10 @@
 /* ---------- page header ---------- */
 .pageHeader {
   display: flex;
+  flex-wrap: wrap;
   align-items: flex-end;
   justify-content: space-between;
-  gap: 32px;
+  gap: 20px 32px;
   padding: 40px 0 32px;
 }
 

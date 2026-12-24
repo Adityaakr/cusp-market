@@ -1,0 +1,171 @@
+/* Top up: amount options, coin choice with wallet balances, one red-edge action, and the transfer's progress. */
+.topup {
+  display: grid;
+  gap: 18px;
+  min-width: 0;
+}
+
+.group {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.legend {
+  padding: 0;
+  margin-bottom: 8px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--ink-2);
+}
+
+.options {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  border: 1px solid var(--line-strong);
+}
+
+.option {
+  min-height: 40px;
+  padding: 0 8px;
+  border: 0;
+  border-right: 1px solid var(--line);
+  background: var(--surface);
+  font: inherit;
+  font-family: var(--font-mono);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-2);
+  cursor: pointer;
+  transition: color 150ms var(--ease-finish), background-color 150ms var(--ease-finish);
+}
+
+.option:last-child {
+  border-right: 0;
+}
+
+.option:hover:not(:disabled) {
+  color: var(--ink);
+  background: var(--hover-fill);
+}
+
+.optionOn,
+.optionOn:hover:not(:disabled) {
+  background: var(--cusp-n-950, #111110);
+  color: #fff;
+  box-shadow: inset -4px 0 0 var(--now);
+}
+
+:global(html[data-app-theme="dark"]) .optionOn {
+  background: var(--cusp-n-0, #fff);
+  color: var(--cusp-n-950, #111110);
+}
+
+.custom {
+  max-width: 220px;
+}
+
+.coins {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 8px;
+}
+
+.coin {
+  display: grid;
+  gap: 4px;
+  padding: 12px 14px;
+  border: 1px solid var(--line-strong);
+  background: var(--surface);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 150ms var(--ease-finish), box-shadow 150ms var(--ease-finish);
+}
+
+.coin:hover:not(:disabled) {
+  border-color: var(--ink);
+}
+
+.coinOn {
+  border-color: var(--ink);
+  box-shadow: inset 3px 0 0 var(--now);
+}
+
+.coinName {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.coinHeld {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-2);
+}
+
+.option:focus-visible,
+.coin:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: -2px;
+}
+
+.go {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 16px;
+}
+
+.fine {
+  margin: 0;
+  font-size: var(--fs-app-small);
+  line-height: 1.5;
+  color: var(--ink-2);
+}
+
+.fine a,
+.status a {
+  color: var(--ink);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  margin: 0;
+  padding: 10px 12px;
+  border-left: 3px solid var(--line-strong);
+  background: var(--surface-sunken);
+  font-size: var(--fs-app-small);
+  color: var(--ink);
+}
+
+.ok {
+  border-left-color: var(--cusp-green-600, #1d7a4b);
+}
+
+.bad {
+  border-left-color: var(--now);
+}
+
+@media (max-width: 640px) {
+  .options {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .option:nth-child(2) {
+    border-right: 0;
+  }
+  .option:nth-child(-n + 2) {
+    border-bottom: 1px solid var(--line);
+  }
+}

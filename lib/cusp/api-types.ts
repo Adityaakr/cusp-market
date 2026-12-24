@@ -323,6 +323,41 @@ export interface ApiSignin {
   starter?: "granted" | "existing" | "limited";
 }
 
+/** `GET /v1/credits/deposit`: the vault and the coins a top-up may use. */
+export interface ApiDepositInfo {
+  address: string;
+  cluster: string;
+  mints: { mint: string; name: string; decimals: number; tokenAccount: string }[];
+  minMicro: string;
+  maxMicro: string;
+}
+
+/** `POST /v1/credits/deposit`. */
+export interface ApiDeposit {
+  account: string;
+  signature: string;
+  mint: string;
+  mintName: string;
+  creditedMicro: string;
+  balance: ApiBalance;
+  explorer: string;
+  duplicate: boolean;
+}
+
+/** `GET /v1/account/deposits` row. */
+export interface ApiDepositRow {
+  kind: "deposit";
+  signature: string;
+  mint: string;
+  mint_name: string;
+  amount_micro: string;
+  slot: number | null;
+  block_time: number | null;
+  created_at: number;
+  credited: boolean;
+  explorer: string;
+}
+
 /** `POST /v1/credits/faucet`. */
 export interface ApiFaucet {
   account: string;

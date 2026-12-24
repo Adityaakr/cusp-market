@@ -23,6 +23,9 @@ import type {
   ApiNewKey,
   ApiProviderDetail,
   ApiProviderSummary,
+  ApiDeposit,
+  ApiDepositInfo,
+  ApiDepositRow,
   ApiFaucet,
   ApiSignin,
   ApiStatus,
@@ -241,6 +244,24 @@ export class CuspApi {
   faucet(session: string): Promise<ApiFaucet> {
     if (!this.baseUrl) throw new SampleOnlyError("Claiming credits");
     return this.request<ApiFaucet>("/v1/credits/faucet", { method: "POST", token: session });
+  }
+
+  /** Where top-ups go and which coins are accepted. */
+  async depositInfo(): Promise<Sourced<ApiDepositInfo | null>> {
+    if (!this.baseUrl) return { data: null, source: "sample" };
+    return { data: await this.request<ApiDepositInfo>("/v1/credits/deposit"), source: "live" };
+  }
+
+  /** Credits a confirmed top-up transfer (idempotent per signature). */
+  deposit(session: string, signature: string): Promise<ApiDeposit> {
+    if (!this.baseUrl) throw new SampleOnlyError("Topping up");
+    return this.request<ApiDeposit>("/v1/credits/deposit", { method: "POST", token: session, body: JSON.stringify({ signature }) });
+  }
+
+  async deposits(token: string | null): Promise<Sourced<ApiDepositRow[]>> {
+    if (!this.baseUrl || !token) return { data: [], source: "sample" };
+    const r = await this.request<{ data: ApiDepositRow[] }>("/v1/account/deposits", { token });
+    return { data: r.data, source: "live" };
   }
 
   /** Ends every session of this account issued before now (API keys keep working). */

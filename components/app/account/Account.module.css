@@ -57,3 +57,9 @@
   border-left: 3px solid var(--now);
   padding-left: 10px;
 }
+
+/* A top-up in the activity list: the credited amount in CUSP green. */
+.plus {
+  color: var(--cusp-green-600, #1d7a4b);
+  font-weight: 600;
+}
