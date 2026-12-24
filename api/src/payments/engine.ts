@@ -25,6 +25,7 @@ export interface ChannelSessionApi {
   bestVoucher(): Promise<ChannelVoucher | null>;
   syncChannel(address: string, info: { depositMicro: string; settledMicro: string; status: "open" | "closing" | "closed" }): Promise<boolean>;
   view(): Promise<BalanceView>;
+  useNonce(signer: string, nonce: string): Promise<boolean>;
 }
 
 /** The calls the engine makes on a `ProviderLedger`. `ProviderLedgerCore` and its DO stub both fit. */
@@ -128,6 +129,14 @@ export class CuspPaymentEngine implements PaymentEngine {
   /** The highest leg-1 voucher held for a payer's channel, for the settler. */
   async bestVoucher(account: AccountRef): Promise<ChannelVoucher | null> {
     return this.backends.session(sessionKeyOf(account)).bestVoucher();
+  }
+
+  /** Records a session-mode request nonce on the payer's session; false when replayed. */
+  async useNonce(account: AccountRef, signer: string, nonce: string): Promise<boolean> {
+    const key = sessionKeyOf(account);
+    const s = this.backends.session(key);
+    await s.ensure(account.id, key);
+    return s.useNonce(signer, nonce);
   }
 
   /** The settler's view of the sessions: their best vouchers, and where chain state goes after a claim or close. */

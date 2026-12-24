@@ -17,7 +17,7 @@
 import type { Ed25519Seed } from "@cusp/sdk/receipt-v1";
 
 import { formatUsdc, MICRO_PER_USDC } from "./money";
-import { Mutex, type PaymentStorage } from "./storage";
+import { Mutex, type PaymentStorage, useNonceIn } from "./storage";
 import type { BalanceView, Capture, ChannelVoucher, Hold, HoldResult, PaymentMode, QuoteResult } from "./types";
 import { checkChannelVoucher, signChannelVoucher } from "./voucher";
 
@@ -95,6 +95,7 @@ export type AttachResult = { ok: true } | { ok: false; reason: string };
 
 const big = (s: string) => BigInt(s);
 const STATE = "state";
+const NONCE = "nonce:";
 const HOLD = "hold:";
 const CAP = "cap:";
 
@@ -176,6 +177,11 @@ export class ChannelSessionCore {
       await this.storage.put(STATE, s);
       return { ok: true };
     });
+  }
+
+  /** Single-use `x-cusp-auth` nonces for session-mode requests on this channel. */
+  useNonce(signer: string, nonce: string, ttlSecs = 300): Promise<boolean> {
+    return this.lock.run(() => useNonceIn(this.storage, NONCE, `${signer}:${nonce}`, this.now(), ttlSecs * 1000));
   }
 
   /**

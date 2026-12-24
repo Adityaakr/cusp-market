@@ -71,3 +71,16 @@ export class Mutex {
     return next;
   }
 }
+
+/**
+ * Single-use nonces kept in `storage` under `prefix`: false when `key` was seen within `ttlMs`. Entries older than
+ * the window are swept as new ones arrive. Call inside the owner's lock.
+ */
+export async function useNonceIn(storage: PaymentStorage, prefix: string, key: string, nowMs: number, ttlMs: number): Promise<boolean> {
+  const k = prefix + key;
+  const seen = await storage.get<number>(k);
+  if (seen !== undefined && nowMs - seen < ttlMs) return false;
+  for (const [old, at] of await storage.list<number>({ prefix })) if (nowMs - at >= ttlMs) await storage.delete(old);
+  await storage.put(k, nowMs);
+  return true;
+}

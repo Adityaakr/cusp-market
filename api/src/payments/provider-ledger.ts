@@ -15,7 +15,7 @@ import { publicKeyOf, type Ed25519Seed } from "@cusp/sdk/receipt-v1";
 import type { VoucherFrame } from "@cusp/sdk/node-protocol";
 
 import { formatUsdc, MICRO_PER_USDC } from "./money";
-import { Mutex, type PaymentStorage } from "./storage";
+import { Mutex, useNonceIn, type PaymentStorage } from "./storage";
 import type { ChannelVoucher } from "./types";
 import { signChannelVoucher } from "./voucher";
 
@@ -198,15 +198,7 @@ export class ProviderLedgerCore {
    * entries are swept as new ones arrive.
    */
   useNonce(signer: string, nonce: string, ttlSecs = 300): Promise<boolean> {
-    return this.lock.run(async () => {
-      const now = (this.cfg.now ?? Date.now)();
-      const key = `${NONCE}${signer}:${nonce}`;
-      const seen = await this.storage.get<number>(key);
-      if (seen !== undefined && now - seen < ttlSecs * 1000) return false;
-      for (const [k, at] of await this.storage.list<number>({ prefix: NONCE })) if (now - at >= ttlSecs * 1000) await this.storage.delete(k);
-      await this.storage.put(key, now);
-      return true;
-    });
+    return this.lock.run(() => useNonceIn(this.storage, NONCE, `${signer}:${nonce}`, (this.cfg.now ?? Date.now)(), ttlSecs * 1000));
   }
 
   /** The latest voucher, for `GET /v1/node/vouchers`. */
