@@ -75,6 +75,24 @@ test("batcher flushes at 16 chunks and after 50 ms", async () => {
   assert.equal(out.length, 2, "discarded chunks are never sent");
 });
 
+test("batcher sends the first output at once, whatever opens the stream, and batches the rest", async () => {
+  const chunk = (delta: unknown) => JSON.stringify({ choices: [{ index: 0, delta }] });
+  const role = chunk({ role: "assistant", content: "" });
+  for (const first of [chunk({ content: "Hi" }), chunk({ reasoning_content: "Hm" }), chunk({ tool_calls: [{ index: 0, id: "c1", function: { name: "f", arguments: "" } }] })]) {
+    const out: string[][] = [];
+    const b = new ChunkBatcher((d) => out.push(d));
+    b.push(role);
+    assert.equal(out.length, 0, "a chunk that only names the role waits");
+    b.push(first);
+    assert.deepEqual(out, [[role, first]]);
+    b.push(chunk({ content: "a" }));
+    b.push(chunk({ content: "b" }));
+    assert.equal(out.length, 1, "later chunks are batched");
+    b.flush();
+    assert.equal(out[1]!.length, 2);
+  }
+});
+
 test("keys use the Solana file format with mode 0600 and round-trip", () => {
   const dir = mkdtempSync(join(tmpdir(), "cusp-node-keys-"));
   const p = join(dir, "sub", "k.json");

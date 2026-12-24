@@ -1,10 +1,17 @@
-/** Batches raw chunks into `chunks` frames: flush at 16 chunks or 50 ms after the first unsent chunk (spec section 5). */
+/**
+ * Batches raw chunks into `chunks` frames: flush at 16 chunks or 50 ms after the first unsent chunk (spec section 5).
+ * The first chunk with output goes out at once, so batching never delays the first token. "With output" matters:
+ * many engines open with a chunk that only names the role.
+ */
+import { Assembler } from "./assemble";
+
 export const BATCH_MAX_CHUNKS = 16;
 export const BATCH_MAX_MS = 50;
 
 export class ChunkBatcher {
   private buf: string[] = [];
   private timer: ReturnType<typeof setTimeout> | null = null;
+  private started = false;
 
   constructor(
     private readonly flushTo: (data: string[]) => void,
@@ -14,6 +21,10 @@ export class ChunkBatcher {
 
   push(raw: string): void {
     this.buf.push(raw);
+    if (!this.started && hasOutput(raw)) {
+      this.started = true;
+      return this.flush();
+    }
     if (this.buf.length >= this.maxChunks) return this.flush();
     if (!this.timer) this.timer = setTimeout(() => this.flush(), this.maxMs);
   }
@@ -32,5 +43,13 @@ export class ChunkBatcher {
     if (this.timer) clearTimeout(this.timer);
     this.timer = null;
     this.buf = [];
+  }
+}
+
+function hasOutput(raw: string): boolean {
+  try {
+    return new Assembler().push(JSON.parse(raw));
+  } catch {
+    return false;
   }
 }
