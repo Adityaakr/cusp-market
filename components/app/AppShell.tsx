@@ -7,11 +7,13 @@ import { LogoMark } from "@/components/layout/Logo";
 import { AppNav } from "./AppNav";
 import { AppProviders } from "./AppProviders";
 import { DataSource } from "./DataSource";
+import { ThemeController } from "./theme";
 import styles from "./AppShell.module.css";
 
 export function AppShell({ children }: { children: ReactNode }) {
   return (
     <AppProviders>
+      <ThemeController />
       <a href="#app-main" className={styles.skip}>
         Skip to content
       </a>
@@ -24,7 +26,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           </main>
           <footer className={styles.footer}>
             <span className={styles.footBrand}>
-              <LogoMark size={16} />
+              <LogoMark size={16} tone="current" />
               <span>CUSP · the open marketplace for AI inference</span>
             </span>
             <span className={styles.footLinks}>

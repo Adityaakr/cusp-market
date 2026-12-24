@@ -1,0 +1,85 @@
+/*
+ * App themes. Light is the CUSP palette as the site uses it. Dark is the same palette inverted: black surfaces from
+ * --color-black, ink from --color-main-grey, status hues from the template accents lifted for dark. The theme is set
+ * as data-app-theme on <html> (see ThemeController), so portals such as toasts and the wallet modal follow it.
+ * Also: the app's premium layer, a type scale step up and a faint accent glow behind the content.
+ */
+:root {
+  --app-glass: rgb(249 249 249 / 0.82);
+  --hover-fill: rgb(0 0 0 / 0.04);
+  --ring-hover: rgb(0 0 0 / 0.24);
+  --focus-halo: rgb(0 0 0 / 0.06);
+  --app-logo: #002816;
+  --glow-a: color-mix(in oklch, var(--color-violet) 22%, transparent);
+  --glow-b: color-mix(in oklch, var(--color-green) 18%, transparent);
+  --glow-c: color-mix(in oklch, var(--color-blue) 26%, transparent);
+  --fs-app-title: 36px;
+}
+
+html[data-app-theme="dark"] {
+  color-scheme: dark;
+
+  --color-black: rgb(244 244 244);
+  --color-black-hover: rgb(222 222 222);
+  --color-white: rgb(20 20 20);
+  --color-main-grey: rgb(10 10 10);
+  --color-bg-alt: rgb(28 28 28);
+  --color-border: rgb(255 255 255 / 0.08);
+  --color-border-strong: rgb(255 255 255 / 0.18);
+  --color-text-secondary: rgb(168 168 168);
+  --color-text-muted: rgb(133 133 133);
+
+  --line: rgb(255 255 255 / 0.07);
+  --line-strong: rgb(255 255 255 / 0.13);
+  --surface: rgb(20 20 20);
+  --surface-sunken: rgb(28 28 28);
+  --surface-hover: rgb(32 32 32);
+  --ink: rgb(244 244 244);
+  --ink-2: rgb(168 168 168);
+  --ink-3: rgb(133 133 133);
+  --ink-disabled: rgb(88 88 88);
+
+  --elev-1:
+    0 0 0 1px rgb(255 255 255 / 0.07),
+    inset 0 1px 0 rgb(255 255 255 / 0.04),
+    0 8px 24px -12px rgb(0 0 0 / 0.6);
+  --elev-1-hover:
+    0 0 0 1px rgb(255 255 255 / 0.12),
+    inset 0 1px 0 rgb(255 255 255 / 0.06),
+    0 12px 32px -12px rgb(0 0 0 / 0.7);
+  --elev-pop:
+    0 0 0 1px rgb(255 255 255 / 0.1),
+    0 16px 48px -12px rgb(0 0 0 / 0.8);
+
+  --pos: oklch(0.8 0.15 145);
+  --pos-tint: oklch(0.3 0.06 145);
+  --neg: oklch(0.75 0.15 30);
+  --neg-tint: oklch(0.3 0.07 30);
+  --warn: oklch(0.85 0.13 85);
+  --warn-tint: oklch(0.32 0.06 85);
+  --info: oklch(0.8 0.1 250);
+  --info-tint: oklch(0.3 0.06 250);
+  --sealed: oklch(0.8 0.1 282);
+  --sealed-tint: oklch(0.3 0.07 282);
+  --bar-pos: oklch(0.72 0.15 145);
+  --bar-info: oklch(0.7 0.12 250);
+
+  --app-glass: rgb(10 10 10 / 0.78);
+  --hover-fill: rgb(255 255 255 / 0.05);
+  --ring-hover: rgb(255 255 255 / 0.28);
+  --focus-halo: rgb(255 255 255 / 0.1);
+  --app-logo: rgb(244 244 244);
+  --glow-a: color-mix(in oklch, var(--color-violet) 16%, transparent);
+  --glow-b: color-mix(in oklch, var(--color-green) 10%, transparent);
+  --glow-c: color-mix(in oklch, var(--color-blue) 12%, transparent);
+}
+
+html[data-app-theme] body {
+  background: var(--color-main-grey);
+  color: var(--ink);
+}
+
+/* Smooth theme switch, without animating every transition-less element on load. */
+html[data-app-theme-switching] * {
+  transition: background-color 200ms ease, color 200ms ease, box-shadow 200ms ease !important;
+}

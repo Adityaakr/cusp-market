@@ -83,7 +83,7 @@
 
 @media (hover: hover) and (pointer: fine) {
   .chip:hover:not(.chipOn) {
-    box-shadow: 0 0 0 1px rgb(0 0 0 / 0.26);
+    box-shadow: 0 0 0 1px var(--ring-hover);
   }
 }
 

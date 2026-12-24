@@ -316,13 +316,13 @@
 
 @media (hover: hover) and (pointer: fine) {
   .inputWrap:hover {
-    border-color: rgb(0 0 0 / 0.22);
+    border-color: var(--ring-hover);
   }
 }
 
 .inputWrap:focus-within {
   border-color: var(--ink);
-  box-shadow: 0 0 0 3px rgb(0 0 0 / 0.06);
+  box-shadow: 0 0 0 3px var(--focus-halo);
 }
 
 .input {
@@ -380,7 +380,7 @@
   gap: 2px;
   padding: 3px;
   border-radius: 8px;
-  background: rgb(0 0 0 / 0.045);
+  background: var(--hover-fill);
   max-width: 100%;
   overflow-x: auto;
   scrollbar-width: none;
@@ -525,7 +525,7 @@
 
 @media (hover: hover) and (pointer: fine) {
   .mini:hover:not(:disabled) {
-    box-shadow: 0 0 0 1px rgb(0 0 0 / 0.24);
+    box-shadow: 0 0 0 1px var(--ring-hover);
   }
 }
 
@@ -590,7 +590,7 @@
 
 @media (hover: hover) and (pointer: fine) {
   .action-secondary:hover:not(:disabled) {
-    box-shadow: 0 0 0 1px rgb(0 0 0 / 0.3);
+    box-shadow: 0 0 0 1px var(--ring-hover);
   }
 }
 
@@ -727,7 +727,7 @@
 
 @media (hover: hover) and (pointer: fine) {
   .chip:hover:not(.chipOn) {
-    box-shadow: 0 0 0 1px rgb(0 0 0 / 0.26);
+    box-shadow: 0 0 0 1px var(--ring-hover);
   }
 }
 
@@ -752,7 +752,7 @@
 }
 
 .chipOn .chipSub {
-  color: rgb(255 255 255 / 0.7);
+  color: color-mix(in srgb, var(--color-white) 70%, transparent);
 }
 
 .consequences {
@@ -853,7 +853,7 @@
   width: 100%;
   overflow-x: auto;
   scrollbar-width: thin;
-  scrollbar-color: rgb(0 0 0 / 0.2) transparent;
+  scrollbar-color: var(--line-strong) transparent;
 }
 
 .table {
@@ -1129,4 +1129,35 @@ th.num {
   align-items: center;
   gap: 12px;
   flex-wrap: wrap;
+}
+
+/* Dark theme: tag tints become low-alpha washes of the CUSP accent with the accent as text, so they pass contrast. */
+:global(html[data-app-theme="dark"]) .badgeTheme {
+  background: rgb(255 255 255 / 0.06);
+  color: var(--ink);
+}
+
+:global(html[data-app-theme="dark"]) .badge-blue {
+  background: color-mix(in oklch, var(--color-blue) 16%, transparent);
+  color: var(--color-blue);
+}
+
+:global(html[data-app-theme="dark"]) .badge-green {
+  background: color-mix(in oklch, var(--color-green) 16%, transparent);
+  color: var(--color-green);
+}
+
+:global(html[data-app-theme="dark"]) .badge-yellow {
+  background: color-mix(in oklch, var(--color-yellow) 16%, transparent);
+  color: var(--color-yellow);
+}
+
+:global(html[data-app-theme="dark"]) .badge-violet {
+  background: color-mix(in oklch, var(--color-violet) 18%, transparent);
+  color: var(--color-violet);
+}
+
+:global(html[data-app-theme="dark"]) .badge-red {
+  background: color-mix(in oklch, var(--color-red) 18%, transparent);
+  color: var(--color-red);
 }

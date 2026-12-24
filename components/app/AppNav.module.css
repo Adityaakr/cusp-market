@@ -90,7 +90,7 @@
 @media (hover: hover) and (pointer: fine) {
   .link:not(.linkActive):hover {
     color: var(--ink);
-    background: rgb(0 0 0 / 0.035);
+    background: var(--hover-fill);
   }
 }
 
@@ -119,7 +119,7 @@
   left: var(--app-sidebar);
   right: 0;
   z-index: var(--z-nav);
-  background: rgb(249 249 249 / 0.86);
+  background: var(--app-glass);
   backdrop-filter: saturate(1.4) blur(10px);
   -webkit-backdrop-filter: saturate(1.4) blur(10px);
   border-bottom: 1px solid var(--line);
@@ -238,7 +238,7 @@
   display: none;
   overflow: hidden;
   /* Solid, not the topbar's frosted glass: menu text must not sit over page text. */
-  background: rgb(249 249 249);
+  background: var(--color-main-grey);
   box-shadow: 0 12px 24px -12px rgb(0 0 0 / 0.12);
 }
 
@@ -270,7 +270,7 @@
 
   .topbar {
     left: 0;
-    background: rgb(249 249 249 / 0.94);
+    background: var(--app-glass);
   }
 
   .topBrand {
@@ -349,7 +349,7 @@
 @media (hover: hover) and (pointer: fine) {
   .command:hover {
     color: var(--ink);
-    box-shadow: 0 0 0 1px rgb(0 0 0 / 0.26);
+    box-shadow: 0 0 0 1px var(--ring-hover);
   }
 }
 
@@ -376,4 +376,29 @@
   .commandText {
     display: none;
   }
+}
+
+.themeToggle {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  box-shadow: 0 0 0 1px var(--line-strong);
+  color: var(--ink-2);
+  cursor: pointer;
+  transition: color var(--dur-hover) ease, background var(--dur-hover) ease;
+}
+
+.themeToggle:hover {
+  background: var(--hover-fill);
+  color: var(--ink);
+}
+
+/* The logo follows the theme: brand green on light, near-white on dark. */
+.brand svg,
+.topBrand svg {
+  color: var(--app-logo);
 }

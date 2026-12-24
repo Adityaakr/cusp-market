@@ -8,7 +8,14 @@
 import { animate, motion, useMotionValue, useReducedMotion, useTransform } from "motion/react";
 import Link from "next/link";
 import { useEffect, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes } from "react";
-import { Badge, type BadgeTone } from "@/components/ui/Badge";
+import { Badge as SiteBadge, type BadgeTone } from "@/components/ui/Badge";
+import type { ComponentProps } from "react";
+
+/** The site's Badge, plus a class per tone so tag tints stay readable on the dark theme. */
+function Badge(props: ComponentProps<typeof SiteBadge>) {
+  const tone = props.tone ?? "neutral";
+  return <SiteBadge {...props} className={cx(props.className, styles.badgeTheme, styles[`badge-${tone}`])} />;
+}
 import type { Source } from "@/lib/cusp/api";
 import { tierHref, tierInfo } from "@/lib/cusp/tiers";
 import styles from "./ui.module.css";

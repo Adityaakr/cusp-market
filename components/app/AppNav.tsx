@@ -15,6 +15,7 @@ import { media, springDrawer } from "@/lib/tokens";
 import { openCommandBar } from "./CommandBar";
 import { DataSource } from "./DataSource";
 import { cx, Segmented } from "./ui";
+import { ThemeToggle } from "./theme";
 import { WalletButton } from "./wallet/WalletButton";
 import styles from "./AppNav.module.css";
 
@@ -139,7 +140,7 @@ function Brand() {
   return (
     <div className={styles.brand}>
       <Link href="/" className={styles.logo} aria-label="CUSP home">
-        <LogoMark size={24} />
+        <LogoMark size={24} tone="current" />
         <Wordmark size={15} />
       </Link>
       <span className={styles.appTag}>app</span>
@@ -200,6 +201,7 @@ export function AppNav() {
           <Crumbs pathname={pathname} />
           <div className={styles.right}>
             <CommandButton />
+            <ThemeToggle className={styles.themeToggle} />
             <WalletButton />
             <button type="button" className={styles.toggle} aria-expanded={open} aria-controls={drawerId} aria-label={open ? "Close menu" : "Open menu"} onClick={() => setOpen((v) => !v)}>
               {open ? <CloseIcon /> : <HamburgerIcon />}

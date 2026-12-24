@@ -1,5 +1,6 @@
 .page {
   position: relative;
+  isolation: isolate;
   min-height: 100vh;
   min-height: 100dvh;
   padding: var(--app-topbar) var(--gutter) 0 calc(var(--app-sidebar) + var(--gutter));
@@ -73,4 +74,28 @@
   .page {
     padding-left: var(--gutter);
   }
+}
+
+/* A faint accent glow behind the top of the content, from the CUSP accents: depth without a new colour. */
+.page::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 0 0 auto var(--app-sidebar);
+  height: 520px;
+  background:
+    radial-gradient(60% 70% at 78% 0%, var(--glow-a), transparent 70%),
+    radial-gradient(45% 60% at 28% 0%, var(--glow-c), transparent 70%),
+    radial-gradient(35% 50% at 55% 0%, var(--glow-b), transparent 70%);
+  pointer-events: none;
+}
+
+@media (max-width: 1199.98px) {
+  .page::before {
+    left: 0;
+  }
+}
+
+.footBrand svg {
+  color: var(--app-logo);
 }

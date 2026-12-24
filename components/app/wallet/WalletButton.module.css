@@ -81,7 +81,7 @@
 
 @media (hover: hover) and (pointer: fine) {
   .connected:hover {
-    box-shadow: 0 0 0 1px rgb(0 0 0 / 0.26);
+    box-shadow: 0 0 0 1px var(--ring-hover);
   }
 }
 
