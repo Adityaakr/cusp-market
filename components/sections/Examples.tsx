@@ -56,17 +56,17 @@ export function Examples() {
       <SectionFrame />
       <div className={styles.content}>
         <SectionHeader
-          eyebrow="examples"
+          eyebrow="on the record"
           title={
             <>
-              What CUSP puts <br />
-              on the record
+              Evidence, <br />
+              not promises
             </>
           }
           description={
             <>
-              A receipt for every request, a score for every endpoint,
-              <br className={styles.br} /> and a vault for every open model.
+              A receipt for every request. A score for every provider.
+              <br className={styles.br} /> A vault for every open model.
             </>
           }
         />

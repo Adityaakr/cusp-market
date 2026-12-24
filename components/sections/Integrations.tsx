@@ -29,7 +29,7 @@ export function Integrations() {
     <Section id={sectionIds.integrations} label="Integrations" className={styles.section} lines="all" innerClassName={sectionFrameInner}>
       <SectionFrame stars={false} />
       <div className={styles.content}>
-        <p className={`t-body-15 ${styles.label}`}>Speaks the APIs and runs the engines you already use</p>
+        <p className={`t-body-15 ${styles.label}`}>Works with the SDKs, engines and payment rails you already use</p>
         <Ticker
           label="APIs, engines and payment rails CUSP speaks"
           className={styles.ticker}

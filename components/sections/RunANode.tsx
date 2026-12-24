@@ -97,8 +97,8 @@ export function RunANode() {
           }
           description={
             <>
-              One command puts your GPU or Mac on the market. Admission is a published rule set,
-              <br className={examplesStyles.br} /> not a person. Everything below runs on devnet with test tokens.
+              One command puts a GPU or a Mac on the market. Admission is a published rule set, not a person.
+              <br className={examplesStyles.br} /> Devnet only, with test tokens.
             </>
           }
         />

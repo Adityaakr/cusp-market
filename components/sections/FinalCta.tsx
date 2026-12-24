@@ -7,17 +7,17 @@
 import { Appear } from "@/components/ui/Appear";
 import { Button } from "@/components/ui/Button";
 import { Eyebrow } from "@/components/ui/Eyebrow";
-import { primaryCta, sectionIds } from "@/lib/site";
+import { sectionIds } from "@/lib/site";
 import { FinalCtaGrid } from "./final-cta/FinalCtaGrid";
 import styles from "./final-cta/FinalCta.module.css";
 import { FrameLines } from "./market/FrameLines";
 
 export const finalCtaCopy = {
   eyebrow: "devnet beta",
-  titleLines: ["Call any open model,", "check the receipt"],
+  titleLines: ["Call any open model.", "Check every answer."],
   description:
-    "Sign in with a Solana wallet for starter test credits, create a key and point your OpenAI SDK at CUSP. Or run a node and start serving.",
-  primary: primaryCta,
+    "Sign in with a Solana wallet to get starter test credits. Create a key, point your OpenAI SDK at CUSP and send a request. Or run a node and start serving.",
+  primary: { label: "Start building", href: "/docs/quickstart" },
   secondary: { label: "Run a node", href: "/docs/run-a-node" },
 } as const;
 

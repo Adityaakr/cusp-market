@@ -21,9 +21,9 @@ export type Tier = {
 
 export const verificationCopy = {
   eyebrow: "verification",
-  titleLines: ["Every label says what", "it does not prove"],
+  titleLines: ["Every label states", "what it does not prove"],
   descriptionLines: [
-    "Named verifiers check models off chain; Solana holds the evidence roots and moves the money.",
+    "Named verifiers check models off chain. Solana records the evidence and moves the money.",
     "Metered and upstream-attested tiers are covered in the receipts docs.",
   ],
   link: { label: "How receipts work", href: "/docs/receipts" },

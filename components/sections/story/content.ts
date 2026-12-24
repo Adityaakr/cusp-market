@@ -52,35 +52,35 @@ export const clientLogos = {
 
 export const problem = {
   eyebrow: "the problem",
-  titleLines: ["You cannot see who", "served your request"],
+  titleLines: ["Today you cannot see", "who served your request"],
   description:
-    "Gateways pick a provider for you and never show which model answered. Providers wait to be listed, and the developers of open models see none of the spend.",
+    "Closed gateways choose providers for you and never show which model answered. Open networks let anyone in and check nothing. Neither pays the people who build the models.",
   versions: [
     {
       kind: "dropped",
       title: "Closed gateways",
       points: [
-        "A central team decides which providers get listed",
+        "A central team decides who gets listed",
         "No record of which model or quantization served",
-        "Open model developers earn nothing from the traffic",
+        "Nothing flows back to model developers",
       ],
     },
     {
       kind: "dropped",
-      title: "Open networks with no checks",
+      title: "Open networks without checks",
       points: [
-        "Anyone can join, but nothing checks what they serve",
+        "Anyone can join, and nobody checks the output",
         "A cheaper model or quantization goes unseen",
-        "Reputation is self-reported, or missing",
+        "Reputation is self-reported",
       ],
     },
     {
       kind: "chosen",
       title: "An open marketplace with receipts",
       points: [
-        "Providers join by stake and automated admission tests",
-        "Every request carries a signed receipt naming the model",
-        "1% of spend goes to the model’s developers",
+        "Providers join by stake and automated tests",
+        "Every response carries a signed receipt",
+        "1% of spend funds the model’s developers",
       ],
     },
   ],
@@ -98,37 +98,37 @@ export type ValueCardCopy = {
 };
 
 export const features = {
-  eyebrow: "one interface",
-  titleLines: ["Choose, check and pay", "through one endpoint"],
+  eyebrow: "one api",
+  titleLines: ["Choose, verify and pay", "through one API"],
   description:
-    "An OpenAI-compatible API with a provider routing object, a signed receipt on every response, and per-request USDC payments over Solana payment channels.",
+    "Keep your OpenAI SDK and change one URL. Every request is routed, receipted and paid for.",
   cards: [
     {
       icon: "1",
       accent: "black",
       title: "Choose",
-      text: "Pick a provider for any model by price, throughput, latency or score, with fallbacks when one fails.",
-      note: "OpenRouter’s routing fields, plus a minimum tier.",
+      text: "Route by price, throughput, latency or score. Set a price cap and a minimum tier. Failover is automatic.",
+      note: "OpenRouter’s provider fields, unchanged.",
     },
     {
       icon: "3",
       accent: "green",
-      title: "Check",
-      text: "Each response carries a receipt signed by the provider: model weights, quantization, engine, seed and hashes.",
-      note: "Countersigned by the gateway, anchored hourly.",
+      title: "Verify",
+      text: "Every response carries a receipt signed by the provider: model weights, quantization, engine, seed and hashes.",
+      note: "Countersigned by the gateway. Anchored hourly.",
     },
     {
       icon: "2",
       accent: "yellow",
       title: "Pay",
-      text: "Spend starter test credits with an API key, or sign cumulative vouchers on a Solana payment channel.",
-      note: "A failed or empty completion costs nothing.",
+      text: "Pay per token in USDC. Use starter credits with an API key, or sign vouchers from your own wallet.",
+      note: "Failed or empty responses cost nothing.",
     },
     {
       icon: "4",
       accent: "violet",
       title: "Rank",
-      text: "A daily score per provider and model, from canaries, token recounts, latency and throughput.",
+      text: "Every provider earns a daily score per model from canaries, token recounts, latency and throughput.",
       note: "Wash traffic cannot raise it.",
     },
   ] satisfies ValueCardCopy[],
@@ -148,17 +148,17 @@ export type UseCaseCopy = {
 
 export const useCases = {
   eyebrow: "who it is for",
-  titleLines: ["Built for every side", "of inference"],
+  titleLines: ["One market,", "three sides"],
   descriptionLines: [
-    "Developers call one endpoint, providers run a node,",
-    "and the developers of open models get paid by usage.",
+    "Developers buy inference, providers sell it,",
+    "and model developers are paid for every request.",
   ],
   items: [
     {
       number: "001",
       label: "For developers",
       title: "For developers",
-      text: "One OpenAI-compatible endpoint for open models. Change the base URL and keep your SDK. Route by price, speed or score, cap what you pay per token, and check the receipt on every response in your own code.",
+      text: "Use every open model through one OpenAI-compatible API. Keep your SDK and change the base URL. Route by price, speed or score, cap what you pay per token, and check the receipt on every response in your own code.",
       icon: "3",
       accent: "blue",
     },
@@ -166,7 +166,7 @@ export const useCases = {
       number: "002",
       label: "For providers",
       title: "For providers",
-      text: "Run cusp-node in front of vLLM, SGLang, llama.cpp or Ollama. It dials out to the gateway, so you need no domain or open port. Post a stake and your prices on chain, pass the automated admission tests, and get paid after every checked response.",
+      text: "Sell inference from your own hardware. One command runs cusp-node next to vLLM, SGLang, llama.cpp or Ollama. It dials out to the gateway, so you need no domain or open port. Stake, post your prices on chain, pass automated admission, and get paid after every checked response.",
       icon: "2",
       accent: "violet",
     },
@@ -174,7 +174,7 @@ export const useCases = {
       number: "003",
       label: "For model developers",
       title: "For model developers",
-      text: "1% of every request on an open model accrues to that model’s vault on chain, keyed by its weights, from the first settled use. Commit a signed cusp.json to the Hugging Face repo to claim it, and set an optional royalty of up to 10%.",
+      text: "Get paid when people use your model. 1% of every request’s spend accrues to a vault on chain, keyed by the model’s weights, from the first settled request. Claim it with a signed cusp.json in your Hugging Face repo, and add a royalty of up to 10%.",
       icon: "1",
       accent: "green",
     },

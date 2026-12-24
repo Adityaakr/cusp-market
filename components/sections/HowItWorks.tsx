@@ -27,7 +27,7 @@ const steps = [
   {
     badge: "STEPS 1–2",
     title: "Route the request",
-    body: "Your OpenAI SDK calls /v1/chat/completions. The gateway assigns a seed, holds the worst-case cost and picks an endpoint by price, score and your routing rules.",
+    body: "Your SDK calls /v1/chat/completions. The gateway assigns a seed, reserves the worst-case cost and picks the endpoint that fits your rules.",
     caption: "Routed by price and score, with fallbacks",
     mock: <RouteMock />,
     size: mockupSize.route,
@@ -35,7 +35,7 @@ const steps = [
   {
     badge: "STEPS 3–4",
     title: "Serve and sign",
-    body: "A provider’s node streams the answer from its own engine and signs a receipt. The gateway checks the signature, the signer and the hashes, then countersigns.",
+    body: "The provider’s node streams the answer from its own engine and signs a receipt. The gateway checks the signature, the key and the hashes, then countersigns.",
     caption: "Receipt signed, checked and countersigned",
     mock: <ServeMock />,
     size: mockupSize.serve,
@@ -43,7 +43,7 @@ const steps = [
   {
     badge: "STEPS 5–6",
     title: "Pay and score",
-    body: "Your credits or channel pay the actual cost. The provider gets a voucher for its share, 1% goes to the model’s developers, and audits feed the daily score.",
+    body: "You pay the actual cost, and nothing for a failed response. The provider receives a voucher for its share, 1% goes to the model’s developers, and audits feed the daily score.",
     caption: "Paid per checked response",
     mock: <PayMock />,
     size: mockupSize.pay,
@@ -108,7 +108,7 @@ export function HowItWorks() {
               to payout
             </>
           }
-          description="Every request takes the same path: route, serve, sign, check, pay. No person approves a provider or a payout."
+          description="Every request follows the same path. No person approves a provider or a payout."
         />
 
         <div className={styles.sticky}>
