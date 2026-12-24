@@ -181,9 +181,11 @@ async function main(): Promise<void> {
 
     // Records: generation lookup, usage, balance.
     await new Promise((r) => setTimeout(r, 500));
-    const gen = (await (await fetch(`${BASE}/v1/generation?id=${meta.receipt.receipt.requestId}`)).json()) as { status: string; receipt: SignedReceiptV1 };
+    const gen = (await (await fetch(`${BASE}/v1/generation?id=${meta.receipt.receipt.requestId}`)).json()) as { status: string; receipt: SignedReceiptV1; timing: { queue_ms: number; ttft_ms: number; total_ms: number; gap_mean_ms: number | null } };
     assert.equal(gen.status, "ok");
     assert.equal(verifyReceiptV1(gen.receipt).ok, true);
+    // The gateway's own timing: accepted, first token, last frame, in that order.
+    assert.ok(gen.timing.queue_ms >= 0 && gen.timing.ttft_ms >= gen.timing.queue_ms && gen.timing.total_ms >= gen.timing.ttft_ms, JSON.stringify(gen.timing));
     const acct = (await (await fetch(`${BASE}/v1/account`, { headers: { authorization: `Bearer ${keyRes.key}` } })).json()) as { balance: { creditsMicro: string; spentMicro: string; heldMicro: string } };
     const usage = (await (await fetch(`${BASE}/v1/account/usage`, { headers: { authorization: `Bearer ${keyRes.key}` } })).json()) as { data: { status: string; billed_micro: string }[] };
     const billed = usage.data.reduce((s, r) => s + BigInt(r.billed_micro), 0n);

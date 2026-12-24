@@ -16,11 +16,20 @@ import { fees as feesOf, hexSeed, houseProviders, type Env } from "../env";
 import type { Hold } from "../payments/types";
 import { builtinNode, normalizeEvent, sseEvents, upstreamBody, WORKERS_AI_MODELS, WORKERS_AI_UPSTREAM, type BuiltinNode } from "../house/workers-ai";
 import { buyerCost, estimatePromptTokens, providerCost, type OfferPrice } from "../pricing";
+import { LOAD_SLOWDOWN } from "../routing/expected";
 
 const HELLO_TIMEOUT_MS = 5_000;
 const HEARTBEAT_MS = 20_000;
 const NONCE_TTL_MS = 10 * 60_000;
 const LAST_SEEN_WRITE_MS = 5 * 60_000;
+/** At most one router-input write (inflight and moving averages) per node this often. */
+const PERF_WRITE_MS = 2_000;
+/** Weight of a new sample in the moving averages. */
+const EWMA = 0.2;
+/** Prefill samples need this many uncached prompt tokens, or fixed overhead dominates the rate. */
+const MIN_PREFILL_SAMPLE = 128;
+/** Decode samples need this many output tokens. */
+const MIN_DECODE_SAMPLE = 8;
 
 export interface Attachment {
   phase: "await-hello" | "ready";
@@ -55,6 +64,26 @@ export interface ServeInput {
   hold: Hold;
   created: number;
   deadlineMs: number;
+  /** When the Worker accepted the request, ms: queue and TTFT are measured from here. */
+  acceptedAt?: number;
+  /** Prefix routing: the prefix-index depth this node matched (requests.prefix_blocks). */
+  prefix?: { leader: string | null; blocks: number };
+  /** Set on the second leg of a hedged request. */
+  hedge?: boolean;
+}
+
+/** The gateway's own timing for one request, independent of what the node signs (docs/spec.md section 10). */
+export interface GatewayTiming {
+  /** Accepted by the Worker to sent to the node. */
+  queueMs: number;
+  /** Accepted to the first output token relayed. */
+  ttftMs: number | null;
+  /** Accepted to the last frame. */
+  totalMs: number;
+  /** Mean per-token gap between the first and last output token. */
+  gapMeanMs: number | null;
+  /** p95 of the gaps between output frames: the stalls a reader sees. */
+  stallP95Ms: number | null;
 }
 
 interface Pending {
@@ -71,6 +100,12 @@ interface Pending {
   error: ErrorFrame | null;
   /** Set once finalize has written the last frame; the stream closes as soon as a writer exists. */
   ended: boolean;
+  /** Gateway measurements. */
+  dispatchedAt: number;
+  utilAtStart: number;
+  firstTokenAt: number | null;
+  lastTokenAt: number | null;
+  frameGaps: number[];
 }
 
 export interface FinishResult {
@@ -89,6 +124,23 @@ export interface CuspMeta {
   receipt: SignedReceiptV1 | null;
   countersignature: Countersignature | null;
   checks: { name: string; ok: boolean; detail?: string }[];
+  timing?: GatewayTiming;
+}
+
+function p95(xs: number[]): number | null {
+  if (!xs.length) return null;
+  const s = [...xs].sort((a, b) => a - b);
+  return s[Math.min(s.length - 1, Math.floor(s.length * 0.95))]!;
+}
+
+const ewma = (prev: number | null, sample: number) => (prev === null ? sample : prev + EWMA * (sample - prev));
+
+/** A chunk that carries output the reader sees (text, reasoning or a tool call), as opposed to role or usage chunks. */
+function carriesTokens(chunk: Record<string, unknown>): boolean {
+  const d = (chunk.choices as { delta?: { content?: unknown; reasoning_content?: unknown; reasoning?: unknown; tool_calls?: unknown } }[] | undefined)?.[0]?.delta;
+  if (!d) return false;
+  const text = (v: unknown) => typeof v === "string" && v.length > 0;
+  return text(d.content) || text(d.reasoning_content) || text(d.reasoning) || Array.isArray(d.tool_calls);
 }
 
 const enc = new TextEncoder();
@@ -104,6 +156,8 @@ export class ProviderConnection extends DurableObject<Env> {
   private pending = new Map<string, Pending>();
   private nonces = new Map<string, number>();
   private stats = { ttft: [] as number[], tps: [] as number[], lastFlush: 0 };
+  /** Router inputs (routing/expected.ts): moving averages of the gateway's own measurements. */
+  private perf = { prefillTps: null as number | null, gapMs: null as number | null, stallP95Ms: null as number | null, lastWrite: 0, timer: null as ReturnType<typeof setTimeout> | null };
 
   async fetch(request: Request): Promise<Response> {
     const url = new URL(request.url);
@@ -412,9 +466,15 @@ export class ProviderConnection extends DurableObject<Env> {
       finish: fin.resolve,
       error: null,
       ended: false,
+      dispatchedAt: Date.now(),
+      utilAtStart: Math.min(1, this.pending.size / Math.max(1, l.node.capacity)),
+      firstTokenAt: null,
+      lastTokenAt: null,
+      frameGaps: [],
       timer: setTimeout(() => this.onError({ t: "error", id: input.requestId, status: 504, code: "deadline", message: "the provider did not finish in time", retryable: false }), input.deadlineMs),
     };
     this.pending.set(input.requestId, p);
+    this.schedulePerfWrite();
     l.send({ t: "req", id: input.requestId, body: { ...input.forward, model: nodeModel.id }, deadlineMs: input.deadlineMs, offerVersion: input.offer.version });
 
     const firstKind = await first.promise;
@@ -471,6 +531,7 @@ export class ProviderConnection extends DurableObject<Env> {
   private onChunks(id: string, data: string[]): void {
     const p = this.pending.get(id);
     if (!p) return;
+    let tokens = false;
     for (const raw of data) {
       let chunk: Record<string, unknown>;
       try {
@@ -479,6 +540,7 @@ export class ProviderConnection extends DurableObject<Env> {
         continue;
       }
       p.assembler.push(chunk);
+      if (!tokens && carriesTokens(chunk)) tokens = true;
       chunk.id = `chatcmpl-${id}`;
       chunk.model = p.input.model;
       chunk.object = "chat.completion.chunk";
@@ -490,6 +552,12 @@ export class ProviderConnection extends DurableObject<Env> {
       }
       delete chunk.usage;
       this.emit(p, sse(chunk));
+    }
+    if (tokens) {
+      const now = Date.now();
+      if (p.firstTokenAt === null) p.firstTokenAt = now;
+      else if (p.lastTokenAt !== null && p.frameGaps.length < 8192) p.frameGaps.push(now - p.lastTokenAt);
+      p.lastTokenAt = now;
     }
     p.first.resolve("chunks");
   }
@@ -551,6 +619,7 @@ export class ProviderConnection extends DurableObject<Env> {
         countersig = countersign(hexSeed(this.env.GATEWAY_KEY), { requestId: input.requestId, receiptHash: receiptV1Hash(r), billedMicro: cap.billedMicro, payer: input.account, channel: cap.channel, cumulativeMicro: cap.cumulativeMicro });
         status = "ok";
         this.recordStats(r.ttftMs, r.completionTokens, r.latencyMs - r.ttftMs);
+        this.learn(p, r);
         if (a) this.ctx.waitUntil(this.leg2(a.provider, "credit", input.requestId, providerShare));
       } else {
         await ledger.release(input.hold);
@@ -565,6 +634,16 @@ export class ProviderConnection extends DurableObject<Env> {
       await ledger.release(input.hold);
     }
 
+    const end = Date.now();
+    const acceptedAt = input.acceptedAt ?? p.startedAt;
+    const completion = receipt?.receipt.completionTokens ?? usage?.completion_tokens ?? 0;
+    const timing: GatewayTiming = {
+      queueMs: Math.max(0, p.dispatchedAt - acceptedAt),
+      ttftMs: p.firstTokenAt === null ? null : p.firstTokenAt - acceptedAt,
+      totalMs: end - acceptedAt,
+      gapMeanMs: p.firstTokenAt !== null && p.lastTokenAt !== null && completion > 1 ? Math.round(((p.lastTokenAt - p.firstTokenAt) / (completion - 1)) * 100) / 100 : null,
+      stallP95Ms: p95(p.frameGaps),
+    };
     const meta: CuspMeta = {
       requestId: input.requestId,
       provider: a?.provider ?? "",
@@ -575,6 +654,7 @@ export class ProviderConnection extends DurableObject<Env> {
       receipt,
       countersignature: countersig,
       checks,
+      timing,
     };
 
     if (input.clientStream) {
@@ -593,8 +673,9 @@ export class ProviderConnection extends DurableObject<Env> {
     const r = receipt?.receipt;
     this.ctx.waitUntil(
       this.env.DB.prepare(
-        `INSERT OR REPLACE INTO requests (id, account, key_hash, provider, signer, model, status, billed_micro, provider_micro, prompt_tokens, completion_tokens, cached_tokens, ttft_ms, latency_ms, receipt_hash, tier, receipt, countersig, error, created_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        `INSERT OR REPLACE INTO requests (id, account, key_hash, provider, signer, model, status, billed_micro, provider_micro, prompt_tokens, completion_tokens, cached_tokens, ttft_ms, latency_ms, receipt_hash, tier, receipt, countersig, error, created_at,
+           queue_ms, gw_ttft_ms, gw_total_ms, gap_mean_ms, stall_p95_ms, prefix_blocks, hedged)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       )
         .bind(
           input.requestId,
@@ -617,11 +698,57 @@ export class ProviderConnection extends DurableObject<Env> {
           countersig ? JSON.stringify(countersig) : null,
           error ? `${error.code}: ${error.message}` : status === "receipt_fault" ? JSON.stringify(checks.filter((c) => !c.ok)) : null,
           input.created * 1000,
+          timing.queueMs,
+          timing.ttftMs,
+          timing.totalMs,
+          timing.gapMeanMs,
+          timing.stallP95Ms,
+          input.prefix?.blocks ?? null,
+          input.hedge ? 1 : 0,
         )
         .run()
         .then(() => this.flushStats())
         .catch(() => undefined),
     );
+    this.schedulePerfWrite();
+  }
+
+  /**
+   * Update the router's moving averages from a checked response, using only what the gateway saw: prefill rate from
+   * the uncached prompt tokens over the time to the first relayed token, and the per-token decode gap normalised to an
+   * idle node (the router scales it back up by the load it expects).
+   */
+  private learn(p: Pending, r: ReceiptV1): void {
+    const prefillTokens = r.promptTokens - Math.min(r.cachedTokens, r.promptTokens);
+    if (p.firstTokenAt !== null && prefillTokens >= MIN_PREFILL_SAMPLE) {
+      const ms = Math.max(1, p.firstTokenAt - p.dispatchedAt);
+      this.perf.prefillTps = ewma(this.perf.prefillTps, (prefillTokens * 1000) / ms);
+    }
+    if (p.firstTokenAt !== null && p.lastTokenAt !== null && r.completionTokens >= MIN_DECODE_SAMPLE) {
+      const gap = (p.lastTokenAt - p.firstTokenAt) / (r.completionTokens - 1);
+      this.perf.gapMs = ewma(this.perf.gapMs, gap / (1 + LOAD_SLOWDOWN * p.utilAtStart));
+    }
+    const stall = p95(p.frameGaps);
+    if (stall !== null) this.perf.stallP95Ms = ewma(this.perf.stallP95Ms, stall);
+  }
+
+  /** Write inflight and the moving averages to the directory, at most once per PERF_WRITE_MS, trailing writes kept. */
+  private schedulePerfWrite(): void {
+    if (this.perf.timer) return;
+    const wait = Math.max(0, this.perf.lastWrite + PERF_WRITE_MS - Date.now());
+    this.perf.timer = setTimeout(() => {
+      this.perf.timer = null;
+      this.perf.lastWrite = Date.now();
+      const l = this.link();
+      if (!l) return;
+      const round = (v: number | null) => (v === null ? null : Math.round(v * 100) / 100);
+      this.ctx.waitUntil(
+        this.env.DB.prepare("UPDATE endpoints SET inflight = ?, prefill_tps = COALESCE(?, prefill_tps), decode_gap_ms = COALESCE(?, decode_gap_ms), gap_p95_ms = COALESCE(?, gap_p95_ms) WHERE signer = ?")
+          .bind(this.pending.size, round(this.perf.prefillTps), round(this.perf.gapMs), round(this.perf.stallP95Ms), l.signer)
+          .run()
+          .catch(() => undefined),
+      );
+    }, wait);
   }
 
   /**

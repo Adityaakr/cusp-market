@@ -308,6 +308,8 @@ app.get("/v1/generation", async (c) => {
     usage: { prompt_tokens: row.prompt_tokens, completion_tokens: row.completion_tokens, cached_tokens: row.cached_tokens },
     ttft_ms: row.ttft_ms,
     latency_ms: row.latency_ms,
+    // The gateway's own timing, independent of the node's signed ttftMs and latencyMs.
+    timing: { queue_ms: row.queue_ms ?? null, ttft_ms: row.gw_ttft_ms ?? null, total_ms: row.gw_total_ms ?? null, gap_mean_ms: row.gap_mean_ms ?? null, stall_p95_ms: row.stall_p95_ms ?? null, prefix_blocks: row.prefix_blocks ?? null, hedged: row.hedged === 1 },
     receipt: row.receipt ? JSON.parse(row.receipt as string) : null,
     countersignature: row.countersig ? JSON.parse(row.countersig as string) : null,
     anchor: null,
@@ -319,6 +321,7 @@ app.get("/v1/generation", async (c) => {
 /* ---------- chat ---------- */
 
 app.post("/v1/chat/completions", async (c) => {
+  const acceptedAt = Date.now();
   const { account, keyHash } = await authenticate(c);
   if (c.env.RATE_LIMITER) {
     const { success } = await c.env.RATE_LIMITER.limit({ key: keyHash ?? account });
@@ -374,6 +377,7 @@ app.post("/v1/chat/completions", async (c) => {
       hold: held.hold,
       created,
       deadlineMs: 300_000,
+      acceptedAt,
     };
     const stub = c.env.PROVIDERS.get(c.env.PROVIDERS.idFromName(e.signer));
     const res = await stub.fetch(`https://provider/serve?signer=${e.signer}`, { method: "POST", body: JSON.stringify(input), headers: { "content-type": "application/json" } });
