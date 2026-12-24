@@ -367,6 +367,20 @@ npx tsx src/cli.ts settle     # settle and distribute the latest vouchers`,
         lang: "sh",
       },
       { p: "Your score per model comes from reliability, canary results, time to first token and throughput over 14 days. It decides how much traffic the default routing sends you." },
+      { h: "Troubleshooting" },
+      {
+        table: {
+          head: ["Symptom", "What to do"],
+          rows: [
+            ["`init` finds no engine", "Start the engine first, or point at it: `--engine <kind> --engine-url http://127.0.0.1:<port>`"],
+            ["A model is not announced", "It matched no pinned manifest. Map it with `--map <engine-model>=<cusp-id>`; a different quantization is a different manifest"],
+            ["The node never shows as connected", "Run `cusp-node status`. The node needs outbound HTTPS (port 443) to the gateway, nothing inbound"],
+            ["Connected but no traffic", "Unregistered nodes get admission canaries only. Run `cusp-node checks` to see the results and what to fix"],
+            ["Requests fail with `model_not_loaded`", "The engine answered 404 for the model. Load it in the engine; the request moves to another node meanwhile"],
+            ["Anything else", "`cusp-node doctor` checks this machine, the engines, the background service and the gateway connection in one pass"],
+          ],
+        },
+      },
     ],
   },
   {

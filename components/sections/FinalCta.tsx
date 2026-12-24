@@ -18,7 +18,7 @@ export const finalCtaCopy = {
   description:
     "Sign in with a Solana wallet to get starter credits. Create a key, point your OpenAI SDK at CUSP and send a request. Or run a node and start serving.",
   primary: { label: "Start building", href: "/docs/quickstart" },
-  secondary: { label: "Run a node", href: "/docs/run-a-node" },
+  secondary: { label: "Run a node", href: "/#node-setup" },
 } as const;
 
 export function FinalCta() {

@@ -9,6 +9,10 @@ import { InnerHero } from "./InnerHero";
 import hero from "./InnerHero.module.css";
 import styles from "./DocPage.module.css";
 
+/** Heading anchor: "3. Admission and stake" -> "admission-and-stake". */
+export const slugify = (s: string) =>
+  s.toLowerCase().replace(/^\d+\.\s*/, "").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+
 /** Render `code` and [text](href) inside a line of copy. */
 export function inline(text: string): ReactNode[] {
   const out: ReactNode[] = [];
@@ -35,7 +39,7 @@ export function inline(text: string): ReactNode[] {
 }
 
 function Block({ block }: { block: DocBlock }) {
-  if ("h" in block) return <h2 className={styles.h}>{block.h}</h2>;
+  if ("h" in block) return <h2 id={slugify(block.h)} className={styles.h}>{block.h}</h2>;
   if ("p" in block) return <p className={styles.p}>{inline(block.p)}</p>;
   if ("note" in block) return <p className={styles.note}>{inline(block.note)}</p>;
   if ("ul" in block || "ol" in block) {

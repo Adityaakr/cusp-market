@@ -34,7 +34,7 @@ export const heroCopy = {
   description:
     brand.description,
   primary: { label: "Start building", href: "/docs/quickstart" },
-  secondary: { label: "Run a node", href: "/docs/run-a-node" },
+  secondary: { label: "Run a node", href: "/#node-setup" },
 } as const;
 
 export function Hero() {
