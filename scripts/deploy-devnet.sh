@@ -77,7 +77,10 @@ if [ "$deployed" = 1 ]; then
   elif [ "$upgrade" = 1 ] && [ "$check" = 0 ]; then
     chain_len="$(wc -c < "$tmp/chain.so" | tr -d ' ')"
     if [ "$size" -gt "$chain_len" ]; then
-      solana -u "$rpc" -k "$CUSP_DEPLOYER_KEYPAIR" program extend "$program_id" "$((size - chain_len))"
+      # The loader extends by at least 10240 bytes at a time (ExtendProgram refuses smaller requests).
+      grow="$((size - chain_len))"
+      [ "$grow" -ge 10240 ] || grow=10240
+      solana -u "$rpc" -k "$CUSP_DEPLOYER_KEYPAIR" program extend "$program_id" "$grow"
     fi
     solana -u "$rpc" -k "$CUSP_DEPLOYER_KEYPAIR" program deploy "$so" --program-id "$program_id" --upgrade-authority "$CUSP_DEPLOYER_KEYPAIR"
     echo "deploy      upgraded"

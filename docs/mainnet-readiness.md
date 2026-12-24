@@ -14,7 +14,7 @@ everywhere, and every check below runs against a local validator or LiteSVM.
 | Setting | Where it is set | Localnet default | Mainnet |
 |---|---|---|---|
 | Cluster and RPC | SDK `clusterConfig(name, rpcUrl?)`; gateway `--cluster` / `CUSP_CLUSTER` and `--rpc` / `CUSP_RPC` | `localnet`, `http://127.0.0.1:18899` | `mainnet-beta`, ideally with a dedicated RPC provider |
-| Program id | `declare_id!` in `lib.rs`, one per cargo feature; SDK `createCuspClient({ programId })`; gateway `--program-id` / `CUSP_PROGRAM_ID` | `7JkpSx…KRLhM`, key committed in `protocol/keys` | set in the key ceremony. Until then it is a placeholder and `build.sh --mainnet` refuses to build |
+| Program id | `declare_id!` in `lib.rs`, one per cargo feature; SDK `createCuspClient({ programId })`; gateway `--program-id` / `CUSP_PROGRAM_ID` | `84DvD6Dz8e9JZFkGRassg9Bh1vL6t46bmM4ACBedFscE` (program v2, live on devnet; its keypair is never committed). The retired v1 id `7JkpSx…KRLhM` had its keypair in public git history: never deploy to it on any cluster | set in the key ceremony. Until then it is a placeholder and `build.sh --mainnet` refuses to build |
 | Settlement mint | `init_config`'s `usdc_mint`. It must have 6 decimals; built with `--features mainnet`, it must be USDC | a test mint the scripts create | `EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v` (`MAINNET_USDC_MINT`). The gateway refuses to start if the config uses another mint |
 | Upgrade authority | `scripts/deploy.sh set-upgrade-authority --new-authority <vault>` | the local deployer, then a stand-in key in the e2e | the Squads vault |
 | Admin | `init_config`'s `admin`, then `propose_admin` / `accept_admin` | the local deployer | the Squads vault |
