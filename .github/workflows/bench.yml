@@ -1,0 +1,48 @@
+# cusp-bench on the stub engine. It tests the harness, the node and the gateway together; the stub is not a model, so
+# nothing here measures real speed, and no check depends on how fast the machine is.
+name: bench
+
+on:
+  push:
+    branches: [main]
+    paths: &paths ["bench/**", "node/**", "api/**", "sdk/**", "verifier/src/score/**", ".github/workflows/bench.yml"]
+  pull_request:
+    paths: *paths
+
+permissions:
+  contents: read
+
+concurrency:
+  group: bench-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  unit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: for d in sdk node bench; do npm ci --no-audit --no-fund --prefix "$d"; done
+      - run: npm run typecheck --prefix bench
+      - run: npm run traces --prefix bench -- --check
+      - run: npm test --prefix bench
+
+  local-stack:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: for d in sdk node api bench; do npm ci --no-audit --no-fund --prefix "$d"; done
+      - run: npm run ci --prefix bench
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: bench-local
+          path: bench/out/local
+          if-no-files-found: ignore
