@@ -1,111 +1,129 @@
 /*
  * CUSP design system: the one token file shared by the website (marketing, docs, status) and the product app (/app).
- * app/tokens.css imports it and maps older names onto it; new code uses the --cusp-* names below.
  *
- * The visual language (see the site worker's study of solana.ai): flat and square, paper and ink bands, solid blocks
- * of a few saturated accents, heavy extended uppercase display type, a neutral sans for reading, monospace for
- * figures and labels, 1px rules instead of shadows. The palette and every visual here are CUSP's own: deep green from
- * the C mark, an acid lime signal colour and a cobalt second accent.
+ * The identity is "photo-finish": Solana speed told as timing, on paper. Time runs left to right on millisecond
+ * scales, providers are ranked like race results (places, gaps, times), figures are mono with tabular digits, and one
+ * timing-red signal marks "now", the finish line and the live figure. Headlines are restrained: a normal-width grotesk,
+ * tight, sentence case. The extended heavy italic is kept for the small marks of a result sheet (places, the finish
+ * label), never for headlines. Around that sits a dense, square, ruled surface: warm paper, near-black ink, the C
+ * mark's deep green as the brand, hairline rules for structure, soft shadows only for things that are raised.
  *
- * Layers: 1 primitives (raw values, never used directly in components), 2 roles (what components use),
- * 3 dark scope (.cusp-dark flips the roles for ink sections and the app's dark surfaces).
+ * Layers: 1 primitives (raw values, never used directly in components), 2 roles (what components use; light by
+ * default), 3 the ink scope (.cusp-dark) for dark bands on the site and the app's dark theme.
  */
 :root {
   /* ---------- 1. Primitives ---------- */
 
-  /* Neutrals: a warm paper end and a true ink end */
+  /* Warm neutrals (oklch hue about 95, chroma under 0.01): paper at the top, ink at the bottom. */
   --cusp-n-0: #ffffff;
-  --cusp-n-25: #f7f7f3;
-  --cusp-n-50: #f0f0ea; /* paper */
-  --cusp-n-100: #e6e6df;
-  --cusp-n-200: #d6d6ce;
-  --cusp-n-300: #bdbdb5;
-  --cusp-n-400: #9a9a93;
-  --cusp-n-500: #76766f; /* 4.0:1 on paper: borders and icons only, never text */
-  --cusp-n-600: #5c5c56;
-  --cusp-n-700: #43433f;
-  --cusp-n-800: #2b2b28;
-  --cusp-n-900: #1a1a18;
-  --cusp-n-950: #111110; /* ink */
-  --cusp-n-1000: #000000;
+  --cusp-n-25: #fbfaf7; /* raised paper */
+  --cusp-n-50: #f5f3ef; /* paper: the page */
+  --cusp-n-100: #ecebe6; /* sunken paper: wells, table heads */
+  --cusp-n-150: #e3e1db;
+  --cusp-n-200: #d9d7d2; /* rules */
+  --cusp-n-300: #bdbbb4;
+  --cusp-n-400: #8a8880; /* 3.2:1: ticks and icons only, never text */
+  --cusp-n-500: #66655e; /* tertiary text, 5.3:1 on paper */
+  --cusp-n-600: #55544e;
+  --cusp-n-700: #45443f; /* secondary text, 8.8:1 on paper */
+  --cusp-n-800: #2a2a26;
+  --cusp-n-900: #1c1c19;
+  --cusp-n-950: #141412; /* ink, 16.6:1 on paper */
+  --cusp-n-1000: #0b0b0a;
 
-  /* Brand: the C mark's deep green, plus the signal lime and the cobalt accent */
-  --cusp-green-950: #002816; /* the mark */
+  /* Brand: the C mark's green */
+  --cusp-green-950: #002816; /* the mark; white on it 16:1 */
   --cusp-green-800: #0b4a2c;
-  --cusp-green-600: #1d7a4b;
-  --cusp-lime-500: #c8f03c; /* signal: fills only, with ink text on it (14.4:1) */
+  --cusp-green-600: #1d7a4b; /* green text, 4.8:1 on paper */
+  --cusp-green-100: #dfeee4;
+
+  /* Signal: timing red, used sparingly (the finish line, "now", the live figure, first place). */
+  --cusp-red-600: #d40c1a; /* text and marks on paper 4.9:1; white text on it 5.4:1 */
+  --cusp-red-700: #b00a16;
+  --cusp-red-400: #ff5a4e; /* the signal on ink, 6.1:1 */
+  --cusp-red-100: #fbe3e0;
+
+  /* Lime: kept for the app's dark theme (brand ink and focus on ink); not used on the light site. */
+  --cusp-lime-500: #c8f03c;
   --cusp-lime-300: #dff78a;
-  --cusp-lime-100: #f3fcd2;
-  --cusp-cobalt-600: #2f4cff; /* white text on it passes 5.8:1 */
-  --cusp-cobalt-400: #7c8fff;
-  --cusp-cobalt-100: #e3e8ff;
-  --cusp-coral-500: #ff6b4a; /* sparing third accent for art and warnings */
 
-  /* Status (text tones pass 4.5:1 on paper and on white; tints sit behind them) */
-  --cusp-ok: #107443;
-  --cusp-ok-tint: #e1f4e8;
-  --cusp-warn: #8a5a00;
-  --cusp-warn-tint: #fbefd2;
-  --cusp-bad: #c2321b;
-  --cusp-bad-tint: #fbe4de;
-  --cusp-info: #2f4cff;
-  --cusp-info-tint: #e3e8ff;
-
-  /* ---------- 2. Roles ---------- */
+  /* ---------- 2. Roles (light) ---------- */
 
   --cusp-bg: var(--cusp-n-50); /* page */
-  --cusp-bg-raised: var(--cusp-n-0); /* cards and panels on the page */
-  --cusp-bg-sunken: var(--cusp-n-25); /* wells, code, table heads */
-  --cusp-bg-inverse: var(--cusp-n-950); /* ink bands, primary buttons */
+  --cusp-bg-raised: var(--cusp-n-25); /* cards, panels, table bodies */
+  --cusp-bg-hover: var(--cusp-n-100); /* row and cell hover */
+  --cusp-bg-sunken: var(--cusp-n-100); /* wells, code, table heads */
+  --cusp-bg-inverse: var(--cusp-n-950); /* primary buttons, ink bands */
   --cusp-ink: var(--cusp-n-950); /* primary text */
-  --cusp-ink-2: var(--cusp-n-700); /* secondary text, 8.7:1 on paper */
-  --cusp-ink-3: var(--cusp-n-600); /* tertiary text and captions, 5.9:1 on paper */
+  --cusp-ink-2: var(--cusp-n-700); /* secondary text */
+  --cusp-ink-3: var(--cusp-n-500); /* captions and labels */
+  --cusp-ink-4: var(--cusp-n-400); /* ticks, icons, disabled */
   --cusp-ink-disabled: var(--cusp-n-400);
-  --cusp-ink-inverse: var(--cusp-n-0);
-  --cusp-line: var(--cusp-n-200); /* 1px rules and card borders */
-  --cusp-line-strong: var(--cusp-n-950); /* rules that frame: nav cells, selected states */
-  --cusp-accent: var(--cusp-lime-500); /* signal fill: the main call to action */
-  --cusp-accent-ink: var(--cusp-n-950); /* text on the accent */
-  --cusp-accent-2: var(--cusp-cobalt-600);
-  --cusp-accent-2-ink: var(--cusp-n-0);
-  --cusp-brand: var(--cusp-green-950);
-  --cusp-focus: var(--cusp-cobalt-600);
+  --cusp-ink-inverse: var(--cusp-n-50);
+  --cusp-line: var(--cusp-n-200); /* hairline rules that separate */
+  --cusp-line-strong: var(--cusp-n-950); /* rules that frame: scales, selected rows */
+  --cusp-signal: var(--cusp-red-600);
+  --cusp-signal-ink: var(--cusp-n-0); /* text on a signal fill */
+  --cusp-signal-tint: var(--cusp-red-100);
+  --cusp-now: var(--cusp-red-600); /* the app's name for the signal */
+  --cusp-now-dark: var(--cusp-red-400);
+  --cusp-brand: var(--cusp-green-950); /* the logo block */
+  --cusp-brand-ink: var(--cusp-n-0);
+  --cusp-accent: var(--cusp-signal); /* older name for the signal */
+  --cusp-accent-ink: var(--cusp-signal-ink);
+  --cusp-focus: var(--cusp-n-950); /* focus rings stay ink, never coloured */
+  --cusp-selection: rgb(212 12 26 / 0.14);
+
+  /* Status text tones (4.5:1 or better on paper and raised paper) */
+  --cusp-ok: #11703f;
+  --cusp-ok-tint: #dff0e5;
+  --cusp-warn: #8a5a00;
+  --cusp-warn-tint: #f8ecd0;
+  --cusp-bad: var(--cusp-red-700);
+  --cusp-bad-tint: var(--cusp-red-100);
+  --cusp-info: #2747d9;
+  --cusp-info-tint: #e2e7fb;
 
   /* ---------- Type ---------- */
 
   /* next/font sets --font-archivo, --font-satoshi and --font-jetbrains-mono on <html> */
-  --cusp-font-display: var(--font-archivo), "Archivo", "Arial Black", system-ui, sans-serif;
+  --cusp-font-display: var(--font-archivo), "Archivo", system-ui, sans-serif;
   --cusp-font-sans: var(--font-satoshi), "Satoshi", system-ui, -apple-system, sans-serif;
   --cusp-font-mono: var(--font-jetbrains-mono), "JetBrains Mono", ui-monospace, "SFMono-Regular", monospace;
-  --cusp-display-stretch: 125%; /* Archivo's widest cut */
-  --cusp-display-weight: 800;
 
-  /* Display: uppercase, extended, tight. Sizes step down at the breakpoints below. */
-  --cusp-fs-display-xl: 72px;
-  --cusp-fs-display-lg: 56px;
-  --cusp-fs-display-md: 44px;
-  --cusp-fs-display-sm: 32px;
-  --cusp-lh-display: 0.94;
-  --cusp-tracking-display: -0.01em;
+  /* Headlines: normal width, semibold, tight, sentence case. */
+  --cusp-display-stretch: 100%;
+  --cusp-display-weight: 600;
+  --cusp-fs-display-xl: 68px; /* the hero */
+  --cusp-fs-display-lg: 52px; /* page titles */
+  --cusp-fs-display-md: 40px; /* section titles */
+  --cusp-fs-display-sm: 26px; /* card titles */
+  --cusp-lh-display: 1.02;
+  --cusp-tracking-display: -0.04em;
 
-  /* Reading text */
+  /* Result-sheet marks: extended heavy italic, uppercase, small (places, the finish label). */
+  --cusp-mark-stretch: 125%;
+  --cusp-mark-weight: 900;
+
+  /* Reading text: about a 1.2 step from 16px */
   --cusp-fs-heading-lg: 24px;
   --cusp-fs-heading-md: 20px;
   --cusp-fs-heading-sm: 17px;
   --cusp-fs-body-lg: 18px;
   --cusp-fs-body: 16px;
   --cusp-fs-body-sm: 14px;
-  --cusp-fs-caption: 12px;
+  --cusp-fs-caption: 13px;
   --cusp-lh-heading: 1.2;
-  --cusp-lh-body: 1.5;
-  --cusp-tracking-heading: -0.015em;
+  --cusp-lh-body: 1.55;
+  --cusp-tracking-heading: -0.02em;
   --cusp-tracking-body: -0.005em;
+  --cusp-measure: 60ch;
 
-  /* Mono: figures and uppercase labels */
-  --cusp-fs-figure-lg: 48px;
-  --cusp-fs-figure: 32px;
-  --cusp-fs-label: 12px;
-  --cusp-tracking-label: 0.06em;
+  /* Mono: figures (tabular) and uppercase labels */
+  --cusp-fs-figure-lg: 44px;
+  --cusp-fs-figure: 28px;
+  --cusp-fs-label: 11.5px;
+  --cusp-tracking-label: 0.07em;
 
   /* ---------- Space (4px base) ---------- */
   --cusp-space-1: 4px;
@@ -123,33 +141,36 @@
   --cusp-space-32: 128px;
 
   /* Layout */
-  --cusp-container: 1360px;
+  --cusp-container: 1280px;
   --cusp-prose: 720px;
   --cusp-margin: 40px; /* page side margin */
-  --cusp-section-y: 128px; /* vertical padding of a site section */
-  --cusp-section-gap: 64px; /* header to content */
+  --cusp-section-y: 120px; /* vertical padding of a site section */
+  --cusp-section-gap: 56px; /* header to content */
   --cusp-nav-h: 64px;
   --cusp-control-h: 44px; /* buttons and inputs; also the touch minimum */
   --cusp-control-h-sm: 32px;
 
-  /* ---------- Shape and elevation ---------- */
-  --cusp-radius: 0px; /* everything is square */
+  /* ---------- Shape, borders and elevation ---------- */
+  --cusp-radius: 0px; /* square, like a timing sheet */
   --cusp-radius-pill: 9999px; /* status dots only */
-  --cusp-border: 1px solid var(--cusp-line);
+  --cusp-hairline: 1px;
+  --cusp-border: var(--cusp-hairline) solid var(--cusp-line);
   --cusp-border-strong: 1px solid var(--cusp-line-strong);
+  /* Rules separate; shadows raise. A raised surface gets a ring and a soft drop, never a border and a shadow. */
   --cusp-elev-0: none;
-  --cusp-elev-1: 0 0 0 1px var(--cusp-line); /* a card that needs a frame without layout shift */
-  --cusp-elev-pop: 0 0 0 1px var(--cusp-line-strong), 0 16px 40px -16px rgb(0 0 0 / 0.28); /* menus, dialogs */
-  --cusp-elev-block: 6px 6px 0 0 var(--cusp-ink); /* the hard offset used for emphasis, not for depth */
+  --cusp-elev-1: 0 0 0 1px rgb(20 20 18 / 0.08), 0 1px 2px rgb(20 20 18 / 0.04), 0 6px 16px -8px rgb(20 20 18 / 0.1);
+  --cusp-elev-1-hover: 0 0 0 1px rgb(20 20 18 / 0.14), 0 2px 4px rgb(20 20 18 / 0.05), 0 12px 24px -10px rgb(20 20 18 / 0.16);
+  --cusp-elev-pop: 0 0 0 1px rgb(20 20 18 / 0.12), 0 4px 8px rgb(20 20 18 / 0.06), 0 24px 48px -16px rgb(20 20 18 / 0.24);
 
   /* ---------- Motion ---------- */
   --cusp-ease-out: cubic-bezier(0.16, 1, 0.3, 1);
   --cusp-ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
   --cusp-dur-instant: 100ms; /* press */
-  --cusp-dur-fast: 160ms; /* hover, focus */
+  --cusp-dur-fast: 150ms; /* hover, focus */
   --cusp-dur-base: 240ms; /* enter, tabs */
-  --cusp-dur-slow: 480ms; /* section reveals */
+  --cusp-dur-slow: 600ms; /* the finish line drawing in, once */
   --cusp-stagger: 60ms;
+  --cusp-press-scale: 0.97;
 
   /* ---------- Stacking ---------- */
   --cusp-z-sticky: 10;
@@ -159,13 +180,20 @@
   --cusp-z-toast: 400;
 }
 
+@media (min-resolution: 2dppx) {
+  :root {
+    --cusp-hairline: 0.5px;
+  }
+}
+
 /* Tablet (810px to 1199.98px) */
 @media (max-width: 1199.98px) {
   :root {
-    --cusp-fs-display-xl: 60px;
-    --cusp-fs-display-lg: 48px;
-    --cusp-fs-display-md: 38px;
+    --cusp-fs-display-xl: 56px;
+    --cusp-fs-display-lg: 44px;
+    --cusp-fs-display-md: 34px;
     --cusp-margin: 32px;
+    --cusp-section-y: 104px;
   }
 }
 
@@ -174,30 +202,43 @@
   :root {
     --cusp-fs-display-xl: 40px;
     --cusp-fs-display-lg: 34px;
-    --cusp-fs-display-md: 30px;
-    --cusp-fs-display-sm: 26px;
+    --cusp-fs-display-md: 28px;
+    --cusp-fs-display-sm: 22px;
     --cusp-fs-body-lg: 17px;
-    --cusp-fs-figure-lg: 36px;
+    --cusp-fs-figure-lg: 34px;
+    --cusp-fs-figure: 24px;
     --cusp-margin: 20px;
-    --cusp-section-y: 96px;
-    --cusp-section-gap: 48px;
+    --cusp-section-y: 80px;
+    --cusp-section-gap: 36px;
   }
 }
 
-/* ---------- 3. Dark scope: ink bands on the site, dark surfaces in the app ---------- */
+/* ---------- 3. Ink scope: dark bands on the site, the app's dark theme ---------- */
 .cusp-dark {
-  --cusp-bg: var(--cusp-n-950);
-  --cusp-bg-raised: var(--cusp-n-900);
-  --cusp-bg-sunken: var(--cusp-n-1000);
-  --cusp-bg-inverse: var(--cusp-n-0);
-  --cusp-ink: var(--cusp-n-0);
-  --cusp-ink-2: rgb(255 255 255 / 0.78);
-  --cusp-ink-3: rgb(255 255 255 / 0.62);
-  --cusp-ink-disabled: rgb(255 255 255 / 0.36);
+  --cusp-bg: #121210;
+  --cusp-bg-raised: #1a1a17;
+  --cusp-bg-hover: #22221e;
+  --cusp-bg-sunken: #0b0b0a;
+  --cusp-bg-inverse: var(--cusp-n-50);
+  --cusp-ink: var(--cusp-n-50);
+  --cusp-ink-2: #c9c7c0;
+  --cusp-ink-3: #959389;
+  --cusp-ink-4: #6a6961;
+  --cusp-ink-disabled: #6a6961;
   --cusp-ink-inverse: var(--cusp-n-950);
-  --cusp-line: rgb(255 255 255 / 0.14);
-  --cusp-line-strong: var(--cusp-n-0);
-  --cusp-focus: var(--cusp-lime-500);
+  --cusp-line: rgb(255 255 255 / 0.1);
+  --cusp-line-strong: var(--cusp-n-50);
+  --cusp-signal: var(--cusp-red-400);
+  --cusp-signal-ink: var(--cusp-n-950);
+  --cusp-signal-tint: rgb(255 90 78 / 0.14);
+  --cusp-focus: var(--cusp-n-50);
+  --cusp-ok: #62cf8f;
+  --cusp-warn: #f0c45a;
+  --cusp-bad: var(--cusp-red-400);
+  --cusp-info: #9aa9ff;
+  --cusp-elev-1: 0 0 0 1px rgb(255 255 255 / 0.09);
+  --cusp-elev-1-hover: 0 0 0 1px rgb(255 255 255 / 0.16);
+  --cusp-elev-pop: 0 0 0 1px rgb(255 255 255 / 0.14), 0 24px 48px -16px rgb(0 0 0 / 0.6);
   color: var(--cusp-ink);
   background-color: var(--cusp-bg);
 }
@@ -218,13 +259,23 @@
   font-weight: var(--cusp-display-weight);
   line-height: var(--cusp-lh-display);
   letter-spacing: var(--cusp-tracking-display);
-  text-transform: uppercase;
   text-wrap: balance;
+}
+
+/* A result-sheet mark: places (1st, 2nd), the finish label. Small sizes only. */
+.cusp-mark {
+  font-family: var(--cusp-font-display);
+  font-stretch: var(--cusp-mark-stretch);
+  font-weight: var(--cusp-mark-weight);
+  font-style: italic;
+  letter-spacing: -0.02em;
+  text-transform: uppercase;
 }
 
 .cusp-label {
   font-family: var(--cusp-font-mono);
   font-size: var(--cusp-fs-label);
+  font-weight: 400;
   letter-spacing: var(--cusp-tracking-label);
   line-height: 16px;
   text-transform: uppercase;
@@ -233,6 +284,6 @@
 .cusp-figure {
   font-family: var(--cusp-font-mono);
   font-variant-numeric: tabular-nums;
-  letter-spacing: -0.02em;
+  letter-spacing: -0.03em;
   line-height: 1;
 }

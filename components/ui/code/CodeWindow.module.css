@@ -1,0 +1,178 @@
+/* Code window: raised paper, a ruled tab bar, line numbers in the gutter, highlighting in the light palette. */
+.window {
+  min-width: 0;
+  background: var(--cusp-n-0);
+  box-shadow: var(--cusp-elev-1);
+}
+
+.bar {
+  display: flex;
+  align-items: stretch;
+  justify-content: space-between;
+  min-height: 44px;
+  border-bottom: 1px solid var(--cusp-line);
+}
+
+.tabs {
+  display: flex;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.tab {
+  position: relative;
+  padding: 0 var(--cusp-space-4);
+  border: 0;
+  border-right: 1px solid var(--cusp-line);
+  background: transparent;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  white-space: nowrap;
+  color: var(--cusp-ink-3);
+  cursor: pointer;
+  transition: color var(--cusp-dur-fast) var(--cusp-ease-out), background-color var(--cusp-dur-fast) var(--cusp-ease-out);
+}
+
+.tab:hover {
+  color: var(--cusp-ink);
+  background: var(--cusp-bg-raised);
+}
+
+.tab[aria-selected="true"] {
+  color: var(--cusp-ink);
+}
+
+/* The selected tab carries a 2px ink rule along its bottom edge. */
+.tab[aria-selected="true"]::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -1px;
+  height: 2px;
+  background: var(--cusp-ink);
+}
+
+.tab:focus-visible,
+.copy:focus-visible,
+.scroll:focus-visible {
+  outline-offset: -2px;
+}
+
+.name {
+  display: flex;
+  align-items: center;
+  padding: 0 var(--cusp-space-4);
+  font-family: var(--cusp-font-mono);
+  font-size: 12px;
+  color: var(--cusp-ink-3);
+}
+
+.copy {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  min-width: 84px;
+  justify-content: center;
+  padding: 0 var(--cusp-space-4);
+  border: 0;
+  border-left: 1px solid var(--cusp-line);
+  background: transparent;
+  font: inherit;
+  font-size: 13px;
+  color: var(--cusp-ink-3);
+  cursor: pointer;
+  transition: color var(--cusp-dur-fast) var(--cusp-ease-out);
+}
+
+.copy:hover {
+  color: var(--cusp-ink);
+}
+
+.copy[data-copied] {
+  color: var(--cusp-ok);
+}
+
+.caption {
+  padding: var(--cusp-space-3) var(--cusp-space-4);
+  border-bottom: 1px solid var(--cusp-line);
+  background: var(--cusp-bg-raised);
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--cusp-ink-2);
+}
+
+.scroll {
+  overflow-x: auto;
+}
+
+.pre {
+  margin: 0;
+  padding: var(--cusp-space-4) var(--cusp-space-5) var(--cusp-space-5) var(--cusp-space-4);
+  font-family: var(--cusp-font-mono);
+  font-size: 13px;
+  line-height: 1.7;
+  color: var(--cusp-ink);
+  tab-size: 2;
+}
+
+.pre code {
+  display: block;
+  width: max-content;
+  min-width: 100%;
+}
+
+.line {
+  display: flex;
+}
+
+.num {
+  flex: none;
+  width: 2.5ch;
+  margin-right: var(--cusp-space-5);
+  text-align: right;
+  color: var(--cusp-ink-4);
+  user-select: none;
+  font-variant-numeric: tabular-nums;
+}
+
+.text {
+  white-space: pre;
+}
+
+.keyword {
+  color: var(--cusp-ink);
+  font-weight: 700;
+}
+
+.string {
+  color: var(--cusp-green-600);
+}
+
+.comment {
+  color: var(--cusp-ink-3);
+  font-style: italic;
+}
+
+.number {
+  color: var(--cusp-info);
+}
+
+.property {
+  color: #8a4b00;
+}
+
+.fn {
+  color: #2747d9;
+}
+
+.flag {
+  color: #8a4b00;
+}
+
+.var {
+  color: var(--cusp-red-700);
+}

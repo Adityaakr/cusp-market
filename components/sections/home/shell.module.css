@@ -1,0 +1,81 @@
+/* Shared frame for home sections: container, the split-numbered header, the lede. */
+.section {
+  position: relative;
+  padding: var(--cusp-section-y) var(--cusp-margin);
+  border-top: 1px solid var(--cusp-line);
+  scroll-margin-top: var(--cusp-nav-h);
+}
+
+/* A raised band: alternate sections sit on raised paper, so the page reads in rhythm. */
+.band {
+  background: var(--cusp-bg-raised);
+}
+
+.container {
+  max-width: var(--cusp-container);
+  margin-inline: auto;
+}
+
+.head {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: var(--cusp-space-16);
+  align-items: end;
+  margin-bottom: var(--cusp-section-gap);
+}
+
+/* The split label: "S01" in the result-sheet mark, then the section name in mono. */
+.label {
+  display: flex;
+  align-items: baseline;
+  gap: var(--cusp-space-3);
+  margin-bottom: var(--cusp-space-5);
+  font-family: var(--cusp-font-mono);
+  font-size: var(--cusp-fs-label);
+  letter-spacing: var(--cusp-tracking-label);
+  text-transform: uppercase;
+  color: var(--cusp-ink-3);
+}
+
+.split {
+  font-family: var(--cusp-font-display);
+  font-stretch: var(--cusp-mark-stretch);
+  font-weight: var(--cusp-mark-weight);
+  font-style: italic;
+  font-size: 13px;
+  letter-spacing: 0;
+  color: var(--cusp-signal);
+}
+
+.title {
+  max-width: 16em;
+  font-family: var(--cusp-font-display);
+  font-stretch: var(--cusp-display-stretch);
+  font-weight: var(--cusp-display-weight);
+  font-size: var(--cusp-fs-display-md);
+  line-height: 1.04;
+  letter-spacing: -0.035em;
+  text-wrap: balance;
+}
+
+.lede {
+  max-width: var(--cusp-measure);
+  font-size: var(--cusp-fs-body-lg);
+  line-height: var(--cusp-lh-body);
+  color: var(--cusp-ink-2);
+  text-wrap: pretty;
+}
+
+/* Small mono note under a figure or a panel. */
+.note {
+  font-size: var(--cusp-fs-caption);
+  line-height: 1.45;
+  color: var(--cusp-ink-3);
+}
+
+@media (max-width: 1000px) {
+  .head {
+    grid-template-columns: 1fr;
+    gap: var(--cusp-space-5);
+  }
+}

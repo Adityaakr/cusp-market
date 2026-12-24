@@ -1,0 +1,72 @@
+.sides {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--cusp-space-6);
+}
+
+.sides li {
+  display: flex;
+  flex-direction: column;
+  gap: var(--cusp-space-4);
+  padding: var(--cusp-space-8);
+  background: var(--cusp-bg-raised);
+  box-shadow: var(--cusp-elev-1);
+  transition: box-shadow var(--cusp-dur-fast) var(--cusp-ease-out);
+}
+
+.sides li:hover {
+  box-shadow: var(--cusp-elev-1-hover);
+}
+
+.no {
+  font-family: var(--cusp-font-mono);
+  font-size: 12px;
+  color: var(--cusp-ink-3);
+}
+
+.sides h3 {
+  font-family: var(--cusp-font-display);
+  font-weight: var(--cusp-display-weight);
+  font-size: var(--cusp-fs-display-sm);
+  letter-spacing: -0.035em;
+  line-height: 1.05;
+}
+
+.sides p {
+  font-size: var(--cusp-fs-body-sm);
+  line-height: 1.6;
+  color: var(--cusp-ink-2);
+  text-wrap: pretty;
+}
+
+.link {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--cusp-space-2);
+  margin-top: auto;
+  padding-top: var(--cusp-space-4);
+  font-size: var(--cusp-fs-body-sm);
+  font-weight: 600;
+  color: var(--cusp-ink);
+}
+
+.link svg {
+  transition: transform var(--cusp-dur-fast) var(--cusp-ease-out);
+}
+
+.link:hover svg {
+  transform: translateX(3px);
+}
+
+.link:hover {
+  text-decoration: underline;
+  text-decoration-color: var(--cusp-signal);
+  text-decoration-thickness: 2px;
+  text-underline-offset: 5px;
+}
+
+@media (max-width: 1000px) {
+  .sides {
+    grid-template-columns: 1fr;
+  }
+}

@@ -1,20 +1,22 @@
 /**
- * Main Button (Framer component MKFq6tLwu).
- * Variants: primary (black fill) and secondary (white fill, black border).
- * Hover: the label rolls up to reveal a second copy, the template's "text roll".
+ * Button in the CUSP system: square, 44px tall (the touch minimum).
+ * Variants: primary (ink fill with the red finish-line edge, the main action), accent (timing-red fill, rare),
+ * secondary (raised paper with a hairline frame), outline (1px ink frame). Optional trailing arrow that nudges right on hover.
  * Renders a Next <Link> for internal hrefs, <a> for external, <button> otherwise.
  */
 import Link from "next/link";
 import type { ButtonHTMLAttributes, CSSProperties, ReactNode } from "react";
 import styles from "./Button.module.css";
 
-export type ButtonVariant = "primary" | "secondary";
+export type ButtonVariant = "primary" | "accent" | "secondary" | "outline";
 
 type CommonProps = {
   children: ReactNode;
   variant?: ButtonVariant;
-  /** Fixed width in px (hero buttons are 142px), or "full" to fill the parent. */
+  /** Fixed width in px, or "full" to fill the parent. */
   width?: number | "full";
+  /** Trailing arrow. */
+  arrow?: boolean;
   className?: string;
 };
 
@@ -24,21 +26,21 @@ type NativeButtonProps = CommonProps &
 
 export type ButtonProps = LinkButtonProps | NativeButtonProps;
 
-function Label({ children }: { children: ReactNode }) {
+function Label({ children, arrow }: { children: ReactNode; arrow?: boolean }) {
   return (
-    <span className={styles.roll}>
-      <span className={styles.track}>
-        <span className={styles.line}>{children}</span>
-        <span className={styles.line} aria-hidden="true">
-          {children}
-        </span>
-      </span>
-    </span>
+    <>
+      <span className={styles.label}>{children}</span>
+      {arrow ? (
+        <svg className={styles.arrow} width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+          <path d="M3 8h9.5M8.5 4l4 4-4 4" stroke="currentColor" strokeWidth="1.5" />
+        </svg>
+      ) : null}
+    </>
   );
 }
 
 export function Button(props: ButtonProps) {
-  const { children, variant = "primary", width, className } = props;
+  const { children, variant = "primary", width, className, arrow } = props;
   const classes = [styles.button, styles[variant], width === "full" ? styles.full : "", className]
     .filter(Boolean)
     .join(" ");
@@ -50,21 +52,21 @@ export function Button(props: ButtonProps) {
     if (external) {
       return (
         <a className={classes} style={style} href={href} onClick={onClick} target="_blank" rel="noreferrer">
-          <Label>{children}</Label>
+          <Label arrow={arrow}>{children}</Label>
         </a>
       );
     }
     return (
       <Link className={classes} style={style} href={href} onClick={onClick}>
-        <Label>{children}</Label>
+        <Label arrow={arrow}>{children}</Label>
       </Link>
     );
   }
 
-  const { children: _c, variant: _v, width: _w, className: _cl, href: _h, type = "button", ...rest } = props;
+  const { children: _c, variant: _v, width: _w, className: _cl, href: _h, arrow: _a, type = "button", ...rest } = props;
   return (
     <button className={classes} style={style} type={type} {...rest}>
-      <Label>{children}</Label>
+      <Label arrow={arrow}>{children}</Label>
     </button>
   );
 }

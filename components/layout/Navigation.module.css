@@ -1,110 +1,169 @@
 .nav {
   position: fixed;
   inset: 0 0 auto 0;
-  z-index: 10;
-  background: var(--color-main-grey);
-  backdrop-filter: blur(2px);
-  -webkit-backdrop-filter: blur(2px);
-  border-bottom: 1px solid var(--color-border);
+  z-index: var(--cusp-z-nav, 10);
+  background: rgb(245 243 239 / 0.86);
+  backdrop-filter: saturate(1.4) blur(12px);
+  -webkit-backdrop-filter: saturate(1.4) blur(12px);
+  border-bottom: 1px solid var(--cusp-line);
 }
 
-.inner {
-  position: relative;
-  max-width: var(--page-max);
-  margin-inline: auto;
-  padding: 14px var(--gutter);
-}
-
+/* One row of boxed cells, each the full bar height, divided by 1px rules. */
 .bar {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
+  align-items: stretch;
+  height: var(--nav-height);
 }
 
 .logo {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
+  padding: 0 var(--cusp-space-6);
+  background: var(--cusp-brand);
+  color: #fff;
 }
-
-
 
 .links {
   display: flex;
-  align-items: center;
-  gap: 22px;
+  align-items: stretch;
+}
+
+.links li {
+  display: flex;
+  border-right: 1px solid var(--cusp-line);
 }
 
 .link {
-  color: var(--color-black);
-  transition: color 0.2s ease;
+  display: inline-flex;
+  align-items: center;
+  padding: 0 var(--cusp-space-5);
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--cusp-ink-2);
+  transition:
+    background-color var(--cusp-dur-fast) var(--cusp-ease-out),
+    color var(--cusp-dur-fast) var(--cusp-ease-out);
 }
 
 .link:hover {
-  color: var(--color-black-hover);
+  background: var(--cusp-bg-hover);
+  color: var(--cusp-ink);
+}
+
+.link:focus-visible {
+  outline-offset: -3px;
+}
+
+.spacer {
+  flex: 1;
+}
+
+.cta {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--cusp-space-3);
+  padding: 0 var(--cusp-space-6);
+  background: var(--cusp-bg-inverse);
+  color: var(--cusp-ink-inverse);
+  box-shadow: inset -4px 0 0 var(--cusp-signal);
+  font-size: 14px;
+  font-weight: 500;
+  white-space: nowrap;
+  transition-property: background-color, box-shadow;
+  transition-duration: var(--cusp-dur-fast);
+  transition-timing-function: var(--cusp-ease-out);
+}
+
+.cta:hover {
+  background: var(--cusp-n-800);
+  color: var(--cusp-n-0);
+  box-shadow: inset -8px 0 0 var(--cusp-signal);
+}
+
+.cta:focus-visible {
+  outline-offset: -3px;
+}
+
+.cta svg {
+  transition: transform var(--cusp-dur-fast) var(--cusp-ease-out);
+}
+
+.cta:hover svg {
+  transform: translateX(3px);
 }
 
 .toggle {
   display: none;
-  width: 24px;
-  height: 24px;
+  align-items: center;
+  justify-content: center;
+  width: var(--nav-height);
   padding: 0;
   border: 0;
-  background: none;
+  border-left: 1px solid var(--cusp-line);
+  background: transparent;
+  color: var(--cusp-ink);
   cursor: pointer;
-  color: var(--color-black);
+}
+
+.toggle:focus-visible {
+  outline-offset: -3px;
 }
 
 .drawer {
-  display: none;
-  overflow: hidden;
+  border-top: 1px solid var(--cusp-line);
+  background: var(--cusp-bg);
+  max-height: calc(100dvh - var(--nav-height));
+  overflow-y: auto;
 }
 
-.drawerLinks {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 32px;
-  padding-top: 44px;
+.drawerLinks li {
+  border-bottom: 1px solid var(--cusp-line);
 }
 
 .drawerLink {
-  display: block;
-  color: var(--color-black);
-}
-
-.drawer > div:last-child {
   display: flex;
-  justify-content: center;
-  padding: 44px 0 32px;
+  align-items: center;
+  min-height: 56px;
+  padding: 0 var(--cusp-margin);
+  font-family: var(--cusp-font-display);
+  font-weight: var(--cusp-display-weight);
+  font-size: 22px;
+  letter-spacing: -0.03em;
+  color: var(--cusp-ink);
 }
 
-/* Tablet + Phone: hamburger bar, links move into the drawer */
+.drawerLink:hover {
+  background: var(--cusp-bg-hover);
+}
+
+.drawerCta {
+  padding: var(--cusp-space-6) var(--cusp-margin) var(--cusp-space-8);
+}
+
 @media (max-width: 1199.98px) {
-  .inner {
-    padding: 18px var(--gutter);
-  }
-
-  .nav[data-open] .inner {
-    padding-bottom: 0;
-  }
-
-  .links,
-  .cta {
+  .links {
     display: none;
   }
 
   .toggle {
     display: inline-flex;
   }
-
-  .drawer {
-    display: block;
-  }
 }
 
 @media (max-width: 809.98px) {
-  .drawerLinks {
-    gap: 26px;
+  .logo {
+    padding: 0 var(--cusp-space-4);
+  }
+
+  .cta {
+    padding: 0 var(--cusp-space-4);
+    font-size: 14px;
+  }
+}
+
+@media (max-width: 420px) {
+  .cta svg {
+    display: none;
   }
 }

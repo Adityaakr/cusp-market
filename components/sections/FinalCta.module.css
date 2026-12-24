@@ -1,0 +1,85 @@
+.section {
+  position: relative;
+  padding: var(--cusp-space-24) var(--cusp-margin) 0;
+  overflow: hidden;
+}
+
+.inner {
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+  gap: var(--cusp-space-12);
+  align-items: end;
+  max-width: var(--cusp-container);
+  margin-inline: auto;
+}
+
+.title {
+  font-family: var(--cusp-font-display);
+  font-weight: var(--cusp-display-weight);
+  font-size: var(--cusp-fs-display-lg);
+  line-height: 1.02;
+  letter-spacing: var(--cusp-tracking-display);
+  text-wrap: balance;
+}
+
+.side {
+  display: grid;
+  gap: var(--cusp-space-6);
+}
+
+.text {
+  max-width: 46ch;
+  font-size: var(--cusp-fs-body-lg);
+  line-height: var(--cusp-lh-body);
+  color: var(--cusp-ink-2);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--cusp-space-2);
+}
+
+/* A full-width timing scale along the bottom of the band, with the finish line at the right. */
+.scale {
+  position: relative;
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  height: 40px;
+  max-width: var(--cusp-container);
+  margin: var(--cusp-space-20) auto 0;
+  border-bottom: 1px solid var(--cusp-line-strong);
+}
+
+.scale span {
+  width: 1px;
+  height: 8px;
+  background: var(--cusp-ink-4);
+}
+
+.scale span[data-major] {
+  height: 18px;
+  background: var(--cusp-ink-2);
+}
+
+.finish {
+  position: absolute;
+  right: 8%;
+  bottom: -1px;
+  width: 3px;
+  height: 40px;
+  background: var(--cusp-signal);
+}
+
+@media (max-width: 1000px) {
+  .inner {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 560px) {
+  .actions > * {
+    flex: 1 1 100%;
+  }
+}

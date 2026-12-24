@@ -1,0 +1,360 @@
+/* Hero: restrained headline, copy and actions, then the live timing sheet. */
+.hero {
+  position: relative;
+  padding: calc(var(--cusp-nav-h) + 112px) var(--cusp-margin) var(--cusp-space-20);
+  overflow-x: clip;
+}
+
+.container {
+  max-width: var(--cusp-container);
+  margin-inline: auto;
+}
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--cusp-space-3);
+  min-height: 32px;
+  padding: 0 var(--cusp-space-3);
+  background: var(--cusp-bg-raised);
+  box-shadow: var(--cusp-elev-1);
+  font-size: 13px;
+  color: var(--cusp-ink-2);
+  font-variant-numeric: tabular-nums;
+  transition-property: box-shadow, color;
+  transition-duration: var(--cusp-dur-fast);
+  transition-timing-function: var(--cusp-ease-out);
+}
+
+.chip:hover {
+  box-shadow: var(--cusp-elev-1-hover);
+  color: var(--cusp-ink);
+}
+
+.chip > span:not(:first-child):not(.chipLead)::before {
+  content: "";
+  display: inline-block;
+  width: 1px;
+  height: 12px;
+  margin-right: var(--cusp-space-3);
+  vertical-align: -1px;
+  background: var(--cusp-line);
+}
+
+.chipLead {
+  font-weight: 600;
+  color: var(--cusp-ink);
+}
+
+.chip[data-ok] .chipLead {
+  color: var(--cusp-green-600);
+}
+
+.chipArrow {
+  color: var(--cusp-ink-3);
+  transition: transform var(--cusp-dur-fast) var(--cusp-ease-out);
+}
+
+.chip:hover .chipArrow {
+  transform: translateX(2px);
+}
+
+.title {
+  max-width: 15em;
+  margin-top: var(--cusp-space-6);
+  font-family: var(--cusp-font-display);
+  font-stretch: var(--cusp-display-stretch);
+  font-weight: var(--cusp-display-weight);
+  font-size: var(--cusp-fs-display-xl);
+  line-height: var(--cusp-lh-display);
+  letter-spacing: var(--cusp-tracking-display);
+  color: var(--cusp-ink);
+  animation: rise 700ms var(--cusp-ease-out) both;
+}
+
+.line {
+  display: block;
+}
+
+.solana {
+  white-space: nowrap;
+}
+
+/* Cap height of Archivo is about 0.7em; the mark sits on it, centred on the word, with a small gap. */
+.solanaMark {
+  display: inline-block;
+  width: auto;
+  height: 0.62em;
+  margin: 0 0.16em 0 0.04em;
+  vertical-align: 0.02em;
+}
+
+.under {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--cusp-space-12);
+  align-items: end;
+  margin-top: var(--cusp-space-10);
+  animation: rise 700ms var(--cusp-ease-out) both 80ms;
+}
+
+.description {
+  max-width: 54ch;
+  font-size: var(--cusp-fs-body-lg);
+  line-height: var(--cusp-lh-body);
+  color: var(--cusp-ink-2);
+  text-wrap: pretty;
+}
+
+.actions {
+  display: flex;
+  gap: var(--cusp-space-2);
+}
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+}
+
+/* ---- the timing sheet ---- */
+.live {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 0.9fr);
+  gap: var(--cusp-space-12);
+  margin-top: var(--cusp-space-24);
+  padding-top: var(--cusp-space-6);
+  border-top: 1px solid var(--cusp-line-strong);
+  animation: rise 700ms var(--cusp-ease-out) both 160ms;
+}
+
+.ruler {
+  margin: 0;
+  min-width: 0;
+}
+
+.rulerHead {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--cusp-space-4);
+  font-family: var(--cusp-font-mono);
+  font-size: var(--cusp-fs-label);
+  letter-spacing: var(--cusp-tracking-label);
+  text-transform: uppercase;
+  color: var(--cusp-ink-3);
+}
+
+.rulerState {
+  color: var(--cusp-ink-2);
+}
+
+.live[data-state="ready"] .rulerState {
+  color: var(--cusp-signal);
+}
+
+.scale {
+  position: relative;
+  height: 64px;
+  margin-top: var(--cusp-space-8);
+  border-bottom: 1px solid var(--cusp-ink);
+}
+
+.tick {
+  position: absolute;
+  bottom: 0;
+  width: 1px;
+  height: 5px;
+  background: var(--cusp-ink-4);
+}
+
+.tick[data-mid] {
+  height: 10px;
+}
+
+.tick[data-major] {
+  height: 18px;
+  background: var(--cusp-ink);
+}
+
+.tick b {
+  position: absolute;
+  bottom: 24px;
+  left: 0;
+  transform: translateX(-50%);
+  font-family: var(--cusp-font-mono);
+  font-size: 11px;
+  font-weight: 400;
+  white-space: nowrap;
+  color: var(--cusp-ink-3);
+  font-variant-numeric: tabular-nums;
+}
+
+.tick:first-child b {
+  transform: none;
+}
+
+.tick[data-edge="end"] b {
+  transform: translateX(-100%);
+}
+
+.mark {
+  position: absolute;
+  bottom: -8px;
+  width: 2px;
+  height: 8px;
+  margin-left: -1px;
+  background: var(--cusp-ink);
+}
+
+.finish {
+  position: absolute;
+  top: -6px;
+  bottom: -14px;
+  width: 2px;
+  margin-left: -1px;
+  background: var(--cusp-signal);
+  transform-origin: 50% 100%;
+  animation: draw var(--cusp-dur-slow) var(--cusp-ease-out) both;
+}
+
+.finish b {
+  position: absolute;
+  top: 0;
+  left: 8px;
+  white-space: nowrap;
+  font-family: var(--cusp-font-display);
+  font-stretch: var(--cusp-mark-stretch);
+  font-weight: var(--cusp-mark-weight);
+  font-style: italic;
+  font-size: 15px;
+  color: var(--cusp-signal);
+  font-variant-numeric: tabular-nums;
+}
+
+.finish small {
+  font-size: 11px;
+}
+
+@keyframes draw {
+  from {
+    transform: scaleY(0);
+  }
+}
+
+.legend {
+  display: flex;
+  align-items: center;
+  gap: var(--cusp-space-2);
+  margin-top: var(--cusp-space-6);
+  font-size: var(--cusp-fs-caption);
+  color: var(--cusp-ink-3);
+}
+
+.legendFinish,
+.legendMark {
+  display: inline-block;
+  width: 2px;
+  height: 10px;
+  background: var(--cusp-signal);
+}
+
+.legendMark {
+  margin-left: var(--cusp-space-3);
+  height: 7px;
+  background: var(--cusp-ink);
+}
+
+.stats {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  margin: 0;
+}
+
+.stats > div {
+  display: flex;
+  flex-direction: column-reverse;
+  justify-content: flex-end;
+  gap: var(--cusp-space-2);
+  padding: var(--cusp-space-4) var(--cusp-space-5);
+  border-left: 1px solid var(--cusp-line);
+}
+
+.stats > div:nth-child(n + 3) {
+  border-top: 1px solid var(--cusp-line);
+}
+
+.stats dt {
+  font-family: var(--cusp-font-mono);
+  font-size: var(--cusp-fs-label);
+  letter-spacing: var(--cusp-tracking-label);
+  text-transform: uppercase;
+  color: var(--cusp-ink-3);
+}
+
+.stats dd {
+  margin: 0;
+  font-family: var(--cusp-font-mono);
+  font-size: var(--cusp-fs-figure);
+  font-weight: 500;
+  line-height: 1.1;
+  letter-spacing: -0.03em;
+  font-variant-numeric: tabular-nums;
+  color: var(--cusp-ink);
+}
+
+.stats div:nth-child(2) dd {
+  color: var(--cusp-signal);
+}
+
+.stats small {
+  margin-left: 0.25em;
+  font-size: 0.5em;
+  letter-spacing: 0;
+  color: var(--cusp-ink-3);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .title,
+  .under,
+  .live,
+  .finish {
+    animation: none;
+  }
+}
+
+@media (max-width: 1000px) {
+  .under {
+    grid-template-columns: 1fr;
+    gap: var(--cusp-space-8);
+  }
+  .live {
+    grid-template-columns: 1fr;
+    gap: var(--cusp-space-10);
+  }
+  .stats > div:nth-child(odd) {
+    border-left: 0;
+    padding-left: 0;
+  }
+}
+
+@media (max-width: 640px) {
+  .chip > span:nth-child(4) {
+    display: none;
+  }
+  .hero {
+    padding-top: calc(var(--cusp-nav-h) + 64px);
+  }
+  .actions {
+    flex-direction: column;
+  }
+  .actions > * {
+    width: 100%;
+  }
+  .live {
+    margin-top: var(--cusp-space-16);
+  }
+  .tick[data-major]:not(:first-child):not([data-edge]) b {
+    display: none;
+  }
+}

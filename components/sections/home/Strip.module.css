@@ -1,0 +1,65 @@
+.strip {
+  padding: var(--cusp-space-10) var(--cusp-margin);
+  border-top: 1px solid var(--cusp-line);
+}
+
+.inner {
+  display: grid;
+  grid-template-columns: 220px minmax(0, 1fr);
+  gap: var(--cusp-space-10);
+  align-items: center;
+  max-width: var(--cusp-container);
+  margin-inline: auto;
+}
+
+.label {
+  font-size: var(--cusp-fs-caption);
+  line-height: 1.45;
+  color: var(--cusp-ink-3);
+}
+
+.logos {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--cusp-space-6) var(--cusp-space-10);
+}
+
+/* One ink for every file: greyscale at 85%, so each logo reads at better than 4.5:1 on paper. */
+.logos li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 28px;
+  filter: grayscale(1);
+  opacity: 0.85;
+  transition: opacity var(--cusp-dur-fast) var(--cusp-ease-out);
+}
+
+.logos li:hover {
+  opacity: 1;
+}
+
+.logos img {
+  display: block;
+  width: auto;
+  max-height: 22px;
+  user-select: none;
+}
+
+.logos span {
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  white-space: nowrap;
+}
+
+@media (max-width: 900px) {
+  .inner {
+    grid-template-columns: 1fr;
+    gap: var(--cusp-space-5);
+  }
+  .logos {
+    gap: var(--cusp-space-5) var(--cusp-space-8);
+  }
+}

@@ -20,8 +20,15 @@ const satoshi = localFont({
   display: "swap",
 });
 const jetbrainsMono = JetBrains_Mono({ subsets: ["latin"], variable: "--font-jetbrains-mono", display: "swap" });
-// Archivo (Omnibus-Type, SIL Open Font License): the extended heavy cut is the display face of the CUSP system.
-const archivo = Archivo({ subsets: ["latin"], axes: ["wdth"], variable: "--font-archivo", display: "swap" });
+// Archivo (Omnibus-Type, SIL Open Font License): the extended heavy cut, upright and italic, is the display face of
+// the CUSP system.
+const archivo = Archivo({
+  subsets: ["latin"],
+  axes: ["wdth"],
+  style: ["normal", "italic"],
+  variable: "--font-archivo",
+  display: "swap",
+});
 
 const siteTitle = `${brand.name}: ${brand.tagline.toLowerCase()}`;
 
@@ -34,7 +41,7 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: "#f9f9f9",
+  themeColor: "#f5f3ef",
 };
 
 export default function RootLayout({ children }: { children: ReactNode }) {

@@ -1,38 +1,28 @@
 /**
- * Home page. Sections render in the Verseo template's order, rewritten for the open inference marketplace
- * (docs/spec.md); each lives in its own file under components/sections/.
+ * Home page: the hero and the live network, then the market in order: live results, one API, receipts, running a
+ * node, the three sides, agents, pricing and questions. Each section lives under components/sections/home/.
  */
-import { Agents } from "@/components/sections/Agents";
-import { ClientLogos } from "@/components/sections/ClientLogos";
-import { Examples } from "@/components/sections/Examples";
-import { Faq } from "@/components/sections/Faq";
-import { Features } from "@/components/sections/Features";
 import { FinalCta } from "@/components/sections/FinalCta";
 import { Hero } from "@/components/sections/Hero";
-import { HowItWorks } from "@/components/sections/HowItWorks";
-import { Integrations } from "@/components/sections/Integrations";
-import { Pricing } from "@/components/sections/Pricing";
-import { ProblemAndDifference } from "@/components/sections/ProblemAndDifference";
-import { Results } from "@/components/sections/Results";
-import { RunANode } from "@/components/sections/RunANode";
-import { Testimonials } from "@/components/sections/Testimonials";
-import { UseCases } from "@/components/sections/UseCases";
+import { AgentsList } from "@/components/sections/home/AgentsList";
+import { Faq } from "@/components/sections/home/Faq";
+import { OneApi } from "@/components/sections/home/OneApi";
+import { Pricing } from "@/components/sections/home/Pricing";
+import { LiveResults, RunANode, Verification } from "@/components/sections/home/Sections";
+import { Sides } from "@/components/sections/home/Sides";
+import { Strip } from "@/components/sections/home/Strip";
 
 export default function HomePage() {
   return (
     <>
       <Hero />
-      <ClientLogos />
-      <ProblemAndDifference />
-      <Features />
-      <Agents />
-      <UseCases />
-      <HowItWorks />
-      <Results />
-      <Examples />
-      <Integrations />
+      <Strip />
+      <LiveResults />
+      <OneApi />
+      <Verification />
       <RunANode />
-      <Testimonials />
+      <Sides />
+      <AgentsList />
       <Pricing />
       <Faq />
       <FinalCta />

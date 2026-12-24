@@ -1,6 +1,6 @@
 /**
  * CUSP logo: the owner's sharp "C" mark (traced from the supplied artwork; files in public/brand) beside the
- * "CUSP" wordmark in Satoshi 700. The mark is dark green on light surfaces and white on dark or brand surfaces.
+ * "CUSP" wordmark in the display face (Archivo, extended, 800). The mark is dark green on light surfaces and white on dark or brand surfaces.
  */
 
 /** Brand green of the C mark and the app icon square. */
@@ -33,17 +33,18 @@ export function LogoMark({
   );
 }
 
-export function Wordmark({ size = 16 }: { size?: number }) {
+export function Wordmark({ size = 16, tone = "ink" }: { size?: number; tone?: "ink" | "white" | "current" }) {
   return (
     <span
       style={{
-        fontFamily: "var(--font-display)",
-        fontWeight: 700,
+        fontFamily: "var(--cusp-font-display)",
+        fontStretch: "var(--cusp-mark-stretch)",
+        fontWeight: 800,
         fontSize: size,
-        letterSpacing: "-0.04em",
+        letterSpacing: "-0.01em",
         textTransform: "uppercase",
         lineHeight: 1,
-        color: "var(--color-black)",
+        color: tone === "ink" ? "var(--cusp-ink)" : tone === "white" ? "#fff" : "currentColor",
       }}
     >
       CUSP

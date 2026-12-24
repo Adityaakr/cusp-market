@@ -28,6 +28,7 @@ body {
   line-height: 1.4;
   letter-spacing: var(--tracking-body);
   font-feature-settings: var(--font-features);
+  font-synthesis: none;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   overflow-x: clip;
@@ -70,6 +71,20 @@ input {
   outline-offset: 2px;
 }
 
+/* Site: ink focus ring and a faint signal-tint selection (the app sets its own). */
+:root:has(header[data-site]) :focus-visible {
+  outline-color: var(--cusp-focus);
+}
+
+:root:has(header[data-site]) ::selection {
+  background: var(--cusp-selection);
+}
+
+:root:has(header[data-site]) body {
+  line-height: var(--cusp-lh-body);
+  letter-spacing: var(--cusp-tracking-body);
+}
+
 .sr-only {
   position: absolute;
   width: 1px;
@@ -91,17 +106,44 @@ input {
   letter-spacing: var(--tracking-heading);
   line-height: 1.1em;
 }
+
+:root:has(header[data-site]) .t-h1 {
+  font-family: var(--cusp-font-display);
+  font-stretch: var(--cusp-display-stretch);
+  font-weight: var(--cusp-display-weight);
+  line-height: var(--cusp-lh-display);
+  letter-spacing: var(--cusp-tracking-display);
+  text-wrap: balance;
+}
 .t-h2 {
   font-size: var(--fs-h2);
   font-weight: 600;
   letter-spacing: var(--tracking-heading);
   line-height: 1.1em;
 }
+
+:root:has(header[data-site]) .t-h2 {
+  font-family: var(--cusp-font-display);
+  font-stretch: var(--cusp-display-stretch);
+  font-weight: var(--cusp-display-weight);
+  line-height: var(--cusp-lh-display);
+  letter-spacing: var(--cusp-tracking-display);
+  text-wrap: balance;
+}
 .t-h3 {
   font-size: var(--fs-h3);
   font-weight: 600;
   letter-spacing: var(--tracking-heading);
   line-height: 1.1em;
+}
+
+:root:has(header[data-site]) .t-h3 {
+  font-family: var(--cusp-font-display);
+  font-stretch: var(--cusp-display-stretch);
+  font-weight: var(--cusp-display-weight);
+  line-height: var(--cusp-lh-display);
+  letter-spacing: var(--cusp-tracking-display);
+  text-wrap: balance;
 }
 .t-body-18 {
   font-size: var(--fs-body-18);
@@ -126,7 +168,6 @@ input {
 }
 .t-body-12 {
   font-size: var(--fs-body-12);
-  font-style: italic;
   line-height: 1.2em;
   letter-spacing: var(--tracking-tight);
   color: var(--color-text-secondary);

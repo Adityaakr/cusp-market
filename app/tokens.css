@@ -1,9 +1,8 @@
 @import "./styles/cusp-system.css"; /* the shared CUSP design system (site and app); the names below map onto it */
 
 /*
- * CUSP design tokens.
- * Extracted read-only from the Verseo Framer template (project uLN7GjiGrGQYOwtSEZCZ):
- * colour styles, text styles, button/section/nav/footer components.
+ * CUSP design tokens: the older names, kept for the product app's light theme. The site maps them onto the shared
+ * system in the block below; new code uses the --cusp-* names from styles/cusp-system.css.
  * Breakpoints (Framer): Desktop >= 1200px, Tablet 810px-1199.98px, Phone <= 809.98px.
  * CSS custom properties cannot be used inside @media, so the breakpoint values are
  * also exported from lib/tokens.ts and written literally in media queries.
@@ -121,6 +120,51 @@
     --section-pad-bottom: 50px;
     --section-pad-x: 24px;
   }
+}
+
+/*
+ * The site's identity (see styles/cusp-system.css). It applies while the site's navigation is on the page, so
+ * the product app, which renders without it and sets its own theme, keeps its own values from its first paint.
+ * The older template names below map onto the system roles, so every site module follows the system.
+ */
+:root:has(header[data-site]) {
+  color-scheme: light;
+  --color-black: var(--cusp-ink);
+  --color-black-hover: var(--cusp-n-800);
+  --color-white: var(--cusp-bg-raised);
+  --color-main-grey: var(--cusp-bg);
+  --color-bg-alt: var(--cusp-bg-hover);
+  --color-border: var(--cusp-line);
+  --color-border-strong: var(--cusp-line-strong);
+  --color-text-secondary: var(--cusp-ink-2);
+  --color-text-muted: var(--cusp-ink-3);
+  --color-white-50: rgb(251 250 247 / 0.6);
+  --color-white-90: var(--cusp-bg-raised);
+  --color-grey-30: rgb(245 243 239 / 0.3);
+  --color-green: var(--cusp-ok);
+  --color-red: var(--cusp-bad);
+  --color-yellow: var(--cusp-warn);
+  --color-blue: var(--cusp-info);
+  --color-violet: var(--cusp-info);
+  --font-display: var(--cusp-font-display);
+  --fs-h1: var(--cusp-fs-display-lg);
+  --fs-h2: var(--cusp-fs-display-md);
+  --fs-h3: var(--cusp-fs-display-sm);
+  --radius-xs: 0px;
+  --radius-sm: 0px;
+  --radius-md: 0px;
+  --radius-lg: 0px;
+  --radius-xl: 0px;
+  --shadow-card: var(--cusp-elev-1);
+  --shadow-float: var(--cusp-elev-1);
+  --shadow-dashboard: var(--cusp-elev-1);
+  --content-max: var(--cusp-container);
+  --gutter: var(--cusp-margin);
+  --section-pad-y: var(--cusp-section-y);
+  --section-pad-bottom: var(--cusp-section-y);
+  --section-pad-x: var(--cusp-margin);
+  --section-border: 1px;
+  --nav-height: var(--cusp-nav-h);
 }
 
 /*

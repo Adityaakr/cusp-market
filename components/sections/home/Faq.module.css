@@ -1,0 +1,83 @@
+.grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr);
+  gap: var(--cusp-space-16);
+  align-items: start;
+}
+
+.head {
+  position: sticky;
+  top: calc(var(--cusp-nav-h) + 32px);
+  display: grid;
+  gap: var(--cusp-space-5);
+}
+
+.head a {
+  color: var(--cusp-ink);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.list {
+  border-top: 2px solid var(--cusp-ink);
+}
+
+.item {
+  border-bottom: 1px solid var(--cusp-line);
+}
+
+.item summary {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--cusp-space-6);
+  min-height: 64px;
+  padding: var(--cusp-space-4) 0;
+  list-style: none;
+  font-size: var(--cusp-fs-heading-sm);
+  font-weight: 600;
+  letter-spacing: -0.015em;
+  cursor: pointer;
+}
+
+.item summary::-webkit-details-marker {
+  display: none;
+}
+
+.item summary svg {
+  flex: none;
+  color: var(--cusp-ink-3);
+  transition: transform var(--cusp-dur-base) var(--cusp-ease-out), color var(--cusp-dur-fast);
+}
+
+.item summary:hover svg {
+  color: var(--cusp-ink);
+}
+
+.item[open] summary svg {
+  transform: rotate(45deg);
+  color: var(--cusp-signal);
+}
+
+.item summary:focus-visible {
+  outline-offset: 2px;
+}
+
+.item p {
+  max-width: var(--cusp-measure);
+  padding-bottom: var(--cusp-space-6);
+  font-size: var(--cusp-fs-body);
+  line-height: 1.6;
+  color: var(--cusp-ink-2);
+  text-wrap: pretty;
+}
+
+@media (max-width: 1000px) {
+  .grid {
+    grid-template-columns: 1fr;
+    gap: var(--cusp-space-8);
+  }
+  .head {
+    position: static;
+  }
+}

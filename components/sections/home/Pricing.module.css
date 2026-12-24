@@ -1,0 +1,162 @@
+.grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr);
+  gap: var(--cusp-space-12);
+  align-items: start;
+}
+
+.parts {
+  border-top: 2px solid var(--cusp-ink);
+}
+
+.parts li {
+  display: grid;
+  grid-template-columns: 96px minmax(0, 1fr);
+  grid-template-rows: auto auto;
+  gap: var(--cusp-space-2) var(--cusp-space-6);
+  padding: var(--cusp-space-6) 0;
+  border-bottom: 1px solid var(--cusp-line);
+}
+
+.share {
+  grid-row: 1 / 3;
+  font-family: var(--cusp-font-mono);
+  font-size: var(--cusp-fs-figure);
+  font-weight: 500;
+  letter-spacing: -0.04em;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+
+.parts li:nth-child(2) .share {
+  color: var(--cusp-signal);
+}
+
+.parts li:nth-child(3) .share {
+  color: var(--cusp-green-600);
+}
+
+.parts h3 {
+  font-family: var(--cusp-font-display);
+  font-weight: var(--cusp-display-weight);
+  font-size: var(--cusp-fs-heading-md);
+  letter-spacing: -0.03em;
+}
+
+.parts p {
+  font-size: var(--cusp-fs-body-sm);
+  line-height: 1.6;
+  color: var(--cusp-ink-2);
+}
+
+.example {
+  display: grid;
+  gap: var(--cusp-space-5);
+  padding: var(--cusp-space-8);
+  background: var(--cusp-n-0);
+  box-shadow: var(--cusp-elev-1);
+}
+
+.exLabel {
+  font-family: var(--cusp-font-mono);
+  font-size: var(--cusp-fs-label);
+  letter-spacing: var(--cusp-tracking-label);
+  text-transform: uppercase;
+  color: var(--cusp-ink-3);
+}
+
+.exLine {
+  font-size: var(--cusp-fs-body);
+  line-height: 1.5;
+}
+
+.exLine code {
+  font-family: var(--cusp-font-mono);
+  font-size: 13.5px;
+}
+
+.amounts {
+  display: inline-flex;
+  justify-self: start;
+  box-shadow: inset 0 0 0 1px var(--cusp-n-300);
+}
+
+.amounts button {
+  min-height: 36px;
+  min-width: 64px;
+  padding: 0 var(--cusp-space-3);
+  border: 0;
+  background: transparent;
+  font-family: var(--cusp-font-mono);
+  font-size: 13px;
+  color: var(--cusp-ink-2);
+  cursor: pointer;
+  transition-property: background-color, color;
+  transition-duration: var(--cusp-dur-fast);
+}
+
+.amounts button + button {
+  box-shadow: inset 1px 0 0 var(--cusp-n-300);
+}
+
+.amounts button:hover {
+  background: var(--cusp-bg-hover);
+  color: var(--cusp-ink);
+}
+
+.amounts button[aria-checked="true"] {
+  background: var(--cusp-bg-inverse);
+  color: var(--cusp-ink-inverse);
+}
+
+.sum {
+  margin: 0;
+}
+
+.sum div {
+  display: flex;
+  justify-content: space-between;
+  padding: var(--cusp-space-3) 0;
+  border-bottom: 1px solid var(--cusp-line);
+  font-size: var(--cusp-fs-body-sm);
+}
+
+.sum dt {
+  color: var(--cusp-ink-2);
+}
+
+.sum dd {
+  margin: 0;
+  font-family: var(--cusp-font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.sum .total {
+  border-bottom: 2px solid var(--cusp-ink);
+  font-weight: 600;
+}
+
+.sum .total dt {
+  color: var(--cusp-ink);
+}
+
+.exNote {
+  font-size: var(--cusp-fs-caption);
+  color: var(--cusp-ink-3);
+}
+
+@media (max-width: 1000px) {
+  .grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 560px) {
+  .parts li {
+    grid-template-columns: 64px minmax(0, 1fr);
+    gap: var(--cusp-space-2) var(--cusp-space-4);
+  }
+  .example {
+    padding: var(--cusp-space-6);
+  }
+}
