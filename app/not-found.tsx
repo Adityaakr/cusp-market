@@ -1,13 +1,6 @@
-/**
- * 404 page (Framer /404): "[ page not found ]", a 16rem "404", two lines of
- * copy and a button home, then the Final CTA. Server component; the motion
- * wrappers are the shared client <Appear>.
- */
+/** 404: the page header in the shared style, a way home and to the docs, then the closing band. */
 import type { Metadata } from "next";
-import { Appear } from "@/components/ui/Appear";
 import { Button } from "@/components/ui/Button";
-import { Eyebrow } from "@/components/ui/Eyebrow";
-import { FrameLines } from "@/components/sections/market/FrameLines";
 import { FinalCta } from "@/components/sections/FinalCta";
 import styles from "@/components/pages/NotFound.module.css";
 
@@ -20,31 +13,20 @@ export default function NotFound() {
   return (
     <>
       <section aria-labelledby="not-found-title" className={styles.section}>
-        <FrameLines />
-        <div className={styles.content}>
-          <div className={styles.title}>
-            <div className={styles.top}>
-              <Appear delay={0}>
-                <Eyebrow>page not found</Eyebrow>
-              </Appear>
-              <Appear delay={0.1}>
-                <h1 id="not-found-title" className={styles.code}>
-                  404
-                </h1>
-              </Appear>
-            </div>
-            <Appear delay={0.1}>
-              <p className={`t-body-18 ${styles.text}`}>
-                This page doesn’t exist. <br />
-                Head back to the homepage to see how CUSP works.
-              </p>
-            </Appear>
-          </div>
-          <Appear delay={0.2}>
-            <Button href="/" variant="secondary">
-              Back to Home Page
+        <div className={styles.inner}>
+          <p className={styles.label}>Error 404</p>
+          <h1 id="not-found-title" className={styles.title}>
+            No page here
+          </h1>
+          <p className={styles.text}>The address may be mistyped, or the page has moved. The home page and the docs are good places to start.</p>
+          <div className={styles.actions}>
+            <Button href="/" variant="primary" arrow>
+              Home page
             </Button>
-          </Appear>
+            <Button href="/docs" variant="secondary">
+              Read the docs
+            </Button>
+          </div>
         </div>
       </section>
       <FinalCta />

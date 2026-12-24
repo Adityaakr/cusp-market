@@ -75,7 +75,7 @@ export function StatusBoard() {
   return (
     <div className={styles.board}>
       <div className={`${styles.banner} ${styles[state]}`} role="status" aria-live="polite">
-        <span className={styles.dot} aria-hidden="true" />
+        <span className={styles.state}>{error ? "Unreachable" : data ? (state === "ok" ? "Live" : state === "bad" ? "Down" : "Degraded") : "Checking"}</span>
         <span className={styles.headline}>{headline}</span>
         <span className={styles.meta}>
           {checkedAt ? `Checked ${checkedAt.toLocaleTimeString()}` : ""}
@@ -119,11 +119,11 @@ export function StatusBoard() {
           </div>
           <div>
             <dt>Succeeded</dt>
-            <dd>{lh ? (lh.n ? `${Math.round(((lh.ok ?? 0) / lh.n) * 100)}%` : "—") : "…"}</dd>
+            <dd>{lh ? (lh.n ? `${Math.round(((lh.ok ?? 0) / lh.n) * 100)}%` : "–") : "…"}</dd>
           </div>
           <div>
             <dt>Avg. time to first token</dt>
-            <dd>{lh ? (lh.ttft_ms != null ? `${Math.round(lh.ttft_ms)} ms` : "—") : "…"}</dd>
+            <dd>{lh ? (lh.ttft_ms != null ? `${Math.round(lh.ttft_ms)} ms` : "–") : "…"}</dd>
           </div>
           <div>
             <dt>Status check took</dt>

@@ -20,7 +20,7 @@ export type LegalDoc = {
 const subtitle = "Placeholder, pending counsel review";
 
 export const privacyPolicy: LegalDoc = {
-  eyebrow: "legal",
+  eyebrow: "Legal",
   title: "Privacy Policy",
   subtitle,
   blocks: [
@@ -78,7 +78,7 @@ export const privacyPolicy: LegalDoc = {
 };
 
 export const termsOfService: LegalDoc = {
-  eyebrow: "legal",
+  eyebrow: "Legal",
   title: "Terms of Service",
   subtitle,
   blocks: [

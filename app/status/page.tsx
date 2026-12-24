@@ -1,6 +1,5 @@
 import type { Metadata } from "next";
-import { InnerHero } from "@/components/pages/InnerHero";
-import hero from "@/components/pages/InnerHero.module.css";
+import { PageBody, PageHeader } from "@/components/pages/PageHeader";
 import { StatusBoard } from "@/components/status/StatusBoard";
 
 export const metadata: Metadata = {
@@ -10,10 +9,15 @@ export const metadata: Metadata = {
 
 export default function StatusPage() {
   return (
-    <InnerHero eyebrow="status" title="System status" description="Live from the CUSP API: components, live endpoints per model and the last hour of traffic.">
-      <div className={hero.surfaceCard}>
+    <>
+      <PageHeader
+        label="Status"
+        title="System status"
+        description="Live from the CUSP API: components, live endpoints per model and the last hour of traffic."
+      />
+      <PageBody narrow>
         <StatusBoard />
-      </div>
-    </InnerHero>
+      </PageBody>
+    </>
   );
 }

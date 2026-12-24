@@ -20,7 +20,7 @@ export default async function DocRoute({ params }: { params: Promise<{ slug: str
   const doc = docs.find((d) => d.slug === slug);
   if (!doc) notFound();
   return (
-    <DocsShell eyebrow="docs" title={doc.title} description={doc.description} active={doc.slug}>
+    <DocsShell title={doc.title} description={doc.description} active={doc.slug}>
       <DocArticle blocks={doc.blocks} />
     </DocsShell>
   );

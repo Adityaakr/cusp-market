@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { DocArticle, DocsShell } from "@/components/pages/DocPage";
-import styles from "@/components/pages/DocPage.module.css";
+import styles from "@/components/pages/docs/Docs.module.css";
 import { docIntro, docs } from "@/content/docs";
 import { apiBase, brand } from "@/lib/site";
 
@@ -12,7 +12,7 @@ export const metadata: Metadata = {
 
 export default function DocsIndex() {
   return (
-    <DocsShell eyebrow="docs" title={docIntro.title} description={docIntro.description} active={null}>
+    <DocsShell title={docIntro.title} description={docIntro.description} active={null}>
       <DocArticle
         blocks={[
           { p: brand.description },
@@ -23,7 +23,7 @@ export default function DocsIndex() {
       />
       <div className={styles.cards}>
         {docs.map((d) => (
-          <Link key={d.slug} href={`/docs/${d.slug}`} className={styles.cardLink}>
+          <Link key={d.slug} href={`/docs/${d.slug}`} className={styles.card}>
             <span className={styles.cardTitle}>{d.nav}</span>
             <span className={styles.cardText}>{d.description}</span>
           </Link>

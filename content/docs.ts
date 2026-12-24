@@ -73,12 +73,31 @@ export const docs: Doc[] = [
       },
       { code: "export CUSP_API_KEY=cusp_sk_...", lang: "sh" },
       { h: "2. Send a request" },
-      { code: sdk, lang: "ts", title: "TypeScript (openai)" },
-      { code: python, lang: "py", title: "Python (openai)" },
+      { code: sdk, lang: "ts", title: "JavaScript" },
+      { code: python, lang: "py", title: "Python" },
       { code: curl, lang: "sh", title: "curl" },
       { h: "3. Read what came back" },
       {
         p: "The response is a normal chat completion with one extra top-level object, `cusp`. In a stream it rides on the final usage chunk, just before `data: [DONE]`. Standard SDKs pass unknown fields through.",
+      },
+      {
+        code: `{
+  "model": "openai/gpt-oss-20b",
+  "choices": [{ "message": { "role": "assistant", "content": "Receipts are signed…" } }],
+  "usage": { "prompt_tokens": 14, "completion_tokens": 52 },
+  "cusp": {
+    "requestId": "01JG7K2W9QH4M3…",
+    "provider": "EpZk…FSwJ",
+    "model": "openai/gpt-oss-20b",
+    "manifestRoot": "8d89…ff9f",
+    "tier": "signed",
+    "costMicro": 12,
+    "receipt": { "receipt": { "v": 1, "engine": "workers-ai", "quantization": "mxfp4", "ttftMs": 239 }, "signature": "5e2a…" },
+    "countersignature": { "billedMicro": "12", "signature": "a91c…" }
+  }
+}`,
+        lang: "json",
+        title: "Response (ids and signatures shortened)",
       },
       {
         table: {

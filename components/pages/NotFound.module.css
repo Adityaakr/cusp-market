@@ -1,60 +1,40 @@
-/* 404 section: padding 160px 40px 120px, content 60px apart, centred. */
 .section {
-  position: relative;
-  padding: 160px var(--gutter) 120px;
-  border-bottom: 1.5px solid var(--color-border);
+  padding: calc(var(--cusp-nav-h) + var(--cusp-space-24)) var(--cusp-margin) var(--cusp-section-y);
 }
 
-.content {
-  position: relative;
-  z-index: 1;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 60px;
-  max-width: var(--content-max);
-  margin: 0 auto;
-  text-align: center;
+.inner {
+  max-width: var(--cusp-container);
+  margin-inline: auto;
+}
+
+.label {
+  font-family: var(--cusp-font-mono);
+  font-size: var(--cusp-fs-label);
+  letter-spacing: var(--cusp-tracking-label);
+  text-transform: uppercase;
+  color: var(--cusp-signal);
 }
 
 .title {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 14px;
-}
-
-.top {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 12px;
-}
-
-.code {
-  font-size: min(16rem, 38vw);
-  font-weight: 600;
-  letter-spacing: -0.03em;
-  line-height: 1em;
-  color: var(--color-black);
+  margin-top: var(--cusp-space-4);
+  font-family: var(--cusp-font-display);
+  font-weight: var(--cusp-display-weight);
+  font-size: var(--cusp-fs-display-xl);
+  line-height: 1.02;
+  letter-spacing: var(--cusp-tracking-display);
 }
 
 .text {
-  color: var(--color-black);
+  margin-top: var(--cusp-space-5);
+  max-width: var(--cusp-measure);
+  font-size: var(--cusp-fs-body-lg);
+  line-height: var(--cusp-lh-body);
+  color: var(--cusp-ink-2);
 }
 
-/* Phone (template): 100px top and 24px sides, a 160px "404" at 1.1em, 40px gaps. */
-@media (max-width: 809.98px) {
-  .section {
-    padding: 100px 24px 80px;
-  }
-
-  .content {
-    gap: 40px;
-  }
-
-  .code {
-    font-size: 160px;
-    line-height: 1.1em;
-  }
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--cusp-space-3);
+  margin-top: var(--cusp-space-8);
 }

@@ -153,8 +153,8 @@ test("the hero leads with the open marketplace", async () => {
   assert.match(src, /titleLines: \["The open market", "for AI inference on", "Solana"\]/);
 });
 
-test("each tier card states what it does not prove", async () => {
-  const { tiers } = await import("../../components/sections/testimonials/data.ts");
+test("each tier states what it does not prove", async () => {
+  const { TIERS: tiers } = await import("./tiers.ts");
   assert.ok(tiers.length >= 3);
   for (const t of tiers) {
     assert.match(t.tier, TIERS);

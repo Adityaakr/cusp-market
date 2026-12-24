@@ -6,7 +6,6 @@ import { Footer } from "@/components/layout/Footer";
 import { MotionProvider } from "@/components/layout/MotionProvider";
 import { Navigation } from "@/components/layout/Navigation";
 import { SiteChrome } from "@/components/layout/SiteChrome";
-import { IconSprite } from "@/components/ui/Icons";
 import { brand, siteUrl } from "@/lib/site";
 import "./globals.css";
 
@@ -48,7 +47,6 @@ export default function RootLayout({ children }: { children: ReactNode }) {
   return (
     <html lang="en" className={`${satoshi.variable} ${jetbrainsMono.variable} ${archivo.variable}`}>
       <body>
-        <IconSprite />
         <MotionProvider>
           <a className="sr-only" href="#main">
             Skip to content

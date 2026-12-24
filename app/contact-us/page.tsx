@@ -1,8 +1,7 @@
 import type { Metadata } from "next";
 import { ContactCard } from "@/components/pages/ContactCard";
-import { InnerHero } from "@/components/pages/InnerHero";
+import { PageBody, PageHeader } from "@/components/pages/PageHeader";
 import { FinalCta } from "@/components/sections/FinalCta";
-import { Testimonials } from "@/components/sections/Testimonials";
 
 export const metadata: Metadata = {
   title: "Contact CUSP",
@@ -12,15 +11,14 @@ export const metadata: Metadata = {
 export default function ContactPage() {
   return (
     <>
-      <InnerHero
-        eyebrow="contact"
-        title="Contact Us"
+      <PageHeader
+        label="Contact"
+        title="Contact us"
         description="Developers with inference bills, operators with idle GPUs and labs that ship open models: tell us what you run or build, and we’ll help you get set up."
-        roomy
-      >
+      />
+      <PageBody>
         <ContactCard />
-      </InnerHero>
-      <Testimonials />
+      </PageBody>
       <FinalCta />
     </>
   );
