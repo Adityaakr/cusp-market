@@ -64,7 +64,16 @@ export interface ServeInput {
   forward: Record<string, unknown>;
   clientStream: boolean;
   offer: { priceIn: string; priceOut: string; priceCached: string; version: number };
-  hold: Hold;
+  /** The buyer's hold on its ledger (gateway billing). Absent with `billing: "external"`. */
+  hold?: Hold;
+  /** The AccountLedger object holding the hold, when not named by `account` (session channels: `chan:<channel>`). */
+  ledgerName?: string;
+  /**
+   * "external": the payment front door (x402 / MPP) holds and captures the buyer's money itself; this object only
+   * checks the receipt, prices it (at most `ceilingMicro`), credits the provider and records the request.
+   */
+  billing?: "external";
+  ceilingMicro?: string;
   created: number;
   deadlineMs: number;
   /** When the Worker accepted the request, ms: queue and TTFT are measured from here. */
@@ -616,7 +625,10 @@ export class ProviderConnection extends DurableObject<Env> {
     clearTimeout(p.timer);
     const a = this.link();
     const input = p.input;
-    const ledger = this.env.LEDGER.get(this.env.LEDGER.idFromName(input.account));
+    const ledger = this.env.LEDGER.get(this.env.LEDGER.idFromName(input.ledgerName ?? input.account));
+    const release = async () => {
+      if (input.hold) await ledger.release(input.hold);
+    };
     const nodeModel = a?.node.models.find((m) => findModel(m.id)?.id === input.model);
     const usage = p.assembler.usage;
 
@@ -646,15 +658,21 @@ export class ProviderConnection extends DurableObject<Env> {
         const u = { promptTokens: r.promptTokens, completionTokens: r.completionTokens, cachedTokens: r.cachedTokens };
         const cost = buyerCost(u, price, feesOf(this.env));
         providerShare = providerCost(u, price);
-        const cap = await ledger.capture(input.hold, cost.total.toString());
+        let cap: { billedMicro: string; channel?: string | null; cumulativeMicro: string | null };
+        if (input.billing === "external" || !input.hold) {
+          const ceiling = BigInt(input.ceilingMicro ?? cost.total.toString());
+          cap = { billedMicro: (cost.total < ceiling ? cost.total : ceiling).toString(), channel: null, cumulativeMicro: null };
+        } else {
+          cap = await ledger.capture(input.hold, cost.total.toString());
+        }
         billed = BigInt(cap.billedMicro);
-        countersig = countersign(hexSeed(this.env.GATEWAY_KEY), { requestId: input.requestId, receiptHash: receiptV1Hash(r), billedMicro: cap.billedMicro, payer: input.account, channel: cap.channel, cumulativeMicro: cap.cumulativeMicro });
+        countersig = countersign(hexSeed(this.env.GATEWAY_KEY), { requestId: input.requestId, receiptHash: receiptV1Hash(r), billedMicro: cap.billedMicro, payer: input.account, channel: cap.channel ?? null, cumulativeMicro: cap.cumulativeMicro });
         status = "ok";
         this.recordStats(r.ttftMs, r.completionTokens, r.latencyMs - r.ttftMs);
         this.learn(p, r);
         if (a) this.ctx.waitUntil(this.leg2(a.provider, "credit", input.requestId, providerShare));
       } else {
-        await ledger.release(input.hold);
+        await release();
         status = ok ? "empty" : "receipt_fault";
         if (!ok && a) {
           const price: OfferPrice = { priceIn: BigInt(input.offer.priceIn), priceOut: BigInt(input.offer.priceOut), priceCached: BigInt(input.offer.priceCached) };
@@ -663,7 +681,7 @@ export class ProviderConnection extends DurableObject<Env> {
         }
       }
     } else {
-      await ledger.release(input.hold);
+      await release();
     }
 
     const end = Date.now();

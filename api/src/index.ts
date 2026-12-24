@@ -21,8 +21,12 @@ import { handleNodeVouchers, nodeVouchersDeps } from "./payments/node-vouchers";
 import { ApiError, badRequest, errorResponse, noProvider, notFound, paymentRequired, rateLimited, unauthorized } from "./errors";
 import { randomU32, ulid } from "./ids";
 import { registerVerifierRoutes } from "./verifier/routes";
+import { frontDoor, paymentEngine } from "./payments/gateway";
+import { isFrontDoorRequest } from "./payments/front-door";
+import { CHANNEL_HEADER, isSessionRequest, sessionRequest } from "./payments/session-mode";
+import type { Hold } from "./payments/types";
 import { anchorDeps, anchorFor, anchorReceipts, leafFile } from "./anchor/receipts";
-import type { ServeInput } from "./node/connection";
+import type { CuspMeta, ServeInput } from "./node/connection";
 import playground from "./playground/playground.html";
 import { displayPrice, worstCase } from "./pricing";
 import { FANOUT_MIN_BLOCKS, PREFIX_TTL_MS, prefixKeys, promptText, RecentPrefixes, sessionKey, sessionKeyOf, type PrefixKey } from "./routing/prefix";
@@ -355,28 +359,48 @@ async function prefixRecord(env: Env, model: string, keys: PrefixKey[], signer: 
   ).catch((e) => console.error("prefix record", String(e)));
 }
 
+/**
+ * Chat completions. Three ways to pay (docs/spec.md section 7):
+ *   - an API key or app session: the account's credits or operator channel, billed by the node's object;
+ *   - session mode (`x-cusp-channel`, `x-cusp-voucher`, `x-cusp-auth`): the buyer's own channel, receipt before voucher;
+ *   - no key at all: the 402 front door (x402 `exact` / `batch-settlement`, MPP `session`), pay per request.
+ */
 app.post("/v1/chat/completions", async (c) => {
   const acceptedAt = Date.now();
-  const { account, keyHash } = await authenticate(c);
+  const headers = c.req.raw.headers;
+  const mode: "account" | "session" | "door" = isSessionRequest(headers) ? "session" : isFrontDoorRequest(headers) || !headers.get("authorization") ? "door" : "account";
+  const engine = mode === "account" ? null : paymentEngine(c.env);
+  const door = mode === "door" ? frontDoor(c.env, new URL(c.req.url), engine!) : null;
+  if (mode === "door" && !door) throw unauthorized("send an API key (Authorization: Bearer cusp_sk_...); pay-per-request is not enabled on this gateway");
+  const auth = mode === "account" ? await authenticate(c) : null;
+  const channel = mode === "session" ? (headers.get(CHANNEL_HEADER) ?? "") : null;
   if (c.env.RATE_LIMITER) {
-    const { success } = await c.env.RATE_LIMITER.limit({ key: keyHash ?? account });
+    const { success } = await c.env.RATE_LIMITER.limit({ key: auth ? (auth.keyHash ?? auth.account) : channel ? `chan:${channel}` : `door:${clientIp(c)}` });
     if (!success) throw rateLimited();
   }
   const len = Number(c.req.header("content-length") ?? 0);
   if (len > MAX_BODY_BYTES) throw badRequest("body_too_large", "request body is over 1 MB");
-  const raw = (await c.req.json().catch(() => {
+  const text = await c.req.text();
+  if (text.length > MAX_BODY_BYTES) throw badRequest("body_too_large", "request body is over 1 MB");
+  let raw: Record<string, unknown>;
+  try {
+    raw = JSON.parse(text) as Record<string, unknown>;
+  } catch {
     throw badRequest("invalid_json", "body is not valid JSON");
-  })) as Record<string, unknown>;
-  if (typeof raw.model !== "string") throw badRequest("missing_model", "model is required");
+  }
+  if (!raw || typeof raw !== "object" || typeof raw.model !== "string") throw badRequest("missing_model", "model is required");
   const model = findModel(raw.model);
   if (!model) throw notFound("model_not_found", `unknown model ${raw.model}; see GET /v1/models`);
   const prep = prepareChat(raw, model, randomU32());
+  if (mode === "door" && prep.clientStream) throw badRequest("stream_unavailable", "pay-per-request answers are not streamed: send stream: false, or use an API key or a session channel to stream");
+  // Who the request is for: prefix/session affinity is scoped to it.
+  const scope = auth?.account ?? channel ?? `door:${clientIp(c)}`;
   const f = feesOf(c.env);
   const rows = await liveEndpoints(c.env.DB, model.id);
   // Prefix-cache and session affinity (routing/prefix.ts): which nodes recently served this prompt's prefix or session.
   const pkeys = await prefixKeys(model.id, promptText(raw.messages as unknown[], raw.tools));
   const skey = sessionKeyOf(raw, c.req.header("x-cusp-session"));
-  const keys: PrefixKey[] = skey ? [...pkeys, await sessionKey(account, model.id, skey)] : pkeys;
+  const keys: PrefixKey[] = skey ? [...pkeys, await sessionKey(scope, model.id, skey)] : pkeys;
   const cachedDepth = rows.length > 1 && keys.length ? await prefixLookup(c.env, model.id, keys) : new Map<string, number>();
   const routed = routeEndpoints(rows.map(toEndpoint), prep.prefs, { ...prep.needs, promptTokens: prep.promptEstimate }, f, Math.random, { cachedDepth });
   if (!routed.endpoints.length) {
@@ -391,6 +415,72 @@ app.post("/v1/chat/completions", async (c) => {
     const w = worstCase(prep.promptEstimate, effectiveMaxTokens(prep.needs, e), e.price, f);
     return w > mx ? w : mx;
   }, 0n);
+  const created = Math.floor(Date.now() / 1000);
+
+  /** Send the request to the candidates in order until one answers; a retryable failure moves on to the next. */
+  const dispatch = async (pay: { requestId: string; account: string; keyHash: string | null; hold?: Hold; ledgerName?: string; external?: { ceilingMicro: bigint } }): Promise<Response | null> => {
+    let last: Response | null = null;
+    for (const e of candidates) {
+      // A request without max_tokens gets the model's default clamped to this endpoint's max output; the receipt's
+      // request hash covers what the node was actually sent.
+      const mt = effectiveMaxTokens(prep.needs, e);
+      const input: ServeInput = {
+        requestId: pay.requestId,
+        account: pay.account,
+        keyHash: pay.keyHash,
+        model: model.id,
+        hashed: { ...prep.hashed, max_tokens: mt },
+        forward: { ...(prep.forward as unknown as Record<string, unknown>), max_tokens: mt },
+        clientStream: prep.clientStream,
+        offer: { priceIn: e.price.priceIn.toString(), priceOut: e.price.priceOut.toString(), priceCached: e.price.priceCached.toString(), version: e.offerVersion },
+        ...(pay.hold ? { hold: pay.hold } : {}),
+        ...(pay.ledgerName ? { ledgerName: pay.ledgerName } : {}),
+        ...(pay.external ? { billing: "external" as const, ceilingMicro: pay.external.ceilingMicro.toString() } : {}),
+        created,
+        deadlineMs: 300_000,
+        acceptedAt,
+        prefix: { keys: pkeys.filter((k) => k.depth >= FANOUT_MIN_BLOCKS).map((k) => k.hash).reverse(), blocks: cachedDepth.get(e.signer) ?? 0 },
+      };
+      if (keys.length) {
+        recentPrefixes.remember(model.id, keys, e.signer);
+        c.executionCtx.waitUntil(prefixRecord(c.env, model.id, keys, e.signer));
+      }
+      const stub = c.env.PROVIDERS.get(c.env.PROVIDERS.idFromName(e.signer));
+      const res = await stub.fetch(`https://provider/serve?signer=${e.signer}`, { method: "POST", body: JSON.stringify(input), headers: { "content-type": "application/json" } });
+      if (res.status >= 500 && res.headers.get("x-cusp-retryable") === "1") {
+        last = res;
+        continue;
+      }
+      return res;
+    }
+    // Busy, gone or restarting nodes are missing capacity; an engine that failed (502) is not.
+    if (!last || last.status === 503) c.executionCtx.waitUntil(recordShed(c.env.DB, model.id));
+    return last ? new Response(last.body, { status: last.status, headers: { "content-type": "application/json" } }) : null;
+  };
+
+  if (mode === "door") {
+    // The front door takes the money (x402 transfer, or an MPP channel voucher) and captures what the receipt covers.
+    return door!.handle(new Request(c.req.url, { method: "POST", headers, body: text }), worst, async ({ account: payer, requestId, ceilingMicro }) => {
+      const res = await dispatch({ requestId, account: payer.id, keyHash: null, ledgerName: payer.session ? `chan:${payer.session.channel}` : payer.id, external: { ceilingMicro } });
+      if (!res) return { status: 503, json: { error: { message: "no provider answered", type: "provider_error", code: "no_provider_available" } }, actualMicro: 0n, receipt: null };
+      const json = (await res.json()) as { cusp?: CuspMeta };
+      return { status: res.status, json, actualMicro: BigInt(json.cusp?.costMicro ?? "0"), receipt: json.cusp?.receipt ?? null, headers: { "cusp-request-id": requestId } };
+    });
+  }
+
+  if (mode === "session") {
+    const sr = await sessionRequest(headers, "POST", new URL(c.req.url).pathname, text, engine!);
+    if (!sr.ok) throw new ApiError(sr.status, sr.status === 402 ? "insufficient_balance" : sr.status === 401 ? "authentication_error" : "invalid_request_error", sr.code, sr.message);
+    const requestId = ulid();
+    const held = await engine!.hold(sr.account, requestId, worst);
+    if (!held.ok) throw paymentRequired(`this request may cost up to ${micro(worst)} USDC; the channel can cover ${micro(held.availableMicro)}${held.reason ? ` (${held.reason})` : ""}`, { needed_micro: held.neededMicro, available_micro: held.availableMicro });
+    const res = await dispatch({ requestId, account: channel!, keyHash: null, hold: held.hold, ledgerName: `chan:${channel}` });
+    if (res) return res;
+    await engine!.release(held.hold);
+    throw noProvider("no provider answered");
+  }
+
+  const { account, keyHash } = auth!;
   const cap = BigInt(c.env.DAILY_SPEND_CAP_MICRO ?? "1000000");
   const spent = await spentToday(c.env, account);
   if (spent + worst > cap) {
@@ -400,45 +490,11 @@ app.post("/v1/chat/completions", async (c) => {
   const led = ledger(c.env, account);
   const held = await led.hold(account, requestId, worst.toString());
   if (!held.ok) {
-    throw paymentRequired(`this request may cost up to ${micro(worst)} USDC; ${micro(held.availableMicro)} is available`, { needed_micro: held.neededMicro, available_micro: held.availableMicro });
+    throw paymentRequired(`this request may cost up to ${micro(worst)} USDC; ${micro(held.availableMicro)} is available. Add credits: open a payment channel from the app (Credits), or pay per request with no key (x402)`, { needed_micro: held.neededMicro, available_micro: held.availableMicro, top_up: "https://cusp-app.08quant.workers.dev/app/credits" });
   }
-  const created = Math.floor(Date.now() / 1000);
-  let last: Response | null = null;
-  for (const e of candidates) {
-    // A request without max_tokens gets the model's default clamped to this endpoint's max output; the receipt's
-    // request hash covers what the node was actually sent.
-    const mt = effectiveMaxTokens(prep.needs, e);
-    const input: ServeInput = {
-      requestId,
-      account,
-      keyHash,
-      model: model.id,
-      hashed: { ...prep.hashed, max_tokens: mt },
-      forward: { ...(prep.forward as unknown as Record<string, unknown>), max_tokens: mt },
-      clientStream: prep.clientStream,
-      offer: { priceIn: e.price.priceIn.toString(), priceOut: e.price.priceOut.toString(), priceCached: e.price.priceCached.toString(), version: e.offerVersion },
-      hold: held.hold,
-      created,
-      deadlineMs: 300_000,
-      acceptedAt,
-      prefix: { keys: pkeys.filter((k) => k.depth >= FANOUT_MIN_BLOCKS).map((k) => k.hash).reverse(), blocks: cachedDepth.get(e.signer) ?? 0 },
-    };
-    if (keys.length) {
-      recentPrefixes.remember(model.id, keys, e.signer);
-      c.executionCtx.waitUntil(prefixRecord(c.env, model.id, keys, e.signer));
-    }
-    const stub = c.env.PROVIDERS.get(c.env.PROVIDERS.idFromName(e.signer));
-    const res = await stub.fetch(`https://provider/serve?signer=${e.signer}`, { method: "POST", body: JSON.stringify(input), headers: { "content-type": "application/json" } });
-    if (res.status >= 500 && res.headers.get("x-cusp-retryable") === "1") {
-      last = res;
-      continue;
-    }
-    return res;
-  }
+  const res = await dispatch({ requestId, account, keyHash, hold: held.hold });
+  if (res) return res;
   await led.release(held.hold);
-  // Busy, gone or restarting nodes are missing capacity; an engine that failed (502) is not.
-  if (!last || last.status === 503) c.executionCtx.waitUntil(recordShed(c.env.DB, model.id));
-  if (last) return new Response(last.body, { status: last.status, headers: { "content-type": "application/json" } });
   throw noProvider("no provider answered");
 });
 
