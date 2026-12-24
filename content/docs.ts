@@ -118,7 +118,7 @@ export const docs: Doc[] = [
       { h: "Models" },
       { code: `curl ${apiBase}/v1/models`, lang: "sh" },
       {
-        p: "Model ids are `author/slug`, as on OpenRouter: `qwen/qwen3-8b`, `qwen/qwen3-4b`, `openai/gpt-oss-20b`, `google/gemma-4-26b-a4b-it`. Each entry lists its live endpoint count, price range and tiers under `cusp`. A model can be listed with no node online (`cusp.endpoints` is 0): a request for it is answered by the closest live model, unless you [turn that off](/docs/routing). `cusp/auto` picks the best live model for you.",
+        p: "Model ids are `author/slug`, as on OpenRouter: `qwen/qwen3-8b`, `qwen/qwen3-4b`, `openai/gpt-oss-20b`, `google/gemma-4-26b-a4b-it`. Each entry lists its live endpoint count, price range and tiers under `cusp`. A model can be listed with no node online (`cusp.endpoints` is 0): a request for it is answered by the closest live model, unless you [turn that off](/docs/routing). `cusp/auto`, last in the list, picks the best live model for you.",
       },
       { h: "Errors" },
       {

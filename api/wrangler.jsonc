@@ -39,6 +39,8 @@
     "PUBLIC_API_URL": "https://api.cusp.fi",
     // Public keys allowed on /v1/verifier/* (the CUSP-run verifier; comma-separated).
     "VERIFIER_KEYS": "65bKVE1XLKDmovuDmktJCa6HGxeK5Fs6CeBdHpc7fLTx",
+    // GET /v1/models also lists cusp/auto (the site's model count leaves it out).
+    "LIST_AUTO_MODEL": "1",
     "FEE_BPS": "200",
     "DEV_SHARE_BPS": "100",
     "STARTER_CREDIT_MICRO": "2000000",
