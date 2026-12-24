@@ -48,8 +48,8 @@ export function NextSteps({ ctx }: { ctx: ProviderCtx }) {
   const [balances, setBalances] = useState<Balances | null>(null);
   /** The registration as it was sent from here, with its explorer links: kept until dismissed. */
   const [sent, setSent] = useState<TxRow[]>([]);
-  const record = useQuery((a) => a.onboarding(provider), [provider], { refreshMs: open ? POLL_MS : 60_000 });
-  const admission = useQuery((a) => a.admission(provider), [provider], { refreshMs: open ? 30_000 : 60_000 });
+  const record = useQuery((a) => a.onboarding(provider), [provider], { refreshMs: open ? POLL_MS : 60_000, rev: ctx.live.data?.rev });
+  const admission = useQuery((a) => a.admission(provider), [provider], { refreshMs: open ? 30_000 : 60_000, rev: ctx.live.data?.rev });
 
   const loadBalances = useCallback(async () => {
     try {

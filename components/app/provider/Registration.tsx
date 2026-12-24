@@ -376,7 +376,7 @@ function PasteSigner({ provider, command, blocked, settled, onChange }: { provid
 /* ---------- re-price and close, for a registered provider ---------- */
 
 export function PricesPanel({ ctx }: { ctx: ProviderCtx }) {
-  const record = useQuery((a) => a.onboarding(ctx.authority), [ctx.authority], { refreshMs: 30_000 });
+  const record = useQuery((a) => a.onboarding(ctx.authority), [ctx.authority], { refreshMs: 30_000, rev: ctx.live.data?.rev });
   const [open, setOpen] = useState<{ model: string; action: "price" | "close" } | null>(null);
   const o = record.source === "live" ? record.data : null;
   if (!o?.chain || o.house) return null;

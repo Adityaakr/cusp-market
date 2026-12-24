@@ -7,9 +7,9 @@
  */
 import { useWallet } from "@solana/wallet-adapter-react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { ApiError } from "@/lib/cusp/api";
-import type { ApiProviderDetail } from "@/lib/cusp/api-types";
+import type { ApiProviderDetail, ApiProviderLive } from "@/lib/cusp/api-types";
 import * as fx from "@/lib/cusp/fixtures";
 import { useApi, useQuery, type Query } from "../api";
 import { ActionButton, Empty, ErrorNote, Input, MiniButton, MiniLink, Skeleton } from "../ui";
@@ -21,6 +21,15 @@ export interface ProviderCtx {
   /** The connected wallet is this provider's authority. */
   mine: boolean;
   detail: Query<ApiProviderDetail>;
+  live: Query<ApiProviderLive | null>;
+}
+
+/** How often a provider's pages ask what changed. The heavier reads follow `rev`, with a slow timer behind them. */
+export const LIVE_MS = 5_000;
+export const BACKSTOP_MS = 60_000;
+
+export function useLive(authority: string | null): Query<ApiProviderLive | null> {
+  return useQuery((a) => a.live(authority ?? ""), [authority], { enabled: !!authority, refreshMs: LIVE_MS });
 }
 
 export function useProviderAuthority(): { authority: string | null; mine: boolean; viaParam: boolean } {
@@ -57,7 +66,13 @@ export function ProviderLookup() {
  */
 export function ProviderFrame({ children, none }: { children: (ctx: ProviderCtx) => ReactNode; none: (reason: "no-wallet" | "not-registered", authority: string | null) => ReactNode }) {
   const { authority, mine } = useProviderAuthority();
-  const detail = useQuery((a) => a.provider(authority ?? ""), [authority], { enabled: !!authority, refreshMs: 30_000 });
+  const live = useLive(authority);
+  const rev = live.data?.rev;
+  // Not known to the gateway yet: ask often, so the page opens by itself when the node connects.
+  const [missing, setMissing] = useState(false);
+  const detail = useQuery((a) => a.provider(authority ?? ""), [authority], { enabled: !!authority, rev, refreshMs: missing || (live.source && !live.data) ? LIVE_MS * 2 : BACKSTOP_MS });
+  const gone = detail.error instanceof ApiError && detail.error.status === 404;
+  useEffect(() => setMissing(gone), [gone]);
   if (!authority) return <>{none("no-wallet", null)}</>;
   if (detail.error) {
     if (detail.error instanceof ApiError && detail.error.status === 404) return <>{none("not-registered", authority)}</>;
@@ -71,7 +86,7 @@ export function ProviderFrame({ children, none }: { children: (ctx: ProviderCtx)
       </div>
     );
   }
-  return <>{children({ authority, mine, detail })}</>;
+  return <>{children({ authority, mine, detail, live })}</>;
 }
 
 /** The none state for the Nodes and Earnings pages: point at the Activity page's onboarding. */

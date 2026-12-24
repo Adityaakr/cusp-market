@@ -6,9 +6,10 @@
  */
 import Link from "next/link";
 import type { ReactNode } from "react";
+import type { ApiAccount } from "@/lib/cusp/api-types";
 import { canClaim, coinName } from "@/lib/cusp/credits";
 import { microUsdc, relTime, tokens } from "@/lib/cusp/format";
-import { useApi, useNow, useQuery } from "../api";
+import { Updated, useApi, useNow, useQuery } from "../api";
 import { SignInGate } from "../SignInGate";
 import { Empty, ErrorNote, KV, MiniLink, PageHeader, Panel, Skeleton, SourceTag, Stat, StatGrid, StatusTag, ui } from "../ui";
 import pages from "../pages.module.css";
@@ -43,12 +44,16 @@ export function CreditsView() {
 
 type Row = { at: number; key: string; what: ReactNode; detail: ReactNode; amount: ReactNode };
 
+const b0 = (b: ApiAccount["balance"] | undefined) => (b ? `${b.creditsMicro}:${b.heldMicro}:${b.spentMicro}` : undefined);
+
 function CreditsBody() {
   const { session } = useApi();
   const token = session?.token ?? null;
-  const account = useQuery((a) => a.account(token), [token], { refreshMs: 20_000 });
-  const usage = useQuery((a) => a.usage(token, { limit: 8 }), [token]);
-  const deposits = useQuery((a) => a.deposits(token).catch(() => ({ data: [], source: "live" as const })), [token]);
+  const account = useQuery((a) => a.account(token), [token], { refreshMs: 5_000 });
+  // A charge or a top-up moves the balance: that is when the list below has something new.
+  const rev = b0(account.data?.balance);
+  const usage = useQuery((a) => a.usage(token, { limit: 8 }), [token], { rev, refreshMs: 30_000 });
+  const deposits = useQuery((a) => a.deposits(token).catch(() => ({ data: [], source: "live" as const })), [token], { rev, refreshMs: 15_000 });
   const now = useNow(30_000);
   const b = account.data?.balance;
 
@@ -117,7 +122,7 @@ function CreditsBody() {
             />
           </Panel>
 
-          <Panel title="Latest activity" actions={<MiniLink href="/app/activity">All activity</MiniLink>} flush>
+          <Panel title="Latest activity" subtitle={<Updated q={account} />} actions={<MiniLink href="/app/activity">All activity</MiniLink>} flush>
             {usage.error ? (
               <div style={{ padding: 16 }}>
                 <ErrorNote error={usage.error} onRetry={usage.reload} />

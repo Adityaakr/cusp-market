@@ -42,7 +42,7 @@ export function WalletButton({ full }: { full?: boolean }) {
   const [modal, setModal] = useState(false);
   const [menu, setMenu] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
-  const account = useQuery((a) => a.account(session?.token ?? null), [session?.token], { enabled: !!session || api.source === "sample" });
+  const account = useQuery((a) => a.account(session?.token ?? null), [session?.token], { enabled: !!session || api.source === "sample", refreshMs: 20_000 });
   const credits = account.data ? fromMicro(account.data.balance.creditsMicro) : undefined;
 
   useEffect(() => {

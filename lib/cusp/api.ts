@@ -23,6 +23,7 @@ import type {
   ApiNewKey,
   ApiOnboarding,
   ApiProviderDetail,
+  ApiProviderLive,
   ApiProviderSummary,
   ApiDeposit,
   ApiDepositInfo,
@@ -118,7 +119,7 @@ export class CuspApi {
     const headers: Record<string, string> = { accept: "application/json" };
     if (init.body) headers["content-type"] = "application/json";
     if (init.token) headers.authorization = `Bearer ${init.token}`;
-    const res = await fetch(`${this.baseUrl}${path}`, { ...init, headers: { ...headers, ...(init.headers as Record<string, string> | undefined) } });
+    const res = await fetch(`${this.baseUrl}${path}`, { cache: "no-store", ...init, headers: { ...headers, ...(init.headers as Record<string, string> | undefined) } });
     if (!res.ok) throw await toError(res);
     return (await res.json()) as T;
   }
@@ -160,6 +161,14 @@ export class CuspApi {
       if (!p) throw new ApiError(404, "provider_not_found", "no such provider");
       return p;
     });
+  }
+
+  /**
+   * What changed for a provider, cheap enough to ask every few seconds. Null from a gateway without the route: the
+   * pages then refresh on a timer.
+   */
+  async live(authority: string): Promise<Sourced<ApiProviderLive | null>> {
+    return this.read<ApiProviderLive | null>(`/v1/providers/${encodeURIComponent(authority)}/live`, () => null);
   }
 
   async generation(id: string): Promise<Sourced<ApiGeneration>> {

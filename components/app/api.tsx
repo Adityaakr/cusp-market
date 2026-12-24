@@ -14,6 +14,7 @@ import { base58Encode } from "@/lib/cusp/crypto";
 import { useToast } from "./Toast";
 import { canClaim } from "@/lib/cusp/credits";
 import { microUsdc } from "@/lib/cusp/format";
+import { poll, updatedText, type PollWindow } from "@/lib/cusp/poll";
 
 export interface GatewaySession {
   account: string;
@@ -167,36 +168,87 @@ export function useApi(): Ctx {
   return c;
 }
 
-export type Query<T> = { data: T | undefined; source: Source | undefined; error: Error | null; loading: boolean; reload: () => void };
+export type Query<T> = {
+  data: T | undefined;
+  source: Source | undefined;
+  /** Why there is nothing to show. A failed refresh keeps the last answer instead, and `updatedAt` stops moving. */
+  error: Error | null;
+  loading: boolean;
+  /** When the answer shown arrived, unix ms. */
+  updatedAt: number | undefined;
+  reload: () => void;
+};
 
-/** Run a read against the gateway; re-run when the gateway, the session or `deps` change. */
-export function useQuery<T>(fn: (api: CuspApi) => Promise<Sourced<T>>, deps: DependencyList, opts: { enabled?: boolean; refreshMs?: number } = {}): Query<T> {
+/** An answer about the thing itself (signed out, no such provider), not about the connection: it replaces the page. */
+const settles = (e: Error) => e instanceof ApiError && e.status >= 400 && e.status < 500 && e.status !== 408 && e.status !== 429;
+
+/**
+ * Run a read against the gateway; re-run when the gateway, the session or `deps` change, and with `refreshMs` keep it
+ * live (lib/cusp/poll.ts). `rev` re-reads in the background when it changes. An answer for other `deps` is never shown,
+ * unless `keepPrevious` says the new one continues it.
+ */
+export function useQuery<T>(fn: (api: CuspApi) => Promise<Sourced<T>>, deps: DependencyList, opts: { enabled?: boolean; refreshMs?: number; rev?: string; keepPrevious?: boolean } = {}): Query<T> {
   const { api, ready, version } = useApi();
-  const [state, setState] = useState<Omit<Query<T>, "reload">>({ data: undefined, source: undefined, error: null, loading: true });
-  const [tick, setTick] = useState(0);
+  const [state, setState] = useState<Omit<Query<T>, "reload">>({ data: undefined, source: undefined, error: null, loading: true, updatedAt: undefined });
   const fnRef = useRef(fn);
   fnRef.current = fn;
+  const keep = useRef(opts.keepPrevious);
+  keep.current = opts.keepPrevious;
+  /** Counts reads: only the newest one may write its answer. */
+  const read = useRef(0);
   const enabled = opts.enabled ?? true;
+
+  const load = useCallback(async (): Promise<boolean> => {
+    const n = ++read.current;
+    try {
+      const r = await fnRef.current(api);
+      if (n === read.current) setState({ data: r.data, source: r.source, error: null, loading: false, updatedAt: Date.now() });
+      return true;
+    } catch (e) {
+      const error = e as Error;
+      if (n === read.current) setState((s) => (s.data !== undefined && !settles(error) ? { ...s, loading: false } : { ...s, data: undefined, error, loading: false }));
+      return settles(error);
+    }
+  }, [api]);
+
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const key = useMemo(() => ({}), [api, ...deps]);
+  const shown = useRef(key);
   useEffect(() => {
     if (!ready || !enabled) return;
-    let live = true;
-    setState((s) => ({ ...s, loading: true }));
-    fnRef
-      .current(api)
-      .then((r) => live && setState({ data: r.data, source: r.source, error: null, loading: false }))
-      .catch((error: Error) => live && setState((s) => ({ ...s, error, loading: false })));
-    return () => {
-      live = false;
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [api, ready, version, tick, enabled, ...deps]);
+    const other = shown.current !== key && !keep.current;
+    shown.current = key;
+    setState((s) => (other ? { data: undefined, source: undefined, error: null, loading: true, updatedAt: undefined } : { ...s, loading: true }));
+    void load();
+    return () => void read.current++;
+  }, [ready, enabled, version, key, load]);
+
   useEffect(() => {
-    if (!opts.refreshMs) return;
-    const t = setInterval(() => setTick((n) => n + 1), opts.refreshMs);
-    return () => clearInterval(t);
-  }, [opts.refreshMs]);
-  const reload = useCallback(() => setTick((n) => n + 1), []);
+    if (!ready || !enabled || !opts.refreshMs) return;
+    return poll(load, opts.refreshMs, window as unknown as PollWindow);
+  }, [ready, enabled, key, load, opts.refreshMs]);
+
+  // The first `rev` belongs to the answer already on its way; every later one means something changed.
+  const rev = useRef<{ key: object; rev?: string }>({ key });
+  useEffect(() => {
+    if (!ready || !enabled || !opts.rev) return;
+    const before = rev.current;
+    rev.current = { key, rev: opts.rev };
+    if (before.key === key && before.rev && before.rev !== opts.rev) void load();
+  }, [ready, enabled, key, load, opts.rev]);
+
+  const reload = useCallback(() => {
+    setState((s) => ({ ...s, loading: true }));
+    void load();
+  }, [load]);
   return { ...state, reload };
+}
+
+/** When what is on the page was last read from the gateway. */
+export function Updated({ q }: { q: Pick<Query<unknown>, "updatedAt" | "source"> }) {
+  const now = useNow(1000);
+  const text = q.source === "live" ? updatedText(q.updatedAt, now) : null;
+  return text ? <span suppressHydrationWarning>{text}</span> : null;
 }
 
 /** Run a write with a pending key and a toast; returns undefined when it failed (the error is toasted). */

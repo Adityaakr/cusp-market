@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useMemo, useState } from "react";
 import type { ApiUsageRow } from "@/lib/cusp/api-types";
 import { addr, microUsdc, ms, num, relTime, tokens } from "@/lib/cusp/format";
-import { useApi, useNow, useQuery } from "../api";
+import { Updated, useApi, useNow, useQuery } from "../api";
 import { SignInGate } from "../SignInGate";
 import { cx, Empty, ErrorNote, MiniButton, MiniLink, PageHeader, Panel, Skeleton, SourceTag, Stat, StatGrid, StatusTag, TierTag, ui } from "../ui";
 import pages from "../pages.module.css";
@@ -28,7 +28,7 @@ function ActivityBody() {
   const { session } = useApi();
   const [before, setBefore] = useState<number | undefined>(undefined);
   const [older, setOlder] = useState<ApiUsageRow[]>([]);
-  const usage = useQuery((a) => a.usage(session?.token ?? null, { limit: PAGE, before }), [session?.token, before], { refreshMs: before ? undefined : 20_000 });
+  const usage = useQuery((a) => a.usage(session?.token ?? null, { limit: PAGE, before }), [session?.token, before], { refreshMs: before ? undefined : 5_000, keepPrevious: true });
   const now = useNow(30_000);
   const rows = useMemo(() => {
     const seen = new Set<string>();
@@ -86,7 +86,7 @@ function ActivityBody() {
         </section>
       ) : null}
       <section className={pages.section}>
-        <Panel title="Requests" flush>
+        <Panel title="Requests" actions={before ? undefined : <span className={pages.fine}><Updated q={usage} /></span>} flush>
           {usage.error ? (
             <div style={{ padding: 16 }}>
               <ErrorNote error={usage.error} onRetry={usage.reload} />

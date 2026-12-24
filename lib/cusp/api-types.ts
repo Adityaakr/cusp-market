@@ -414,7 +414,8 @@ export interface VoucherRow {
   channel: string;
   cumulativeMicro: string;
   settledMicro: string;
-  issued_at: number;
+  /** Unix ms, when the gateway reports it. */
+  issued_at: number | null;
 }
 
 export interface EarningsDay {
@@ -448,6 +449,8 @@ export interface NodeRow {
   capacity: number;
   /** "serving" | "loading" | "draining" | "offline" */
   phase: string;
+  /** Per model: whether requests are routed to it, and why not. */
+  routes?: { model: string; routable: boolean; reason: string | null }[];
 }
 
 export interface ActivityHour {
@@ -468,7 +471,7 @@ export interface ErrorRow {
   request_id: string | null;
 }
 
-/** Not served yet: `GET /v1/providers/{authority}/activity`, the provider dashboard (docs/provider-journey.md step 7). */
+/** `GET /v1/providers/{authority}/activity`: the provider dashboard. */
 export interface ApiProviderActivity {
   provider: string;
   nodes: NodeRow[];
@@ -476,6 +479,19 @@ export interface ApiProviderActivity {
   hours: ActivityHour[];
   errors: ErrorRow[];
   earnings: ApiEarnings;
+}
+
+/** `GET /v1/providers/{authority}/live`: polled every few seconds; `rev` changes when the provider's pages would. */
+export interface ApiProviderLive {
+  provider: string;
+  at: number;
+  rev: string;
+  registered: boolean;
+  status: string | null;
+  nodes: NodeRow[];
+  last_request_at: number | null;
+  admission_at: number | null;
+  earnings: { earned_micro: string; unvouchered_micro: string; unsettled_micro: string; settled_micro: string; voucher_micro: string | null; channel: string | null };
 }
 
 export type ClaimState = "unclaimed" | "pending" | "challenged" | "claimed";

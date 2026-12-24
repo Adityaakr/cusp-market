@@ -10,12 +10,14 @@ import { addr, dateTime, microUsdc, ms, num, perM, score, tps } from "@/lib/cusp
 import { useCopy, useQuery } from "../api";
 import { CheckList, Empty, ErrorNote, MiniButton, MiniLink, PageHeader, Panel, Skeleton, SourceTag, Stat, StatGrid, StatusTag, TierTag, ui } from "../ui";
 import pages from "../pages.module.css";
+import { BACKSTOP_MS, useLive } from "../provider/useProvider";
 import { useRouteId } from "../useRouteId";
 
 export function ProviderPage() {
   const { id, ready } = useRouteId();
-  const p = useQuery((a) => a.provider(id ?? ""), [id], { enabled: !!id, refreshMs: 30_000 });
-  const adm = useQuery((a) => a.admission(id ?? ""), [id], { enabled: !!id });
+  const live = useLive(id ?? null);
+  const p = useQuery((a) => a.provider(id ?? ""), [id], { enabled: !!id, refreshMs: live.data ? BACKSTOP_MS : 15_000, rev: live.data?.rev });
+  const adm = useQuery((a) => a.admission(id ?? ""), [id], { enabled: !!id, rev: live.data?.rev });
   const copy = useCopy();
 
   if (!ready) return <Skeleton h={240} />;

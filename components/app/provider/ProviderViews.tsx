@@ -6,15 +6,15 @@
  * the node, which holds the keys).
  */
 import Link from "next/link";
-import type { ReactNode } from "react";
+import { useMemo, type ReactNode } from "react";
 import type { ApiProviderActivity, ApiProviderDetail } from "@/lib/cusp/api-types";
 import { addr, dateTime, day, microUsdc, ms, num, perM, relTime, score, tps } from "@/lib/cusp/format";
-import { useCopy, useNow, useQuery } from "../api";
+import { Updated, useCopy, useNow, useQuery } from "../api";
 import { CheckList, CodeBlock, Empty, ErrorNote, MiniLink, PageHeader, Panel, Skeleton, SourceTag, Stat, StatGrid, StatusTag, TierTag, cx, ui } from "../ui";
 import { ConnectNode } from "./ConnectNode";
 import { NextSteps } from "./NextSteps";
 import { PricesPanel } from "./Registration";
-import { NotAProvider, ProviderFrame, useProviderAuthority, type ProviderCtx } from "./useProvider";
+import { BACKSTOP_MS, NotAProvider, ProviderFrame, type ProviderCtx } from "./useProvider";
 import pages from "../pages.module.css";
 import styles from "./Provider.module.css";
 
@@ -51,7 +51,7 @@ function Header({ title, eyebrow = "provider", description, ctx, source }: { tit
             {ctx.detail.data?.name ?? addr(ctx.authority, 6)}<span className={ui.vrule} aria-hidden="true" /><span className={ui.mono}>{addr(ctx.authority, 6)}</span>
             {ctx.mine ? ", your wallet" : ""}
             <br />
-            {description}
+            {description} <Updated q={ctx.live.data ? ctx.live : ctx.detail} />
           </>
         ) : (
           description
@@ -62,8 +62,17 @@ function Header({ title, eyebrow = "provider", description, ctx, source }: { tit
   );
 }
 
-function useActivity(authority: string) {
-  return useQuery((a) => a.activity(authority), [authority], { refreshMs: 30_000 });
+/** The activity read, with nodes and earnings as of the last few seconds from the live poll. */
+function useActivity({ authority, live }: ProviderCtx) {
+  const act = useQuery((a) => a.activity(authority), [authority], { refreshMs: live.data ? BACKSTOP_MS : 15_000, rev: live.data?.rev });
+  const l = live.data;
+  const data = useMemo(() => {
+    const a = act.data;
+    if (!a || !l || act.source !== "live") return a;
+    const vouchers = l.earnings.channel ? a.earnings.vouchers.map((v) => (v.channel === l.earnings.channel ? { ...v, cumulativeMicro: l.earnings.voucher_micro ?? v.cumulativeMicro, settledMicro: l.earnings.settled_micro } : v)) : a.earnings.vouchers;
+    return { ...a, nodes: l.nodes, earnings: { ...a.earnings, unsettled_micro: l.earnings.unsettled_micro, vouchers } };
+  }, [act.data, act.source, l]);
+  return { ...act, data };
 }
 
 /** The parts of the activity that the gateway does not serve yet say so, and show sample data, labelled. */
@@ -74,8 +83,6 @@ function ActivityNote({ source }: { source: "live" | "sample" | undefined }) {
 /* ---------- Activity ---------- */
 
 export function ProviderActivityView() {
-  const { authority } = useProviderAuthority();
-  const detailSource = useQuery((a) => a.provider(authority ?? ""), [authority], { enabled: !!authority });
   return (
     <ProviderFrame
       none={(reason) => (
@@ -85,13 +92,13 @@ export function ProviderActivityView() {
         </>
       )}
     >
-      {(ctx) => <ActivityBody ctx={ctx} source={detailSource.source} />}
+      {(ctx) => <ActivityBody ctx={ctx} />}
     </ProviderFrame>
   );
 }
 
-function ActivityBody({ ctx, source }: { ctx: ProviderCtx; source: "live" | "sample" | undefined }) {
-  const act = useActivity(ctx.authority);
+function ActivityBody({ ctx }: { ctx: ProviderCtx }) {
+  const act = useActivity(ctx);
   const now = useNow(30_000);
   const d = ctx.detail.data!;
   const a = act.data;
@@ -99,7 +106,7 @@ function ActivityBody({ ctx, source }: { ctx: ProviderCtx; source: "live" | "sam
   const routable = d.endpoints.filter((e) => e.routable).length;
   return (
     <>
-      <Header title="Activity" ctx={ctx} source={source} description={`Requests, errors and earnings across ${ctx.mine ? "your" : "this provider's"} nodes. Updated every 30 seconds.`} />
+      <Header title="Activity" ctx={ctx} source={ctx.detail.source} description={`Requests, errors and earnings across ${ctx.mine ? "your" : "this provider's"} nodes.`} />
       <NextSteps ctx={ctx} />
       <section className={pages.section}>
         <StatGrid cols={4}>
@@ -223,8 +230,8 @@ export function ProviderNodesView() {
 }
 
 function NodesBody({ ctx }: { ctx: ProviderCtx }) {
-  const act = useActivity(ctx.authority);
-  const checks = useQuery((a) => a.admission(ctx.authority), [ctx.authority], { refreshMs: 60_000 });
+  const act = useActivity(ctx);
+  const checks = useQuery((a) => a.admission(ctx.authority), [ctx.authority], { refreshMs: BACKSTOP_MS, rev: ctx.live.data?.rev });
   const now = useNow(30_000);
   const copy = useCopy();
   return (
@@ -354,7 +361,7 @@ export function ProviderEarningsView() {
 }
 
 function EarningsBody({ ctx }: { ctx: ProviderCtx }) {
-  const act = useActivity(ctx.authority);
+  const act = useActivity(ctx);
   const copy = useCopy();
   const now = useNow(30_000);
   const e = act.data?.earnings;
@@ -418,7 +425,7 @@ function EarningsBody({ ctx }: { ctx: ProviderCtx }) {
                           <td className={ui.num}>{microUsdc(v.cumulativeMicro)}</td>
                           <td className={ui.num}>{microUsdc(v.settledMicro)}</td>
                           <td className={ui.num}>{microUsdc(Number(v.cumulativeMicro) - Number(v.settledMicro))}</td>
-                          <td className={ui.num}>{relTime(v.issued_at, now)}</td>
+                          <td className={ui.num}>{v.issued_at ? relTime(v.issued_at, now) : "—"}</td>
                         </tr>
                       ))}
                     </tbody>
