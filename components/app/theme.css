@@ -105,3 +105,33 @@ html[data-app-theme-switching] * {
     --fs-app-figure: 24px;
   }
 }
+
+/* Review fixes (emil-ui-review pass). */
+html[data-app-theme="light"] {
+  /* Captions and hints: 128 grey was 3.9:1 on white; 112 passes 4.5:1. */
+  --ink-3: rgb(112 112 112);
+}
+
+/* iOS zooms into any focused field under 16px: keep fields at 16px where the pointer is coarse. */
+@media (pointer: coarse) {
+  html[data-app-theme] input,
+  html[data-app-theme] textarea,
+  html[data-app-theme] select {
+    font-size: 16px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html[data-app-theme] *,
+  html[data-app-theme] *::before,
+  html[data-app-theme] *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+html[data-app-theme] ::selection {
+  background: color-mix(in oklch, var(--signal, #a2e198) 55%, transparent);
+}

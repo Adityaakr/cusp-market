@@ -6,6 +6,7 @@
  */
 import type { WalletError } from "@solana/wallet-adapter-base";
 import { ConnectionProvider, WalletProvider } from "@solana/wallet-adapter-react";
+import { MotionConfig } from "motion/react";
 import { useCallback, useMemo, type ReactNode } from "react";
 import { SOLANA_RPC_URL } from "@/lib/cusp";
 import { ApiProvider } from "./api";
@@ -16,6 +17,7 @@ import { LocalWalletAdapter } from "./wallet/LocalWalletAdapter";
 
 export function AppProviders({ children }: { children: ReactNode }) {
   return (
+    <MotionConfig reducedMotion="user">
     <ToastProvider>
       <Wallets>
         <ApiProvider>
@@ -24,6 +26,7 @@ export function AppProviders({ children }: { children: ReactNode }) {
         </ApiProvider>
       </Wallets>
     </ToastProvider>
+    </MotionConfig>
   );
 }
 
