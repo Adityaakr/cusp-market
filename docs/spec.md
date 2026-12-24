@@ -309,12 +309,16 @@ releases the rest. A failed or empty completion captures 0.
 - payer = CUSP treasury;
 - payee = the provider authority, 100%;
 - `authorized_signer` = CUSP router key;
-- grace 86400 s.
+- grace 86400 s;
+- mint = the provider's payout mint when the channel opens: CUSP test USDC (the default, `LEG2_MINT`) or any other
+  mint of `PAYMENT_MINTS` the provider chose with `POST /v1/account/payout`. A change applies from the next channel;
+  top-ups stay in the open channel's mint.
 
 After each response that passes the deterministic checks, the gateway signs the provider's next cumulative voucher
 for its share (usage × offer price) and sends it as a `voucher` frame. Nodes settle whenever they like, because
 `settle` and `distribute` are permissionless. `GET /v1/node/vouchers` returns the latest voucher for a provider;
-the request must be signed by its receipt key.
+the request must be signed by its receipt key. Its `mint` is the mint the provider's money is in (the open channel's,
+else the payout mint) and `payoutMint` the mint its next channel opens in; `cusp-node withdraw` uses `mint`.
 
 **Settlement.** A cron settles leg-1 vouchers when unsettled value passes a threshold, or every 15 minutes, 4
 channels per transaction, then calls `distribute`. It answers any `request_close` with `settle_and_seal` within the
@@ -491,6 +495,9 @@ the authority; the mirror is for 8004 readers (`gateway/src/agent-registry/score
   `{ account, grantedMicro, balance, nextClaimAt }`; refusals are 429 `rate_limit_error` with a code
   (`faucet_wallet_limit` with `retry_at`, `faucet_has_credits`, `faucet_network_limit`, `faucet_daily_budget`).
 - `GET /v1/account/usage`: per request, with receipts.
+- `GET|POST /v1/account/payout`: a provider authority's leg-2 payout mint. `GET` returns
+  `{ provider, isProvider, mint, default, mints: [{ mint, name }] }`; `POST { mint }` (wallet session only, not an API
+  key) sets it for a registered provider (404 `not_a_provider` otherwise, 400 `invalid_mint` for a mint not accepted).
 - `POST /v1/account/channel/open` and `POST /v1/account/channel/topup`: return unsigned transactions for the wallet.
 - `POST /v1/account/channel/close`.
 

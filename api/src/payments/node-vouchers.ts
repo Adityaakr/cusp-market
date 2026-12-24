@@ -25,6 +25,8 @@ export interface NodeVouchersDeps {
   useNonce(provider: string, signer: string, nonce: string): Promise<boolean>;
   /** Leg-2 chain facts a node needs to claim: mint and the program's treasury owner. */
   chain: { mint: string; treasuryOwner: string; cluster: string };
+  /** The provider's chosen payout mint, if any (its next channel opens in it). */
+  payoutMint?: (provider: string) => Promise<string | null>;
   now?: () => number;
 }
 
@@ -33,7 +35,10 @@ export interface NodeVouchersBody {
   voucher: VoucherFrame | null;
   ledger: LedgerSnapshot;
   program: string;
+  /** The mint the provider's money is in: its current channel's, else the payout mint its next channel opens in. */
   mint: string;
+  /** The payout mint the provider chose (or the default): its next channel opens in it. */
+  payoutMint: string;
   treasuryOwner: string;
   cluster: string;
 }
@@ -53,7 +58,9 @@ export async function handleNodeVouchers(req: Request, deps: NodeVouchersDeps): 
   if (!(await deps.useNonce(provider, auth.signer, auth.nonce))) return error(401, "replayed", "nonce already used");
   const ledger = deps.ledger(provider);
   const [voucher, snapshot] = await Promise.all([ledger.latest(provider), ledger.snapshot(provider)]);
-  const body: NodeVouchersBody = { provider, voucher, ledger: snapshot, program: PAYMENT_CHANNELS_PROGRAM, mint: deps.chain.mint, treasuryOwner: deps.chain.treasuryOwner, cluster: deps.chain.cluster };
+  const payoutMint = (deps.payoutMint ? await deps.payoutMint(provider).catch(() => null) : null) ?? deps.chain.mint;
+  const mint = snapshot.channel && snapshot.channel.status !== "closed" && snapshot.channel.mint ? snapshot.channel.mint : payoutMint;
+  const body: NodeVouchersBody = { provider, voucher, ledger: snapshot, program: PAYMENT_CHANNELS_PROGRAM, mint, payoutMint, treasuryOwner: deps.chain.treasuryOwner, cluster: deps.chain.cluster };
   return json(200, body);
 }
 
@@ -72,6 +79,7 @@ export function nodeVouchersDeps(
   ns: { idFromName(name: string): DurableObjectId; get(id: DurableObjectId): unknown },
   isProviderSigner: NodeVouchersDeps["isProviderSigner"],
   chain: NodeVouchersDeps["chain"],
+  payoutMint?: NodeVouchersDeps["payoutMint"],
 ): NodeVouchersDeps {
   const stub = (provider: string) => ns.get(ns.idFromName(provider)) as ProviderLedgerStub;
   return {
@@ -79,5 +87,6 @@ export function nodeVouchersDeps(
     isProviderSigner,
     useNonce: (provider, signer, nonce) => stub(provider).useNonce(provider, signer, nonce),
     chain,
+    ...(payoutMint ? { payoutMint } : {}),
   };
 }

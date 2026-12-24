@@ -200,3 +200,20 @@ test("a channel that vanished is not paid out a second time through the next one
   const reopened = (await make().tick(P)).find((e) => e.kind === "opened");
   assert.equal(reopened!.detail.voucher, "50");
 });
+
+test("a provider's payout mint: its next channel opens in it, and a mint the treasury does not pay in falls back", async () => {
+  const circle = encodeBase58(new Uint8Array(32).fill(11));
+  const primary = encodeBase58(new Uint8Array(32).fill(8));
+  const run = async (chosen: string | null) => {
+    const { rpc } = chain();
+    const engine = new CuspPaymentEngine({ backends: memoryBackends({ ledger: { routerKey: { seed: new Uint8Array(32).fill(5) } } }) });
+    const treasury = keySigner(new Uint8Array(32).fill(6));
+    const op = new Leg2Operator(engine, { rpc, treasury, feePayer: treasury, routerSigner: encodeBase58(new Uint8Array(32).fill(7)), mint: primary, mints: [primary, circle], payoutMint: async () => chosen, treasuryOwner: treasury.publicKey, store: new MemoryStorage() });
+    await engine.creditProvider(P, 1000n, "r1");
+    const opened = (await op.tick(P)).find((e) => e.kind === "opened")!;
+    return { opened: opened.detail.mint, ledger: (await engine.providerLedger(P)).channel!.mint };
+  };
+  assert.deepEqual(await run(circle), { opened: circle, ledger: circle });
+  assert.deepEqual(await run(null), { opened: primary, ledger: primary });
+  assert.deepEqual(await run(encodeBase58(new Uint8Array(32).fill(12))), { opened: primary, ledger: primary });
+});

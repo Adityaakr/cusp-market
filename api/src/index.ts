@@ -27,6 +27,8 @@ import { registerNetworkRoutes } from "./network";
 import { DAY_MS, faucetConfig, faucetDecision } from "./faucet";
 import { syncRegistry } from "./chain/registry";
 import { doorConfigured, frontDoor, paymentEngine } from "./payments/gateway";
+import { mintName, paymentMints, primaryMint } from "./payments/mints";
+import { payoutMintOf } from "./payments/ops";
 import { RpcError } from "./payments/solana";
 import { isFrontDoorRequest } from "./payments/front-door";
 import { CHANNEL_HEADER, isSessionRequest, sessionRequest } from "./payments/session-mode";
@@ -292,6 +294,36 @@ app.get("/v1/account/usage", async (c) => {
     .bind(account, before, limit)
     .all();
   return c.json({ data: results });
+});
+
+/**
+ * The signed-in wallet's leg-2 payout mint, as a provider authority: CUSP test USDC (the default) or Circle USDC. A
+ * change takes effect from the provider's next payout channel; the open one keeps its mint until it closes.
+ */
+async function payoutView(env: Env, account: string) {
+  const known =
+    houseProviders(env).some((h) => h.provider === account) ||
+    (await env.DB.prepare("SELECT 1 FROM chain_providers WHERE provider = ?").bind(account).first()) !== null;
+  const chosen = await payoutMintOf(env.DB, account);
+  const mints = paymentMints(env);
+  return { provider: account, isProvider: known, mint: chosen ?? primaryMint(env), default: primaryMint(env), mints: mints.map((m) => ({ mint: m, name: mintName(m) })) };
+}
+
+app.get("/v1/account/payout", async (c) => {
+  const { account } = await authenticate(c);
+  return c.json(await payoutView(c.env, account));
+});
+
+app.post("/v1/account/payout", async (c) => {
+  const { account, keyHash } = await authenticate(c);
+  if (keyHash) throw new ApiError(403, "authentication_error", "session_required", "sign in with the provider wallet to change its payout mint");
+  const body = z.object({ mint: z.string() }).safeParse(await c.req.json().catch(() => null));
+  if (!body.success) throw badRequest("invalid_parameter", "mint is required");
+  if (!paymentMints(c.env).includes(body.data.mint)) throw badRequest("invalid_mint", `mint must be one of ${paymentMints(c.env).join(", ")}`);
+  const view = await payoutView(c.env, account);
+  if (!view.isProvider) throw new ApiError(404, "not_found_error", "not_a_provider", "this wallet is not a registered provider authority");
+  await c.env.DB.prepare("INSERT INTO provider_payout (provider, mint, updated_at) VALUES (?, ?, ?) ON CONFLICT(provider) DO UPDATE SET mint = excluded.mint, updated_at = excluded.updated_at").bind(account, body.data.mint, Date.now()).run();
+  return c.json({ ...view, mint: body.data.mint });
 });
 
 /* ---------- catalogue ---------- */
@@ -707,9 +739,6 @@ app.get("/v1/node/status", async (c) => {
 });
 
 /** Leg 2 for a provider: what CUSP owes it and the latest router-signed voucher it can settle (spec section 7). */
-/** CUSP's devnet test USDC (docs/provider-journey.md): the leg-2 mint unless LEG2_MINT says otherwise. */
-const DEFAULT_LEG2_MINT = "2Q1KG8qHz6xvzxcLCERcSRpUUKbnTnyLZmprzfXEYNum";
-
 /** A provider's latest leg-2 voucher and ledger, signed for with x-cusp-auth by one of its receipt keys (lane M's handler). */
 app.get("/v1/node/vouchers", (c) => {
   const env = c.env;
@@ -718,7 +747,7 @@ app.get("/v1/node/vouchers", (c) => {
     // Anyone can dial in and claim to be this provider; only rows the gateway matched to a registration count.
     (await env.DB.prepare("SELECT 1 FROM endpoints WHERE provider = ? AND signer = ? AND status != 'unregistered' LIMIT 1").bind(provider, signer).first()) !== null;
   const treasuryOwner = env.TREASURY_OWNER ?? publicKeyOf(hexSeed(env.OPERATOR_KEY ?? env.GATEWAY_KEY));
-  return handleNodeVouchers(c.req.raw, nodeVouchersDeps(env.PROVIDER_LEDGER, isProviderSigner, { mint: env.LEG2_MINT ?? DEFAULT_LEG2_MINT, treasuryOwner, cluster: env.CLUSTER ?? "devnet" }));
+  return handleNodeVouchers(c.req.raw, nodeVouchersDeps(env.PROVIDER_LEDGER, isProviderSigner, { mint: primaryMint(env), treasuryOwner, cluster: env.CLUSTER ?? "devnet" }, (provider) => payoutMintOf(env.DB, provider)));
 });
 
 /* ---------- network and status ---------- */

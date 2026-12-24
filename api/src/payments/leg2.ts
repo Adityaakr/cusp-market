@@ -2,7 +2,7 @@
  * Leg 2: CUSP pays providers through channels it funds (docs/spec.md section 7, "Two legs").
  *
  *   payer = CUSP treasury, payee = the provider authority (100%, no splits), authorized signer = the router key,
- *   grace 86400 s, deposit bounded by LEG2_MAX_DEPOSIT_MICRO.
+ *   grace 86400 s, deposit bounded by LEG2_MAX_DEPOSIT_MICRO, mint = the provider's payout mint when it opens.
  *
  * The router key signs one cumulative voucher per checked response (ProviderLedger). The provider settles and
  * distributes its own vouchers whenever it likes, and closes with `settle_and_seal` (it is the payee). So a leaked
@@ -50,7 +50,12 @@ export interface Leg2Config {
   feePayer: TxSigner;
   /** The router key's public key: every leg-2 channel's `authorized_signer`. */
   routerSigner: string;
+  /** The default payout mint. */
   mint: string;
+  /** The mints the treasury pays in (default just `mint`). */
+  mints?: string[];
+  /** The provider's chosen payout mint, if any; it takes effect from the provider's next channel. */
+  payoutMint?: (provider: string) => Promise<string | null>;
   /** The deployed program's `TREASURY_OWNER`, for the `distribute` the operator sends after a provider seal. */
   treasuryOwner: string;
   /** Router-key exposure bound: no leg-2 channel is opened or topped up past this deposit. Default 20 USDC. */
@@ -128,7 +133,7 @@ export class Leg2Operator {
     const events: Leg2Event[] = [];
     if (state.status === "open") {
       if (state.deposit > BigInt(ch.depositMicro) || state.settled !== BigInt(ch.settledMicro)) {
-        await this.ledger.attachProviderChannel(provider, { address: ch.address, depositMicro: state.deposit.toString(), settledMicro: state.settled.toString(), status: "open" });
+        await this.ledger.attachProviderChannel(provider, { address: ch.address, depositMicro: state.deposit.toString(), settledMicro: state.settled.toString(), status: "open", mint: state.mint });
       }
       return events;
     }
@@ -153,19 +158,20 @@ export class Leg2Operator {
       const acct = await this.cfg.rpc.getAccountInfo(before.channel);
       if (acct && acct.owner === this.cfg.programId) {
         const state = decodeChannel(acct.data);
-        const voucher = await this.ledger.attachProviderChannel(provider, { address: before.channel, depositMicro: state.deposit.toString(), settledMicro: state.settled.toString(), status: "open" });
+        const voucher = await this.ledger.attachProviderChannel(provider, { address: before.channel, depositMicro: state.deposit.toString(), settledMicro: state.settled.toString(), status: "open", mint: state.mint });
         await this.store.delete(OPENING + provider);
         return { kind: "opened", provider, channel: before.channel, detail: { deposit: state.deposit.toString(), adopted: true, voucher: voucher?.cumulative ?? null } };
       }
       if (this.now() - before.at < OPEN_EXPIRES_MS) return { kind: "opening", provider, channel: before.channel, detail: { waiting: true } };
     }
+    const mint = await this.mintFor(provider);
     const openSlot = this.cfg.slot ? await this.cfg.slot() : BigInt(await this.cfg.rpc.getSlot());
     const salt = this.salt++;
     const { ix, channel } = openIx({
       payer: this.cfg.treasury.publicKey,
       rentPayer: this.cfg.treasury.publicKey,
       payee: provider,
-      mint: this.cfg.mint,
+      mint,
       authorizedSigner: this.cfg.routerSigner,
       salt,
       openSlot,
@@ -175,23 +181,31 @@ export class Leg2Operator {
       programId: this.cfg.programId,
     });
     // The provider's token account must exist for `distribute`; the treasury creates it if needed.
-    const ixs: Instruction[] = [createAtaIdempotentIx(this.cfg.feePayer.publicKey, provider, this.cfg.mint), ix];
+    const ixs: Instruction[] = [createAtaIdempotentIx(this.cfg.feePayer.publicKey, provider, mint), ix];
     await this.store.put<Opening>(OPENING + provider, { channel, deposit: deposit.toString(), at: this.now() });
     const signature = await sendAndConfirm(this.cfg.rpc, this.cfg.feePayer, ixs, this.cosigners());
-    const voucher = await this.ledger.attachProviderChannel(provider, { address: channel, depositMicro: deposit.toString(), settledMicro: "0", status: "open" });
+    const voucher = await this.ledger.attachProviderChannel(provider, { address: channel, depositMicro: deposit.toString(), settledMicro: "0", status: "open", mint });
     await this.store.delete(OPENING + provider);
-    return { kind: "opened", provider, channel, signature, detail: { deposit: deposit.toString(), salt: salt.toString(), voucher: voucher?.cumulative ?? null } };
+    return { kind: "opened", provider, channel, signature, detail: { deposit: deposit.toString(), salt: salt.toString(), mint, voucher: voucher?.cumulative ?? null } };
   }
 
   private async topUp(provider: string, channel: string, amount: bigint): Promise<Leg2Event> {
     const current = await this.cfg.rpc.getAccountInfo(channel);
     if (!current) throw new Error(`leg-2 channel ${channel} not found`);
-    if (decodeChannel(current.data).deposit + amount > this.cfg.maxDepositMicro) throw new Error(`top-up would take ${channel} above the ${this.cfg.maxDepositMicro} cap`);
-    const signature = await sendAndConfirm(this.cfg.rpc, this.cfg.feePayer, [topUpIx(channel, this.cfg.treasury.publicKey, this.cfg.mint, amount, undefined, this.cfg.programId)], this.cosigners());
+    const before = decodeChannel(current.data);
+    if (before.deposit + amount > this.cfg.maxDepositMicro) throw new Error(`top-up would take ${channel} above the ${this.cfg.maxDepositMicro} cap`);
+    // A top-up is in the channel's own mint, whatever the provider has chosen for its next channel.
+    const signature = await sendAndConfirm(this.cfg.rpc, this.cfg.feePayer, [topUpIx(channel, this.cfg.treasury.publicKey, before.mint, amount, undefined, this.cfg.programId)], this.cosigners());
     const acct = await this.cfg.rpc.getAccountInfo(channel);
     const state = decodeChannel(acct!.data);
-    const voucher = await this.ledger.attachProviderChannel(provider, { address: channel, depositMicro: state.deposit.toString(), settledMicro: state.settled.toString(), status: "open" });
+    const voucher = await this.ledger.attachProviderChannel(provider, { address: channel, depositMicro: state.deposit.toString(), settledMicro: state.settled.toString(), status: "open", mint: state.mint });
     return { kind: "topped_up", provider, channel, signature, detail: { added: amount.toString(), deposit: state.deposit.toString(), voucher: voucher?.cumulative ?? null } };
+  }
+
+  /** The provider's payout mint when the treasury pays in it, else the default. */
+  private async mintFor(provider: string): Promise<string> {
+    const chosen = this.cfg.payoutMint ? await this.cfg.payoutMint(provider).catch(() => null) : null;
+    return chosen && (this.cfg.mints ?? [this.cfg.mint]).includes(chosen) ? chosen : this.cfg.mint;
   }
 
   private cosigners(): TxSigner[] {

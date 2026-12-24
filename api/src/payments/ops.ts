@@ -17,6 +17,7 @@ import { TREASURY_OWNER, type SplitEntry } from "./channels";
 import { sessionLocation } from "./do-backends";
 import { Leg2Operator, type Leg2Ledger } from "./leg2";
 import { doStorage, seedFromHex, type PaymentsEnv } from "./ledger";
+import { paymentMints } from "./mints";
 import { recordSettlements } from "../network";
 import { OpsCore, type OpsReport } from "./ops-core";
 import type { Leg2ChannelInfo, Leg2Status, LedgerSnapshot, TopUpPlan } from "./provider-ledger";
@@ -45,6 +46,9 @@ export interface OpsEnv extends PaymentsEnv {
   SOLANA_RPC_URL?: string;
   PAYMENTS_CLUSTER?: string;
   LEG2_MINT?: string;
+  PAYMENT_MINTS?: string;
+  /** provider_payout holds each provider's chosen payout mint. */
+  DB?: D1Database;
   TREASURY_KEY?: string;
   LIFECYCLE_KEY?: string;
   PC_TREASURY_OWNER?: string;
@@ -55,6 +59,13 @@ export interface OpsEnv extends PaymentsEnv {
   PAYMENTS_MAX_UNSETTLED_SECS?: string;
   PROVIDER_LEDGER?: unknown;
   LEDGER?: unknown;
+}
+
+/** A provider's chosen payout mint (provider_payout), or null for the default. */
+export async function payoutMintOf(db: D1Database | undefined, provider: string): Promise<string | null> {
+  if (!db) return null;
+  const r = await db.prepare("SELECT mint FROM provider_payout WHERE provider = ?").bind(provider).first<{ mint: string }>();
+  return r?.mint ?? null;
 }
 
 export const OPS_OBJECT = "ops";
@@ -81,7 +92,7 @@ export class PaymentsOps extends DurableObject<OpsEnv> {
     if (rpc && treasury && router && env.LEG2_MINT && env.PROVIDER_LEDGER) {
       const ledger = providerLedgers(env.PROVIDER_LEDGER as Namespace<ProviderLedgerRpc>);
       const signer = keySigner(treasury.seed);
-      leg2 = { ledger, operator: new Leg2Operator(ledger, { rpc, treasury: signer, feePayer: signer, routerSigner: publicKeyOf(router), mint: env.LEG2_MINT, treasuryOwner, maxDepositMicro: maxDeposit, store: prefixed(store, "leg2/") }) };
+      leg2 = { ledger, operator: new Leg2Operator(ledger, { rpc, treasury: signer, feePayer: signer, routerSigner: publicKeyOf(router), mint: env.LEG2_MINT, mints: paymentMints(env), payoutMint: (provider) => payoutMintOf(env.DB, provider), treasuryOwner, maxDepositMicro: maxDeposit, store: prefixed(store, "leg2/") }) };
     }
     let leg1: ConstructorParameters<typeof OpsCore>[1]["leg1"] = null;
     if (rpc && lifecycle && env.LEDGER) {

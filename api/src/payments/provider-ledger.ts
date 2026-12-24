@@ -41,6 +41,8 @@ export interface Leg2ChannelInfo {
   depositMicro: string;
   settledMicro?: string;
   status?: Leg2Status;
+  /** The channel's mint (the provider's payout mint when it opened). */
+  mint?: string;
 }
 
 interface StoredLeg2 {
@@ -48,6 +50,7 @@ interface StoredLeg2 {
   deposit: string;
   settled: string;
   status: Leg2Status;
+  mint?: string;
 }
 
 interface StoredLedger {
@@ -81,7 +84,7 @@ export interface LedgerSnapshot {
   withholds: number;
   clawedBackMicro: string;
   debtMicro: string;
-  channel: null | { address: string; status: Leg2Status; depositMicro: string; settledMicro: string; signedMicro: string; headroomMicro: string };
+  channel: null | { address: string; status: Leg2Status; depositMicro: string; settledMicro: string; signedMicro: string; headroomMicro: string; mint?: string };
   last: ChannelVoucher | null;
 }
 
@@ -141,10 +144,11 @@ export class ProviderLedgerCore {
         cur.deposit = deposit.toString();
         if (info.settledMicro !== undefined) cur.settled = info.settledMicro;
         cur.status = info.status ?? cur.status;
+        if (info.mint) cur.mint = info.mint;
       } else {
         if (cur && cur.status !== "closed") return { ok: false, reason: `provider already has leg-2 channel ${cur.address}; close it first` };
         if (cur) s.paidClosed = (big(s.paidClosed) + big(cur.settled)).toString();
-        s.channel = { address: info.address, deposit: deposit.toString(), settled: info.settledMicro ?? "0", status: info.status ?? "open" };
+        s.channel = { address: info.address, deposit: deposit.toString(), settled: info.settledMicro ?? "0", status: info.status ?? "open", ...(info.mint ? { mint: info.mint } : {}) };
         s.signed = "0";
         s.last = null;
       }
@@ -262,7 +266,7 @@ export class ProviderLedgerCore {
         clawedBackMicro: s.clawed ?? "0",
         debtMicro: s.debt ?? "0",
         channel: ch
-          ? { address: ch.address, status: ch.status, depositMicro: ch.deposit, settledMicro: ch.settled, signedMicro: s.signed, headroomMicro: (big(ch.deposit) - big(s.signed)).toString() }
+          ? { address: ch.address, status: ch.status, depositMicro: ch.deposit, settledMicro: ch.settled, signedMicro: s.signed, headroomMicro: (big(ch.deposit) - big(s.signed)).toString(), ...(ch.mint ? { mint: ch.mint } : {}) }
           : null,
         last: s.last,
       };
