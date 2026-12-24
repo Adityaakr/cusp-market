@@ -41,6 +41,10 @@
   background: var(--cusp-line);
 }
 
+.chipShort {
+  display: none;
+}
+
 .chipLead {
   font-weight: 600;
   color: var(--cusp-ink);
@@ -339,8 +343,21 @@
 }
 
 @media (max-width: 640px) {
-  .chip > span:nth-child(4) {
+  .chip {
+    gap: 10px;
+    max-width: 100%;
+    padding: 0 10px;
+    font-size: 12.5px;
+    white-space: nowrap;
+  }
+  .chip > span:not(:first-child):not(.chipLead)::before {
+    margin-right: 10px;
+  }
+  .chipLong {
     display: none;
+  }
+  .chipShort {
+    display: inline;
   }
   .hero {
     padding-top: calc(var(--cusp-nav-h) + 64px);

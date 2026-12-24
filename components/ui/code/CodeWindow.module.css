@@ -188,3 +188,16 @@
 .var {
   color: var(--cusp-red-700);
 }
+
+/* Phones: a step smaller so more of each line shows before the panel scrolls. */
+@media (max-width: 480px) {
+  .pre {
+    padding: var(--cusp-space-3) var(--cusp-space-4) var(--cusp-space-4) var(--cusp-space-3);
+    font-size: 12px;
+  }
+
+  .tab,
+  .copy {
+    font-size: 12.5px;
+  }
+}

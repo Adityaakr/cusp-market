@@ -356,6 +356,11 @@
 /* ---------------- phone ---------------- */
 
 @media (max-width: 809.98px) {
+  /* The empty decorative pill beside the bar label reads as a broken control on a phone. */
+  .barPill {
+    display: none;
+  }
+
   .group,
   .item[data-open] .group {
     flex-direction: column;

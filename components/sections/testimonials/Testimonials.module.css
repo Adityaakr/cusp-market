@@ -135,6 +135,20 @@
 
 /* Phone: cards stack */
 @media (max-width: 809.98px) {
+  /* The tier name stays on one line; what it applies to wraps on the right. */
+  .meta {
+    align-items: flex-start;
+  }
+
+  .meta > .date {
+    flex: none;
+    white-space: nowrap;
+  }
+
+  .dateRow {
+    text-align: right;
+  }
+
   .row {
     grid-template-columns: minmax(0, 1fr);
   }
