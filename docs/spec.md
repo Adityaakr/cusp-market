@@ -236,9 +236,11 @@ accepts keys in `VERIFIER_KEYS`, at most 120 s of skew, and each nonce once.
 | Route | Body | Notes |
 |---|---|---|
 | `GET /v1/verifier/feed?after=&limit=` | `{ records: FeedRecord[], next }` | Oldest first. A record has the request id, time, `buyer` (sha256 of the account), provider, signer, model, manifest, status (`ok`, `empty`, `error`, `timeout`, `rate_limited`, `receipt_fault`), `belowCapacity` for failures, billed micro-USDC, offer terms with fee bps, the hashed request fields, the assembled response, the receipt and the countersignature |
-| `POST /v1/verifier/reports` | `{ items: Report[] }` → `{ accepted }` | Idempotent by item `id`. Kinds: `admission` (served by `GET /v1/node/admission`), `sample` (publish the commitment, and later the secret, on the status page), `credit` (give `buyerMicro` back to the buyer and hold `providerMicro` back from the next leg-2 voucher), `endpoint` (tier, coverage, flags, score: write to `endpoints`), `incident`, `audit` (per request, served in `/v1/generation`'s `audit`) |
+| `POST /v1/verifier/reports` | `{ items: Report[] }` → `{ accepted }` | Idempotent by item `id`. Kinds: `admission` (served by `GET /v1/node/admission`), `sample` (publish the commitment, and later the secret, on the status page), `score` (one leaf of the day's tree with its proof and gate: the leaderboard, and `GET /v1/scores/{epoch}/{hash}.json` for the 8004 mirror), `credit` (give `buyerMicro` back to the buyer and hold `providerMicro` back from the next leg-2 voucher), `endpoint` (tier, coverage, flags, score: write to `endpoints`), `incident`, `audit` (per request, served in `/v1/generation`'s `audit`) |
 
-Types are `verifier/src/api/contract.ts`. A credit is `billed − buyerCost(recounted usage)` with the api's rounding
+Every failed check in an admission report carries `fix`, the operator's next step. An endpoint report carries
+`fixes` for each flag. The node (`cusp-node status`) and the provider dashboard show both as they are
+(`verifier/src/operator.ts`). Types are `verifier/src/api/contract.ts`. A credit is `billed − buyerCost(recounted usage)` with the api's rounding
 (`api/src/pricing.ts`).
 
 ## 7. Payments

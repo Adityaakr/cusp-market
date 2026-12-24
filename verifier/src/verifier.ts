@@ -15,6 +15,11 @@ import { decideDifr, deploymentKey, DEFAULT_DIFR_POLICY, summarize, type DifrDec
 import { DEFAULT_SAMPLE_RATE, epochSecret, inSample, secretCommitment } from "./difr/sample";
 import { scoreItemFor, type DifrScorer } from "./difr/scorer";
 import { dayEpoch } from "./leaves";
+import { FLAG_FIX } from "./operator";
+import { buildTree, hashLeaf, proofFor, toHex } from "./merkle";
+import { encodeScoreLeaf } from "./leaves";
+import type { Gate } from "./score/score";
+import { leafOf, scoreEpoch } from "./score/window";
 import { recount, type RecountResult } from "./recount/recount";
 import type { RecountRow, Store } from "./store";
 
@@ -220,6 +225,30 @@ export class Verifier {
     return { epoch, commitment: secretCommitment(s), ...(epoch < dayEpoch(this.now()) ? { secret: Buffer.from(s).toString("hex") } : {}) };
   }
 
+  /**
+   * The day's score tree from the outcomes of the 14-day window: queues one `score` report per leaf and returns the
+   * root. `gateOf` gives each endpoint's gate; by default an endpoint with a deterministic incident in the last 30
+   * days is gated to 0 and every other endpoint counts as out of probation (pass the api's probation status to refine).
+   */
+  scoreDay(epoch: number, gateOf?: (provider: string, manifestRoot: string) => Gate): { epoch: number; root: string; leaves: (Report & { kind: "score" })[] } {
+    const since = (epoch - 29) * 86_400_000;
+    const faulted = new Set(this.store.reports("incident").filter((r) => r.kind === "incident" && r.severity === "deterministic" && r.at >= since && r.at < (epoch + 1) * 86_400_000).map((r) => (r.kind === "incident" ? `${r.endpoint.provider}|${r.endpoint.manifestRoot}` : "")));
+    const gate = gateOf ?? ((p: string, m: string): Gate => (faulted.has(`${p}|${m}`) ? "fault" : "ok"));
+    const scores = scoreEpoch(this.store.outcomes(epoch - 13, epoch), epoch, gate);
+    if (!scores.length) return { epoch, root: "", leaves: [] };
+    const encoded = scores.map((x) => ({ leaf: leafOf(x), bytes: encodeScoreLeaf(leafOf(x)), gate: gate(x.provider, x.manifestRoot) }));
+    const tree = buildTree(encoded.map((e) => hashLeaf(e.bytes)));
+    const root = toHex(tree.root);
+    const at = this.now();
+    const leaves = encoded.map((e) => {
+      const h = hashLeaf(e.bytes);
+      const r: Report & { kind: "score" } = { kind: "score", id: reportId("score", String(epoch), toHex(h)), at, epoch, root, leaf: e.leaf, bytes: toHex(e.bytes), hash: toHex(h), proof: proofFor(tree, h).map(toHex), gate: e.gate };
+      this.store.queue(r);
+      return r;
+    });
+    return { epoch, root, leaves };
+  }
+
   /** Queue tomorrow's commitment and yesterday's secret (idempotent per epoch and kind). */
   queueSampleDisclosures(): void {
     if (!this.o.difr) return;
@@ -278,7 +307,7 @@ export class Verifier {
     const tier: Tier = reexecuted ? "re-executed" : audited ? "audited" : metered ? "metered" : "signed";
     const day = dayEpoch(now);
     const r = ref(ep);
-    this.store.queue({ kind: "endpoint", id: reportId("endpoint", r.provider, r.manifestRoot, now), at: now, endpoint: r, tier, coverage: { recounted: usage.recounted, recountable: usage.recountable, canaries7d: band.n, canaryPassShare: band.passShare, auditRate: band.verdict === "suspect" ? 0.2 : 0.02, rescored7d: difr.requests, difrZ: difr.z }, flags, scoreBps });
+    this.store.queue({ kind: "endpoint", id: reportId("endpoint", r.provider, r.manifestRoot, now), at: now, endpoint: r, tier, coverage: { recounted: usage.recounted, recountable: usage.recountable, canaries7d: band.n, canaryPassShare: band.passShare, auditRate: band.verdict === "suspect" ? 0.2 : 0.02, rescored7d: difr.requests, difrZ: difr.z }, flags, fixes: Object.fromEntries(flags.filter((x) => FLAG_FIX[x]).map((x) => [x, FLAG_FIX[x]!])), scoreBps });
     if (usage.flagged) {
       this.store.queue({ kind: "incident", id: reportId("incident", "usage", r.provider, r.manifestRoot, day), at: now, endpoint: r, severity: "statistical", code: "usage_inflation", summary: `${((usage.overShare ?? 0) * 100).toFixed(0)}% of ${usage.recounted} recounted responses billed beyond the pinned-tokenizer count (${((usage.excess ?? 0) * 100).toFixed(2)}% excess tokens); buyers credited`, evidence: { ...usage } });
     }

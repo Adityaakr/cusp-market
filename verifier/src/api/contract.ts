@@ -108,6 +108,8 @@ export interface Check {
   name: string;
   ok: boolean;
   detail?: string;
+  /** What the operator should do about a failure (verifier/src/operator.ts). */
+  fix?: string;
 }
 
 export type Report =
@@ -146,6 +148,8 @@ export type Report =
       /** What each tier rests on, for the "does not prove" page. */
       coverage: { recounted: number; recountable: number; canaries7d: number; canaryPassShare: number | null; auditRate: number; rescored7d?: number; difrZ?: number | null };
       flags: string[];
+      /** The operator's next step for each flag. */
+      fixes?: Record<string, string>;
       scoreBps: number | null;
     }
   | {
@@ -157,6 +161,20 @@ export type Report =
       code: "canary_band" | "usage_inflation" | "receipt_fault" | "manifest_mismatch" | "admission_failed" | "difr_band";
       summary: string;
       evidence: Record<string, unknown>;
+    }
+  | {
+      /** One leaf of the day's score tree, with its proof: the leaderboard and the 8004 mirror's URI serve these. */
+      kind: "score";
+      id: string;
+      at: number;
+      epoch: number;
+      root: string;
+      leaf: { provider: string; manifestRoot: string; epoch: number; scoreBps: number; rBps: number; vBps: number; lBps: number; tBps: number; n: number };
+      /** Hex of the encoded leaf; hash = sha256(0x00 ‖ bytes). */
+      bytes: string;
+      hash: string;
+      proof: string[];
+      gate: "ok" | "probation" | "fault";
     }
   | {
       /** The Token-DiFR sample: the commitment before the day, the secret after it (difr/sample.ts). */

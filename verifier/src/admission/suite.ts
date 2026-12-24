@@ -12,6 +12,7 @@
  *  8. JSON mode      `response_format: json_object` yields a JSON object, if the endpoint claims JSON
  *  9. throughput     the declared capacity in flight at once (at most 4): every request answers, TTFT and tok/s recorded
  */
+import { withFixes } from "../operator";
 import type { GatewayClient, ChatResult } from "../api/client";
 import type { Check, Report } from "../api/contract";
 import { decideBand, DEFAULT_BAND } from "../canary/band";
@@ -112,7 +113,7 @@ export async function runAdmission(v: Verifier, gateway: GatewayClient, keys: st
 
   const passed = checks.every((c) => c.ok);
   const at = v.now();
-  const report: Report & { kind: "admission" } = { kind: "admission", id: reportId("admission", ep.provider, ep.manifestRoot, at), at, provider: ep.provider, signer: ep.signer, model: ep.model, manifestRoot: ep.manifestRoot, passed, checks };
+  const report: Report & { kind: "admission" } = { kind: "admission", id: reportId("admission", ep.provider, ep.manifestRoot, at), at, provider: ep.provider, signer: ep.signer, model: ep.model, manifestRoot: ep.manifestRoot, passed, checks: withFixes(checks) };
   v.queue(report);
   if (!passed) {
     v.queue({ kind: "incident", id: reportId("incident", "admission", ep.provider, ep.manifestRoot, at), at, endpoint: ref(ep), severity: "statistical", code: "admission_failed", summary: `admission failed: ${checks.filter((c) => !c.ok).map((c) => c.name).join(", ")}`, evidence: { checks } });

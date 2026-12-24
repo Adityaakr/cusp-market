@@ -29,10 +29,6 @@ import { runAdmission } from "./admission/suite";
 import { cachedReference } from "./canary/runner";
 import { dayEpoch } from "./leaves";
 import { ModelRegistry, readCatalogue } from "./models";
-import { buildTree, hashLeaf, proofFor, toHex } from "./merkle";
-import { encodeScoreLeaf } from "./leaves";
-import { gateFor } from "./score/probation";
-import { leafOf, scoreEpoch } from "./score/window";
 import { Store } from "./store";
 import { Verifier, type EndpointInfo } from "./verifier";
 import { cryptoRandom } from "./canary/prompts";
@@ -133,6 +129,12 @@ async function cmdRun(f: Flags) {
       }
       lastVerdict = Date.now();
       v.queueSampleDisclosures();
+      const yesterday = dayEpoch(Date.now()) - 1;
+      if (store.get("score.last") !== String(yesterday)) {
+        const day = v.scoreDay(yesterday);
+        if (day.leaves.length) log(`score epoch ${yesterday}: ${day.leaves.length} leaves, root ${day.root}`);
+        store.set("score.last", String(yesterday));
+      }
       await v.flush().then((n) => n && log(`posted ${n} reports`)).catch((e) => !/HTTP 404/.test(String(e)) && log(`reports: ${e}`));
     }
     await new Promise((r) => setTimeout(r, 60_000));
@@ -208,11 +210,10 @@ async function main() {
   if (cmd === "score") {
     const store = new Store(one(f, "db", join(homedir(), ".cusp", "verifier", "verifier.sqlite")));
     const epoch = Number(one(f, "epoch", String(dayEpoch(Date.now()) - 1)));
-    const scores = scoreEpoch(store.outcomes(epoch - 13, epoch), epoch, () => gateFor(undefined, epoch));
-    if (!scores.length) throw new Error(`no outcomes in the window ending at epoch ${epoch}`);
-    const leaves = scores.map((s) => ({ leaf: leafOf(s), bytes: encodeScoreLeaf(leafOf(s)) }));
-    const tree = buildTree(leaves.map((l) => hashLeaf(l.bytes)));
-    const out = { epoch, root: toHex(tree.root), count: leaves.length, leaves: leaves.map((l) => ({ ...l.leaf, bytes: toHex(l.bytes), hash: toHex(hashLeaf(l.bytes)), proof: proofFor(tree, hashLeaf(l.bytes)).map(toHex) })) };
+    const v = new Verifier({ gateway: new GatewayClient("http://unused.invalid"), keys: [], store, reference: { output: () => Promise.reject(new Error("unused")) } as never, tokenizer: () => undefined, listedManifests: () => [] });
+    const day = v.scoreDay(epoch);
+    if (!day.leaves.length) throw new Error(`no outcomes in the window ending at epoch ${epoch}`);
+    const out = { epoch, root: day.root, count: day.leaves.length, leaves: day.leaves.map((l) => ({ ...l.leaf, gate: l.gate, bytes: l.bytes, hash: l.hash, proof: l.proof })) };
     const file = one(f, "out");
     if (file) writeFileSync(file, JSON.stringify(out, null, 2));
     else console.log(JSON.stringify(out, null, 2));

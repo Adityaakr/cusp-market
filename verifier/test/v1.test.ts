@@ -142,3 +142,20 @@ test("V1 proof: 3% inflation is flagged and every padded answer credited; the su
   const s = Object.fromEntries(scoreEpoch(v.store.outcomes(today - 13, today), today, () => "ok").map((x) => [providers.find((p) => p.provider === x.provider)!.name, x]));
   assert.ok(s.substitute!.V < s.honest!.V && s.inflater!.V < s.honest!.V, JSON.stringify(Object.fromEntries(Object.entries(s).map(([k, x]) => [k, x.V]))));
 });
+
+test("operator view and daily score reports: failures carry a next step; leaves prove against the day's root", async () => {
+  const { explain } = await import("../src/operator");
+  const { verifyProof, fromHex } = await import("../src/merkle");
+  const lines = explain([{ name: "token parity", ok: false, detail: "12 of 12" }, { name: "health", ok: true }], ["difr_band"]);
+  assert.equal(lines.length, 2);
+  assert.match(lines[0]!, /token parity.*\n.*tokenizer/);
+  const adm = v.store.reports("admission").find((r) => r.kind === "admission" && !r.passed);
+  assert.ok(adm && adm.kind === "admission" && adm.checks.some((c) => !c.ok && c.fix), "failed admission checks carry fixes");
+  const ep = v.store.reports("endpoint").find((r) => r.kind === "endpoint" && r.flags.includes("usage_inflation"));
+  assert.ok(ep && ep.kind === "endpoint" && ep.fixes?.usage_inflation);
+
+  const day = v.scoreDay(dayEpoch(Date.now()));
+  assert.equal(day.leaves.length, 4);
+  for (const l of day.leaves) assert.ok(verifyProof(fromHex(day.root), fromHex(l.hash), l.proof.map((p) => fromHex(p))));
+  assert.equal(v.store.reports("score").length, 4);
+});
