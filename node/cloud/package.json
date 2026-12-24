@@ -7,6 +7,8 @@
   "type": "module",
   "scripts": {
     "typecheck": "../node_modules/.bin/tsc -p tsconfig.json",
-    "test": "node --import ../../scripts/test/ts-resolve.mjs --test test/*.test.ts"
+    "test": "node --import ../../scripts/test/ts-resolve.mjs --test test/*.test.ts",
+    "test:image": "../node_modules/.bin/tsx test/image/run.ts",
+    "lint": "shellcheck docker/*.sh"
   }
 }
