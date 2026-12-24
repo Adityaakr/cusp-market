@@ -183,7 +183,7 @@ export async function quickstart(opts: QuickstartOptions, deps: QuickstartDeps):
   const identity = deps.identity ?? readIdentity;
   const res: QuickstartResult = { code: 1, connected: false };
 
-  ui.say("CUSP provider node quickstart (Solana devnet: test USDC only, no real money)");
+  ui.say("CUSP provider node quickstart (Solana devnet)");
 
   ui.step("1/6 This machine");
   const hw = await deps.detect();

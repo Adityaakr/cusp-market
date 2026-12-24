@@ -309,7 +309,7 @@ add_to_path() {
 # ---------- main ----------
 
 main() {
-  say "${B}CUSP provider node installer${N} (Solana devnet, test USDC only)"
+  say "${B}CUSP provider node installer${N} (Solana devnet)"
   detect_platform
   where="$OS-$ARCH"
   [ "$WSL" = 1 ] && where="$where (WSL)"
