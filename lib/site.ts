@@ -25,6 +25,9 @@ export const sectionIds = {
   finalCta: "final-cta",
 } as const;
 
+/** Public address of this site, for absolute OpenGraph URLs. Set NEXT_PUBLIC_SITE_URL at build time when deploying. */
+export const siteUrl = (process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000").replace(/\/+$/, "");
+
 /**
  * Base URL of the CUSP gateway (`api/`), shown in docs and code samples and read by the status page.
  * The default is the live devnet gateway; set NEXT_PUBLIC_CUSP_API_URL at build time to point the site at another

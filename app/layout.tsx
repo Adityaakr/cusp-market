@@ -7,7 +7,7 @@ import { MotionProvider } from "@/components/layout/MotionProvider";
 import { Navigation } from "@/components/layout/Navigation";
 import { SiteChrome } from "@/components/layout/SiteChrome";
 import { IconSprite } from "@/components/ui/Icons";
-import { brand } from "@/lib/site";
+import { brand, siteUrl } from "@/lib/site";
 import "./globals.css";
 
 // Satoshi (Indian Type Foundry, via Fontshare; ITF Free Font License), self-hosted from public/fonts.
@@ -21,9 +21,14 @@ const satoshi = localFont({
 });
 const jetbrainsMono = JetBrains_Mono({ subsets: ["latin"], variable: "--font-jetbrains-mono", display: "swap" });
 
+const siteTitle = `${brand.name}: ${brand.tagline.toLowerCase()}`;
+
 export const metadata: Metadata = {
-  title: `${brand.name}: ${brand.tagline.toLowerCase()}`,
+  metadataBase: new URL(siteUrl),
+  title: siteTitle,
   description: brand.metaDescription,
+  openGraph: { type: "website", siteName: brand.name, title: siteTitle, description: brand.metaDescription },
+  twitter: { card: "summary_large_image", title: siteTitle, description: brand.metaDescription },
 };
 
 export const viewport: Viewport = {

@@ -1,34 +1,62 @@
 # CUSP
 
-> CUSP is the forward market for LLM inference on Solana. Providers sell blocks of tokens for a model and a delivery month in sealed-bid auctions; buyers hold the tokens as SPL claims, resell them on a resale board, and redeem them through one OpenAI-compatible gateway. Every response carries a provider-signed receipt checked against the chain, and providers post bonds that are slashed for missed delivery. Settlement is in USDC.
+> CUSP is a single API for open-model inference, served by an open network of providers. Pick the price, speed and reputation you need, get a signed receipt naming which model answered, and pay per request in USDC on Solana.
 
-Status: pre-mainnet. Everything below runs on a local validator (`scripts/local-stack.sh`); the mainnet program id is not set yet. The models on the local stack are labeled stub servers, not LLMs. Source: https://github.com/Adityaakr/cusp-market.
+API base: https://cusp-api.08quant.workers.dev/v1 (OpenAI-compatible). Source: https://github.com/Adityaakr/cusp-market (Apache-2.0).
 
-## How an agent buys inference
+## Call a model
 
-An agent with a Solana wallet and USDC:
+- `POST /v1/chat/completions` with `Authorization: Bearer cusp_sk_...`. Streaming, tools and JSON mode work as in OpenAI's API.
+- Get a key: open https://cusp-api.08quant.workers.dev/playground and sign in with a Solana wallet. New accounts get starter credits and a key.
+- Model ids are `author/slug`: `qwen/qwen3-8b`, `qwen/qwen3-4b`, `openai/gpt-oss-20b`, `google/gemma-4-26b-a4b-it`. `GET /v1/models` lists them with live endpoint counts, prices (USDC per 1M tokens) and tiers.
+- Every response carries a top-level `cusp` object: `requestId`, `provider`, `model`, `manifestRoot`, `tier`, `costMicro`, `receipt` (signed by the node), `countersignature` (signed by the gateway). In a stream it is on the final usage chunk.
 
-1. **Quote**: find the cheapest live resale listing for a model that covers the tokens it needs. Prices are micro-USDC per 1M tokens.
-2. **Buy**: `buy_resale` pays `ceil(qty * price / 1e6)` micro-USDC for that many claims (the resale fee is inside that amount).
-3. **Open a channel**: `open_channel` deposits the claims, with a fresh session key as the voucher signer. The wallet signs transactions; the session key only signs vouchers.
-4. **Call**: `POST /v1/chat/completions` on the gateway, OpenAI-compatible, with the `x-cusp-buyer` header and the vouchers signed so far. Verify the receipt (provider signature, registered signer, reference weights, request and response hashes, token count), then sign a voucher for the new cumulative total.
-5. **Close**: `request_close_channel`; after the block's dispute period, `close_channel` returns unserved claims, which can be resold.
+## Choose a provider
 
-## Ways in
+Add a `provider` object (OpenRouter's field names): `order`, `only`, `ignore`, `allow_fallbacks`, `sort` (`price` | `throughput` | `latency`), `max_price` { prompt, completion } in USD per 1M tokens, `quantizations`, `require_parameters`, `min_tier`. Without `sort`, CUSP draws endpoints weighted by score and price.
 
-- [MCP server](https://github.com/Adityaakr/cusp-market/blob/main/agents/src/mcp/server.ts): tools `cusp_models`, `cusp_quote`, `cusp_buy_inference`, `cusp_chat`, `cusp_close`; resource `cusp://llms.txt`. Run with `CUSP_RPC`, `CUSP_GATEWAY` and `CUSP_WALLET` set (no wallet means read-only).
-- [Solana Agent Kit plugin](https://github.com/Adityaakr/cusp-market/blob/main/agents/src/agent-kit/plugin.ts): `createCuspPlugin({ gatewayUrl })` adds `CUSP_QUOTE_INFERENCE`, `CUSP_BUY_INFERENCE`, `CUSP_CALL_INFERENCE` and `CUSP_CLOSE_CHANNEL`.
-- [Agent skill](https://github.com/Adityaakr/cusp-market/blob/main/distribution/skills/cusp/SKILL.md): when and how an agent should use CUSP, with spend limits.
-- [pay.sh listing](https://github.com/Adityaakr/cusp-market/blob/main/distribution/pay-skills/providers/cusp/inference/PAY.md): the pay-skills catalog entry (x402 `upto` and MPP `session`, priced per token). Not yet submitted: it needs a public HTTPS gateway.
-- [TypeScript SDK](https://github.com/Adityaakr/cusp-market/blob/main/sdk/README.md): `CuspClient` for every instruction and `CuspGatewaySession` for verified gateway calls.
+`GET /v1/models/{author}/{slug}/endpoints` returns one row per provider endpoint: price, quantization, context, tier, score, uptime, time to first token, tokens per second.
 
-## Reference
+## Check a receipt
 
-- [Protocol](https://github.com/Adityaakr/cusp-market/blob/main/docs/protocol.md): accounts, instructions, auctions, channels, slashing, the CUSP Score.
-- [Solana AI and CUSP](https://github.com/Adityaakr/cusp-market/blob/main/docs/solana-ai.md): how CUSP uses payment channels, x402 and MPP, pay.sh, the Solana Agent Registry, Confidential Compute, Agent Kit and MCP.
-- [Spot lane on Foundation payment channels](https://github.com/Adityaakr/cusp-market/blob/main/docs/spot-payment-channels.md): CUSP's spot payments on `CHNLxYvVA28MJP9PrFuDXccuoGXAx7jBacfLEkahyGsX`.
-- [Gateway](https://github.com/Adityaakr/cusp-market/blob/main/gateway/README.md): endpoints `/v1/models`, `/v1/chat/completions`, `/cusp/market`, `/cusp/vouchers`, `/cusp/receipts`.
+1. Message = `"cusp.receipt.v1\n"` + canonical JSON of the receipt (keys sorted at every level, no whitespace).
+2. Verify the Ed25519 signature against `receipt.signer`.
+3. Check `signer` is a registered receipt key of `receipt.provider` (CUSP program account at seeds `["rkey", signer]`).
+4. Compare `requestHash` and `responseHash` with your own request and the response you received, and `model` / `manifestRoot` with the listing.
 
-## Optional
+Tiers, with what each does not prove:
+- `signed` (every request): the provider claimed model M for this exact request and response. Does not prove M ran.
+- `metered`: billing matches the visible tokens recounted with M's tokenizer. Does not prove the tokens came from M.
+- `audited`: hidden canary prompts matched M's reference band over 7 days. Does not prove any single request.
+- `re-executed`: a secret ~2% sample of real requests matched M's weights on a reference. Does not prove unsampled requests.
+- `upstream-attested`: a TEE upstream's attested enclave signed the request and response.
 
-- [Mainnet readiness](https://github.com/Adityaakr/cusp-market/blob/main/docs/mainnet-readiness.md): what is left before launch.
+Named verifiers run these checks off chain. Solana stores the evidence and moves the money.
+
+## Pay
+
+- Cost = usage × provider price × (1 + 2% CUSP fee + 1% model developer + optional royalty 0–10%). Failed or empty completions cost nothing.
+- Modes: `credits` (starter credits), `operator` (API key against a payment-channel deposit), `session` (your own session key signs cumulative vouchers after checking each receipt; headers `x-cusp-auth`, `x-cusp-channel`, `x-cusp-voucher`). x402 and MPP are planned.
+- Payment channels: the Solana Foundation payment channels program. Providers are paid per response with cumulative vouchers they settle themselves.
+
+## Other endpoints
+
+- `GET /v1/providers`, `GET /v1/providers/{authority}`
+- `GET /v1/generation?id=<requestId>`: receipt, countersignature, anchor proof, audit
+- `GET /v1/status`, `GET /v1/network/stats`
+- `POST /v1/auth/challenge`, `POST /v1/auth/verify` (Solana wallet sign-in), `GET|POST|DELETE /v1/keys`, `GET /v1/account`
+- Errors use OpenAI's shape `{ error: { message, type, code } }`: 401 bad key, 402 balance, 404 model, 429 rate limit, 503 no provider.
+
+## Serve or claim
+
+- Run a node: https://github.com/Adityaakr/cusp-market/tree/main/node (`cusp-node init`, `cusp-node start`; one outbound WebSocket, no open port).
+- Claim a model: commit `cusp.json` (`{ "schema": "cusp.claim/1", "payout", "royalty_bps" }`) to the model's Hugging Face repo to receive its 1% developer share.
+
+## Docs
+
+- Quickstart: /docs/quickstart
+- Provider routing: /docs/routing
+- Receipts: /docs/receipts
+- Payments: /docs/payments
+- Run a node: /docs/run-a-node
+- Claim a model: /docs/claim-a-model

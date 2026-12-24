@@ -1,0 +1,141 @@
+"use client";
+
+/**
+ * Status board: reads `${apiBase}/v1/status` in the browser every 30 s and shows the overall state, each component,
+ * live endpoints per model and the last hour of traffic. Nothing here is cached or invented: when the API cannot be
+ * reached the board says so.
+ */
+import { useEffect, useState } from "react";
+import { apiBase } from "@/lib/site";
+import styles from "./StatusBoard.module.css";
+
+type Status = {
+  status: "operational" | "degraded" | "down";
+  components: Record<string, string>;
+  models: { model: string; endpoints: number }[];
+  last_hour: { n: number; ok: number | null; ttft_ms: number | null } | null;
+  checked_in_ms: number;
+};
+
+const labels: Record<string, string> = {
+  api: "API gateway",
+  directory: "Provider directory",
+  payments: "Payments",
+  anchoring: "Receipt anchoring on Solana",
+};
+
+const overall: Record<Status["status"], string> = {
+  operational: "Operational",
+  degraded: "Degraded: no live endpoints right now",
+  down: "Major outage",
+};
+
+function tone(value: string): "ok" | "warn" | "bad" {
+  if (value === "ok" || value === "operational" || value === "credits") return "ok";
+  if (value === "down") return "bad";
+  return "warn";
+}
+
+export function StatusBoard() {
+  const [data, setData] = useState<Status | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [checkedAt, setCheckedAt] = useState<Date | null>(null);
+
+  useEffect(() => {
+    let alive = true;
+    const load = async () => {
+      try {
+        const res = await fetch(`${apiBase}/v1/status`, { cache: "no-store" });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const json = (await res.json()) as Status;
+        if (alive) {
+          setData(json);
+          setError(null);
+          setCheckedAt(new Date());
+        }
+      } catch (e) {
+        if (alive) {
+          setError(e instanceof Error ? e.message : "unreachable");
+          setCheckedAt(new Date());
+        }
+      }
+    };
+    load();
+    const t = setInterval(load, 30_000);
+    return () => {
+      alive = false;
+      clearInterval(t);
+    };
+  }, []);
+
+  const state = error ? "bad" : data ? tone(data.status) : "warn";
+  const headline = error ? "The API cannot be reached" : data ? overall[data.status] : "Checking…";
+  const lh = data?.last_hour;
+
+  return (
+    <div className={styles.board}>
+      <div className={`${styles.banner} ${styles[state]}`} role="status" aria-live="polite">
+        <span className={styles.dot} aria-hidden="true" />
+        <span className={styles.headline}>{headline}</span>
+        <span className={styles.meta}>
+          {checkedAt ? `Checked ${checkedAt.toLocaleTimeString()}` : ""}
+          {error ? ` · ${error}` : ""}
+        </span>
+      </div>
+
+      <section className={styles.group} aria-labelledby="status-components">
+        <h2 id="status-components" className={styles.h}>Components</h2>
+        <ul className={styles.rows}>
+          {(data ? Object.entries(data.components) : Object.keys(labels).map((k) => [k, "…"] as const)).map(([k, v]) => (
+            <li key={k} className={styles.row}>
+              <span>{labels[k] ?? k}</span>
+              <span className={`${styles.pill} ${styles[v === "…" ? "warn" : tone(v)]}`}>{v === "credits" ? "ok (credits)" : v}</span>
+            </li>
+          ))}
+        </ul>
+      </section>
+
+      <section className={styles.group} aria-labelledby="status-models">
+        <h2 id="status-models" className={styles.h}>Live endpoints per model</h2>
+        <ul className={styles.rows}>
+          {(data?.models ?? []).map((m) => (
+            <li key={m.model} className={styles.row}>
+              <code className={styles.mono}>{m.model}</code>
+              <span className={`${styles.pill} ${styles[m.endpoints > 0 ? "ok" : "warn"]}`}>
+                {m.endpoints} {m.endpoints === 1 ? "endpoint" : "endpoints"}
+              </span>
+            </li>
+          ))}
+          {!data ? <li className={styles.row}>…</li> : null}
+        </ul>
+      </section>
+
+      <section className={styles.group} aria-labelledby="status-traffic">
+        <h2 id="status-traffic" className={styles.h}>Last hour</h2>
+        <dl className={styles.stats}>
+          <div>
+            <dt>Requests</dt>
+            <dd>{lh ? lh.n : "…"}</dd>
+          </div>
+          <div>
+            <dt>Succeeded</dt>
+            <dd>{lh ? (lh.n ? `${Math.round(((lh.ok ?? 0) / lh.n) * 100)}%` : "—") : "…"}</dd>
+          </div>
+          <div>
+            <dt>Avg. time to first token</dt>
+            <dd>{lh ? (lh.ttft_ms != null ? `${Math.round(lh.ttft_ms)} ms` : "—") : "…"}</dd>
+          </div>
+          <div>
+            <dt>Status check took</dt>
+            <dd>{data ? `${data.checked_in_ms} ms` : "…"}</dd>
+          </div>
+        </dl>
+      </section>
+
+      <p className={styles.foot}>
+        Source: <a href={`${apiBase}/v1/status`} className={styles.link}>{`${apiBase}/v1/status`}</a>, refreshed every 30
+        seconds.
+      </p>
+    </div>
+  );
+}
