@@ -44,9 +44,10 @@
     "STARTER_CREDIT_MICRO": "2000000",
     // CUSP's devnet test USDC (classic SPL Token, 6 decimals): the leg-2 settlement and stake mint.
     "LEG2_MINT": "2Q1KG8qHz6xvzxcLCERcSRpUUKbnTnyLZmprzfXEYNum",
-    // The settlement loop (PaymentsOps): public devnet RPC (no key), and the leg-1 vault owner (a public key).
+    // The settlement loop (PaymentsOps) and the leg-1 vault owner (a public key). The Solana RPC is the secret
+    // SOLANA_RPC_URL (a keyed devnet endpoint: the public devnet RPC refuses Cloudflare Workers); without it the
+    // pay-per-request door, session admission, settlement and anchoring stay off.
     "PAYMENTS_CLUSTER": "devnet",
-    "SOLANA_RPC_URL": "https://api.devnet.solana.com",
     "PAYMENTS_VAULT": "EwDHMD6nGU1WpDLcurpMyk4qeMH2z3fXVAPabTsBSPz8"
   }
 }

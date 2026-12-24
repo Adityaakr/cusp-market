@@ -5,7 +5,7 @@
  *
  * Secrets (hex 32-byte ed25519 seeds): `TREASURY_KEY` funds leg-2 channels and pays their fees; `LIFECYCLE_KEY` is
  * the leg-1 payee (signs `settle_and_seal`) and pays leg-1 fees; `ROUTER_KEY` (or `GATEWAY_KEY`) is the leg-2 voucher
- * signer, whose public key the channels name. Vars: `SOLANA_RPC_URL`, `LEG2_MINT`, `PAYMENTS_CLUSTER` (`devnet`),
+ * signer, whose public key the channels name; `SOLANA_RPC_URL` is the keyed RPC. Vars: `LEG2_MINT`, `PAYMENTS_CLUSTER` (`devnet`),
  * `LEG2_MAX_DEPOSIT_MICRO`, `PAYMENTS_OPS_INTERVAL_SECS` (default 60), `PC_TREASURY_OWNER` (default: the cluster's).
  * Missing keys or RPC: each pass is a dry run that keeps the work list and sends nothing.
  */
