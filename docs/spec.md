@@ -289,7 +289,7 @@ The gateway (CUSP) is the hub. Both legs use the audited Solana Foundation payme
 | `credits` | nobody. Starter test credits granted by CUSP to each new account, spent first | Starter grant (default 2 USDC test value) |
 | `operator` | CUSP operator key, after each request, up to the deposit. The buyer uses an API key | Channel deposit, at most 5 test USDC per key on devnet |
 | `session` | the buyer's session key, cumulative, only after checking the receipt. Request auth is `x-cusp-auth`, `x-cusp-channel`, `x-cusp-voucher` | Whatever the buyer signed |
-| `x402` / `mpp` | the client's own key (x402 `batch-settlement` or `exact`, MPP `session`) | Per the scheme |
+| `x402` / `mpp` | x402 `batch-settlement`: the client's own key (client voucher mode, fixed price per request). x402 `exact`: none, one transfer to the vault. MPP `session`: the CUSP operator key, with the payer's bearer proof on each call | Per the scheme; MPP as `operator` |
 
 **Holds.** Before routing, the payment engine reserves the worst case:
 `(promptTokensEstimate × priceIn + max_tokens × priceOut) × (1 + fees)`. After the receipt it captures the actual
@@ -309,7 +309,8 @@ the request must be signed by its receipt key.
 
 **Settlement.** A cron settles leg-1 vouchers when unsettled value passes a threshold, or every 15 minutes, 4
 channels per transaction, then calls `distribute`. It answers any `request_close` with `settle_and_seal` within the
-grace period.
+grace period. The loop is the `PaymentsOps` Durable Object on its alarm; it also opens, tops up and close-watches leg-2
+channels. The settler only claims a voucher at or below what was billed, so prepaid headroom is never settled.
 
 **Developer share.** A daily job moves `dev_share_bps` + royalties of settled usage from the CUSP vault into each
 model's `DevVault` using `fund_dev_vaults`, with a usage Merkle root (section 8).
