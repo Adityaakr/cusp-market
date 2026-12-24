@@ -1,0 +1,1684 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "CUSP API",
+    "version": "1.0.0",
+    "summary": "One OpenAI-compatible API for open-model inference from an open network of providers.",
+    "description": "Every chat completion returns a `cusp` object with the serving provider, the verification tier, the cost and a receipt signed by the node. Routing preferences go in an optional `provider` object with OpenRouter's field names. Docs: /docs. Source: https://github.com/Adityaakr/cusp-market.",
+    "license": {
+      "name": "Apache-2.0",
+      "identifier": "Apache-2.0"
+    }
+  },
+  "servers": [
+    {
+      "url": "https://cusp-api.08quant.workers.dev"
+    }
+  ],
+  "tags": [
+    {
+      "name": "Inference"
+    },
+    {
+      "name": "Catalogue"
+    },
+    {
+      "name": "Accounts"
+    },
+    {
+      "name": "Network"
+    },
+    {
+      "name": "Nodes"
+    }
+  ],
+  "components": {
+    "securitySchemes": {
+      "apiKey": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "An API key, `cusp_sk_...`"
+      },
+      "session": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "A session token from POST /v1/auth/verify"
+      }
+    },
+    "schemas": {
+      "Error": {
+        "type": "object",
+        "properties": {
+          "error": {
+            "type": "object",
+            "properties": {
+              "message": {
+                "type": "string"
+              },
+              "type": {
+                "type": "string"
+              },
+              "code": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "message",
+              "type"
+            ]
+          }
+        },
+        "required": [
+          "error"
+        ]
+      },
+      "ProviderPrefs": {
+        "type": "object",
+        "properties": {
+          "order": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Try these providers first (authority key or name)"
+          },
+          "only": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "ignore": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "allow_fallbacks": {
+            "type": "boolean"
+          },
+          "sort": {
+            "type": "string",
+            "enum": [
+              "price",
+              "throughput",
+              "latency"
+            ]
+          },
+          "max_price": {
+            "type": "object",
+            "properties": {
+              "prompt": {
+                "type": "number"
+              },
+              "completion": {
+                "type": "number"
+              }
+            },
+            "description": "USD per 1M tokens, fees included"
+          },
+          "quantizations": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "require_parameters": {
+            "type": "boolean"
+          },
+          "min_tier": {
+            "type": "string",
+            "enum": [
+              "signed",
+              "metered",
+              "audited",
+              "re-executed",
+              "upstream-attested"
+            ]
+          }
+        }
+      },
+      "ChatRequest": {
+        "type": "object",
+        "properties": {
+          "model": {
+            "type": "string",
+            "examples": [
+              "openai/gpt-oss-20b"
+            ]
+          },
+          "messages": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          },
+          "stream": {
+            "type": "boolean"
+          },
+          "max_tokens": {
+            "type": "integer"
+          },
+          "temperature": {
+            "type": "number"
+          },
+          "top_p": {
+            "type": "number"
+          },
+          "top_k": {
+            "type": "integer"
+          },
+          "seed": {
+            "type": "integer"
+          },
+          "stop": {},
+          "tools": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          },
+          "tool_choice": {},
+          "response_format": {
+            "type": "object"
+          },
+          "provider": {
+            "$ref": "#/components/schemas/ProviderPrefs"
+          }
+        },
+        "required": [
+          "model",
+          "messages"
+        ],
+        "additionalProperties": true,
+        "description": "OpenAI chat completions request, plus `provider`"
+      },
+      "ReceiptV1": {
+        "type": "object",
+        "properties": {
+          "v": {
+            "const": 1
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "provider": {
+            "type": "string"
+          },
+          "signer": {
+            "type": "string"
+          },
+          "model": {
+            "type": "string"
+          },
+          "manifestRoot": {
+            "type": "string"
+          },
+          "quantization": {
+            "type": "string"
+          },
+          "kvCacheDtype": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "engine": {
+            "type": "string"
+          },
+          "engineVersion": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "gpuClass": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "servedVia": {
+            "type": "string",
+            "enum": [
+              "self",
+              "upstream"
+            ]
+          },
+          "upstream": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "sampling": {
+            "type": "object",
+            "properties": {
+              "temperature": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "top_p": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "top_k": {
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "max_tokens": {
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "seed": {
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              }
+            }
+          },
+          "requestHash": {
+            "type": "string"
+          },
+          "responseHash": {
+            "type": "string"
+          },
+          "promptTokens": {
+            "type": "integer"
+          },
+          "completionTokens": {
+            "type": "integer"
+          },
+          "cachedTokens": {
+            "type": "integer"
+          },
+          "reasoningTokens": {
+            "type": "integer"
+          },
+          "finishReason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "ttftMs": {
+            "type": "integer"
+          },
+          "latencyMs": {
+            "type": "integer"
+          },
+          "servedAt": {
+            "type": "integer"
+          },
+          "offerVersion": {
+            "type": "integer"
+          },
+          "nonce": {
+            "type": "string"
+          }
+        },
+        "description": "Signed over \"cusp.receipt.v1\\n\" + canonical JSON (keys sorted, no whitespace) with the Ed25519 key `signer`"
+      },
+      "SignedReceiptV1": {
+        "type": "object",
+        "properties": {
+          "receipt": {
+            "$ref": "#/components/schemas/ReceiptV1"
+          },
+          "signature": {
+            "type": "string",
+            "description": "hex Ed25519 signature"
+          }
+        }
+      },
+      "Countersignature": {
+        "type": "object",
+        "properties": {
+          "requestId": {
+            "type": "string"
+          },
+          "receiptHash": {
+            "type": "string"
+          },
+          "billedMicro": {
+            "type": "string",
+            "description": "Amount in micro-USDC (6 decimals), as a decimal string"
+          },
+          "payer": {
+            "type": "string"
+          },
+          "channel": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "cumulativeMicro": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "signer": {
+            "type": "string"
+          },
+          "signature": {
+            "type": "string"
+          }
+        }
+      },
+      "CuspMeta": {
+        "type": "object",
+        "properties": {
+          "requestId": {
+            "type": "string"
+          },
+          "provider": {
+            "type": "string"
+          },
+          "model": {
+            "type": "string"
+          },
+          "manifestRoot": {
+            "type": "string"
+          },
+          "tier": {
+            "type": "string"
+          },
+          "costMicro": {
+            "type": "string",
+            "description": "Amount in micro-USDC (6 decimals), as a decimal string"
+          },
+          "receipt": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/SignedReceiptV1"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "countersignature": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Countersignature"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "checks": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string"
+                },
+                "ok": {
+                  "type": "boolean"
+                },
+                "detail": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      },
+      "ChatCompletion": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "object": {
+            "const": "chat.completion"
+          },
+          "created": {
+            "type": "integer"
+          },
+          "model": {
+            "type": "string"
+          },
+          "choices": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          },
+          "usage": {
+            "type": "object"
+          },
+          "cusp": {
+            "$ref": "#/components/schemas/CuspMeta"
+          }
+        },
+        "additionalProperties": true
+      },
+      "Pricing": {
+        "type": "object",
+        "properties": {
+          "prompt": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "completion": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "unit": {
+            "const": "USDC per 1M tokens"
+          }
+        }
+      },
+      "Model": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "object": {
+            "const": "model"
+          },
+          "created": {
+            "type": "integer"
+          },
+          "owned_by": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "context_length": {
+            "type": "integer"
+          },
+          "cusp": {
+            "type": "object",
+            "properties": {
+              "licence": {
+                "type": "string"
+              },
+              "hf_repo": {
+                "type": "string"
+              },
+              "manifests": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "root": {
+                      "type": "string"
+                    },
+                    "repo": {
+                      "type": "string"
+                    },
+                    "commit": {
+                      "type": "string"
+                    },
+                    "file": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "quantization": {
+                      "type": "string"
+                    },
+                    "base": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  }
+                }
+              },
+              "endpoints": {
+                "type": "integer"
+              },
+              "pricing": {
+                "$ref": "#/components/schemas/Pricing"
+              },
+              "tiers": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "supports": {
+                "type": "object"
+              }
+            }
+          }
+        }
+      },
+      "Endpoint": {
+        "type": "object",
+        "properties": {
+          "provider": {
+            "type": "string"
+          },
+          "node": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "operator": {
+            "type": "string"
+          },
+          "model": {
+            "type": "string"
+          },
+          "manifest_root": {
+            "type": "string"
+          },
+          "quantization": {
+            "type": "string"
+          },
+          "context_length": {
+            "type": "integer"
+          },
+          "max_output": {
+            "type": "integer"
+          },
+          "supports": {
+            "type": "object"
+          },
+          "status": {
+            "type": "string"
+          },
+          "routable": {
+            "type": "boolean"
+          },
+          "reason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "tier": {
+            "type": "string"
+          },
+          "score_bps": {
+            "type": "integer"
+          },
+          "pricing": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "prompt": {
+                "type": "string"
+              },
+              "completion": {
+                "type": "string"
+              },
+              "cached": {
+                "type": "string"
+              },
+              "provider_prompt": {
+                "type": "string"
+              },
+              "provider_completion": {
+                "type": "string"
+              },
+              "unit": {
+                "type": "string"
+              }
+            }
+          },
+          "ttft_p50_ms": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "tps_p50": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "capacity": {
+            "type": "integer"
+          },
+          "engine": {
+            "type": "string"
+          },
+          "gpu_class": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "connected": {
+            "type": "boolean"
+          },
+          "last_seen": {
+            "type": "integer"
+          }
+        }
+      },
+      "Generation": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "model": {
+            "type": "string"
+          },
+          "provider": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "tier": {
+            "type": "string"
+          },
+          "cost_micro": {
+            "type": "string",
+            "description": "Amount in micro-USDC (6 decimals), as a decimal string"
+          },
+          "usage": {
+            "type": "object",
+            "properties": {
+              "prompt_tokens": {
+                "type": "integer"
+              },
+              "completion_tokens": {
+                "type": "integer"
+              },
+              "cached_tokens": {
+                "type": "integer"
+              }
+            }
+          },
+          "ttft_ms": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "latency_ms": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "receipt": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/SignedReceiptV1"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "countersignature": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Countersignature"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "anchor": {
+            "description": "Merkle proof once the hourly receipt root is posted, else null"
+          },
+          "audit": {
+            "description": "Audit result once checked, else null"
+          },
+          "created_at": {
+            "type": "integer"
+          }
+        }
+      },
+      "Status": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "operational",
+              "degraded",
+              "down"
+            ]
+          },
+          "components": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
+          "models": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "model": {
+                  "type": "string"
+                },
+                "endpoints": {
+                  "type": "integer"
+                }
+              }
+            }
+          },
+          "last_hour": {
+            "type": "object",
+            "properties": {
+              "n": {
+                "type": "integer"
+              },
+              "ok": {
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "ttft_ms": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              }
+            }
+          },
+          "checked_in_ms": {
+            "type": "integer"
+          }
+        }
+      }
+    }
+  },
+  "paths": {
+    "/v1/chat/completions": {
+      "post": {
+        "tags": [
+          "Inference"
+        ],
+        "summary": "Create a chat completion",
+        "security": [
+          {
+            "apiKey": []
+          }
+        ],
+        "description": "OpenAI-compatible. With `stream: true` the response is server-sent events and the final usage chunk carries the `cusp` object.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChatRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "A chat completion, or an event stream",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChatCompletion"
+                }
+              },
+              "text/event-stream": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/models": {
+      "get": {
+        "tags": [
+          "Catalogue"
+        ],
+        "summary": "List models",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "object": {
+                      "const": "list"
+                    },
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Model"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/models/{author}/{slug}/endpoints": {
+      "get": {
+        "tags": [
+          "Catalogue"
+        ],
+        "summary": "List a model's provider endpoints",
+        "parameters": [
+          {
+            "name": "author",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "all",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "1"
+              ]
+            },
+            "description": "Include offline endpoints"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "model": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Endpoint"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/providers": {
+      "get": {
+        "tags": [
+          "Catalogue"
+        ],
+        "summary": "List providers",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "provider": {
+                            "type": "string"
+                          },
+                          "name": {
+                            "type": "string"
+                          },
+                          "operator": {
+                            "type": "string"
+                          },
+                          "status": {
+                            "type": "string"
+                          },
+                          "nodes": {
+                            "type": "integer"
+                          },
+                          "models": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          },
+                          "connected": {
+                            "type": "boolean"
+                          },
+                          "score_bps": {
+                            "type": "integer"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/providers/{provider}": {
+      "get": {
+        "tags": [
+          "Catalogue"
+        ],
+        "summary": "Get a provider",
+        "parameters": [
+          {
+            "name": "provider",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Authority public key"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "provider": {
+                      "type": "string"
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "operator": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "string"
+                    },
+                    "endpoints": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Endpoint"
+                      }
+                    },
+                    "last_24h": {
+                      "type": "object"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/generation": {
+      "get": {
+        "tags": [
+          "Catalogue"
+        ],
+        "summary": "Get a request's receipt, countersignature, anchor and audit",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Generation"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/auth/challenge": {
+      "post": {
+        "tags": [
+          "Accounts"
+        ],
+        "summary": "Start a Solana wallet sign-in",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "wallet": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "wallet"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "message": {
+                      "type": "string",
+                      "description": "Sign-in message for the wallet to sign"
+                    },
+                    "token": {
+                      "type": "string"
+                    },
+                    "expiresAt": {
+                      "type": "integer"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/auth/verify": {
+      "post": {
+        "tags": [
+          "Accounts"
+        ],
+        "summary": "Finish sign-in with the wallet's signature",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "message": {
+                    "type": "string"
+                  },
+                  "token": {
+                    "type": "string"
+                  },
+                  "signature": {
+                    "type": "string",
+                    "description": "base58 or hex Ed25519 signature of message"
+                  }
+                },
+                "required": [
+                  "message",
+                  "token",
+                  "signature"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "account": {
+                      "type": "string"
+                    },
+                    "session": {
+                      "type": "string"
+                    },
+                    "expiresAt": {
+                      "type": "integer"
+                    },
+                    "balance": {
+                      "type": "object"
+                    },
+                    "starter": {
+                      "type": "string",
+                      "enum": [
+                        "granted",
+                        "existing",
+                        "limited"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/keys": {
+      "get": {
+        "tags": [
+          "Accounts"
+        ],
+        "summary": "List API keys",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "prefix": {
+                            "type": "string"
+                          },
+                          "name": {
+                            "type": "string"
+                          },
+                          "created_at": {
+                            "type": "integer"
+                          },
+                          "revoked_at": {
+                            "type": [
+                              "integer",
+                              "null"
+                            ]
+                          },
+                          "last_used_at": {
+                            "type": [
+                              "integer",
+                              "null"
+                            ]
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Accounts"
+        ],
+        "summary": "Create an API key (shown once)",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "key": {
+                      "type": "string"
+                    },
+                    "prefix": {
+                      "type": "string"
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "note": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/keys/{prefix}": {
+      "delete": {
+        "tags": [
+          "Accounts"
+        ],
+        "summary": "Revoke an API key",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "prefix",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "revoked": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/account": {
+      "get": {
+        "tags": [
+          "Accounts"
+        ],
+        "summary": "Balance and payment mode",
+        "security": [
+          {
+            "apiKey": []
+          },
+          {
+            "session": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "account": {
+                      "type": "string"
+                    },
+                    "balance": {
+                      "type": "object"
+                    },
+                    "mode": {
+                      "type": "string"
+                    }
+                  },
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/account/usage": {
+      "get": {
+        "tags": [
+          "Accounts"
+        ],
+        "summary": "Requests on this account, newest first",
+        "security": [
+          {
+            "apiKey": []
+          },
+          {
+            "session": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "maximum": 200
+            }
+          },
+          {
+            "name": "before",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "description": "unix ms"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "type": "object"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/status": {
+      "get": {
+        "tags": [
+          "Network"
+        ],
+        "summary": "Components, live endpoints per model and the last hour",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Status"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/network/stats": {
+      "get": {
+        "tags": [
+          "Network"
+        ],
+        "summary": "Last 24 hours of traffic and live supply",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "last_24h": {
+                      "type": "object"
+                    },
+                    "live": {
+                      "type": "object",
+                      "properties": {
+                        "providers": {
+                          "type": "integer"
+                        },
+                        "nodes": {
+                          "type": "integer"
+                        },
+                        "endpoints": {
+                          "type": "integer"
+                        }
+                      }
+                    },
+                    "house_providers": {
+                      "type": "integer"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/node/connect": {
+      "get": {
+        "tags": [
+          "Nodes"
+        ],
+        "summary": "Provider node WebSocket (subprotocol cusp-node.v1)",
+        "parameters": [
+          {
+            "name": "signer",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Receipt key"
+          }
+        ],
+        "responses": {
+          "101": {
+            "description": "Switching protocols"
+          },
+          "4XX": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/node/vouchers": {
+      "get": {
+        "tags": [
+          "Nodes"
+        ],
+        "summary": "Latest leg-2 voucher for a provider (signed by its receipt key)",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "4XX": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

@@ -60,8 +60,8 @@ const tiles: { icon: PixelIconName; color: string; title: string; body: string; 
     icon: 2,
     color: pixelTone.yellow,
     title: "Machine-readable everything",
-    body: "The model and provider catalogue is JSON, every receipt is signed JSON an agent can check, and llms.txt describes the whole API in plain text.",
-    note: "GET /v1/models, /v1/providers and /v1/generation are public. An OpenAPI spec is planned.",
+    body: "The model and provider catalogue is JSON, every receipt is signed JSON an agent can check, and llms.txt and an OpenAPI 3.1 spec describe the whole API.",
+    note: "GET /v1/models, /v1/providers and /v1/generation are public.",
     status: "Available",
   },
   {
@@ -115,7 +115,7 @@ export function Agents() {
                 <p className="t-body-12">
                   <Link href="/llms.txt">llms.txt</Link>
                   <span aria-hidden="true"> | </span>
-                  <Link href="/docs/quickstart">Quickstart</Link>
+                  <a href="/openapi.json">OpenAPI spec</a>
                   <span aria-hidden="true"> | </span>
                   <Link href={`${apiBase}/v1/models`}>Catalogue JSON</Link>
                 </p>

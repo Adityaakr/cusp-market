@@ -109,6 +109,7 @@ export function DocsShell({
           ))}
           <span className={styles.sideRule} aria-hidden="true" />
           <a href="/llms.txt" className={styles.sideLink}>llms.txt</a>
+          <a href="/openapi.json" className={styles.sideLink}>OpenAPI spec</a>
           <Link href="/status" className={styles.sideLink}>Status</Link>
         </nav>
         <article className={styles.article}>{children}</article>

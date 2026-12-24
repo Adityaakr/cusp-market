@@ -2,7 +2,7 @@
 
 > CUSP is a single API for open-model inference, served by an open network of providers. Pick the price, speed and reputation you need, get a signed receipt naming which model answered, and pay per request in USDC on Solana.
 
-API base: https://cusp-api.08quant.workers.dev/v1 (OpenAI-compatible). Source: https://github.com/Adityaakr/cusp-market (Apache-2.0).
+API base: https://cusp-api.08quant.workers.dev/v1 (OpenAI-compatible). OpenAPI 3.1 spec: /openapi.json. Source: https://github.com/Adityaakr/cusp-market (Apache-2.0).
 
 ## Call a model
 
