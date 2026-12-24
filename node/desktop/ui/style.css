@@ -1,0 +1,48 @@
+/* Tokens follow docs/design-system.md (app/tokens.css): near-black text, quiet greys, 1px borders, small radii. */
+:root {
+  --black: rgb(24, 24, 24);
+  --black-hover: rgb(51, 54, 55);
+  --bg: rgb(249, 249, 249);
+  --bg-alt: rgb(246, 246, 246);
+  --border: rgb(237, 237, 237);
+  --text-2: rgb(104, 104, 104);
+  --text-3: rgb(133, 133, 133);
+  --green: rgb(46, 160, 90);
+  --amber: rgb(214, 150, 20);
+  --red: rgb(208, 60, 60);
+  font-family: Satoshi, -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, sans-serif;
+  color: var(--black);
+  background: var(--bg);
+  letter-spacing: -0.01em;
+}
+* { box-sizing: border-box; }
+body { margin: 0; padding: 16px; display: flex; flex-direction: column; gap: 12px; font-size: 14px; }
+header { display: flex; justify-content: space-between; align-items: center; }
+.brand { font-weight: 600; font-size: 18px; letter-spacing: -0.03em; display: flex; align-items: center; gap: 8px; }
+.mark { width: 18px; height: 18px; border-radius: 5px; background: var(--black); position: relative; }
+.mark::after { content: ""; position: absolute; inset: 4px; border: 2.5px solid #fff; border-right-color: transparent; border-radius: 50%; }
+.net { font-family: "JetBrains Mono", ui-monospace, monospace; font-size: 11px; color: var(--text-2); background: var(--bg-alt); border: 1px solid var(--border); border-radius: 4px; padding: 2px 6px; }
+.card { background: #fff; border: 1px solid var(--border); border-radius: 12px; padding: 14px; display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.label { font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--text-2); }
+.title { font-weight: 500; font-size: 16px; overflow-wrap: anywhere; }
+.title.small { font-size: 14px; font-family: "JetBrains Mono", ui-monospace, monospace; }
+.sub { color: var(--text-2); font-size: 12px; line-height: 1.4; overflow-wrap: anywhere; }
+.row { display: flex; gap: 10px; align-items: center; min-width: 0; }
+.dot { width: 10px; height: 10px; border-radius: 50%; flex: none; }
+.dot.on { background: var(--green); box-shadow: 0 0 0 3px rgba(46, 160, 90, 0.15); }
+.dot.warn { background: var(--amber); }
+.dot.off { background: var(--text-3); }
+.dot.bad { background: var(--red); }
+.actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.metrics { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.metric { font-size: 20px; font-weight: 600; letter-spacing: -0.03em; }
+button, select { font: inherit; border-radius: 5px; border: 1px solid var(--border); background: #fff; color: var(--black); padding: 8px 10px; min-width: 0; }
+button { cursor: pointer; }
+button:hover { background: var(--bg-alt); }
+button.primary { background: var(--black); color: #fff; border-color: var(--black); }
+button.primary:hover { background: var(--black-hover); }
+button:disabled { opacity: 0.5; cursor: default; }
+select { width: 100%; }
+.toggle { display: flex; gap: 8px; align-items: center; }
+footer { min-height: 18px; color: var(--text-2); font-size: 12px; }
+footer .err { color: var(--red); }

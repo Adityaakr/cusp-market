@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>CUSP Node</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <header>
+    <div class="brand"><span class="mark" aria-hidden="true"></span>CUSP Node</div>
+    <span class="net">devnet · test USDC</span>
+  </header>
+
+  <section class="card status">
+    <div class="row">
+      <span id="dot" class="dot off" aria-hidden="true"></span>
+      <div>
+        <div id="conn" class="title">Checking…</div>
+        <div id="conn-sub" class="sub">&nbsp;</div>
+      </div>
+    </div>
+    <div class="actions">
+      <button id="start" class="primary">Start</button>
+      <button id="stop">Stop</button>
+    </div>
+  </section>
+
+  <section class="card">
+    <div class="label">Today</div>
+    <div class="metrics">
+      <div><div id="earned" class="metric">—</div><div class="sub">earned (test USDC)</div></div>
+      <div><div id="requests" class="metric">—</div><div class="sub">requests</div></div>
+      <div><div id="inflight" class="metric">—</div><div class="sub">in flight</div></div>
+    </div>
+  </section>
+
+  <section class="card">
+    <div class="label">Model</div>
+    <div id="current-model" class="title small">—</div>
+    <select id="model" aria-label="Model to serve"><option>Loading models…</option></select>
+    <button id="apply-model">Serve this model</button>
+    <div id="hw" class="sub"></div>
+  </section>
+
+  <section class="card">
+    <div class="label">Keys and start-up</div>
+    <button id="backup">Back up node keys…</button>
+    <label class="toggle"><input id="autostart" type="checkbox" /> Start CUSP Node when I log in</label>
+    <div class="sub">Keys stay on this machine. Anyone with the backup controls your provider identity and its stake: keep it offline.</div>
+  </section>
+
+  <footer><span id="msg" role="status"></span></footer>
+  <script src="app.js"></script>
+</body>
+</html>
