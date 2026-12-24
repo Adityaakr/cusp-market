@@ -61,7 +61,8 @@ export function gitBlobId(content: Uint8Array): string {
 
 export class HubClient {
   constructor(
-    private readonly fetchImpl: Fetch = fetch,
+    // Not `= fetch`: Workers refuse a fetch called as a method.
+    private readonly fetchImpl: Fetch = (url, init) => fetch(url, init),
     private readonly endpoint = "https://huggingface.co",
     private readonly token?: string,
   ) {}

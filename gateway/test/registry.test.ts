@@ -223,3 +223,13 @@ test("live: Qwen3-8B@b968826 from the real Hub matches the catalogue (CUSP_LIVE_
   assert.equal(live.weightsRoot, q.weightsRoot);
   assert.equal(live.manifestRoot, q.manifestRoot);
 });
+
+test("hub client: the default fetch is not called as a method (Workers throw Illegal invocation)", async (t) => {
+  let self: unknown = "not called";
+  t.mock.method(globalThis, "fetch", function (this: unknown) {
+    self = this;
+    return Promise.resolve(new Response("{}"));
+  });
+  await new HubClient().file("a/b", "0".repeat(40), "config.json");
+  assert.ok(self === undefined || self === globalThis);
+});
