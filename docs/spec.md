@@ -489,6 +489,19 @@ the authority; the mirror is for 8004 readers (`gateway/src/agent-registry/score
 - `GET|POST|DELETE /v1/keys`: API keys, shown once and stored hashed. `POST` takes an optional `daily_cap_micro`
   (micro-USDC as a string): what that key may spend per UTC day, within the account's own cap.
 - `GET /v1/account`: credits, channel, spend and limits.
+- `GET /v1/credits/deposit` (no auth): where to send a top-up:
+  `{ address, cluster, mints: [{ mint, name, decimals, tokenAccount }], minMicro, maxMicro }`. `address` is the
+  payments vault; `tokenAccount` its associated token account for that mint.
+- `POST /v1/credits/deposit { signature }` (wallet session or API key): credits a confirmed top-up 1:1 in USD and
+  returns `{ account, signature, mint, mintName, creditedMicro, balance, explorer, duplicate }`. The transaction must
+  be signed and fee-paid by the account's wallet, move one accepted mint from the wallet's token account to the vault,
+  be at most 24 hours old and at least `minMicro`; the credit is what both left the wallet and reached the vault.
+  Idempotent per signature (the same account gets the same 200 with `duplicate: true`). Errors: 409
+  `deposit_pending` (not confirmed yet, `retry_at`), 409 `deposit_used` (credited to another account), 400
+  `deposit_wrong_sender`, `deposit_wrong_destination`, `deposit_wrong_mint`, `deposit_too_small`, `deposit_too_old`,
+  `deposit_failed`; 503 `deposits_unavailable`.
+- `GET /v1/account/deposits`: the account's top-ups, newest first:
+  `{ data: [{ kind: "deposit", signature, mint, mint_name, amount_micro, slot, block_time, created_at, credited, explorer }] }`.
 - `POST /v1/credits/faucet`: free test credits for a signed-in wallet (session token): `FAUCET_MICRO` (5 test USDC)
   once per wallet per 24 hours while it holds less than `FAUCET_BELOW_MICRO` (1), at most `FAUCET_PER_IP_PER_DAY` (10)
   wallets per network a day, within a network-wide backstop `FAUCET_DAILY_MICRO`. Returns

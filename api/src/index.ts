@@ -28,6 +28,8 @@ import { DAY_MS, faucetConfig, faucetDecision } from "./faucet";
 import { syncRegistry } from "./chain/registry";
 import { doorConfigured, frontDoor, paymentEngine } from "./payments/gateway";
 import { mintName, paymentMints, primaryMint } from "./payments/mints";
+import { associatedTokenAddress, JsonRpc } from "./payments/solana";
+import { checkDeposit, DEPOSIT_MAX_MICRO, DEPOSIT_MIN_MICRO, explorerTx, type ParsedTx } from "./deposits";
 import { payoutMintOf } from "./payments/ops";
 import { RpcError } from "./payments/solana";
 import { isFrontDoorRequest } from "./payments/front-door";
@@ -252,6 +254,66 @@ app.delete("/v1/keys/:prefix", async (c) => {
   keyCache.clear();
   if (!r.meta.changes) throw notFound("key_not_found", "no active key with that prefix");
   return c.json({ revoked: c.req.param("prefix") });
+});
+
+/* ---------- credit top-ups (src/deposits.ts) ---------- */
+
+type DepositEnv = Env & { PAYMENTS_VAULT?: string; SOLANA_RPC_URL?: string };
+
+/** Where to send a top-up: the vault and its token account for each accepted mint. */
+app.get("/v1/credits/deposit", (c) => {
+  const e = c.env as DepositEnv;
+  if (!e.PAYMENTS_VAULT || !e.SOLANA_RPC_URL) throw new ApiError(503, "server_error", "deposits_unavailable", "top-ups are not configured on this gateway");
+  const vault = e.PAYMENTS_VAULT;
+  return c.json({
+    address: vault,
+    cluster: c.env.CLUSTER ?? "devnet",
+    mints: paymentMints(c.env).map((mint) => ({ mint, name: mintName(mint), decimals: 6, tokenAccount: associatedTokenAddress(mint, vault) })),
+    minMicro: DEPOSIT_MIN_MICRO.toString(),
+    maxMicro: DEPOSIT_MAX_MICRO.toString(),
+  });
+});
+
+/** Credit a confirmed top-up transfer to the signed-in account, once per signature. */
+app.post("/v1/credits/deposit", async (c) => {
+  const { account } = await authenticate(c);
+  const e = c.env as DepositEnv;
+  if (!e.PAYMENTS_VAULT || !e.SOLANA_RPC_URL) throw new ApiError(503, "server_error", "deposits_unavailable", "top-ups are not configured on this gateway");
+  const body = z.object({ signature: z.string().regex(/^[1-9A-HJ-NP-Za-km-z]{64,90}$/) }).safeParse(await c.req.json().catch(() => null));
+  if (!body.success) throw badRequest("invalid_parameter", "signature must be a base58 transaction signature");
+  const { signature } = body.data;
+  const cluster = c.env.CLUSTER ?? "devnet";
+  const reply = async (row: { mint: string; amount_micro: string }, duplicate: boolean) =>
+    c.json({ account, signature, mint: row.mint, mintName: mintName(row.mint), creditedMicro: row.amount_micro, balance: await ledger(c.env, account).view(account), explorer: explorerTx(signature, cluster), duplicate });
+  const seen = await c.env.DB.prepare("SELECT account, mint, amount_micro, credited_at FROM deposits WHERE signature = ?").bind(signature).first<{ account: string; mint: string; amount_micro: string; credited_at: number | null }>();
+  if (seen && seen.account !== account) throw new ApiError(409, "invalid_request_error", "deposit_used", "this transfer was already credited to another account");
+  if (!seen) {
+    const tx = await new JsonRpc(e.SOLANA_RPC_URL).call<ParsedTx | null>("getTransaction", [signature, { encoding: "jsonParsed", commitment: "confirmed", maxSupportedTransactionVersion: 0 }]);
+    if (!tx) throw new ApiError(409, "invalid_request_error", "deposit_pending", "the transfer is not confirmed yet; retry in a few seconds", { retry_at: Date.now() + 2000 });
+    const v = checkDeposit(tx, { account, vault: e.PAYMENTS_VAULT, mints: paymentMints(c.env), nowMs: Date.now() });
+    if (!v.ok) throw badRequest(v.code, v.message);
+    await c.env.DB.prepare("INSERT OR IGNORE INTO deposits (signature, account, mint, amount_micro, slot, block_time, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)").bind(signature, account, v.mint, v.amountMicro.toString(), v.slot, v.blockTime, Date.now()).run();
+  }
+  const row = (await c.env.DB.prepare("SELECT account, mint, amount_micro, credited_at FROM deposits WHERE signature = ?").bind(signature).first<{ account: string; mint: string; amount_micro: string; credited_at: number | null }>())!;
+  if (row.account !== account) throw new ApiError(409, "invalid_request_error", "deposit_used", "this transfer was already credited to another account");
+  // credited_at is the claim: only one request credits a deposit, even when two race.
+  const claim = await c.env.DB.prepare("UPDATE deposits SET credited_at = ? WHERE signature = ? AND credited_at IS NULL").bind(Date.now(), signature).run();
+  if (!claim.meta.changes) return reply(row, true);
+  try {
+    await ledger(c.env, account).addCredits(account, row.amount_micro);
+  } catch (err) {
+    await c.env.DB.prepare("UPDATE deposits SET credited_at = NULL WHERE signature = ?").bind(signature).run();
+    throw err;
+  }
+  return reply(row, false);
+});
+
+/** The account's top-ups, newest first. */
+app.get("/v1/account/deposits", async (c) => {
+  const { account } = await authenticate(c);
+  const cluster = c.env.CLUSTER ?? "devnet";
+  const { results } = await c.env.DB.prepare("SELECT signature, mint, amount_micro, slot, block_time, created_at, credited_at FROM deposits WHERE account = ? ORDER BY created_at DESC LIMIT 100").bind(account).all<{ signature: string; mint: string; amount_micro: string; slot: number; block_time: number | null; created_at: number; credited_at: number | null }>();
+  return c.json({ data: results.map((r) => ({ kind: "deposit", ...r, mint_name: mintName(r.mint), credited: r.credited_at !== null, explorer: explorerTx(r.signature, cluster) })) });
 });
 
 /** Daily credits for a signed-in wallet that has run out (src/faucet.ts holds the limits). */
