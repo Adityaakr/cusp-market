@@ -155,3 +155,19 @@ test("login switches the provider authority to an existing wallet and keeps the 
   assert.equal(wd.status, 1);
   assert.match(wd.stderr, /does not hold the provider authority key/);
 });
+
+test("init --expect configures a node before its engine is up, from the pinned catalogue build only", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "cusp-node-expect-"));
+  const down = "http://127.0.0.1:9";
+  const r = await run(["init", "--home", dir, "--api", gw.url, "--engine", "vllm", "--engine-url", down, "--expect", "Qwen/Qwen3-8B", "--context", "24576", "--capacity", "6", "--provider", "11111111111111111111111111111111", "--status-port", "0"]);
+  assert.equal(r.status, 0, r.stderr);
+  const cfg = JSON.parse(readFileSync(join(dir, "config.json"), "utf8")) as NodeConfig;
+  assert.deepEqual({ ...cfg.engine }, { kind: "vllm", url: down, version: null });
+  assert.equal(cfg.models[0]!.quantization, "bf16");
+  assert.equal(cfg.models[0]!.contextLength, 24_576);
+  assert.equal(cfg.capacity, 6);
+  assert.equal(cfg.authorityKeyPath, null);
+  assert.equal(existsSync(join(dir, "authority.json")), false, "the wallet key never reaches a rented machine");
+  const other = await run(["init", "--home", mkdtempSync(join(tmpdir(), "cusp-node-expect-")), "--api", gw.url, "--engine", "vllm", "--engine-url", down, "--expect", "someone/other-model"]);
+  assert.equal(other.status, 1);
+});

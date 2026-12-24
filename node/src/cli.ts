@@ -60,6 +60,8 @@ init options
   --map A=B           Map engine model A to CUSP model B (B = <id>, <id>@<manifestRoot>, or hf:<repo>[:<file>]); repeatable
   --capacity N        Requests served at once (default: the engine's parallel slots, or an estimate)
   --status-port N     Local status server on 127.0.0.1 (default ${DEFAULT_STATUS_PORT}; 0 disables)
+  --expect REPO       Do not wait for the engine: it will serve this Hugging Face repo (with --engine and --engine-url)
+  --context N         With --expect: the context length the engine is started with
   --verify-weights    Hash each local weights file and check it against the pinned manifest
   --catalogue FILE    Read the model catalogue from a file instead of <api>/v1/models
   --force             Overwrite an existing config (keys are always kept)
@@ -67,6 +69,7 @@ init options
 start options
   --drain-timeout S   On SIGINT/SIGTERM, stop taking requests and wait this long for in-flight ones (default 30);
                       a second signal stops at once
+  --health-port N     Serve /metrics (Prometheus), /healthz and /readyz on every interface (or $CUSP_HEALTH_PORT)
 
 settle and earnings --chain options
   --rpc URL           Solana RPC (default: config rpc, $CUSP_RPC, or the public devnet endpoint)
@@ -88,6 +91,12 @@ async function detectEngine(args: Args): Promise<EngineProbe> {
   const kind = args.get("engine") as EngineKind | undefined;
   if (kind && !ENGINE_KINDS.includes(kind)) throw new Error(`--engine must be one of ${ENGINE_KINDS.join(", ")}`);
   const url = args.get("engine-url");
+  const expect = args.get("expect");
+  if (expect) {
+    if (!kind || !url) throw new Error("--expect needs --engine and --engine-url: the engine is not asked");
+    // The engine will serve this Hub repo under its own name. `start` announces it only once the engine lists it.
+    return { kind, url: url.replace(/\/+$/, ""), version: null, slots: null, models: [{ name: expect, path: null, repo: expect, contextLength: args.num("context") ?? null, quantization: null, supportsTools: null }] };
+  }
   if (url) {
     const p = await probeEngine(url, kind);
     if (!p) throw new Error(`no ${kind ?? "OpenAI-compatible"} engine answers at ${url}`);
@@ -191,6 +200,7 @@ async function cmdStart(args: Args, home: NodeHome): Promise<void> {
     receiptKey: key,
     home,
     log,
+    healthPort: args.num("health-port"),
     onEvent: (e) => log(`${e.ok ? "served" : "failed"} ${e.id} ${e.model} ${e.ok ? `${e.promptTokens}+${e.completionTokens} tokens, ttft ${Math.round(e.ttftMs)} ms, ${Math.round(e.latencyMs)} ms` : e.code}`),
   });
   if (cfg.statusPort) log(`local status at http://127.0.0.1:${cfg.statusPort}/status`);

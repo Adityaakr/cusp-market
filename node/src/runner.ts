@@ -10,6 +10,7 @@ import type { EngineKind, Fetch } from "./engines/types";
 import type { NodeHome } from "./home";
 import type { KeyFile } from "./keys";
 import { GatewayLink } from "./link";
+import { Metrics, startHealthServer } from "./metrics";
 import { RequestServer, type ServedEvent } from "./serve";
 import { emptyCounters, previousCounters, recordEvent, writeState, type RuntimeState } from "./state";
 import { startStatusServer } from "./status-server";
@@ -34,6 +35,8 @@ export interface RunOptions {
   /** How often to fetch admission and canary results while connected; 0 disables. Default 10 minutes. */
   admissionCheckMs?: number;
   initialBackoffMs?: number;
+  /** Serve `/metrics`, `/healthz` and `/readyz` on every interface at this port. Default $CUSP_HEALTH_PORT, else off. */
+  healthPort?: number;
 }
 
 export interface RunningNode {
@@ -124,6 +127,7 @@ export function runNode(o: RunOptions): RunningNode {
     statusTimer = setTimeout(go, Math.max(0, 1000 - (Date.now() - lastStatusSent)));
   };
 
+  const metrics = new Metrics(config.models.map((m) => m.id));
   const server: RequestServer = new RequestServer({
     config,
     receiptKey,
@@ -135,6 +139,7 @@ export function runNode(o: RunOptions): RunningNode {
     log,
     onEvent: (e) => {
       recordEvent(s, e);
+      metrics.record(e);
       dirty = true;
       o.onEvent?.(e);
     },
@@ -221,6 +226,8 @@ export function runNode(o: RunOptions): RunningNode {
     if (up !== engineUp) {
       engineUp = up;
       engineSince = Date.now();
+      // A config written before the engine was up (`init --expect`) learns the version here; receipts name it.
+      if (p?.version) config.engine.version = s.engine.version = p.version;
       if (up && coldStartMs === null) {
         coldStartMs = engineSince - bootAt;
         log(`engine ready after ${(coldStartMs / 1000).toFixed(1)} s; announcing models`);
@@ -242,6 +249,11 @@ export function runNode(o: RunOptions): RunningNode {
     log(`status server disabled: ${(e as Error).message}`);
   }
 
+  const healthServer = startHealthServer(o.healthPort ?? (Number(process.env.CUSP_HEALTH_PORT) || 0), metrics, () => {
+    s.inflight = server.count;
+    return s;
+  }, log);
+
   s.load = load();
   // The first probe runs before dialling, so the hello already says whether this node can serve.
   if (checkEvery) void checkEngine(true).then(() => !stopped && link.start());
@@ -258,6 +270,7 @@ export function runNode(o: RunOptions): RunningNode {
     dirty = true;
     s.link.phase = "stopped";
     flush();
+    await new Promise<void>((r) => (healthServer ? healthServer.close(() => r()) : r()));
     await new Promise<void>((r) => (statusServer ? statusServer.close(() => r()) : r()));
   };
 
