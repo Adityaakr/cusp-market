@@ -10,7 +10,8 @@ Devnet only. Nothing here moves real money.
 cusp-node init     generate keys, detect the engine and its models, map them to CUSP models, estimate capacity
 cusp-node start    connect to the gateway and serve requests
 cusp-node status   connection, models, in-flight requests, today's requests and earnings
-cusp-node earnings leg-2 vouchers received from the gateway
+cusp-node earnings leg-2 vouchers received from the gateway (--chain compares them with the channel accounts)
+cusp-node settle   settle and distribute the latest leg-2 vouchers on devnet
 ```
 
 ## Quick start
@@ -117,6 +118,29 @@ node relays the engine's chunks byte for byte. If the engine answers 404 for a m
   - `/health`, `/status`;
   - `/v1/models`;
   - `/.well-known/cusp-node.json`.
+
+## Getting paid: `earnings` and `settle`
+
+The gateway pays each provider through a Solana Foundation payment channel that CUSP funds (leg 2, docs/spec.md
+section 7):
+
+- payee: your provider authority;
+- authorized signer: the gateway's router key.
+
+After each response that passes the deterministic checks, the gateway signs your next cumulative voucher (usage ×
+your offer price). The node keeps the latest voucher per channel.
+
+`cusp-node settle` sends one transaction per channel: the Ed25519 voucher check, `settle`, then `distribute`. Both are
+permissionless, so you settle whenever you like and pay the fee yourself. The transaction:
+
+- creates your token account if it is missing;
+- refuses a channel that pays anyone else;
+- refuses a voucher above the deposit;
+- refuses any cluster whose genesis hash is mainnet's.
+
+`test/live/settle-localnet.ts` runs the whole leg on a local validator with the program's sha-pinned mainnet binary.
+It opens a leg-2 channel, serves requests, signs vouchers from the receipts' usage, runs `cusp-node settle`, and checks
+that the provider's token balance equals the last voucher.
 
 ## Files in `~/.cusp/node/` (or `$CUSP_NODE_HOME`, `--home`)
 
