@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
 import { AppShell } from "@/components/app/AppShell";
+import { StaleBuildReload } from "@/components/app/StaleBuildReload";
 import "@/components/app/theme.css";
 import { satoshi } from "./fonts";
 
@@ -20,6 +21,7 @@ export default function AppLayout({ children }: { children: ReactNode }) {
   return (
     <>
       <style>{fontVars}</style>
+      <StaleBuildReload />
       <AppShell>{children}</AppShell>
     </>
   );

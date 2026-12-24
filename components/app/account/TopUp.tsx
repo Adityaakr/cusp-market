@@ -45,8 +45,12 @@ export function depositMessage(e: unknown): string {
   if (x.status === 401) return "Your session ended. Sign in again, then top up.";
   const m = (x.message ?? "").toLowerCase();
   if (x.name === "WalletSignTransactionError" || /reject|denied|cancel/.test(m)) return "The wallet did not sign, so nothing was sent.";
-  if (/insufficient|0x1\b/.test(m)) return "The wallet does not hold enough of this coin, or enough SOL for the network fee.";
-  return "The top-up did not go through. Your coins stay in your wallet; try again.";
+  if (/insufficient lamports|insufficient funds for fee|attempt to debit an account but found no record/.test(m)) return "Your wallet needs a little SOL to pay the network fee. Nothing was sent.";
+  if (/insufficient funds|0x1\b/.test(m)) return "The wallet does not hold enough of this coin. Nothing was sent.";
+  if (/blockhash not found|block height exceeded|expired/.test(m)) return "The transfer expired before it was sent. Nothing was moved; try again.";
+  if (/failed to fetch|network ?error|timed? ?out/.test(m)) return "Could not reach the network. Nothing was sent; check your connection and try again.";
+  const detail = (x.message ?? "").replace(/https?:\S+/g, "").trim().slice(0, 160);
+  return detail ? `The top-up did not go through: ${detail}. Your coins stay in your wallet.` : "The top-up did not go through. Your coins stay in your wallet; try again.";
 }
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));

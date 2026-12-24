@@ -47,6 +47,35 @@ export async function depositTransaction(connection: Connection, o: { wallet: Pu
   const tx = new Transaction().add(transferCheckedIx({ source, mint, destination: new PublicKey(o.tokenAccount), owner: o.wallet, amount: o.amount, decimals: o.decimals }));
   tx.feePayer = o.wallet;
   tx.recentBlockhash = (await connection.getLatestBlockhash("confirmed")).blockhash;
+  return withSyncSerialize(tx);
+}
+
+type SigSlot = { signature: Uint8Array | null };
+
+/**
+ * The wire bytes of a legacy transaction: signature count (compact-u16), each 64-byte signature (zeros where not yet
+ * signed), then the message.
+ */
+export function wireBytes(signatures: SigSlot[], message: Uint8Array): Uint8Array {
+  const n = signatures.length;
+  const count = n < 0x80 ? [n] : [(n & 0x7f) | 0x80, n >> 7];
+  const out = new Uint8Array(count.length + 64 * n + message.length);
+  out.set(count, 0);
+  signatures.forEach((s, i) => {
+    if (s.signature) out.set(s.signature, count.length + 64 * i);
+  });
+  out.set(message, count.length + 64 * n);
+  return out;
+}
+
+/**
+ * The wallet adapters are written for web3.js 1.x, where serialize() is synchronous; in the 3.x the app uses it
+ * returns a Promise, so an adapter would send or hand the wallet a Promise instead of bytes. This gives the deposit
+ * transaction a synchronous serialize() with the same output.
+ */
+function withSyncSerialize(tx: Transaction): Transaction {
+  const t = tx as unknown as { serializeMessage(): Uint8Array; signatures: SigSlot[]; serialize: unknown };
+  t.serialize = () => wireBytes(t.signatures, t.serializeMessage());
   return tx;
 }
 

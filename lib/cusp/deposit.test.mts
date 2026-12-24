@@ -22,3 +22,14 @@ test("transferChecked is instruction 12 with amount and decimals, the owner sign
   assert.equal(d[9], 6);
   assert.deepEqual(ix.keys.map((x) => [x.isSigner, x.isWritable]), [[false, true], [false, false], [false, true], [true, false]]);
 });
+
+test("wire bytes: signature count, signatures, then the message", async () => {
+  const { wireBytes } = await import("./deposit.ts");
+  const sig = new Uint8Array(64).fill(7);
+  const w = wireBytes([{ signature: sig }, { signature: null }], new Uint8Array([1, 2, 3]));
+  assert.equal(w.length, 1 + 128 + 3);
+  assert.equal(w[0], 2);
+  assert.equal(w[1], 7);
+  assert.equal(w[65], 0);
+  assert.deepEqual([...w.slice(-3)], [1, 2, 3]);
+});
