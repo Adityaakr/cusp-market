@@ -35,6 +35,12 @@ export function paymentEngine(env: Env): CuspPaymentEngine {
   return new CuspPaymentEngine({ backends: doBackends(env), ...(admit ? { admitSessionChannel: (channel: string) => admit(channel) } : {}) });
 }
 
+/** Whether the 402 front door (x402 and MPP sessions) has the keys, vault and RPC it needs. */
+export function doorConfigured(env: Env): boolean {
+  const e = env as PayEnv;
+  return !!(e.LIFECYCLE_KEY && e.OPERATOR_KEY && e.PAYMENTS_VAULT && e.SOLANA_RPC_URL);
+}
+
 /** The 402 front door, or null when it is not configured. */
 export function frontDoor(env: Env, url: URL, engine: CuspPaymentEngine = paymentEngine(env)): FrontDoor | null {
   const e = env as PayEnv;

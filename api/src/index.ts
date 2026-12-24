@@ -25,7 +25,7 @@ import { randomU32, ulid } from "./ids";
 import { registerVerifierRoutes } from "./verifier/routes";
 import { registerNetworkRoutes } from "./network";
 import { DAY_MS, faucetConfig, faucetDecision } from "./faucet";
-import { frontDoor, paymentEngine } from "./payments/gateway";
+import { doorConfigured, frontDoor, paymentEngine } from "./payments/gateway";
 import { RpcError } from "./payments/solana";
 import { isFrontDoorRequest } from "./payments/front-door";
 import { CHANNEL_HEADER, isSessionRequest, sessionRequest } from "./payments/session-mode";
@@ -659,9 +659,13 @@ app.get("/v1/status", async (c) => {
   const live = await c.env.DB.prepare("SELECT model, COUNT(*) AS endpoints FROM endpoints WHERE connected = 1 AND routable = 1 AND last_seen > ? GROUP BY model").bind(Date.now() - STALE_MS).all<{ model: string; endpoints: number }>();
   const recent = await c.env.DB.prepare("SELECT COUNT(*) AS n, SUM(CASE WHEN status = 'ok' THEN 1 ELSE 0 END) AS ok, AVG(ttft_ms) AS ttft_ms FROM requests WHERE created_at > ?").bind(Date.now() - 3_600_000).first<{ n: number; ok: number; ttft_ms: number | null }>();
   const models = CATALOG.map((m) => ({ model: m.id, endpoints: live.results.find((r) => r.model === m.id)?.endpoints ?? 0 }));
+  // Anchoring is live while a receipts root has been posted on chain within the last three hours.
+  const anchored = await c.env.DB.prepare("SELECT MAX(posted_at) AS at FROM anchors WHERE kind = 'receipts' AND signature IS NOT NULL").first<{ at: number | null }>();
+  const sinceAnchor = anchored?.at ? Date.now() - anchored.at : null;
+  const anchoring = sinceAnchor === null ? "not yet live" : sinceAnchor < 3 * 3_600_000 ? "hourly roots on Solana" : `delayed: last root ${Math.round(sinceAnchor / 3_600_000)} h ago`;
   return c.json({
     status: db === "ok" && models.some((m) => m.endpoints > 0) ? "operational" : db === "ok" ? "degraded" : "down",
-    components: { api: "ok", directory: db, payments: "credits", anchoring: "not yet live" },
+    components: { api: "ok", directory: db, payments: doorConfigured(c.env) ? "credits, pay per request, sessions" : "credits", anchoring },
     models,
     last_hour: recent,
     checked_in_ms: Date.now() - t0,

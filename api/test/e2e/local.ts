@@ -338,10 +338,12 @@ async function main(): Promise<void> {
     step("network ledger", { anchors: ledgerJson.anchors.length, totals: ledgerJson.totals });
 
     const models = (await (await fetch(`${BASE}/v1/models`)).json()) as { data: { id: string; cusp: { endpoints: number } }[] };
-    const status = (await (await fetch(`${BASE}/v1/status`)).json()) as { status: string };
+    const status = (await (await fetch(`${BASE}/v1/status`)).json()) as { status: string; components: Record<string, string> };
     assert.equal(models.data.find((m) => m.id === "qwen/qwen3-8b")?.cusp.endpoints, 2);
     assert.equal(status.status, "operational");
-    step("catalogue and status", { qwenEndpoints: 2, status: status.status });
+    // No Solana RPC or payment keys in this stack: credits only, and no root has been posted.
+    assert.deepEqual([status.components.payments, status.components.anchoring], ["credits", "not yet live"]);
+    step("catalogue and status", { qwenEndpoints: 2, status: status.status, payments: status.components.payments, anchoring: status.components.anchoring });
 
     // A node that is still loading is listed, never routed; it serves once ready and stops when it drains.
     const cn = startSimNode({ gateway: wsBase, key: seedFromSecretKey(coldNode.secretKey), provider: house.publicKey.toBase58(), engine: "stub", engineName: "ollama", models: [{ id: "openai/gpt-oss-20b", engineModel: "stub", manifestRoot: GPT_OSS, quantization: "mxfp4" }], phase: "loading", coldStartMs: 90_000 });
