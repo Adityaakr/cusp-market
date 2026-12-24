@@ -40,6 +40,6 @@ export function explorerUrl(kind: "tx" | "address", id: string, cluster = "devne
 }
 
 /** The install line the provider onboarding shows (docs/node is lane N2's). */
-export const NODE_INSTALL = "curl -fsSL https://cusp-app.08quant.workers.dev/install.sh | sh";
+export const NODE_INSTALL = "curl -fsSL https://cusp.fi/install.sh | sh";
 
 export const REPO_URL = "https://github.com/Adityaakr/cusp-market";

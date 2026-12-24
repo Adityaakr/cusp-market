@@ -54,7 +54,7 @@ Named verifiers run these checks off chain. Solana stores the evidence and moves
 
 ## Serve or claim
 
-- Run a node: `curl -fsSL https://cusp-app.08quant.workers.dev/install.sh | sh` installs `cusp-node` into ~/.cusp and runs `cusp-node quickstart`. Source: https://github.com/Adityaakr/cusp-market/tree/main/node. One outbound WebSocket, no open port.
+- Run a node: `curl -fsSL https://cusp.fi/install.sh | sh` installs `cusp-node` into ~/.cusp and runs `cusp-node quickstart`. Source: https://github.com/Adityaakr/cusp-market/tree/main/node. One outbound WebSocket, no open port.
 - Claim a model: commit `cusp.json` (`{ "schema": "cusp.claim/1", "payout", "royalty_bps" }`) to the model's Hugging Face repo to receive its 1% developer share.
 
 ## Docs

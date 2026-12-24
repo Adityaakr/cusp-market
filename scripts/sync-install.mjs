@@ -1,5 +1,5 @@
 // Serve the node installer from the site: copy node/install/install.sh to public/install.sh (gitignored), so
-// `curl -fsSL https://cusp-app.08quant.workers.dev/install.sh | sh` gets the script on main. Runs before dev and build.
+// `curl -fsSL https://cusp.fi/install.sh | sh` gets the script on main. Runs before dev and build.
 import { copyFileSync, mkdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";

@@ -1,7 +1,7 @@
 # Installing cusp-node
 
 ```sh
-curl -fsSL https://cusp-app.08quant.workers.dev/install.sh | sh
+curl -fsSL https://cusp.fi/install.sh | sh
 ```
 
 The script is `node/install/install.sh` in this repository. Read it before you pipe it to a shell. It is plain
@@ -31,7 +31,7 @@ runs that installer, and the installer asks for your password itself.
 Arguments after `sh -s --` go to quickstart:
 
 ```sh
-curl -fsSL https://cusp-app.08quant.workers.dev/install.sh | sh -s -- --yes --model qwen/qwen3-8b
+curl -fsSL https://cusp.fi/install.sh | sh -s -- --yes --model qwen/qwen3-8b
 ```
 
 | Quickstart option | Effect |

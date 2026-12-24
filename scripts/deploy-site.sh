@@ -10,7 +10,9 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
 
 export NEXT_PUBLIC_CUSP_API_URL="${NEXT_PUBLIC_CUSP_API_URL:-https://api.cusp.fi}"
-SITE_URL="${CUSP_SITE_URL:-https://cusp-app.08quant.workers.dev}"
+SITE_URL="${CUSP_SITE_URL:-https://cusp.fi}"
+# Absolute OpenGraph, sitemap and robots URLs (lib/site.ts).
+export NEXT_PUBLIC_SITE_URL="$SITE_URL"
 FREE_LIMIT_KIB=3072
 
 echo "gateway: $NEXT_PUBLIC_CUSP_API_URL"
@@ -29,7 +31,11 @@ fi
 
 npx opennextjs-cloudflare deploy
 
-for path in / /app /docs /install.sh; do
+for path in / /app /docs /status /install.sh; do
   code="$(curl -s -o /dev/null -w '%{http_code}' "$SITE_URL$path")"
   echo "$code $SITE_URL$path"
+done
+# The old hostname: pages move to cusp.fi with a 301, the installer is still served.
+for path in /docs /install.sh; do
+  echo "$(curl -s -o /dev/null -w '%{http_code} %{redirect_url}' "https://cusp-app.08quant.workers.dev$path") https://cusp-app.08quant.workers.dev$path"
 done

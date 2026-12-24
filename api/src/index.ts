@@ -554,7 +554,7 @@ app.post("/v1/chat/completions", async (c) => {
   const held = await led.hold(account, requestId, worst.toString(), { caps: { dailyMicro: c.env.DAILY_SPEND_CAP_MICRO ?? "1000000", ...(keyHash ? { key: keyHash.slice(0, 16), keyDailyMicro: keyCap } : {}) } });
   if (!held.ok) {
     if (held.code === "daily_cap" || held.code === "key_cap") throw new ApiError(429, "rate_limit_error", held.code === "key_cap" ? "key_spend_cap" : "daily_spend_cap", `${held.reason}; the cap resets at 00:00 UTC`);
-    throw paymentRequired(`this request may cost up to ${micro(worst)} USDC; ${micro(held.availableMicro)} is available. Add credits: open a payment channel from the app (Credits), or pay per request with no key (x402)`, { needed_micro: held.neededMicro, available_micro: held.availableMicro, top_up: "https://cusp-app.08quant.workers.dev/app/credits" });
+    throw paymentRequired(`this request may cost up to ${micro(worst)} USDC; ${micro(held.availableMicro)} is available. Add credits: open a payment channel from the app (Credits), or pay per request with no key (x402)`, { needed_micro: held.neededMicro, available_micro: held.availableMicro, top_up: "https://cusp.fi/app/credits" });
   }
   const res = await dispatch({ requestId, account, keyHash, hold: held.hold, release: () => led.release(held.hold) });
   if (res) return res;

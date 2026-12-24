@@ -13,6 +13,14 @@ const nextConfig: NextConfig = {
   },
   // Pages keyed by an id from the URL are one prerendered shell each (lib/cusp/route-id.ts): every id is served
   // the static `_` page, so no request renders on the server. beforeFiles runs ahead of the dynamic routes.
+  // cusp.fi is the canonical host: the workers.dev hostname and www answer 301 for pages (static files such as
+  // /install.sh are served before this runs, so old install commands keep working).
+  async redirects() {
+    return [
+      { source: "/:path*", has: [{ type: "host", value: "cusp-app.08quant.workers.dev" }], destination: "https://cusp.fi/:path*", statusCode: 301 },
+      { source: "/:path*", has: [{ type: "host", value: "www.cusp.fi" }], destination: "https://cusp.fi/:path*", statusCode: 301 },
+    ];
+  },
   async rewrites() {
     return {
       beforeFiles: [

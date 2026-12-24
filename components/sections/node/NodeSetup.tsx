@@ -28,7 +28,7 @@ import {
 import styles from "./NodeSetup.module.css";
 
 /** Served by the site from node/install/install.sh (scripts/sync-install.mjs); the source is linked for reading. */
-const INSTALL_URL = "https://cusp-app.08quant.workers.dev/install.sh";
+const INSTALL_URL = "https://cusp.fi/install.sh";
 const INSTALL_SOURCE = "https://github.com/Adityaakr/cusp-market/blob/main/node/install/install.sh";
 const HASH = "#node-setup";
 const REGISTER =

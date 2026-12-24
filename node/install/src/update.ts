@@ -196,7 +196,7 @@ export async function selfUpdate(o: UpdateOptions, d: UpdateDeps): Promise<Updat
     return res;
   }
   if (!d.binary) {
-    d.say("this cusp-node runs from source; update it by running the installer again: curl -fsSL https://cusp-app.08quant.workers.dev/install.sh | sh");
+    d.say("this cusp-node runs from source; update it by running the installer again: curl -fsSL https://cusp.fi/install.sh | sh");
     return res;
   }
 

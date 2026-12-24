@@ -35,7 +35,7 @@ polls Solana RPC from the browser in chain mode.
 | | |
 | --- | --- |
 | Worker | `cusp-app`, config in `wrangler.jsonc` |
-| URL | https://cusp-app.08quant.workers.dev (app at https://cusp-app.08quant.workers.dev/app) |
+| URL | https://cusp.fi (app at https://cusp.fi/app); Workers custom domains `cusp.fi` and `www.cusp.fi`. Pages on `www.cusp.fi` and the old `cusp-app.08quant.workers.dev` answer 301 to cusp.fi (`next.config.ts`); static files such as `/install.sh` are served on every hostname |
 | Adapter | `@opennextjs/cloudflare`, config in `open-next.config.ts` |
 | Bindings | `ASSETS` only. No R2, KV, D1, Durable Objects or Images, so nothing needs a paid plan or a card |
 | Worker size | about 1.9 MiB gzipped (free limit 3 MiB): `npx wrangler deploy --dry-run --outdir /tmp/cf` prints it |
@@ -97,7 +97,7 @@ Run time (Worker secrets via `npx wrangler secret put <NAME>`, or Vercel project
 | | |
 | --- | --- |
 | Worker | `cusp-api`, config in `api/wrangler.jsonc` |
-| URL | https://api.cusp.fi (OpenAI base `/v1`, playground `/playground`, status `/v1/status`) |
+| URL | https://api.cusp.fi, a Workers custom domain (OpenAI base `/v1`, playground `/playground`, status `/v1/status`); `cusp-api.08quant.workers.dev` keeps answering |
 | Durable Objects (SQLite) | `PROVIDERS` → `ProviderConnection` (one per node key), `LEDGER` → `AccountLedger` (one per payer), `PROVIDER_LEDGER` → `ProviderLedger` (one per provider) |
 | D1 | `cusp-api`: directory and request log, schema in `api/migrations/` |
 | Other bindings | `AI` (Workers AI house node), `RATE_LIMITER` (120 requests a minute per key), cron every 5 minutes |

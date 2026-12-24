@@ -3,6 +3,13 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "cusp-app",
+  // cusp.fi and www.cusp.fi are the public hostnames (Workers custom domains). cusp-app.08quant.workers.dev stays on
+  // and its pages answer 301 to cusp.fi (next.config.ts); routes would otherwise turn workers.dev off.
+  "workers_dev": true,
+  "routes": [
+    { "pattern": "cusp.fi", "custom_domain": true },
+    { "pattern": "www.cusp.fi", "custom_domain": true }
+  ],
   "main": ".open-next/worker.js",
   "compatibility_date": "2026-12-01",
   "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],

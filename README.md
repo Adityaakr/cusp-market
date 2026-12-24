@@ -17,10 +17,10 @@
 </p>
 
 <p align="center">
-  <a href="https://cusp-app.08quant.workers.dev">Site</a> ·
-  <a href="https://cusp-app.08quant.workers.dev/app">App</a> ·
-  <a href="https://cusp-app.08quant.workers.dev/docs">Docs</a> ·
-  <a href="https://cusp-app.08quant.workers.dev/status">Status</a> ·
+  <a href="https://cusp.fi">Site</a> ·
+  <a href="https://cusp.fi/app">App</a> ·
+  <a href="https://cusp.fi/docs">Docs</a> ·
+  <a href="https://cusp.fi/status">Status</a> ·
   <a href="https://api.cusp.fi/v1/models">API</a> ·
   <a href="docs/spec.md">Spec</a>
 </p>
@@ -89,14 +89,14 @@ curl https://api.cusp.fi/v1/models   # catalogue, live endpoints, prices, tiers 
 ```
 
 Streaming, tools and JSON mode work as in OpenAI's API, and provider preferences follow OpenRouter's `provider`
-object, plus `min_tier`. Agents can read [`llms.txt`](https://cusp-app.08quant.workers.dev/llms.txt) and the
-[OpenAPI spec](https://cusp-app.08quant.workers.dev/openapi.json), or use the MCP server and Agent Kit plugin in
+object, plus `min_tier`. Agents can read [`llms.txt`](https://cusp.fi/llms.txt) and the
+[OpenAPI spec](https://cusp.fi/openapi.json), or use the MCP server and Agent Kit plugin in
 [`agents/`](agents/README.md).
 
 ## Run a node
 
 ```bash
-curl -fsSL https://cusp-app.08quant.workers.dev/install.sh | sh             # installs cusp-node, then runs quickstart
+curl -fsSL https://cusp.fi/install.sh | sh             # installs cusp-node, then runs quickstart
 cusp-node login --pubkey <your wallet address>                               # your wallet is the provider; its key stays off the node
 cusp-node register --name <your name> --price-in 0.05 --price-out 0.20       # 10 USDC stake, receipt key, an offer per model
 ```
@@ -106,7 +106,7 @@ The installer works on macOS, on Linux, and on Windows through WSL. It installs 
 until the gateway sees the node. The prices above are examples, in USDC per 1M tokens. With a wallet linked by
 address, `register` prints transactions for your wallet to sign. For Docker, run `sh node/docker/up.sh`. For a rented
 GPU, one container runs vLLM and the node together (`node/cloud/`). See the
-[Run a node guide](https://cusp-app.08quant.workers.dev/docs/run-a-node).
+[Run a node guide](https://cusp.fi/docs/run-a-node).
 
 ## Receipts and verification
 

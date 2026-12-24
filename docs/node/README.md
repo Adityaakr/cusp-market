@@ -8,7 +8,7 @@ it serves and earns your posted price for each one.
 here runs on mainnet. Mainnet waits for an external audit and the owner's decision.
 
 ```sh
-curl -fsSL https://cusp-app.08quant.workers.dev/install.sh | sh
+curl -fsSL https://cusp.fi/install.sh | sh
 ```
 
 That one command installs `cusp-node` into `~/.cusp` without sudo, then runs `cusp-node quickstart`. Quickstart:
