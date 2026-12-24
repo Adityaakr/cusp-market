@@ -75,11 +75,19 @@ export function wireBytes(signatures: SigSlot[], message: Uint8Array): Uint8Arra
  */
 export function withSyncSerialize(tx: Transaction): Transaction {
   const t = tx as unknown as { serializeMessage(): Uint8Array; signatures: SigSlot[]; serialize: unknown };
-  t.serialize = () => wireBytes(t.signatures, t.serializeMessage());
+  t.serialize = () => {
+    // Compiling the message is what fills `signatures` with a slot per signer, so it has to come first: read before, a
+    // transaction nobody has signed yet goes out with a signature count of 0 and the wallet refuses to read it.
+    const message = t.serializeMessage();
+    return wireBytes(t.signatures, message);
+  };
   return tx;
 }
 
-/** What the wallet holds: SOL for the fee, and each mint in micro-units (0 when it has no token account yet). */
+/**
+ * What the wallet holds: SOL for the fee, and each mint in micro-units (0 when it has no token account yet). Throws when
+ * the network does not answer: a balance that could not be read is not a zero.
+ */
 export async function walletBalances(connection: Connection, wallet: PublicKey, mints: string[]): Promise<{ lamports: bigint; micro: Record<string, bigint> }> {
   const [lamports, ...rows] = await Promise.all([
     connection.getBalance(wallet, "confirmed"),
@@ -87,8 +95,9 @@ export async function walletBalances(connection: Connection, wallet: PublicKey, 
       try {
         const r = await connection.getTokenAccountBalance(await ata(wallet, new PublicKey(m)), "confirmed");
         return [m, BigInt(r.value.amount)] as const;
-      } catch {
-        return [m, 0n] as const;
+      } catch (e) {
+        if (/could not find account/i.test((e as Error)?.message ?? "")) return [m, 0n] as const;
+        throw e;
       }
     }),
   ]);

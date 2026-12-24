@@ -9,10 +9,7 @@ const wallet = new PublicKey(WALLET);
 const BLOCKHASH = PublicKey.default.toBase58();
 const offer: OfferSpec = { model: "qwen/qwen3-8b", manifestRoot: "12".repeat(32), priceIn: 50_000n, priceOut: 200_000n, priceCached: 50_000n, contextLength: 32_768, maxOutput: 8_192, quantization: "int4", supports: { tools: true, json: true, reasoning: false } };
 const plan = new ProviderTxBuilder(WALLET).plan({ register: { name: "n", stake: 10_000_000n }, receiptKey: NODE, offers: [offer] });
-const b64 = (tx: Transaction) => {
-  tx.serializeMessage();
-  return Buffer.from((tx as unknown as { serialize(): Uint8Array }).serialize()).toString("base64");
-};
+const b64 = (tx: Transaction) => Buffer.from((tx as unknown as { serialize(): Uint8Array }).serialize()).toString("base64");
 
 test("the app's web3.js carries the plan unchanged, the wallet first and the node second", () => {
   const tx = walletTransaction(wallet, plan[0]!, BLOCKHASH);
