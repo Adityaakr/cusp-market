@@ -263,6 +263,59 @@ console.log(result.ok, result.checks);`,
     ],
   },
   {
+    slug: "agents",
+    nav: "For agents",
+    title: "CUSP for agents",
+    description: "Let an agent find a model, pay per request from its own wallet and check every answer.",
+    blocks: [
+      {
+        p: "Everything an agent needs is plain HTTP and JSON: the catalogue, the routing rules, the receipts and the payment headers. No dashboard step is required once the agent holds a key or a payment channel.",
+      },
+      { h: "Discover" },
+      {
+        table: {
+          head: ["Read", "What the agent gets"],
+          rows: [
+            [`[/llms.txt](/llms.txt)`, "The whole API in plain text, written for language models"],
+            ["[/openapi.json](/openapi.json)", "An OpenAPI 3.1 description of every public endpoint"],
+            ["`GET /v1/models`", "Models with live endpoint counts, cheapest price and tiers"],
+            ["`GET /v1/models/{author}/{slug}/endpoints`", "Every provider endpoint: price, tier, score, latency, throughput"],
+            ["`GET /v1/status`", "Whether the API, directory and payments are up"],
+          ],
+        },
+      },
+      { h: "Call with a key" },
+      {
+        p: "The simplest path: give the agent a `cusp_sk_` key and point its OpenAI client at CUSP (see [Quickstart](/docs/quickstart)). Put the agent's own limits in the `provider` object, for example `max_price` and `min_tier`, so it never routes above a price or below a tier.",
+      },
+      { h: "Pay from the agent's own wallet (session mode)" },
+      {
+        p: "In session mode the agent opens a Solana payment channel to CUSP and makes a fresh session key the channel's only signer. Each request carries three headers:",
+      },
+      {
+        code: `x-cusp-channel: <channel address>
+x-cusp-voucher: <base64url JSON { channel, cumulative, expiresAt, signer, signature }>
+x-cusp-auth:    v1 signer=<session key> ts=<unix s> nonce=<hex> sig=<hex>`,
+        lang: "text",
+      },
+      {
+        ol: [
+          "Request N carries the voucher for everything billed through request N−1.",
+          "When the answer arrives, the agent checks its receipt and the `costMicro` it was billed.",
+          "Only then does it sign the next cumulative voucher, for exactly that amount.",
+        ],
+      },
+      {
+        p: "CUSP can never take more than the session key signed, and its own exposure is one request. Nonces are single use, and the session key must be the channel's `authorized_signer` on chain.",
+      },
+      { h: "MCP server and Agent Kit plugin" },
+      {
+        p: "The CUSP MCP server and Solana Agent Kit plugin live in `agents/` in the repository and are being rebuilt on this API: list models, compare endpoints and chat with a checked receipt, paying in session mode. Until they ship, agents use the HTTP API above.",
+      },
+      { note: "x402 and MPP clients, which pay inside the HTTP request itself, are planned for the same endpoint." },
+    ],
+  },
+  {
     slug: "run-a-node",
     nav: "Run a node",
     title: "Run a node",

@@ -58,5 +58,6 @@ Named verifiers run these checks off chain. Solana stores the evidence and moves
 - Provider routing: /docs/routing
 - Receipts: /docs/receipts
 - Payments: /docs/payments
+- For agents: /docs/agents
 - Run a node: /docs/run-a-node
 - Claim a model: /docs/claim-a-model

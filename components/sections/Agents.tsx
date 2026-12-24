@@ -37,7 +37,7 @@ const tiles: { icon: PixelIconName; color: string; title: string; body: string; 
     color: pixelTone.blue,
     title: "MCP server",
     body: "Plug CUSP into Claude, Cursor or any MCP client and call any open model as a tool, with the receipt returned alongside the answer.",
-    note: "Runs from the repo today. Tools: models, quote, chat.",
+    note: "Being rebuilt on the public API. See the agents docs.",
     status: "Building",
   },
   {
@@ -113,6 +113,8 @@ export function Agents() {
                   </div>
                 </div>
                 <p className="t-body-12">
+                  <Link href="/docs/agents">Agents docs</Link>
+                  <span aria-hidden="true"> | </span>
                   <Link href="/llms.txt">llms.txt</Link>
                   <span aria-hidden="true"> | </span>
                   <a href="/openapi.json">OpenAPI spec</a>
