@@ -103,7 +103,7 @@ export function NotAProvider({ reason, authority }: { reason: "no-wallet" | "not
     <Empty title="No provider at this address yet" action={<MiniLink href="/app/provider" solid>Connect your first node</MiniLink>}>
       The gateway has no provider with authority <code>{authority}</code>. It appears once your node has registered or connected.
       <br />
-      Already ran <code>cusp-node login</code> for this wallet? A node that connected before that keeps announcing its old wallet until it restarts. Run <code>cusp-node restart</code>.
+      Already ran <code>cusp-node login</code> for this wallet? The node moves here within seconds. A node older than 0.1.4 needs <code>cusp-node update</code> first.
     </Empty>
   );
 }

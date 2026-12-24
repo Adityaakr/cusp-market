@@ -7,7 +7,7 @@ description: Set up a CUSP provider node end to end on this machine or a rented 
 
 You are a coding agent. A person (the owner) wants their machine, or a GPU they rent, to serve open models on CUSP and earn the price they post per request. This guide takes you from nothing to a connected, checked node. Every command is non-interactive; most print one JSON object with `--json`. Each step says what to run, what success looks like, how to verify it, and what to do on failure.
 
-Guide for cusp-node 0.1.3 or later. Also served at https://cusp.fi/provider.md and as an Agent Skill at https://cusp.fi/skills/cusp-provider/SKILL.md.
+Guide for cusp-node 0.1.4 or later. Also served at https://cusp.fi/provider.md and as an Agent Skill at https://cusp.fi/skills/cusp-provider/SKILL.md.
 
 ## Safety contract
 
@@ -39,7 +39,7 @@ curl -fsSL https://cusp.fi/install.sh | CUSP_NO_QUICKSTART=1 CUSP_NO_MODIFY_PATH
 $N version
 ```
 
-Success: exit 0, the installer prints `checksum and signature verified`, and `version` prints 0.1.3 or later. It installs into `~/.cusp` only (no sudo). `CUSP_NO_MODIFY_PATH=1` leaves the owner's shell startup files alone, so the installer warns that `~/.cusp/bin` is not on `PATH`: expected, keep using `$N`. Without it, the installer adds one marked line (`# cusp-node`) to the shell startup file.
+Success: exit 0, the installer prints `checksum and signature verified`, and `version` prints 0.1.4 or later. It installs into `~/.cusp` only (no sudo). `CUSP_NO_MODIFY_PATH=1` leaves the owner's shell startup files alone, so the installer warns that `~/.cusp/bin` is not on `PATH`: expected, keep using `$N`. Without it, the installer adds one marked line (`# cusp-node`) to the shell startup file.
 
 On failure: see the error table. Native Windows is not supported; use WSL.
 
@@ -156,6 +156,7 @@ Match the text the command printed.
 | `the gateway does not see this node after` | Exit 3 | `status --json`, then `~/.cusp/node/logs/node.log`; check outbound HTTPS is allowed |
 | `checks` shows a failed canary or token-count check | Wrong model or chat template | Serve the catalogue build (`--model <id>`) |
 | The login service did not install | No launchd or systemd user session | `nohup $N start >> ~/.cusp/node/logs/node.log 2>&1 &` |
+| `status` or the dashboard shows an earlier wallet or engine | The node was started by cusp-node 0.1.3 or older, which reads its settings only when it starts | `$N restart` |
 | Connected, no paid traffic | Not registered, or on probation | Step 6, or wait out probation |
 
 ## Stop or uninstall
@@ -178,6 +179,10 @@ Removing `~/.cusp` deletes this node's receipt key: ask the owner first, and hav
 | `models list --json`, `models inspect <path> --json` | What is on the machine; what a file is |
 | `models add <path>` | Serve another GGUF file from a running node |
 | `doctor --json`, `status --json`, `checks --json` | Health, connection, admission |
+| `restart` | Restart the node: in-flight requests finish first, exit 0 once it is connected again |
 | `service stop`, `service start`, `service uninstall` | The login service |
+| `<command> --help` | What a command does and its options; runs nothing |
+
+A running node takes changes by itself: `login --pubkey`, `init --force`, `models add`, `register`, `offer` and `stake` print whether the node applied them, restarted, or what to run. A registration the owner signs elsewhere reaches a connected node without a restart.
 
 Run a node, for people: https://cusp.fi/docs/run-a-node. All of CUSP for agents: https://cusp.fi/llms.txt

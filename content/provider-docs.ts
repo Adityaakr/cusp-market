@@ -93,7 +93,7 @@ cusp-node start`,
           rows: [
             ["`init` finds no engine", "Start the engine first, or point at it: `--engine <kind> --engine-url http://127.0.0.1:<port>`"],
             ["A model is not announced", "It matched no catalogue build. Map it with `--map <engine-model>=<cusp-id>`"],
-            ["The console says there is no provider at your address", "The node is connected under another address. Run `cusp-node login --pubkey <address>`, then `cusp-node service stop` and `cusp-node service start`"],
+            ["The console says there is no provider at your address", "The node is connected under another address. Run `cusp-node login --pubkey <address>`: a running node moves to it within seconds. Before 0.1.4, update first with `cusp-node update`"],
             ["The node never connects", "Run `cusp-node status`. It needs outbound HTTPS (port 443) and nothing inbound"],
             ["Connected, but no paid traffic", "Register with an offer for each model, then check admission. After that, price and score decide your share"],
             ["Requests fail with `model_not_loaded`", "The engine answered 404 for the model. Load it in the engine; requests go to other nodes meanwhile"],

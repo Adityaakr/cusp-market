@@ -1,6 +1,6 @@
 {
   "name": "@cusp/node",
-  "version": "0.1.3",
+  "version": "0.1.4",
   "description": "The CUSP provider node: put any local inference engine on the CUSP marketplace with one outbound connection, signed receipts and on-chain earnings.",
   "license": "Apache-2.0",
   "private": true,
