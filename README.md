@@ -11,7 +11,6 @@
 
 <p align="center">
   <a href="https://github.com/Adityaakr/cusp-market/actions/workflows/bench.yml"><img src="https://github.com/Adityaakr/cusp-market/actions/workflows/bench.yml/badge.svg" alt="bench"></a>
-  <a href="LICENSE"><img src="https://img.shields.io/badge/licence-Apache--2.0-blue" alt="Licence: Apache-2.0"></a>
   <img src="https://img.shields.io/badge/network-Solana%20devnet-9945FF" alt="Network: Solana devnet">
   <img src="https://img.shields.io/badge/status-beta-orange" alt="Status: beta">
 </p>
@@ -25,7 +24,7 @@
   <a href="docs/spec.md">Spec</a>
 </p>
 
-CUSP is one OpenAI-compatible API in front of an open network of inference providers. Anyone with a GPU or a Mac can
+CUSP is one standard chat-completions API in front of an open network of inference providers. Anyone with a GPU or a Mac can
 run a node and serve open models; no one approves a listing. Developers and agents choose providers by price, speed
 and reputation. Each answer comes back with a receipt signed by the node that served it, naming the model, and each
 request is paid in USDC over Solana payment channels. One percent of every payment is set aside for the developers of
@@ -40,7 +39,7 @@ the model that answered, who claim it by committing a small file to the model's 
 ```mermaid
 flowchart LR
     buyer["Developer or agent"]
-    gw["CUSP gateway<br/>OpenAI-compatible API, routing"]
+    gw["CUSP gateway<br/>chat-completions API, routing"]
     nd["cusp-node<br/>in front of vLLM, SGLang,<br/>llama.cpp, Ollama or MLX"]
     ver["Verifier<br/>canaries, recounts,<br/>re-execution, scores"]
     prog[("CUSP program<br/>stake, receipt keys,<br/>offers, score roots")]
@@ -70,7 +69,7 @@ flowchart LR
 ## Quickstart for developers
 
 Get a key: open the [playground](https://api.cusp.fi/playground) and sign in with a Solana wallet.
-New accounts get starter credits and a `cusp_sk_` key. Then point any OpenAI SDK at CUSP:
+New accounts get starter credits and a `cusp_sk_` key. Then point the SDK or agent you already use at CUSP (drop-in: change the base URL):
 
 ```ts
 import OpenAI from "openai";
@@ -88,7 +87,7 @@ curl https://api.cusp.fi/v1/chat/completions \
 curl https://api.cusp.fi/v1/models   # catalogue, live endpoints, prices, tiers (no key needed)
 ```
 
-Streaming, tools and JSON mode work as in OpenAI's API, and provider preferences follow OpenRouter's `provider`
+Streaming, tools and JSON mode work as in any standard chat-completions API, and provider preferences follow OpenRouter's `provider`
 object, plus `min_tier`. Agents can read [`llms.txt`](https://cusp.fi/llms.txt) and the
 [OpenAPI spec](https://cusp.fi/openapi.json), or use the MCP server and Agent Kit plugin in
 [`agents/`](agents/README.md).
@@ -134,7 +133,7 @@ See [spec section 6](docs/spec.md).
 
 | Path | What it is |
 | --- | --- |
-| [`api/`](api/) | The gateway on Cloudflare Workers: OpenAI-compatible API, routing, node connections, receipts, payments, playground |
+| [`api/`](api/) | The gateway on Cloudflare Workers: chat-completions API, routing, node connections, receipts, payments, playground |
 | [`node/`](node/) | `cusp-node`, the provider node and CLI, with the installer, Docker setup, desktop tray app and one-container cloud GPU image (`node/cloud/`) |
 | [`sdk/`](sdk/) | `@cusp/sdk`: API client (`CuspApi`), payment sessions (`CuspSession`), receipt checks, payment-channel and program clients |
 | [`agents/`](agents/) | MCP server and Solana Agent Kit plugin, both on the public API, plus the pay.sh house buyer |
@@ -173,7 +172,7 @@ Deployment is described in [`docs/deploy.md`](docs/deploy.md).
 
 ### Live on devnet
 
-- The OpenAI-compatible gateway with routing, streaming, starter credits and API keys
+- The chat-completions gateway with routing, streaming, starter credits and API keys
 - Signed and countersigned receipts on every response
 - `cusp-node` with the one-line installer, Docker and the cloud GPU image
 - Provider stake, receipt keys and offers on the v2 program
@@ -203,6 +202,3 @@ packages you touch, and never commit a key: keypair files stay out of the reposi
 Please do not report a vulnerability in a public issue: [`SECURITY.md`](SECURITY.md) says how to report one privately,
 what is in scope and which versions get fixes.
 
-## Licence
-
-[Apache-2.0](LICENSE)

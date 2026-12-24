@@ -101,7 +101,7 @@ export const features = {
   eyebrow: "one api",
   titleLines: ["Choose, verify and pay", "through one API"],
   description:
-    "Keep your OpenAI SDK and change one URL. Every request is routed, receipted and paid for.",
+    "Keep the SDK you already use and change one URL. Every request is routed, receipted and paid for.",
   cards: [
     {
       icon: "1",
@@ -158,7 +158,7 @@ export const useCases = {
       number: "001",
       label: "For developers",
       title: "For developers",
-      text: "Use every open model through one OpenAI-compatible API. Keep your SDK and change the base URL. Route by price, speed or score, cap what you pay per token, and check the receipt on every response in your own code.",
+      text: "Use every open model through one standard chat-completions API. Keep your SDK and change the base URL. Route by price, speed or score, cap what you pay per token, and check the receipt on every response in your own code.",
       icon: "3",
       accent: "blue",
     },

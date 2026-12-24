@@ -17,14 +17,14 @@ export const faqColumns: FaqItem[][] = [
       id: "what",
       question: "What is CUSP?",
       answer:
-        "One OpenAI-compatible endpoint in front of inference providers that anyone can run. You choose a provider by price, speed or reputation, get a signed receipt naming the model for every request, and pay per request in USDC. It answers the Solana Foundation’s Request for Startups for an open AI inference marketplace.",
+        "One standard chat-completions endpoint in front of inference providers that anyone can run. You choose a provider by price, speed or reputation, get a signed receipt naming the model for every request, and pay per request in USDC. It answers the Solana Foundation’s Request for Startups for an open AI inference marketplace.",
       defaultOpen: true,
     },
     {
       id: "code",
       question: "Do I need to change my code?",
       answer:
-        "No. Point the OpenAI SDK’s base URL at CUSP and use a CUSP API key. Routing preferences go in an optional provider object with OpenRouter’s field names, and the receipt arrives in a cusp field that OpenAI SDKs pass through.",
+        "No. CUSP is a drop-in: point the SDK, framework or agent you already use at CUSP’s base URL and use a CUSP API key. Routing preferences go in an optional provider object with OpenRouter’s field names, and the receipt arrives in a cusp field that standard SDKs pass through.",
     },
     {
       id: "model",
@@ -36,7 +36,7 @@ export const faqColumns: FaqItem[][] = [
       id: "open",
       question: "Why an open marketplace?",
       answer:
-        "Closed gateways pick their providers and do not show who served you. On CUSP anyone can serve after automated admission tests, prices are public on chain, and every answer names its provider. The gateway, node, verifier, Solana program and this site are open source under Apache-2.0, so anyone can read how routing and payouts work.",
+        "Closed gateways pick their providers and do not show who served you. On CUSP anyone can serve after automated admission tests, prices are public on chain, and every answer names its provider. The code for the gateway, node, verifier, Solana program and this site is public, so anyone can read how routing and payouts work.",
     },
   ],
   [

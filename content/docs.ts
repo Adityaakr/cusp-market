@@ -60,9 +60,9 @@ export const docs: Doc[] = [
     slug: "quickstart",
     nav: "Quickstart",
     title: "Quickstart",
-    description: "Send your first request through CUSP with the OpenAI SDK you already use.",
+    description: "Send your first request through CUSP with the SDK you already use.",
     blocks: [
-      { p: "CUSP speaks the OpenAI chat completions API. Change the base URL and the key, keep the rest of your code." },
+      { p: "CUSP follows the standard chat-completions format, so the SDKs, frameworks and agents you already use work as is. Change the base URL and the key, keep the rest of your code." },
       { h: "1. Get a key" },
       {
         ol: [
@@ -78,7 +78,7 @@ export const docs: Doc[] = [
       { code: curl, lang: "sh", title: "curl" },
       { h: "3. Read what came back" },
       {
-        p: "The response is a normal chat completion with one extra top-level object, `cusp`. In a stream it rides on the final usage chunk, just before `data: [DONE]`. OpenAI SDKs pass unknown fields through.",
+        p: "The response is a normal chat completion with one extra top-level object, `cusp`. In a stream it rides on the final usage chunk, just before `data: [DONE]`. Standard SDKs pass unknown fields through.",
       },
       {
         table: {
@@ -113,7 +113,7 @@ export const docs: Doc[] = [
           ],
         },
       },
-      { p: "Errors use OpenAI's shape: `{ error: { message, type, code } }`." },
+      { p: "Errors use the standard chat-completions shape: `{ error: { message, type, code } }`." },
     ],
   },
   {
@@ -286,7 +286,7 @@ console.log(result.ok, result.checks);`,
       },
       { h: "Call with a key" },
       {
-        p: "The simplest path: give the agent a `cusp_sk_` key and point its OpenAI client at CUSP (see [Quickstart](/docs/quickstart)). Put the agent's own limits in the `provider` object, for example `max_price` and `min_tier`, so it never routes above a price or below a tier.",
+        p: "The simplest path: give the agent a `cusp_sk_` key and point its chat-completions client at CUSP (see [Quickstart](/docs/quickstart)). Put the agent's own limits in the `provider` object, for example `max_price` and `min_tier`, so it never routes above a price or below a tier.",
       },
       { h: "Pay from the agent's own wallet (session mode)" },
       {

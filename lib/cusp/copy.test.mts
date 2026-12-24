@@ -117,6 +117,19 @@ const rules: Rule[] = [
     allow: (_f, line) => /process\.env|workers\.dev|\bcluster\b\s*[:=?]|===?\s*"devnet"|clusterApiUrl|\.solana\.com/.test(line),
   },
   {
+    // Owner, 2026-12-24: the word OpenAI stays out of prose, labels and tabs; code that must run keeps it.
+    name: "the word OpenAI in site copy",
+    pattern: /\bOpenAI\b/,
+    scope: siteSources,
+    allow: (_f, line) => /import OpenAI|new OpenAI|from openai import|OpenAI\(|OpenAI from "openai"/.test(line),
+  },
+  {
+    // Owner, 2026-12-24: CUSP is not open source yet; the licence decision is pending, so site copy makes no claim.
+    name: "open-source or licence claim in site copy",
+    pattern: /open[- ]source|apache[- ]2|\bMIT licen[cs]e/i,
+    scope: siteSources,
+  },
+  {
     name: "integration claim for logo-strip companies",
     pattern: /Works with the providers|partnered with|our partners/i,
     scope: siteSources,
@@ -137,7 +150,7 @@ for (const rule of rules) {
 
 test("the hero leads with the open marketplace", async () => {
   const src = readFileSync(join(ROOT, "components/sections/Hero.tsx"), "utf8");
-  assert.match(src, /eyebrow: "open inference marketplace"/);
+  assert.match(src, /titleLines: \["The open market", "for AI inference on", "Solana"\]/);
 });
 
 test("each tier card states what it does not prove", async () => {

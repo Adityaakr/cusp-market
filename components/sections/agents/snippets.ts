@@ -9,7 +9,7 @@ export type Snippet = { id: string; label: string; lang: string; status: "Availa
 export const snippets: Snippet[] = [
   {
     id: "openai",
-    label: "OpenAI SDK",
+    label: "JavaScript",
     lang: "ts",
     status: "Available",
     code: `import OpenAI from "openai";

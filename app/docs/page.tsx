@@ -16,7 +16,9 @@ export default function DocsIndex() {
       <DocArticle
         blocks={[
           { p: brand.description },
-          { p: `The API lives at \`${apiBase}/v1\` and speaks OpenAI's chat completions format.` },
+          {
+            p: `The API lives at \`${apiBase}/v1\` and follows the standard chat-completions format, so the SDKs, frameworks and agents you already use work as is: change the base URL and keep your code.`,
+          },
         ]}
       />
       <div className={styles.cards}>
