@@ -152,7 +152,12 @@ export function PlaygroundView() {
     if (replace == null) setDraft("");
     if (!live) return replay(i, run, ctrl.signal);
     try {
-      const res = await api.chat(session!.token, run.request, { signal: ctrl.signal, onDelta: () => force((n) => n + 1) });
+      // The page shows the answer (and its reasoning) as it streams: the turn holds the client's own assembler.
+      const onDelta = (a: ChatAssembler) => {
+        run.assembler = a;
+        force((n) => n + 1);
+      };
+      const res = await api.chat(session!.token, run.request, { signal: ctrl.signal, onDelta });
       update(i, { assembler: res.assembler, headers: res.headers, ttftMs: res.ttftMs, latencyMs: res.latencyMs, done: true });
     } catch (e) {
       update(i, (e as Error).name === "AbortError" ? { done: true } : { done: true, error: e as Error });
