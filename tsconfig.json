@@ -42,6 +42,7 @@
     "gateway",
     "agents",
     "api",
+    "bench",
     "node",
     "verifier"
   ]
