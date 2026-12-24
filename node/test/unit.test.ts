@@ -14,7 +14,8 @@ import { parseArgs } from "../src/args";
 import { Assembler } from "../src/assemble";
 import { ChunkBatcher } from "../src/batcher";
 import { estimateCapacity } from "../src/capacity";
-import { autoMatch, cuspIdFromRepo, ggufLabel, matchModels, type CatalogueModel } from "../src/catalog";
+import { autoMatch, cuspIdFromRepo, ggufLabel, matchModels } from "../src/catalog";
+import { CATALOGUE } from "./fixtures/catalogue";
 import { announcedModels, connectUrl, type ServedModel } from "../src/config";
 import { engineBody, hfFromOllamaName } from "../src/engines/adapters";
 import { gpuClassOf } from "../src/hardware";
@@ -25,17 +26,6 @@ import { utcDay, verifyVoucher, voucherPayload, VoucherStore } from "../src/vouc
 const QWEN8B_Q4 = "1234edc75ddd5342b8b8ad34ab2e7fb9ccf9be34e9ccf9fddf52113681a7dbd6";
 const QWEN8B_BF16 = "1b5a3500ad508a15737ea1b60c5bf157ed4fbbcd140a328713cb07c43dbac95e";
 
-export const CATALOGUE: CatalogueModel[] = [
-  {
-    id: "qwen/qwen3-8b",
-    contextLength: 32768,
-    supports: { tools: true, json: true, reasoning: true },
-    manifests: [
-      { root: QWEN8B_BF16, repo: "Qwen/Qwen3-8B", commit: "b968826d9c46dd6066d109eabc6255188de91218", file: null, quantization: "bf16", base: null },
-      { root: QWEN8B_Q4, repo: "Qwen/Qwen3-8B-GGUF", commit: "7c41481f57cb95916b40956ab2f0b139b296d974", file: "Qwen3-8B-Q4_K_M.gguf", quantization: "int4", base: QWEN8B_BF16 },
-    ],
-  },
-];
 
 const STREAMS: Record<string, unknown[]> = {
   content: [

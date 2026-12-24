@@ -62,6 +62,26 @@ npx tsx src/cli.ts start
    - otherwise an estimate for the engine and hardware;
    - `--capacity` overrides both.
 
+## Engines
+
+Every engine is served through its OpenAI-compatible `/v1/chat/completions` with `stream_options.include_usage`, so
+the receipt carries the engine's own token counts. The engines differ in how the node recognises them and reads their
+models:
+
+| Engine | Recognised by | Models and version from | Auto-mapped by |
+|---|---|---|---|
+| llama.cpp `llama-server` | `/props` `build_info` | `/props` (weights path, slots, context), `/v1/models` | weights file name |
+| Ollama (0.5 or later) | `/api/version` | `/api/tags`, `/api/show` (context, tool support) | `hf.co/<repo>:<quant>` names. Library tags such as `qwen3:8b` need `--map` |
+| vLLM | `/version` and `owned_by: vllm` | `/v1/models` (`root`, `max_model_len`) | Hub repo |
+| SGLang | `/get_server_info` | `model_path`, `max_running_requests` | Hub repo |
+| LM Studio | `/api/v0/models` | type, quantization, loaded context, `tool_use` | `--map`. A Q4_K_M build is matched only to a GGUF manifest of that quant |
+| MLX `mlx_lm.server` | `--engine mlx` | `/v1/models` | `--map <name>=hf:<repo>` |
+| Anything else | `--engine openai-compatible` | `/v1/models` | `--map` |
+
+Tools, `tool_choice` and `response_format` (JSON mode and JSON schema) pass through to the engine unchanged. The
+node relays the engine's chunks byte for byte. If the engine answers 404 for a model, the node reports
+`model_not_loaded`, which is retryable on another node.
+
 ## What `start` does
 
 - Dials `wss://<api>/v1/node/connect?signer=<receipt key>` with subprotocol `cusp-node.v1`. Every attempt sends a
