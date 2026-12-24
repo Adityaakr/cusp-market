@@ -3,17 +3,26 @@
  * use `apiBase`, so they run against the gateway the site points at. Inline `code` and [links](/path) are rendered
  * by components/pages/DocPage.tsx.
  */
+import { claudeMcp, curlCall, curlQuote, pyCall, tsCall } from "@/components/developers/samples";
 import { apiBase } from "@/lib/site";
+import { developerDocs } from "./developer-docs";
 import { providerDocs } from "./provider-docs";
+
+/** What a sample needs to run in scripts/test/samples-live.mts: `true` a key at most, `x402` a wallet, `session` a
+ *  channel. `manual` is type-checked only: it moves a deposit. */
+export type LiveSample = true | "x402" | "session" | "manual";
 
 export type DocBlock =
   | { h: string }
   | { p: string }
   | { ul: string[] }
   | { ol: string[] }
-  | { code: string; lang: string; title?: string }
+  | { code: string; lang: string; title?: string; live?: LiveSample }
   | { table: { head: string[]; rows: string[][] } }
   | { note: string };
+
+/** Live panels a page can place under a heading (components/developers/widgets.tsx). The markdown twins skip them. */
+export type DocWidget = "catalogue" | "cost" | "receipt" | "x402" | "session";
 
 export type Doc = {
   slug: string;
@@ -21,62 +30,33 @@ export type Doc = {
   title: string;
   description: string;
   blocks: DocBlock[];
+  /** Widget by heading: shown after that heading's first paragraph. The key "" is the text before the first heading. */
+  widgets?: Record<string, DocWidget>;
 };
 
-const sdk = `import OpenAI from "openai";
-
-const cusp = new OpenAI({
-  baseURL: "${apiBase}/v1",
-  apiKey: process.env.CUSP_API_KEY, // cusp_sk_...
-});
-
-const res = await cusp.chat.completions.create({
-  model: "google/gemma-4-26b-a4b-it",
-  messages: [{ role: "user", content: "Write a haiku about receipts." }],
-});
-
-console.log(res.choices[0].message.content);
-const { cusp: meta } = res as any; // CUSP's own fields
-console.log(meta.provider, meta.tier, meta.costMicro);`;
-
-const python = `from openai import OpenAI
-import os
-
-client = OpenAI(base_url="${apiBase}/v1", api_key=os.environ["CUSP_API_KEY"])
-res = client.chat.completions.create(
-    model="google/gemma-4-26b-a4b-it",
-    messages=[{"role": "user", "content": "Write a haiku about receipts."}],
-)
-print(res.choices[0].message.content)
-print(res.model_extra["cusp"]["receipt"])`;
-
-const curl = `curl ${apiBase}/v1/chat/completions \\
-  -H "Authorization: Bearer $CUSP_API_KEY" \\
-  -H "Content-Type: application/json" \\
-  -d '{"model": "google/gemma-4-26b-a4b-it",
-       "messages": [{"role": "user", "content": "Hello"}]}'`;
-
-export const docs: Doc[] = [
+const corePages: Doc[] = [
   {
     slug: "quickstart",
     nav: "Quickstart",
     title: "Quickstart",
-    description: "Send your first request through CUSP with the SDK you already use.",
+    description: "A key and a first answer in about a minute, with the client you already use.",
     blocks: [
-      { p: "CUSP follows the standard chat-completions format, so the SDKs, frameworks and agents you already use work as is. Change the base URL and the key, keep the rest of your code." },
+      { p: "CUSP follows the standard chat-completions format. Change the base URL and the key, and keep the rest of your code." },
       { h: "1. Get a key" },
       {
         ol: [
-          `Open the [playground](${apiBase}/playground) and sign in with a Solana wallet such as Phantom.`,
-          "The first few new accounts on each network every day get starter credits, spent before anything else; anyone signed in can claim 5 USDC of free credits a day while holding less than 1. Top up any time from your wallet in CUSP USDC or Circle USDC, 1:1, on the [credits page](https://cusp.fi/app/credits).",
-          "The playground creates an API key that starts with `cusp_sk_`. It is shown once and stored hashed, so copy it now.",
+          "Open [API keys](/app/keys) and connect a Solana wallet. You sign one message: no transaction, no fee.",
+          "Claim 5 USDC of free credits on [Credits](/app/credits), or top up in USDC.",
+          "Create a key and copy it. It is shown once.",
         ],
       },
-      { code: "export CUSP_API_KEY=cusp_sk_...", lang: "sh" },
+      { code: "export CUSP_API_KEY=cusp_sk_...", lang: "sh", title: "Shell" },
       { h: "2. Send a request" },
-      { code: sdk, lang: "ts", title: "JavaScript" },
-      { code: python, lang: "py", title: "Python" },
-      { code: curl, lang: "sh", title: "curl" },
+      { code: tsCall(), lang: "ts", title: "TypeScript", live: true },
+      { code: pyCall(), lang: "py", title: "Python", live: true },
+      { code: curlCall(), lang: "sh", title: "curl", live: true },
+      { code: claudeMcp(), lang: "sh", title: "MCP" },
+      { p: "The SDKs are `npm install openai` and `pip install openai`. MCP is for agents: [the server page](/docs/mcp) has the line for each client." },
       { h: "3. Read what came back" },
       {
         p: "The response is a normal chat completion with one extra top-level object, `cusp`. In a stream it rides on the final usage chunk, just before `data: [DONE]`. Standard SDKs pass unknown fields through.",
@@ -92,7 +72,7 @@ export const docs: Doc[] = [
     "model": "google/gemma-4-26b-a4b-it",
     "manifestRoot": "8d89…ff9f",
     "tier": "signed",
-    "costMicro": 12,
+    "costMicro": "12",
     "receipt": { "receipt": { "v": 1, "engine": "workers-ai", "quantization": "mxfp4", "ttftMs": 239 }, "signature": "5e2a…" },
     "countersignature": { "billedMicro": "12", "signature": "a91c…" }
   }
@@ -116,25 +96,18 @@ export const docs: Doc[] = [
         },
       },
       { p: "`GET /v1/generation?id=<requestId>` returns the same object later, plus the anchor proof and audit result once they exist." },
-      { h: "Models" },
-      { code: `curl ${apiBase}/v1/models`, lang: "sh" },
+      { h: "No key yet?" },
+      { p: "Send the same request without one. The answer is a `402` with the exact price of your request and how to pay it from a wallet; nothing is charged. See [Pay per request](/docs/x402)." },
+      { code: curlQuote(), lang: "sh", title: "Price a request", live: true },
+      { h: "Next" },
       {
-        p: "Model ids are `author/slug`, as on OpenRouter: `qwen/qwen3-8b`, `qwen/qwen3-4b`, `openai/gpt-oss-20b`, `google/gemma-4-26b-a4b-it`. Each entry lists its live endpoint count, price range and tiers under `cusp`. A model can be listed with no node online (`cusp.endpoints` is 0): a request for it is answered by the closest live model, unless you [turn that off](/docs/routing). `cusp/auto`, last in the list, picks the best live model for you.",
+        ul: [
+          "[Models and prices](/docs/models): what is live now, and what a workload costs.",
+          "[API reference](/docs/api): parameters, limits and error codes.",
+          "[Provider routing](/docs/routing): pick by price, speed or tier, and set fallbacks.",
+          "[Receipts](/docs/receipts): check what served each answer.",
+        ],
       },
-      { h: "Errors" },
-      {
-        table: {
-          head: ["Status", "Meaning"],
-          rows: [
-            ["401", "Missing or wrong API key"],
-            ["402", "Not enough balance for the worst case of this request"],
-            ["404", "Unknown model"],
-            ["429", "Rate limit (per key and per IP) or daily spend cap"],
-            ["503", "No live model can take this request: nothing is online, your `provider` rules (price cap, minimum tier) dropped every candidate, or you turned model fallback off. The message says which, and `error.live_models` lists the models online now"],
-          ],
-        },
-      },
-      { p: "Errors use the standard chat-completions shape: `{ error: { message, type, code } }`." },
     ],
   },
   {
@@ -147,18 +120,47 @@ export const docs: Doc[] = [
         p: "Add a `provider` object to any chat request. The field names are OpenRouter's, so existing code carries over. Prices come from each provider's offer on Solana; nothing a node says about its own price is used.",
       },
       {
-        code: `await cusp.chat.completions.create({
+        code: `import OpenAI from "openai";
+
+const cusp = new OpenAI({ baseURL: "${apiBase}/v1", apiKey: process.env.CUSP_API_KEY });
+
+const res: any = await cusp.chat.completions.create({
   model: "google/gemma-4-26b-a4b-it",
-  messages,
+  messages: [{ role: "user", content: "Say hello in five words." }],
   provider: {
-    sort: "latency",                   // or "price" | "throughput"
+    sort: "latency", // or "price", "throughput"
     max_price: { prompt: 0.2, completion: 0.6 }, // USD per 1M tokens
-    min_tier: "signed",                // see Receipts
+    min_tier: "signed", // see Receipts
     allow_fallbacks: true,
   },
-} as any);`,
+} as any);
+console.log(res.cusp.provider, res.cusp.costMicro);`,
         lang: "ts",
+        title: "TypeScript",
+        live: true,
       },
+      {
+        code: `import os
+from openai import OpenAI
+
+cusp = OpenAI(base_url="${apiBase}/v1", api_key=os.environ["CUSP_API_KEY"])
+
+res = cusp.chat.completions.create(
+    model="google/gemma-4-26b-a4b-it",
+    messages=[{"role": "user", "content": "Say hello in five words."}],
+    extra_body={"provider": {
+        "sort": "latency",  # or "price", "throughput"
+        "max_price": {"prompt": 0.2, "completion": 0.6},  # USD per 1M tokens
+        "min_tier": "signed",  # see Receipts
+        "allow_fallbacks": True,
+    }},
+)
+print(res.model_extra["cusp"]["provider"], res.model_extra["cusp"]["costMicro"])`,
+        lang: "py",
+        title: "Python",
+        live: true,
+      },
+      { code: curlCall({ provider: { sort: "latency", max_price: { prompt: 0.2, completion: 0.6 }, min_tier: "signed" } }), lang: "sh", title: "curl", live: true },
       {
         table: {
           head: ["Field", "Effect"],
@@ -188,12 +190,17 @@ export const docs: Doc[] = [
         p: "To choose the order yourself, name more models. They are tried before any automatic choice:",
       },
       {
-        code: `await cusp.chat.completions.create({
-  model: "qwen/qwen3-8b",
-  models: ["google/gemma-4-26b-a4b-it", "openai/gpt-oss-20b"],
-  messages,
-} as any);`,
-        lang: "ts",
+        code: `curl ${apiBase}/v1/chat/completions \\
+  -H "Authorization: Bearer $CUSP_API_KEY" \\
+  -H "Content-Type: application/json" \\
+  -d '{
+    "model": "qwen/qwen3-8b",
+    "models": ["google/gemma-4-26b-a4b-it", "openai/gpt-oss-20b"],
+    "messages": [{"role": "user", "content": "Say hello in five words."}]
+  }'`,
+        lang: "sh",
+        title: "Your own fallback order",
+        live: true,
       },
       {
         table: {
@@ -234,10 +241,13 @@ export const docs: Doc[] = [
     nav: "Receipts",
     title: "Receipts and how to check one",
     description: "What the signed receipt says, what each tier proves, and how to check it yourself.",
+    widgets: { "See one checked": "receipt" },
     blocks: [
       {
         p: "Every response comes with a receipt v1, signed with the node's receipt key and countersigned by the gateway. It names the provider, the model and its manifest root, the engine, the quantization and GPU class, hashes of your exact request and response, the token counts, timings and the offer version that priced it.",
       },
+      { h: "See one checked" },
+      { p: "This is a real request. Your browser checks its signatures here, with the same code the SDK uses. Change a value and see which signature breaks, or paste a request id of your own." },
       { h: "Tiers: what each one proves, and what it does not" },
       {
         table: {
@@ -263,23 +273,25 @@ export const docs: Doc[] = [
         ],
       },
       {
-        code: `import { verifyReceiptV1, requestHashV1 } from "@cusp/sdk/receipt-v1";
+        code: `import OpenAI from "openai";
+import { checkCompletion } from "@cusp/sdk/response";
 
-const { receipt, manifestRoot, model } = (res as any).cusp;
-const result = verifyReceiptV1(receipt, {
-  model,
-  manifestRoot,
-  response: {
-    content: res.choices[0].message.content ?? null,
-    reasoning: null,
-    tool_calls: null,
-    finish_reason: res.choices[0].finish_reason,
-  },
-});
-console.log(result.ok, result.checks);`,
+const cusp = new OpenAI({ baseURL: "${apiBase}/v1", apiKey: process.env.CUSP_API_KEY });
+const request = {
+  model: "google/gemma-4-26b-a4b-it",
+  messages: [{ role: "user" as const, content: "Name one prime number." }],
+};
+
+const res = await cusp.chat.completions.create(request);
+const result = checkCompletion(res, { request });
+console.log(result.ok);
+for (const c of result.checks) console.log(c.ok ? "ok  " : "FAIL", c.name);`,
         lang: "ts",
-        title: "With the CUSP SDK (sdk/ in the repo)",
+        title: "With the CUSP SDK",
+        live: true,
       },
+      { code: `curl -s "${apiBase}/v1/generation?id=01MAMK4F7FBS3RR7CVFYRMZYQK"`, lang: "sh", title: "Fetch a past receipt", live: true },
+      { p: "`checkCompletion` covers steps 1, 2, 4 and 5 for the answer you hold. Step 3 reads one account on Solana. [Install the SDK](/docs/sdk) from the repository." },
       { p: "`requestHash` covers `model`, `messages`, `tools`, `tool_choice`, `response_format`, `max_tokens`, `temperature`, `top_p`, `top_k`, `seed` and `stop`, after the gateway's defaults. The gateway sets a `seed` on every request where you did not, and forwards exactly the hashed body to the node." },
       { h: "When a check fails" },
       {
@@ -353,55 +365,20 @@ console.log(result.ok, result.checks);`,
       {
         p: "The simplest path: give the agent a `cusp_sk_` key and point its chat-completions client at CUSP (see [Quickstart](/docs/quickstart)). Put the agent's own limits in the `provider` object, for example `max_price` and `min_tier`, so it never routes above a price or below a tier.",
       },
-      { h: "Pay from the agent's own wallet (session mode)" },
-      {
-        p: "In session mode the agent opens a Solana payment channel to CUSP and makes a fresh session key the channel's only signer. Each request carries three headers:",
-      },
-      {
-        code: `x-cusp-channel: <channel address>
-x-cusp-voucher: <base64url JSON { channel, cumulative, expiresAt, signer, signature }>
-x-cusp-auth:    v1 signer=<session key> ts=<unix s> nonce=<hex> sig=<hex>`,
-        lang: "text",
-      },
-      {
-        ol: [
-          "Request N carries the voucher for everything billed through request N−1.",
-          "When the answer arrives, the agent checks its receipt and the `costMicro` it was billed.",
-          "Only then does it sign the next cumulative voucher, for exactly that amount.",
-        ],
-      },
-      {
-        p: "CUSP can never take more than the session key signed, and its own exposure is one request. Nonces are single use, and the session key must be the channel's `authorized_signer` on chain.",
-      },
-      { h: "MCP server and Agent Kit plugin" },
-      {
-        p: "The gateway serves an MCP server at `https://api.cusp.fi/mcp` (streamable HTTP, nothing to install). It lists models, compares endpoints, prices a request before it is sent, chats with the receipt and countersignature checked, re-checks past receipts and says how to add credits. It pays from the credits of the key in its `Authorization` header; without one it offers only the tools that spend nothing. The setup for each tool is on [the agents page](/agents), and an agent can follow [/agents.md](/agents.md) on its own.",
-      },
-      {
-        code: `claude mcp add --transport http cusp https://api.cusp.fi/mcp --header "Authorization: Bearer $CUSP_API_KEY"
-codex mcp add cusp --url https://api.cusp.fi/mcp --bearer-token-env-var CUSP_API_KEY`,
-        lang: "sh",
-        title: "MCP server, for Claude Code and Codex (any MCP client: the same URL and header)",
-      },
+      { h: "Connect over MCP" },
+      { p: "The gateway serves an MCP server, so most agents need one line and no code. The agent can list models, price a request before sending it, chat with the receipt checked, and re-check past receipts. [MCP server](/docs/mcp) has the line for each client and every tool." },
+      { code: claudeMcp(), lang: "sh", title: "Claude Code" },
+      { h: "Pay without a key" },
       {
         table: {
-          head: ["MCP tool", "Does", "Needs"],
+          head: ["Way", "How it works", "Guide"],
           rows: [
-            ["`cusp_models`", "Live models, cheapest price, endpoint count, tiers", "Nothing"],
-            ["`cusp_endpoints`", "Every provider endpoint for a model", "Nothing"],
-            ["`cusp_quote`", "The most a request can cost, and every way to pay it", "Nothing"],
-            ["`cusp_verify_receipt`", "Checks a receipt's signature and countersignature", "Nothing"],
-            ["`cusp_receipt`", "A past request's receipt, countersignature, anchor and audit", "Nothing"],
-            ["`cusp_top_up`", "The faucet, the deposit address and paying per request", "Nothing"],
-            ["`cusp_chat`", "One chat completion with its receipt checked; takes the `provider` preferences", "API key"],
-            ["`cusp_account`", "Credits, held and spent", "API key"],
-            ["`cusp_chat_x402`", "One chat paid per request from a wallet, no key", "Local server with a wallet"],
+            ["Pay per request", "The `402` names the price; the agent's wallet signs one USDC transfer", "[Pay per request](/docs/x402)"],
+            ["Session", "One deposit; the agent signs for each request only after its receipt checks out", "[Payment sessions](/docs/sessions)"],
           ],
         },
       },
-      {
-        p: "The same tools run locally over stdio from `agents/` in the repository (`npx tsx agents/src/mcp/server.ts`). Locally they can hold a wallet: with `CUSP_WALLET` set, `cusp_chat_x402` pays each request with x402, never above `CUSP_X402_MAX_MICRO`. Spend limits apply before each request: `CUSP_MAX_TOKENS` (default 2048) and `CUSP_BUDGET_MICRO`.",
-      },
+      { h: "Solana Agent Kit" },
       {
         code: `import { createCuspPlugin } from "@cusp/agents/agent-kit";
 
@@ -409,9 +386,10 @@ const agent = new SolanaAgentKit(wallet, rpcUrl, {}).use(createCuspPlugin({ maxT
 const r = await agent.methods.cuspChat(agent, { model: "google/gemma-4-26b-a4b-it", messages });
 // r.text, r.provider, r.tier, r.costMicro, r.receiptOk`,
         lang: "ts",
-        title: "Solana Agent Kit plugin: actions CUSP_LIST_MODELS, CUSP_LIST_PROVIDERS, CUSP_CHAT, CUSP_GET_RECEIPT",
+        title: "Actions: CUSP_LIST_MODELS, CUSP_LIST_PROVIDERS, CUSP_CHAT, CUSP_GET_RECEIPT",
       },
-      { note: "x402 (exact and batch settlement) and MPP sessions pay inside the HTTP request itself, with no key: call `POST /v1/chat/completions` without one and pay the 402 in CUSP USDC or Circle USDC. The reference agent `agents/examples/x402-agent.ts` does it with a spend cap and checks the receipt." },
+      { p: "The plugin runs from `agents/` in the repository. The agent's wallet signs in for its own key; the plugin sends no transaction." },
+      { note: "Handing this to an agent? Give it [/agents.md](/agents.md). It has the steps, the checks and the safety rules in one file." },
     ],
   },
   ...providerDocs,
@@ -454,6 +432,12 @@ const r = await agent.methods.cuspChat(agent, { model: "google/gemma-4-26b-a4b-i
     ],
   },
 ];
+
+/** Reading order: the sidebar groups (DocPage.tsx) and the previous and next links follow it. */
+const ORDER = ["quickstart", "models", "api", "routing", "receipts", "sdk", "mcp", "agents", "credits", "x402", "sessions", "payments"];
+const rank = (d: Doc) => (ORDER.includes(d.slug) ? ORDER.indexOf(d.slug) : ORDER.length);
+
+export const docs: Doc[] = [...corePages, ...developerDocs].sort((a, b) => rank(a) - rank(b));
 
 export const docIntro = {
   title: "CUSP docs",

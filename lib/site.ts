@@ -75,6 +75,8 @@ export const footerColumns: { label: string; links: NavLink[] }[] = [
     label: "developers",
     links: [
       { label: "Quickstart", href: "/docs/quickstart" },
+      { label: "Models and prices", href: "/docs/models" },
+      { label: "API reference", href: "/docs/api" },
       { label: "Receipts", href: "/docs/receipts" },
       { label: "For agents", href: "/agents" },
       { label: "Status", href: "/status" },

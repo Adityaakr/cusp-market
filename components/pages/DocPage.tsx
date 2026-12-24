@@ -1,20 +1,31 @@
 /**
  * Docs layout: a sidebar of grouped pages with search, the article, and an "On this page" outline that follows the
  * scroll. Numbered headings ("1. Get a key") render as steps joined by a progress rule; consecutive code samples
- * become one tabbed code window; notes are callouts; every page ends with previous and next links. On a phone the
- * sidebar folds into a menu under the navigation. Content lives in content/docs.ts.
+ * become one tabbed code window; "GET /v1/models" headings carry a method badge; a page can place live panels under its
+ * headings; notes are callouts; every page ends with previous and next links. On a phone the sidebar folds into a menu
+ * under the navigation. Content lives in content/docs.ts and content/developer-docs.ts.
  */
 import Link from "next/link";
 import { Fragment, type ReactNode } from "react";
 import { CodeWindow, type CodeSample } from "@/components/ui/code/CodeWindow";
-import { docs, type Doc, type DocBlock } from "@/content/docs";
-import { DocsSearch, type SearchEntry } from "./docs/DocsSearch";
+import { Widget } from "@/components/developers/widgets";
+import { docs, type Doc, type DocBlock, type DocWidget } from "@/content/docs";
+import { DocsSearch } from "./docs/DocsSearch";
 import { DocsToc } from "./docs/DocsToc";
+import { slugify } from "./docs/search-index";
 import styles from "./docs/Docs.module.css";
 
-/** Heading anchor: "3. Admission and stake" -> "admission-and-stake". */
-export const slugify = (s: string) =>
-  s.toLowerCase().replace(/^\d+\.\s*/, "").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+const methodOf = (h: string) => /^(GET|POST|DELETE)\s+(\/.*)$/.exec(h);
+
+function HeadingText({ h }: { h: string }) {
+  const m = methodOf(h);
+  if (!m) return h;
+  return (
+    <>
+      <span className={styles.method}>{m[1]}</span> <span className={styles.path}>{m[2]}</span>
+    </>
+  );
+}
 
 const stepOf = (h: string) => /^(\d+)\.\s+(.*)$/.exec(h);
 
@@ -52,16 +63,18 @@ export function inline(text: string): ReactNode[] {
   return out;
 }
 
-const LANG_LABEL: Record<string, string> = { ts: "JavaScript", js: "JavaScript", py: "Python", sh: "Shell", json: "JSON", toml: "TOML", yaml: "YAML" };
+const LANG_LABEL: Record<string, string> = { ts: "TypeScript", js: "JavaScript", py: "Python", sh: "Shell", json: "JSON", toml: "TOML", yaml: "YAML" };
 
 function Table({ block }: { block: Extract<DocBlock, { table: unknown }> }) {
   return (
-    <div className={styles.tableWrap}>
+    <div className={styles.tableWrap} tabIndex={0} role="region" aria-label={`${block.table.head[0]!.replace(/`/g, "")} table`}>
       <table className={styles.table}>
         <thead>
           <tr>
             {block.table.head.map((h) => (
-              <th key={h}>{h}</th>
+              <th key={h} scope="col">
+                {inline(h)}
+              </th>
             ))}
           </tr>
         </thead>
@@ -121,7 +134,20 @@ function group(blocks: DocBlock[]): Group[] {
   return out;
 }
 
-function Run({ blocks }: { blocks: DocBlock[] }) {
+/** A section's blocks. A panel goes after the opening paragraph, so the reader knows what it is looking at. */
+function Run({ blocks, widget }: { blocks: DocBlock[]; widget?: DocWidget }) {
+  if (widget) {
+    const at = blocks[0] && "p" in blocks[0] ? 1 : 0;
+    return (
+      <>
+        <Run blocks={blocks.slice(0, at)} />
+        <div className={styles.widget}>
+          <Widget name={widget} />
+        </div>
+        <Run blocks={blocks.slice(at)} />
+      </>
+    );
+  }
   return (
     <>
       {group(blocks).map((g, i) =>
@@ -136,7 +162,7 @@ function Run({ blocks }: { blocks: DocBlock[] }) {
 }
 
 /** Split the article at its headings: plain sections, and numbered steps that share a progress rule. */
-export function DocArticle({ blocks }: { blocks: DocBlock[] }) {
+export function DocArticle({ blocks, widgets = {} }: { blocks: DocBlock[]; widgets?: Doc["widgets"] }) {
   const sections: { h?: string; blocks: DocBlock[] }[] = [{ blocks: [] }];
   for (const b of blocks) {
     if ("h" in b) sections.push({ h: b.h, blocks: [] });
@@ -145,7 +171,7 @@ export function DocArticle({ blocks }: { blocks: DocBlock[] }) {
   return (
     <>
       {sections.map((s, i) => {
-        if (!s.h) return <Run key={i} blocks={s.blocks} />;
+        if (!s.h) return <Run key={i} blocks={s.blocks} widget={widgets[""]} />;
         const step = stepOf(s.h);
         if (step)
           return (
@@ -157,15 +183,15 @@ export function DocArticle({ blocks }: { blocks: DocBlock[] }) {
                 <span className={styles.srOnly}>Step {step[1]}: </span>
                 {step[2]}
               </h2>
-              <Run blocks={s.blocks} />
+              <Run blocks={s.blocks} widget={widgets[s.h]} />
             </section>
           );
         return (
           <Fragment key={i}>
             <h2 id={slugify(s.h)} className={styles.h}>
-              {s.h}
+              <HeadingText h={s.h} />
             </h2>
-            <Run blocks={s.blocks} />
+            <Run blocks={s.blocks} widget={widgets[s.h]} />
           </Fragment>
         );
       })}
@@ -173,18 +199,13 @@ export function DocArticle({ blocks }: { blocks: DocBlock[] }) {
   );
 }
 
-const GROUPS: { label: string; slugs: string[] }[] = [
-  { label: "Get started", slugs: ["quickstart"] },
-  { label: "Use the API", slugs: ["routing", "receipts", "payments", "agents"] },
-  { label: "Providers and developers", slugs: ["run-a-node", "provider-payouts", "claim-a-model"] },
+export const GROUPS: { label: string; slugs: string[] }[] = [
+  { label: "Get started", slugs: ["quickstart", "models"] },
+  { label: "API", slugs: ["api", "routing", "receipts"] },
+  { label: "Tools", slugs: ["sdk", "mcp", "agents"] },
+  { label: "Paying", slugs: ["credits", "x402", "sessions", "payments"] },
+  { label: "Providers and model developers", slugs: ["run-a-node", "provider-payouts", "claim-a-model"] },
 ];
-
-function searchIndex(): SearchEntry[] {
-  return docs.flatMap((d) => [
-    { href: `/docs/${d.slug}`, page: "Docs", title: d.title, text: d.description },
-    ...d.blocks.flatMap((b) => ("h" in b ? [{ href: `/docs/${d.slug}#${slugify(b.h)}`, page: d.title, title: b.h.replace(/^\d+\.\s*/, ""), text: b.h }] : [])),
-  ]);
-}
 
 function Sidebar({ active }: { active: string | null }) {
   const bySlug = new Map(docs.map((d) => [d.slug, d]));
@@ -214,18 +235,18 @@ function Sidebar({ active }: { active: string | null }) {
       ))}
       {rest.length ? <ul className={styles.sideGroup}>{rest.map(link)}</ul> : null}
       <div>
-      <p className={styles.sideLabel}>Reference</p>
-      <ul className={styles.sideGroup}>
-        <li>
-          <a href="/llms.txt">llms.txt</a>
-        </li>
-        <li>
-          <a href="/openapi.json">OpenAPI spec</a>
-        </li>
-        <li>
-          <Link href="/status">Status</Link>
-        </li>
-      </ul>
+        <p className={styles.sideLabel}>Files and status</p>
+        <ul className={styles.sideGroup}>
+          <li>
+            <a href="/llms.txt">llms.txt</a>
+          </li>
+          <li>
+            <a href="/openapi.json">OpenAPI spec</a>
+          </li>
+          <li>
+            <Link href="/status">Status</Link>
+          </li>
+        </ul>
       </div>
     </nav>
   );
@@ -250,7 +271,6 @@ export function DocsShell({
   const label = (s: string | null | undefined) => (s === null ? "Overview" : docs.find((d) => d.slug === s)?.nav ?? "");
   const href = (s: string | null | undefined) => (s === null ? "/docs" : `/docs/${s}`);
   const toc = (doc?.blocks ?? []).flatMap((b) => ("h" in b ? [{ id: slugify(b.h), label: b.h.replace(/^\d+\.\s*/, "") }] : []));
-  const entries = searchIndex();
 
   return (
     <div className={styles.shell}>
@@ -260,13 +280,13 @@ export function DocsShell({
           <span className={styles.mobileCurrent}>{doc?.nav ?? "Overview"}</span>
         </summary>
         <div className={styles.mobilePanel}>
-          <DocsSearch entries={entries} />
+          <DocsSearch />
           <Sidebar active={active} />
         </div>
       </details>
       <aside className={styles.side}>
         <div className={styles.sideInner}>
-          <DocsSearch entries={entries} />
+          <DocsSearch />
           <Sidebar active={active} />
         </div>
       </aside>
@@ -279,6 +299,9 @@ export function DocsShell({
               <span>{doc.nav}</span>
             </>
           ) : null}
+          <a href={doc ? `/docs/${doc.slug}.md` : "/docs.md"} className={styles.asMarkdown}>
+            This page as markdown
+          </a>
         </p>
         <h1 className={styles.title}>{title}</h1>
         <p className={styles.lede}>{description}</p>

@@ -198,15 +198,26 @@ async function load(): Promise<Live> {
 }
 
 let pending: Promise<Live> | null = null;
+const readers = new Set<(v: Live) => void>();
+
+const read = () => (pending ??= load().catch(() => ({ ...empty, state: "error" as const })));
+
+/** Read the gateway again, for every section on the page: the "Try again" of an error state. */
+export function retryGateway() {
+  pending = null;
+  readers.forEach((set) => set(empty));
+  void read().then((v) => readers.forEach((set) => set(v)));
+}
 
 export function useGateway(): Live {
   const [live, setLive] = useState<Live>(empty);
   useEffect(() => {
     let alive = true;
-    pending ??= load().catch(() => ({ ...empty, state: "error" as const }));
-    pending.then((v) => alive && setLive(v));
+    readers.add(setLive);
+    void read().then((v) => alive && setLive(v));
     return () => {
       alive = false;
+      readers.delete(setLive);
     };
   }, []);
   return live;

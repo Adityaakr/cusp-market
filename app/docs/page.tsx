@@ -1,9 +1,11 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { DocArticle, DocsShell } from "@/components/pages/DocPage";
+import { callSamples } from "@/components/developers/samples";
+import { DocsShell, GROUPS } from "@/components/pages/DocPage";
 import styles from "@/components/pages/docs/Docs.module.css";
+import { Button } from "@/components/ui/Button";
+import { CodeWindow } from "@/components/ui/code/CodeWindow";
 import { docIntro, docs } from "@/content/docs";
-import { apiBase, brand } from "@/lib/site";
 
 export const metadata: Metadata = {
   title: "Docs — CUSP",
@@ -13,20 +15,37 @@ export const metadata: Metadata = {
 export default function DocsIndex() {
   return (
     <DocsShell title={docIntro.title} description={docIntro.description} active={null}>
-      <DocArticle
-        blocks={[
-          { p: brand.description },
-          {
-            p: `The API lives at \`${apiBase}/v1\` and follows the standard chat-completions format, so the SDKs, frameworks and agents you already use work as is: change the base URL and keep your code.`,
-          },
-        ]}
-      />
-      <div className={styles.cards}>
-        {docs.map((d) => (
-          <Link key={d.slug} href={`/docs/${d.slug}`} className={styles.card}>
-            <span className={styles.cardTitle}>{d.nav}</span>
-            <span className={styles.cardText}>{d.description}</span>
-          </Link>
+      <div className={styles.start}>
+        <CodeWindow samples={callSamples} title="One request" />
+        <div className={styles.startActions}>
+          <Button href="/app/keys" arrow>
+            Get a key
+          </Button>
+          <Button href="/docs/x402" variant="secondary">
+            Pay per request, no key
+          </Button>
+        </div>
+      </div>
+      <div className={styles.index}>
+        {GROUPS.map((g) => (
+          <section key={g.label} className={styles.indexGroup}>
+            <h2>{g.label}</h2>
+            <ul>
+              {g.slugs.flatMap((s) => {
+                const d = docs.find((x) => x.slug === s);
+                return d
+                  ? [
+                      <li key={s}>
+                        <Link href={`/docs/${s}`}>
+                          <span className={styles.cardTitle}>{d.nav}</span>
+                          <span className={styles.cardText}>{d.description}</span>
+                        </Link>
+                      </li>,
+                    ]
+                  : [];
+              })}
+            </ul>
+          </section>
         ))}
       </div>
     </DocsShell>

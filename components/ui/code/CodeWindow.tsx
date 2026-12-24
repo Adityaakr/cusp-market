@@ -2,10 +2,13 @@
 
 /**
  * A code window for samples on the site and in the docs: text tabs (one per sample), a one-line caption, a copy button
- * with a copied state, line numbers, syntax highlighting in the light theme and optional marked (changed) lines. Long lines scroll sideways inside the
- * window; the page never scrolls.
+ * with a copied state, line numbers, syntax highlighting in the light theme and optional marked (changed) lines. The
+ * tab a reader picks is remembered across windows, pages and visits (components/developers/tab-memory.ts). Arrow keys,
+ * Home and End move between tabs. Long lines scroll sideways inside the window; the page never scrolls.
  */
-import { useState } from "react";
+import { useId, useState, type KeyboardEvent } from "react";
+import { flushSync } from "react-dom";
+import { rememberTab, useRememberedTab } from "@/components/developers/tab-memory";
 import { highlightLine } from "./highlight";
 import styles from "./CodeWindow.module.css";
 
@@ -17,7 +20,22 @@ export type CodeSample = {
   caption?: string;
   /** 1-based line numbers to mark as the changed lines. */
   mark?: number[];
+  /** Wrap long lines instead of scrolling: prompts and other prose. */
+  wrap?: boolean;
 };
+
+export function CopyIcon({ done }: { done: boolean }) {
+  return done ? (
+    <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+      <path d="M3 8.5l3 3 7-7" stroke="currentColor" strokeWidth="1.6" />
+    </svg>
+  ) : (
+    <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+      <rect x="5" y="5" width="8.5" height="8.5" stroke="currentColor" strokeWidth="1.3" />
+      <path d="M10.5 3H2.5v8" stroke="currentColor" strokeWidth="1.3" />
+    </svg>
+  );
+}
 
 export function CodeWindow({
   samples,
@@ -30,37 +48,61 @@ export function CodeWindow({
   lineNumbers?: boolean;
   className?: string;
 }) {
-  const [active, setActive] = useState(0);
-  const [copied, setCopied] = useState(false);
+  const id = useId();
+  const active = useRememberedTab(samples.map((s) => s.label));
+  const [copied, setCopied] = useState<string | null>(null);
   const sample = samples[active] ?? samples[0]!;
   const lines = sample.code.replace(/\n$/, "").split("\n");
+  const numbered = lineNumbers && !sample.wrap;
+  const tabbed = samples.length > 1;
+
+  /** Switch every window to this tab, and keep the one under the pointer where it is while others change height. */
+  const select = (i: number, el: HTMLElement) => {
+    const before = el.getBoundingClientRect().top;
+    flushSync(() => rememberTab(samples[i]!.label));
+    const moved = el.getBoundingClientRect().top - before;
+    if (Math.abs(moved) > 1) window.scrollBy({ top: moved, behavior: "instant" });
+  };
+
+  const onKey = (e: KeyboardEvent<HTMLDivElement>) => {
+    const n = samples.length;
+    const to = { ArrowRight: (active + 1) % n, ArrowLeft: (active - 1 + n) % n, Home: 0, End: n - 1 }[e.key];
+    if (to === undefined) return;
+    e.preventDefault();
+    const tab = e.currentTarget.querySelectorAll<HTMLElement>("[role=tab]")[to];
+    if (!tab) return;
+    select(to, tab);
+    tab.focus({ preventScroll: true });
+    tab.scrollIntoView({ block: "nearest", inline: "nearest" });
+  };
 
   const copy = async () => {
     try {
       await navigator.clipboard.writeText(sample.code);
-      setCopied(true);
-      window.setTimeout(() => setCopied(false), 1600);
+      setCopied(sample.id);
+      window.setTimeout(() => setCopied(null), 1600);
     } catch {
       /* clipboard refused: the code stays selectable */
     }
   };
+  const done = copied === sample.id;
 
   return (
     <div className={[styles.window, className].filter(Boolean).join(" ")}>
       <div className={styles.bar}>
-        {samples.length > 1 ? (
-          <div className={styles.tabs} role="tablist" aria-label={title ?? "Code samples"}>
+        {tabbed ? (
+          <div className={styles.tabs} role="tablist" aria-label={title ?? "Code samples"} onKeyDown={onKey}>
             {samples.map((s, i) => (
               <button
                 key={s.id}
                 type="button"
                 role="tab"
+                id={`${id}-t${i}`}
                 aria-selected={i === active}
+                aria-controls={`${id}-p`}
+                tabIndex={i === active ? 0 : -1}
                 className={styles.tab}
-                onClick={() => {
-                  setActive(i);
-                  setCopied(false);
-                }}
+                onClick={(e) => select(i, e.currentTarget)}
               >
                 {s.label}
               </button>
@@ -69,48 +111,41 @@ export function CodeWindow({
         ) : (
           <span className={styles.name}>{title ?? sample.label}</span>
         )}
-        <button type="button" className={styles.copy} onClick={copy} data-copied={copied || undefined} aria-live="polite">
-          {copied ? (
-            <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-              <path d="M3 8.5l3 3 7-7" stroke="currentColor" strokeWidth="1.6" />
-            </svg>
-          ) : (
-            <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-              <rect x="5" y="5" width="8.5" height="8.5" stroke="currentColor" strokeWidth="1.3" />
-              <path d="M10.5 3H2.5v8" stroke="currentColor" strokeWidth="1.3" />
-            </svg>
-          )}
-          {copied ? "Copied" : "Copy"}
+        <button type="button" className={styles.copy} onClick={copy} data-copied={done || undefined} aria-label={done ? "Copied" : `Copy ${sample.label}`}>
+          <CopyIcon done={done} />
+          <span aria-live="polite">{done ? "Copied" : "Copy"}</span>
         </button>
       </div>
-      {sample.caption ? <p className={styles.caption}>{sample.caption}</p> : null}
-      <div className={styles.scroll} role={samples.length > 1 ? "tabpanel" : undefined} tabIndex={0}>
-        <pre className={styles.pre} data-lines={lineNumbers || undefined}>
-          <code>
-            {lines.map((line, i) => (
-              <span key={i} className={styles.line} data-mark={sample.mark?.includes(i + 1) || undefined}>
-                {lineNumbers ? (
-                  <span className={styles.num} aria-hidden="true">
-                    {i + 1}
+      <div id={`${id}-p`} role={tabbed ? "tabpanel" : undefined} aria-labelledby={tabbed ? `${id}-t${active}` : undefined}>
+        {sample.caption ? <p className={styles.caption}>{sample.caption}</p> : null}
+        <div className={styles.scroll} tabIndex={0} role="region" aria-label={`${sample.label} code`}>
+          <pre className={styles.pre} data-lines={numbered || undefined} data-wrap={sample.wrap || undefined}>
+            <code>
+              {lines.map((line, i) => (
+                <span key={i} className={styles.line} data-mark={sample.mark?.includes(i + 1) || undefined}>
+                  {numbered ? (
+                    <span className={styles.num} aria-hidden="true">
+                      {i + 1}
+                    </span>
+                  ) : null}
+                  <span className={styles.text}>
+                    {line === ""
+                      ? "\n"
+                      : highlightLine(line, sample.lang).map((t, j) =>
+                          t.kind === "plain" ? (
+                            t.text
+                          ) : (
+                            <span key={j} className={styles[t.kind]}>
+                              {t.text}
+                            </span>
+                          ),
+                        )}
                   </span>
-                ) : null}
-                <span className={styles.text}>
-                  {line === ""
-                    ? "\n"
-                    : highlightLine(line, sample.lang).map((t, j) =>
-                        t.kind === "plain" ? (
-                          t.text
-                        ) : (
-                          <span key={j} className={styles[t.kind]}>
-                            {t.text}
-                          </span>
-                        ),
-                      )}
                 </span>
-              </span>
-            ))}
-          </code>
-        </pre>
+              ))}
+            </code>
+          </pre>
+        </div>
       </div>
     </div>
   );

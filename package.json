@@ -14,6 +14,7 @@
     "preview:cf": "opennextjs-cloudflare build && opennextjs-cloudflare preview",
     "deploy:cf": "opennextjs-cloudflare build && opennextjs-cloudflare deploy",
     "typecheck": "tsc --noEmit",
+    "test:samples": "node --import ./scripts/test/ts-resolve.mjs scripts/test/samples-live.mts",
     "test:cusp": "node --import ./scripts/test/ts-resolve.mjs --test lib/**/*.test.mts",
     "postinstall": "npm ci --prefix sdk --no-audit --no-fund --loglevel=error"
   },

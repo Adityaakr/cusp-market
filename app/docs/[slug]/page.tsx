@@ -21,7 +21,7 @@ export default async function DocRoute({ params }: { params: Promise<{ slug: str
   if (!doc) notFound();
   return (
     <DocsShell title={doc.title} description={doc.description} active={doc.slug}>
-      <DocArticle blocks={doc.blocks} />
+      <DocArticle blocks={doc.blocks} widgets={doc.widgets} />
     </DocsShell>
   );
 }
