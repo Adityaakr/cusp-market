@@ -18,6 +18,8 @@ html[data-app-theme] {
   /* Timing red: the one hot colour. Proposed for the shared file as --cusp-now; this is the fallback until then. */
   --now: var(--cusp-now, oklch(0.6 0.23 27));
   --now-ink: #fff;
+  /* "Live" is said in CUSP green text, never with a dot. */
+  --live-ink: var(--cusp-green-600, #1d7a4b);
 
   --radius-xs: var(--cusp-radius, 0px);
   --radius-sm: var(--cusp-radius, 0px);
@@ -77,6 +79,7 @@ html[data-app-theme] {
 html[data-app-theme="dark"] {
   color-scheme: dark;
   --now: var(--cusp-now-dark, oklch(0.68 0.21 27));
+  --live-ink: var(--cusp-lime-500, #c8f03c);
 
   /* The ink scope of the shared file (.cusp-dark), mapped onto the app names. */
   --color-black: var(--cusp-n-0);

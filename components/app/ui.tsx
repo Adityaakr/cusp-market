@@ -399,6 +399,11 @@ export function MiniLink({ href, children, solid }: { href: string; children: Re
   return (
     <Link href={href} className={cx(styles.mini, solid && styles.miniSolid)}>
       {children}
+      {solid ? (
+        <span className={styles.arrow} aria-hidden="true">
+          →
+        </span>
+      ) : null}
     </Link>
   );
 }

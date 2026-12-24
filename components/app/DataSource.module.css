@@ -16,7 +16,7 @@
 
 .live {
   font-weight: 600;
-  color: var(--now);
+  color: var(--live-ink);
 }
 
 .sample {
