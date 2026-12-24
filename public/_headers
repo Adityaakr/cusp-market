@@ -1,0 +1,5 @@
+# Files Cloudflare's asset store serves without running the Worker (pages get theirs from next.config.ts).
+/*
+  X-Content-Type-Options: nosniff
+  Strict-Transport-Security: max-age=31536000
+  Referrer-Policy: strict-origin-when-cross-origin

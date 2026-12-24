@@ -1,6 +1,17 @@
 import type { NextConfig } from "next";
 
+/** Sent with every response. The Content-Security-Policy needs a nonce per response, so site-worker.mjs adds it. */
+const SECURITY_HEADERS = [
+  { key: "Strict-Transport-Security", value: "max-age=31536000" },
+  { key: "X-Content-Type-Options", value: "nosniff" },
+  { key: "X-Frame-Options", value: "DENY" },
+  { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
+  { key: "Cross-Origin-Opener-Policy", value: "same-origin-allow-popups" }, // wallets open pop-ups
+  { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=(), payment=(), usb=(), serial=()" },
+];
+
 const nextConfig: NextConfig = {
+  poweredByHeader: false,
   // The app's sidebar footer sits bottom-left; keep the dev indicator out of its way.
   devIndicators: { position: "bottom-right" },
   reactStrictMode: true,
@@ -10,6 +21,9 @@ const nextConfig: NextConfig = {
     resolveAlias: {
       fs: { browser: "./lib/shims/empty.js" },
     },
+  },
+  async headers() {
+    return [{ source: "/:path*", headers: SECURITY_HEADERS }];
   },
   // Pages keyed by an id from the URL are one prerendered shell each (lib/cusp/route-id.ts): every id is served
   // the static `_` page, so no request renders on the server. beforeFiles runs ahead of the dynamic routes.

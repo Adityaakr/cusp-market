@@ -59,6 +59,12 @@ code. Every request in the measurement completed (`outcome: ok`). The home page 
 reads the page from a JSON cache entry; it was 637 KB before the frame and card icons moved to a shared SVG sprite
 (`IconSprite` in `components/ui/Icons.tsx`).
 
+Security headers come from three places. `next.config.ts` sets the fixed ones on every page. `public/_headers` sets
+them on files the asset store serves itself. `site-worker.mjs`, the Worker's entry, wraps OpenNext's and adds a
+Content-Security-Policy with a fresh nonce per page (`lib/security/csp.ts`), so only the site's own scripts run. A new
+third-party script, frame or image host has to be added there first. `next dev` and `next start` send no policy: check
+with `npm run preview:cf`.
+
 Commands:
 
 ```sh

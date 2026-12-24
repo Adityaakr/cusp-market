@@ -10,7 +10,8 @@
     { "pattern": "cusp.fi", "custom_domain": true },
     { "pattern": "www.cusp.fi", "custom_domain": true }
   ],
-  "main": ".open-next/worker.js",
+  // OpenNext's Worker (.open-next/worker.js) plus the Content-Security-Policy.
+  "main": "site-worker.mjs",
   "compatibility_date": "2026-12-01",
   "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
   "assets": {
