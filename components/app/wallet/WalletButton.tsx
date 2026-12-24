@@ -8,16 +8,19 @@
  * on a phone, opens CUSP inside the Phantom app. A browser that still holds a key from an earlier email sign-in (or
  * the browser key) is offered that account too, so its credits stay reachable; no new ones are made. Connecting
  * signs in to the gateway with one message signature (components/app/api.tsx). Signed in, it shows the account's
- * credits and the account, with a menu: copy address, keys, usage, sign out.
+ * credits and the account, with a Top up link beside it and a menu: the credits next to the USDC still in the wallet,
+ * top up, copy address, keys, usage, sign out.
  */
 import { WalletReadyState, type WalletName } from "@solana/wallet-adapter-base";
-import { useWallet } from "@solana/wallet-adapter-react";
+import { useConnection, useWallet } from "@solana/wallet-adapter-react";
 import { AnimatePresence, motion } from "motion/react";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { accountLabel, savedAccountEmails } from "@/lib/cusp/account";
+import { coinName } from "@/lib/cusp/credits";
+import { walletBalances } from "@/lib/cusp/deposit";
 import { PRIVY_METHODS, PRIVY_WALLET_NAME, type PrivyMethod } from "@/lib/cusp/privy";
-import { addr, fromMicro, usdc } from "@/lib/cusp/format";
+import { addr, fromMicro, microUsdc, usdc } from "@/lib/cusp/format";
 import { springDrawer } from "@/lib/tokens";
 import { useApi, useQuery } from "../api";
 import { usePrivyBridge } from "../privy/PrivyHost";
@@ -37,13 +40,31 @@ export function WalletButton({ full }: { full?: boolean }) {
   const { wallets, select, connecting, disconnect, wallet } = useWallet();
   const { publicKey } = useWallet();
   const signer = publicKey ? { publicKey: publicKey.toBase58() } : null;
-  const { api, session, signIn, signOut, signingIn } = useApi();
+  const { connection } = useConnection();
+  const { api, session, signIn, signOut, signingIn, version } = useApi();
   const toast = useToast();
   const [modal, setModal] = useState(false);
   const [menu, setMenu] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
   const account = useQuery((a) => a.account(session?.token ?? null), [session?.token], { enabled: !!session || api.source === "sample", refreshMs: 20_000 });
   const credits = account.data ? fromMicro(account.data.balance.creditsMicro) : undefined;
+  // The wallet's own USDC, read when the menu opens: money that is not credits yet.
+  const mints = useQuery((a) => a.depositInfo(), [], { enabled: menu && !!session }).data?.mints;
+  const [held, setHeld] = useState<{ owner: string; micro: Record<string, bigint> } | "unread" | null>(null);
+  const owner = signer?.publicKey ?? null;
+  useEffect(() => {
+    if (!menu || !publicKey || !mints) return;
+    let alive = true;
+    walletBalances(connection, publicKey, mints.map((m) => m.mint)).then(
+      (b) => alive && setHeld({ owner: publicKey.toBase58(), micro: b.micro }),
+      () => alive && setHeld("unread"),
+    );
+    return () => {
+      alive = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [menu, owner, mints, connection, version]);
+  const holds = (mint: string) => (held === "unread" ? "Not available" : held && held.owner === owner ? microUsdc(held.micro[mint] ?? 0n) : "…");
 
   useEffect(() => {
     const open = () => setModal(true);
@@ -122,13 +143,18 @@ export function WalletButton({ full }: { full?: boolean }) {
 
   return (
     <div className={cx(styles.wrap, full && styles.full)} ref={menuRef}>
+      {signer && session ? (
+        <Link className={styles.topUp} href="/app/credits#top-up">
+          Top up
+        </Link>
+      ) : null}
       {signer && (session || api.source === "sample") ? (
         <button type="button" className={styles.connected} onClick={() => setMenu((v) => !v)} aria-expanded={menu} aria-haspopup="menu">
           <span className={styles.avatar} aria-hidden="true">
             {wallet?.adapter.icon ? <img src={wallet.adapter.icon} alt="" width={18} height={18} /> : null}
           </span>
           <span className={styles.connectedText}>
-            <span className={styles.balance}>{credits === undefined ? "—" : <AnimatedNumber value={credits} format={(n) => usdc(n)} />}</span>
+            <span className={styles.balance}>Credits {credits === undefined ? "—" : <AnimatedNumber value={credits} format={(n) => usdc(n, { unit: false })} />}</span>
             <span className={styles.address}>{accountEmail ? accountLabel({ email: accountEmail, address: signer.publicKey }) : addr(signer.publicKey)}</span>
           </span>
         </button>
@@ -171,6 +197,26 @@ export function WalletButton({ full }: { full?: boolean }) {
                 <span className={styles.keyNote}>Key stored in this browser&apos;s local storage.</span>
               ) : null}
             </div>
+            {session ? (
+              <div className={styles.funds}>
+                <dl className={styles.fundRows}>
+                  <div>
+                    <dt>Credits</dt>
+                    <dd>{credits === undefined ? "…" : usdc(credits)}</dd>
+                  </div>
+                  {(mints ?? []).map((m) => (
+                    <div key={m.mint}>
+                      <dt>{coinName(m.name)} in wallet</dt>
+                      <dd>{holds(m.mint)}</dd>
+                    </div>
+                  ))}
+                </dl>
+                <p className={styles.fundNote}>Requests are paid from credits. Top up turns USDC in your wallet into credits, 1:1.</p>
+                <Link role="menuitem" className={styles.fundAction} href="/app/credits#top-up" onClick={() => setMenu(false)}>
+                  Top up
+                </Link>
+              </div>
+            ) : null}
             <button
               type="button"
               role="menuitem"

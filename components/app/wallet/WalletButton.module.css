@@ -1,5 +1,29 @@
 .wrap {
   position: relative;
+  display: flex;
+  align-items: center;
+}
+
+/* Beside the account on a wide bar; on a phone it is the button in the menu. */
+.topUp {
+  padding: 10px 14px;
+  font-size: 14px;
+  font-weight: 500;
+  white-space: nowrap;
+  text-decoration: underline;
+  text-decoration-thickness: 0.09em;
+  text-decoration-color: var(--line-strong);
+  text-underline-offset: 0.22em;
+}
+
+.topUp:hover {
+  text-decoration-color: currentColor;
+}
+
+@media (max-width: 809.98px) {
+  .topUp {
+    display: none;
+  }
 }
 
 .full,
@@ -107,6 +131,7 @@
 }
 
 .balance {
+  white-space: nowrap;
   font-size: 13px;
   font-weight: 500;
   line-height: 1.2;
@@ -153,6 +178,55 @@
   font-size: 11px;
   overflow-wrap: anywhere;
   color: var(--color-black);
+}
+
+.funds {
+  display: grid;
+  gap: 10px;
+  padding: 8px 10px 12px;
+  border-bottom: 1px solid var(--color-border);
+  margin-bottom: 4px;
+}
+
+.fundRows {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  font-size: 13px;
+}
+
+.fundRows > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.fundRows dt {
+  color: var(--color-text-secondary);
+}
+
+.fundRows dd {
+  margin: 0;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.fundNote {
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--color-text-secondary);
+  text-wrap: pretty;
+}
+
+.fundAction {
+  display: block;
+  padding: 9px 12px;
+  border-radius: var(--r-control);
+  background: var(--color-black);
+  color: var(--color-white);
+  font-size: 14px;
+  font-weight: 500;
+  text-align: center;
 }
 
 .menuItem {
@@ -367,8 +441,15 @@
 /* Design layer: on desktop the wallet control is the top bar's last cell; Connect wallet is the accent block. */
 @media (min-width: 1200px) {
   .wrap {
-    display: flex;
     align-self: stretch;
+    align-items: stretch;
+  }
+
+  .topUp {
+    display: flex;
+    align-items: center;
+    padding: 0 20px;
+    border-left: 1px solid var(--line-strong);
   }
 
   .connect,
