@@ -63,7 +63,7 @@ async function json<T>(path: string): Promise<T> {
   return (await res.json()) as T;
 }
 
-type RawModel = { id: string; name?: string; context_length?: number; cusp?: { licence?: string; endpoints?: number } };
+type RawModel = { id: string; name?: string; context_length?: number; cusp?: { licence?: string; endpoints?: number; auto?: boolean } };
 type RawEndpoint = {
   model: string;
   name?: string;
@@ -85,7 +85,7 @@ async function load(): Promise<Live> {
     json<{ status: string; last_hour?: { n: number; ok: number; ttft_ms?: number } }>("/v1/status"),
     json<{ data: RawModel[] }>("/v1/models"),
   ]);
-  const rows: LiveModel[] = models.data.map((m) => ({
+  const rows: LiveModel[] = models.data.filter((m) => !m.cusp?.auto).map((m) => ({
     id: m.id,
     name: m.name ?? m.id,
     licence: m.cusp?.licence ?? "",
