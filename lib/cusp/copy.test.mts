@@ -139,7 +139,7 @@ test("the hero leads with the open marketplace", async () => {
   assert.match(src, /eyebrow: "open inference marketplace"/);
 });
 
-test("every site page says devnet in the navigation bar", async () => {
+test("the app button carries a Devnet tag on every site page", async () => {
   const { devnetNotice } = await import("../site.ts");
   assert.equal(devnetNotice.label, "Devnet");
   assert.match(devnetNotice.text, /mainnet/);

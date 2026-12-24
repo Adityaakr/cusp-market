@@ -23,7 +23,7 @@ const jetbrainsMono = JetBrains_Mono({ subsets: ["latin"], variable: "--font-jet
 
 export const metadata: Metadata = {
   title: `${brand.name}: ${brand.tagline.toLowerCase()}`,
-  description: brand.description,
+  description: brand.metaDescription,
 };
 
 export const viewport: Viewport = {

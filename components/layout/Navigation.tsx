@@ -10,7 +10,6 @@
 import Link from "next/link";
 import { AnimatePresence, motion } from "motion/react";
 import { useCallback, useEffect, useId, useState } from "react";
-import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { CloseIcon, HamburgerIcon } from "@/components/ui/Icons";
 import { devnetNotice, drawerExtraNav, primaryCta, primaryNav } from "@/lib/site";
@@ -21,6 +20,15 @@ import styles from "./Navigation.module.css";
 
 // Drawer order follows the template: section links, then contact and legal links.
 const drawerLinks = [...primaryNav, ...drawerExtraNav];
+
+/** The small devnet tag on the app button: the app runs on Solana devnet with test tokens. */
+function DevnetTag() {
+  return (
+    <span className={styles.devnetTag} title={devnetNotice.text}>
+      {devnetNotice.label}
+    </span>
+  );
+}
 
 export function Navigation() {
   const [open, setOpen] = useState(false);
@@ -46,19 +54,10 @@ export function Navigation() {
       <EdgeLines />
       <nav className={styles.inner} aria-label="Main">
         <div className={styles.bar}>
-          <span className={styles.brandGroup}>
-            <Link href="/" className={styles.logo} aria-label="CUSP home" onClick={close}>
-              <LogoMark size={27} />
-              <Wordmark size={16} />
-            </Link>
-            <Link href="/status" className={styles.devnet} title={devnetNotice.text} onClick={close}>
-              <Badge variant="outline" mono>
-                <span className={styles.devnetDot} aria-hidden="true" />
-                {devnetNotice.label}
-                <span className={styles.devnetText}>· {devnetNotice.text}</span>
-              </Badge>
-            </Link>
-          </span>
+          <Link href="/" className={styles.logo} aria-label="CUSP home" onClick={close}>
+            <LogoMark size={27} />
+            <Wordmark size={16} />
+          </Link>
 
           <ul className={styles.links}>
             {primaryNav.map((link) => (
@@ -71,7 +70,10 @@ export function Navigation() {
           </ul>
 
           <div className={styles.cta}>
-            <Button href={primaryCta.href}>{primaryCta.label}</Button>
+            <Button href={primaryCta.href}>
+              {primaryCta.label}
+              <DevnetTag />
+            </Button>
           </div>
 
           <button
@@ -118,6 +120,7 @@ export function Navigation() {
               >
                 <Button href={primaryCta.href} onClick={close}>
                   {primaryCta.label}
+                  <DevnetTag />
                 </Button>
               </motion.div>
             </motion.div>

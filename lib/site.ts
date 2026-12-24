@@ -50,7 +50,7 @@ export const drawerExtraNav: NavLink[] = [
 
 export const primaryCta: NavLink = { label: "Open the app", href: "/app" };
 
-/** The honest devnet line shown in the navigation bar on every site page. */
+/** The devnet tag on the app button in the navigation bar (its text is the tag's tooltip). */
 export const devnetNotice = {
   label: "Devnet",
   text: "Test tokens only. Nothing here runs on mainnet.",
@@ -60,7 +60,10 @@ export const brand = {
   name: "CUSP",
   tagline: "An open marketplace for AI inference",
   description:
-    "CUSP is one OpenAI-compatible endpoint in front of inference providers anyone can run. Choose a provider, check which model served each request on a signed receipt, and pay per request in USDC. Devnet only, with test tokens.",
+    "CUSP is a single API for open-model inference, served by an open network of providers. Pick the price, speed and reputation you need, get a signed receipt naming which model answered, and pay per request in USDC on Solana.",
+  /** Under 160 characters, for search and link previews. */
+  metaDescription:
+    "One API for open-model inference from an open network of providers, with signed receipts and pay-per-request USDC on Solana.",
 } as const;
 
 export const footerColumns: { label: string; links: NavLink[] }[] = [
