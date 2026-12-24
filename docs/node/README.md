@@ -154,6 +154,21 @@ traffic to admitted outside providers at equal score and price.
 Run `cusp-node backup --out <folder>` (or use **Back up node keys** in the desktop app) and keep the copy offline.
 If you lose the provider wallet, you lose its stake and earnings. Anyone who copies it controls them.
 
+## Keeping the machine safe
+
+The node runs other people's prompts through your engine. It opens no port, needs no root, and talks only to the
+gateway over TLS and to your engine. To keep it that way:
+
+- **Keep the provider wallet elsewhere.** Pass `--provider <pubkey>` to `init`. The receipt key on the machine can sign
+  receipts but cannot touch your stake, and you can remove it on chain.
+- **Do not expose the engine.** Let it listen on 127.0.0.1 or on a private container network. Ollama, vLLM and
+  llama.cpp have no login by default, so anyone who reaches the port gets your GPU for free.
+- **Isolate it if the machine does other work.** The [compose files](docker.md) run the node as an ordinary user with
+  no Linux capabilities. Without containers, run it under an account that holds nothing else.
+- **Keep it current.** `cusp-node update --auto on` installs signed releases daily. Update the engine yourself.
+- **Use weights from the catalogue.** They are safetensors or GGUF files with pinned hashes. Do not turn on remote code
+  (`--trust-remote-code`) for a model you have not read.
+
 ## Commands
 
 | Command | Does |

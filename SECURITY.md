@@ -47,7 +47,8 @@ Out of scope:
 
 - the Solana Foundation payment channels program, Solana itself, Cloudflare, and the inference engines (report those
   upstream)
-- a provider reading the prompts it serves. That is a known limit of the design
+- a provider reading the prompts it serves. That is a known limit of the design, described in the
+  [threat model](docs/security/threat-model.md)
 - denial of service by traffic volume, spam, and social engineering
 - scanner output without a working attack
 
@@ -56,3 +57,9 @@ Out of scope:
 Test on devnet or a local stack (`npm run dev:stack --prefix api`), with your own accounts and nodes. Do not degrade the
 hosted service, do not touch other people's data or funds, and stop once you have shown the problem. We will not pursue
 anyone who follows these rules in good faith.
+
+## Known limits
+
+The [threat model](docs/security/threat-model.md) lists what CUSP does not protect against, and the
+[December 2026 review](docs/security/review-2026-12.md) lists what an internal review found, what was fixed and which
+risks were accepted.
