@@ -1,0 +1,236 @@
+/* Docs surface: a 200px sidebar beside the article, inside the legal pages' raised card. Body copy follows the
+   legal text (16px / 1.45, dark grey); headings 26px Medium; code in JetBrains Mono on a quiet fill. */
+.surface {
+  display: grid;
+  grid-template-columns: 200px minmax(0, 1fr);
+  gap: 48px;
+  padding: 48px;
+  color: var(--color-black);
+  text-align: left;
+}
+
+.side {
+  position: sticky;
+  top: 100px;
+  align-self: start;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.sideLink {
+  padding: 7px 10px;
+  border-radius: var(--radius-xs);
+  font-size: 15px;
+  line-height: 1.2;
+  color: var(--color-text-secondary);
+  transition: background-color 0.2s ease, color 0.2s ease;
+}
+
+.sideLink:hover {
+  color: var(--color-black);
+}
+
+.sideLink[aria-current="page"] {
+  background: var(--color-bg-alt);
+  color: var(--color-black);
+}
+
+.sideRule {
+  height: 1px;
+  margin: 10px 10px;
+  background: var(--color-border);
+}
+
+.article {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.h {
+  margin-top: 24px;
+  font-size: 26px;
+  font-weight: 500;
+  line-height: 1.3;
+  letter-spacing: -0.04em;
+}
+
+.article > .h:first-child {
+  margin-top: 0;
+}
+
+.p,
+.ul,
+.ol,
+.note {
+  font-size: 16px;
+  line-height: 1.5;
+  letter-spacing: -0.01em;
+  color: rgb(51, 54, 55);
+  text-wrap: pretty;
+}
+
+.ul,
+.ol {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-left: 22px;
+}
+
+.ul {
+  list-style: disc;
+}
+
+.ol {
+  list-style: decimal;
+}
+
+.note {
+  padding: 14px 16px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  background: var(--color-main-grey);
+  font-size: 15px;
+}
+
+.link {
+  color: var(--color-black);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  text-decoration-color: var(--color-border-strong);
+}
+
+.inlineCode {
+  padding: 1px 5px;
+  border-radius: var(--radius-xs);
+  background: var(--color-bg-alt);
+  font-family: var(--font-mono);
+  font-size: 0.86em;
+  color: var(--color-black);
+}
+
+.codeFigure {
+  margin: 0;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  background: var(--color-white);
+  overflow: hidden;
+}
+
+.codeTitle {
+  padding: 8px 14px;
+  border-bottom: 1px solid var(--color-border);
+  background: var(--color-main-grey);
+  font-size: 13px;
+  color: var(--color-text-secondary);
+}
+
+.code {
+  margin: 0;
+  padding: 14px 16px;
+  overflow-x: auto;
+  font-family: var(--font-mono);
+  font-size: 13px;
+  line-height: 1.6;
+  white-space: pre;
+}
+
+.tableWrap {
+  overflow-x: auto;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+}
+
+.table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+  line-height: 1.4;
+}
+
+.table th,
+.table td {
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--color-border);
+  text-align: left;
+  vertical-align: top;
+}
+
+.table th {
+  background: var(--color-main-grey);
+  font-weight: 500;
+  color: var(--color-black);
+}
+
+.table tr:last-child td {
+  border-bottom: 0;
+}
+
+.table td {
+  color: rgb(51, 54, 55);
+}
+
+/* Overview cards */
+.cards {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.cardLink {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 18px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  background: var(--color-white);
+  transition: border-color 0.2s ease;
+}
+
+.cardLink:hover {
+  border-color: var(--color-border-strong);
+}
+
+.cardTitle {
+  font-size: 18px;
+  font-weight: 500;
+  letter-spacing: -0.03em;
+}
+
+.cardText {
+  font-size: 14px;
+  line-height: 1.4;
+  color: var(--color-text-secondary);
+}
+
+@media (max-width: 1199.98px) {
+  .surface {
+    grid-template-columns: 170px minmax(0, 1fr);
+    gap: 32px;
+    padding: 32px;
+  }
+}
+
+@media (max-width: 809.98px) {
+  .surface {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 24px;
+    padding: 20px;
+  }
+  .side {
+    position: static;
+    flex-direction: row;
+    flex-wrap: wrap;
+    gap: 4px;
+  }
+  .sideRule {
+    display: none;
+  }
+  .cards {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

@@ -1,0 +1,363 @@
+/**
+ * Developer docs for CUSP v2. Every fact comes from docs/spec.md, node/README.md or the live API (api/); code samples
+ * use `apiBase`, so they run against the gateway the site points at. Inline `code` and [links](/path) are rendered
+ * by components/pages/DocPage.tsx.
+ */
+import { apiBase } from "@/lib/site";
+
+export type DocBlock =
+  | { h: string }
+  | { p: string }
+  | { ul: string[] }
+  | { ol: string[] }
+  | { code: string; lang: string; title?: string }
+  | { table: { head: string[]; rows: string[][] } }
+  | { note: string };
+
+export type Doc = {
+  slug: string;
+  nav: string;
+  title: string;
+  description: string;
+  blocks: DocBlock[];
+};
+
+const sdk = `import OpenAI from "openai";
+
+const cusp = new OpenAI({
+  baseURL: "${apiBase}/v1",
+  apiKey: process.env.CUSP_API_KEY, // cusp_sk_...
+});
+
+const res = await cusp.chat.completions.create({
+  model: "openai/gpt-oss-20b",
+  messages: [{ role: "user", content: "Write a haiku about receipts." }],
+});
+
+console.log(res.choices[0].message.content);
+const { cusp: meta } = res as any; // CUSP's own fields
+console.log(meta.provider, meta.tier, meta.costMicro);`;
+
+const python = `from openai import OpenAI
+import os
+
+client = OpenAI(base_url="${apiBase}/v1", api_key=os.environ["CUSP_API_KEY"])
+res = client.chat.completions.create(
+    model="openai/gpt-oss-20b",
+    messages=[{"role": "user", "content": "Write a haiku about receipts."}],
+)
+print(res.choices[0].message.content)
+print(res.model_extra["cusp"]["receipt"])`;
+
+const curl = `curl ${apiBase}/v1/chat/completions \\
+  -H "Authorization: Bearer $CUSP_API_KEY" \\
+  -H "Content-Type: application/json" \\
+  -d '{"model": "openai/gpt-oss-20b",
+       "messages": [{"role": "user", "content": "Hello"}]}'`;
+
+export const docs: Doc[] = [
+  {
+    slug: "quickstart",
+    nav: "Quickstart",
+    title: "Quickstart",
+    description: "Send your first request through CUSP with the OpenAI SDK you already use.",
+    blocks: [
+      { p: "CUSP speaks the OpenAI chat completions API. Change the base URL and the key, keep the rest of your code." },
+      { h: "1. Get a key" },
+      {
+        ol: [
+          `Open the [playground](${apiBase}/playground) and sign in with a Solana wallet such as Phantom.`,
+          "New accounts get starter credits, spent before anything else.",
+          "The playground creates an API key that starts with `cusp_sk_`. It is shown once and stored hashed, so copy it now.",
+        ],
+      },
+      { code: "export CUSP_API_KEY=cusp_sk_...", lang: "sh" },
+      { h: "2. Send a request" },
+      { code: sdk, lang: "ts", title: "TypeScript (openai)" },
+      { code: python, lang: "py", title: "Python (openai)" },
+      { code: curl, lang: "sh", title: "curl" },
+      { h: "3. Read what came back" },
+      {
+        p: "The response is a normal chat completion with one extra top-level object, `cusp`. In a stream it rides on the final usage chunk, just before `data: [DONE]`. OpenAI SDKs pass unknown fields through.",
+      },
+      {
+        table: {
+          head: ["Field", "What it is"],
+          rows: [
+            ["`requestId`", "The gateway's id for this request (a ULID)"],
+            ["`provider`", "The provider's authority key on Solana"],
+            ["`model`, `manifestRoot`", "The model id and the exact set of files the node says it loaded"],
+            ["`tier`", "The verification tier of this answer, see [Receipts](/docs/receipts)"],
+            ["`costMicro`", "What you were charged, in micro-USDC (6 decimals)"],
+            ["`receipt`", "The receipt v1, signed by the node that served you"],
+            ["`countersignature`", "The gateway's signature over the receipt hash and the amount billed"],
+          ],
+        },
+      },
+      { p: "`GET /v1/generation?id=<requestId>` returns the same object later, plus the anchor proof and audit result once they exist." },
+      { h: "Models" },
+      { code: `curl ${apiBase}/v1/models`, lang: "sh" },
+      {
+        p: "Model ids are `author/slug`, as on OpenRouter: `qwen/qwen3-8b`, `qwen/qwen3-4b`, `openai/gpt-oss-20b`, `google/gemma-4-26b-a4b-it`. Each entry lists its live endpoint count, price range and tiers under `cusp`.",
+      },
+      { h: "Errors" },
+      {
+        table: {
+          head: ["Status", "Meaning"],
+          rows: [
+            ["401", "Missing or wrong API key"],
+            ["402", "Not enough balance for the worst case of this request"],
+            ["404", "Unknown model"],
+            ["429", "Rate limit (per key and per IP) or daily spend cap"],
+            ["503", "No provider can serve this request with your routing rules; the message says why candidates were dropped"],
+          ],
+        },
+      },
+      { p: "Errors use OpenAI's shape: `{ error: { message, type, code } }`." },
+    ],
+  },
+  {
+    slug: "routing",
+    nav: "Provider routing",
+    title: "Provider routing",
+    description: "Choose who serves each request by price, speed, reputation or name.",
+    blocks: [
+      {
+        p: "Add a `provider` object to any chat request. The field names are OpenRouter's, so existing code carries over. Prices come from each provider's offer on Solana; nothing a node says about its own price is used.",
+      },
+      {
+        code: `await cusp.chat.completions.create({
+  model: "openai/gpt-oss-20b",
+  messages,
+  provider: {
+    sort: "latency",                   // or "price" | "throughput"
+    max_price: { prompt: 0.2, completion: 0.6 }, // USD per 1M tokens
+    min_tier: "signed",                // see Receipts
+    allow_fallbacks: true,
+  },
+} as any);`,
+        lang: "ts",
+      },
+      {
+        table: {
+          head: ["Field", "Effect"],
+          rows: [
+            ["`order`", "Try these providers first, in this order (authority key or name)"],
+            ["`only`", "Use only these providers"],
+            ["`ignore`", "Never use these providers"],
+            ["`allow_fallbacks`", "When `false`, fail instead of moving past your list"],
+            ["`sort`", "`price`, `throughput` or `latency` instead of the default draw"],
+            ["`max_price`", "`{ prompt, completion }` ceilings in USD per 1M tokens, fees included"],
+            ["`quantizations`", "Allowed builds, for example `[\"bf16\", \"fp8\"]`"],
+            ["`require_parameters`", "Only endpoints that support every parameter you sent"],
+            ["`min_tier`", "Skip endpoints below this verification tier"],
+          ],
+        },
+      },
+      { h: "The default order" },
+      {
+        p: "Without `sort` or `order`, CUSP draws endpoints at random, weighted by score × (cheapest price / price)². Cheap, reliable endpoints win most of the traffic, newer ones still get some, and independent operators get a 25% boost over CUSP's own house nodes. Busy endpoints are weighted down.",
+      },
+      { p: "Endpoints that cannot fit your context, tools or JSON mode are skipped. If an endpoint fails before the first token, the request moves to the next one, unless you turned fallbacks off." },
+      { h: "Comparing endpoints" },
+      { code: `curl ${apiBase}/v1/models/openai/gpt-oss-20b/endpoints`, lang: "sh" },
+      { p: "One row per provider endpoint, with price, quantization, context, tier, score, uptime, time to first token and tokens per second." },
+    ],
+  },
+  {
+    slug: "receipts",
+    nav: "Receipts",
+    title: "Receipts and how to check one",
+    description: "What the signed receipt says, what each tier proves, and how to check it yourself.",
+    blocks: [
+      {
+        p: "Every response comes with a receipt v1, signed with the node's receipt key and countersigned by the gateway. It names the provider, the model and its manifest root, the engine, the quantization and GPU class, hashes of your exact request and response, the token counts, timings and the offer version that priced it.",
+      },
+      { h: "Tiers: what each one proves, and what it does not" },
+      {
+        table: {
+          head: ["Tier", "Applies to", "Proves", "Does not prove"],
+          rows: [
+            ["signed", "Every request", "The provider claimed model M with manifest R for this exact request and response, and cannot deny it", "That M ran"],
+            ["metered", "Open-weight models with a pinned tokenizer", "Billing matches the visible tokens, recounted with M's tokenizer; differences are credited back", "That the tokens came from M; hidden reasoning"],
+            ["audited", "Every listed endpoint", "Canary prompts the provider cannot tell from real traffic matched M's reference band over the last 7 days", "Any single request; 8-bit quantization; a provider that spots canaries"],
+            ["re-executed", "Self-hosted vLLM endpoints with a calibrated band", "A secret ~2% sample of real requests, re-scored on a reference, matched M's weights under the request's seed", "Unsampled requests; fp8 against bf16; 8-bit KV cache; speculative decoding"],
+            ["upstream-attested", "Providers that relay a TEE upstream", "The upstream's attested enclave signed this request and response", "The weights, unless the upstream's measurement pins them"],
+          ],
+        },
+      },
+      { note: "Named verifiers run these checks off chain. Solana stores the evidence (hourly receipt roots, daily scores) and moves the money; it does not check models itself." },
+      { h: "Check a receipt in your own code" },
+      {
+        ol: [
+          "Rebuild the message: `\"cusp.receipt.v1\\n\"` followed by the receipt as canonical JSON (keys sorted at every level, no whitespace).",
+          "Check the Ed25519 signature against `receipt.signer`.",
+          "Check that `signer` is a registered receipt key of `receipt.provider`: the `ReceiptKey` account at seeds `[\"rkey\", signer]` in the CUSP program.",
+          "Hash your own request and the response you received and compare them with `requestHash` and `responseHash`.",
+          "Compare `model` and `manifestRoot` with the listing you asked for.",
+        ],
+      },
+      {
+        code: `import { verifyReceiptV1, requestHashV1 } from "@cusp/sdk/receipt-v1";
+
+const { receipt, manifestRoot, model } = (res as any).cusp;
+const result = verifyReceiptV1(receipt, {
+  model,
+  manifestRoot,
+  response: {
+    content: res.choices[0].message.content ?? null,
+    reasoning: null,
+    tool_calls: null,
+    finish_reason: res.choices[0].finish_reason,
+  },
+});
+console.log(result.ok, result.checks);`,
+        lang: "ts",
+        title: "With the CUSP SDK (sdk/ in the repo)",
+      },
+      { p: "`requestHash` covers `model`, `messages`, `tools`, `tool_choice`, `response_format`, `max_tokens`, `temperature`, `top_p`, `top_k`, `seed` and `stop`, after the gateway's defaults. The gateway sets a `seed` on every request where you did not, and forwards exactly the hashed body to the node." },
+      { h: "When a check fails" },
+      {
+        ul: [
+          "Deterministic faults are not billed and suspend the endpoint: a bad signature, a wrong signer, a hash that does not match the relayed bytes, a model or manifest that does not match the listing, or usage above what was relayed.",
+          "Statistical failures raise the endpoint's audit rate and lower its score.",
+          "Receipt hashes are rolled into an hourly Merkle root posted on Solana, so any receipt can later be proven to be part of the record.",
+        ],
+      },
+    ],
+  },
+  {
+    slug: "payments",
+    nav: "Payments",
+    title: "Payment modes",
+    description: "How buyers pay, how providers are paid, and what CUSP keeps.",
+    blocks: [
+      { p: "Money is USDC on Solana, counted in micro-USDC (6 decimals). Both legs run on the Solana Foundation's audited payment channels program, unchanged." },
+      { h: "What a request costs" },
+      { code: "cost = usage × provider price × (1 + 2% CUSP + 1% model developer + royalty)", lang: "text" },
+      { p: "Providers set their own prices per 1M tokens on chain. A claimed model developer may add a royalty of 0 to 10%. Failed or empty completions cost nothing." },
+      { p: "Before routing, CUSP reserves the worst case: the prompt estimate at the input price plus `max_tokens` at the output price, with fees. After the receipt it captures the actual cost and releases the rest." },
+      { h: "Buyer modes" },
+      {
+        table: {
+          head: ["Mode", "Who signs", "Limit"],
+          rows: [
+            ["credits", "Nobody: starter credits CUSP grants to each new account, spent first", "The starter grant"],
+            ["operator", "CUSP's operator key signs a voucher after each request, against your channel deposit. You use an API key", "Your deposit"],
+            ["session", "Your own session key signs each cumulative voucher, only after checking the receipt (`x-cusp-auth`, `x-cusp-channel`, `x-cusp-voucher`)", "Whatever you signed"],
+            ["x402 / MPP", "The client's own key, per the scheme (planned)", "Per the scheme"],
+          ],
+        },
+      },
+      { p: "Every key and IP has a rate limit, and every account a daily spend cap. `GET /v1/account` shows credits, channel, spend and limits." },
+      { h: "How providers are paid" },
+      {
+        ul: [
+          "CUSP opens one payment channel to each provider, with the provider as payee at 100%.",
+          "After every response that passes the deterministic checks, the gateway signs the provider's next cumulative voucher for usage × their price and sends it over the node's connection.",
+          "Settling is permissionless: the provider settles whenever they like. `GET /v1/node/vouchers` returns the latest voucher.",
+        ],
+      },
+      { h: "How model developers are paid" },
+      { p: "Each day a job moves 1% of settled usage, plus any royalty, into each model's developer vault on chain, with a usage Merkle root. See [Claim a model](/docs/claim-a-model)." },
+    ],
+  },
+  {
+    slug: "run-a-node",
+    nav: "Run a node",
+    title: "Run a node",
+    description: "Put a GPU or a Mac on the market with one outbound connection.",
+    blocks: [
+      {
+        p: "`cusp-node` puts the inference engine you already run on CUSP. It dials out to the gateway over one WebSocket, so you need no open port, domain or tunnel. For each request it signs a receipt with the engine's own usage numbers and keeps the vouchers you are paid with.",
+      },
+      { note: "cusp-node is in active development. Run it from a clone of the repository today; a one-line installer is on the way." },
+      { h: "1. Run an engine" },
+      { code: "llama-server -m Qwen3-8B-Q4_K_M.gguf --jinja -np 4 --port 8080", lang: "sh", title: "For example, llama.cpp" },
+      {
+        table: {
+          head: ["Engine", "Found at", "Mapped by"],
+          rows: [
+            ["llama.cpp `llama-server`", ":8080", "Weights file name"],
+            ["Ollama 0.5+", ":11434", "`hf.co/<repo>:<quant>` names, or `--map`"],
+            ["vLLM", ":8000", "Hugging Face repo"],
+            ["SGLang", ":30000", "Hugging Face repo"],
+            ["LM Studio", ":1234", "`--map`"],
+            ["MLX `mlx_lm.server`", "`--engine mlx`", "`--map <name>=hf:<repo>`"],
+          ],
+        },
+      },
+      { h: "2. Set up and serve" },
+      {
+        code: `git clone https://github.com/Adityaakr/cusp-market && cd cusp-market/node && npm ci
+npx tsx src/cli.ts init --api ${apiBase}
+npx tsx src/cli.ts start`,
+        lang: "sh",
+      },
+      {
+        ul: [
+          "`init` detects your machine and engine, creates a receipt key (one per machine, stored in `~/.cusp/node/`, mode 0600), sets your provider authority and maps each local model to a pinned manifest from `GET /v1/models`.",
+          "Use `--provider <pubkey>` to keep your authority wallet off the machine.",
+          "A model that matches no manifest is not announced, and a different quantization is a different manifest, so a Q3 file never passes as Q4.",
+          "`start` connects, announces your models and capacity, and serves requests.",
+        ],
+      },
+      { h: "3. Admission and stake" },
+      {
+        p: "A node that has not registered on chain can still connect: it is routed only canary prompts, so you can see your admission results (`GET /v1/node/admission?provider=`) before you stake. Registering takes a stake of 10 USDC and an offer per model, which sets your price. New providers start on probation for 7 days, 1,000 requests and 5 distinct buyers.",
+      },
+      { h: "4. Earnings" },
+      {
+        code: `npx tsx src/cli.ts status     # connection, models, today's requests and earnings
+npx tsx src/cli.ts earnings   # vouchers received from the gateway
+npx tsx src/cli.ts settle     # settle and distribute the latest vouchers`,
+        lang: "sh",
+      },
+      { p: "Your score per model comes from reliability, canary results, time to first token and throughput over 14 days. It decides how much traffic the default routing sends you." },
+    ],
+  },
+  {
+    slug: "claim-a-model",
+    nav: "Claim a model",
+    title: "Claim a model",
+    description: "Model developers receive 1% of every request served on their weights.",
+    blocks: [
+      {
+        p: "Every model on CUSP maps to a manifest: one Hugging Face repo pinned at one commit, with every weight shard, tokenizer file and chat template by hash. Each manifest has a developer vault on Solana. 1% of the spend on that model flows into it every day, claimed or not.",
+      },
+      { h: "How a claim works" },
+      {
+        ol: [
+          "Commit a `cusp.json` file to the model's own Hugging Face repo, naming your payout wallet and an optional royalty.",
+          "CUSP's claim verifier checks the file against the repo and attests the claim on chain.",
+          "Anyone can challenge the claim during a 7-day window.",
+          "After the window, anyone can finalize it. Your payout wallet can then withdraw from the vault and set the royalty.",
+        ],
+      },
+      {
+        code: `{
+  "schema": "cusp.claim/1",
+  "payout": "<your Solana wallet>",
+  "royalty_bps": 500
+}`,
+        lang: "json",
+        title: "cusp.json",
+      },
+      { h: "What you receive" },
+      {
+        ul: [
+          "1% of every request served on your weights (`dev_share_bps` 100), paid by the buyer on top of the provider's price.",
+          "An optional royalty of 0 to 10% (`royalty_bps` 0 to 1000) that you set once claimed.",
+          "Unclaimed vaults keep accruing; funds that stay unclaimed are swept to an open-weights pool that pays claimed models.",
+        ],
+      },
+      { note: "Quantized builds are their own manifests with a pointer to the base model. Which claim wins across builds, and the final royalty ceiling, are still being decided." },
+    ],
+  },
+];
+
+export const docIntro = {
+  title: "CUSP docs",
+  description:
+    "Call open models through one API, check what served each answer, run a node or claim the models you trained.",
+};

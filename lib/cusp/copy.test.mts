@@ -17,7 +17,7 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
 const ROOT = fileURLToPath(new URL("../..", import.meta.url));
-const SCAN = ["app", "components", "lib/site.ts", "lib/cusp"];
+const SCAN = ["app", "components", "content", "lib/site.ts", "lib/cusp"];
 /** The marketing site, docs and status pages: everything outside the /app product (lane A2's files). */
 const SITE = [
   "app/page.tsx",
@@ -35,7 +35,7 @@ const SITE = [
   "components/docs",
   "components/status",
   "lib/site.ts",
-  "content/docs",
+  "content/docs.ts",
 ];
 
 function files(path: string): string[] {
