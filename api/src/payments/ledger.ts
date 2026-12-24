@@ -109,6 +109,11 @@ export class AccountLedger extends DurableObject<PaymentsEnv> {
   async bestVoucher(account: string, session?: string): Promise<ChannelVoucher | null> {
     return (await this.ready(account, session)).bestVoucher();
   }
+
+  /** Chain state after a settle, top-up, `request_close` or close (from the settler or the chain sync cron). */
+  async syncChannel(account: string, address: string, info: { depositMicro: string; settledMicro: string; status: "open" | "closing" | "closed" }, session?: string): Promise<boolean> {
+    return (await this.ready(account, session)).syncChannel(address, info);
+  }
 }
 
 export class ProviderLedger extends DurableObject<PaymentsEnv> {

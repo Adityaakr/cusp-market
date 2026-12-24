@@ -8,6 +8,7 @@ import type { VoucherFrame } from "@cusp/sdk/node-protocol";
 
 import { ChannelSessionCore, type AttachResult, type CaptureResult, type ChannelInfo, type SessionConfig } from "./channel-session";
 import { ProviderLedgerCore, type Leg2ChannelInfo, type Leg2Status, type LedgerConfig, type LedgerSnapshot, type TopUpPlan } from "./provider-ledger";
+import type { VoucherSource } from "./settler";
 import { MemoryStorage, prefixed, type PaymentStorage } from "./storage";
 import { PaymentError, type AccountRef, type BalanceView, type Capture, type ChannelVoucher, type Hold, type HoldResult, type PaymentEngine, type QuoteResult, type SignedReceiptV1 } from "./types";
 
@@ -22,6 +23,7 @@ export interface ChannelSessionApi {
   capture(requestId: string, actualMicro: string): Promise<CaptureResult>;
   release(requestId: string): Promise<boolean>;
   bestVoucher(): Promise<ChannelVoucher | null>;
+  syncChannel(address: string, info: { depositMicro: string; settledMicro: string; status: "open" | "closing" | "closed" }): Promise<boolean>;
   view(): Promise<BalanceView>;
 }
 
@@ -126,6 +128,16 @@ export class CuspPaymentEngine implements PaymentEngine {
   /** The highest leg-1 voucher held for a payer's channel, for the settler. */
   async bestVoucher(account: AccountRef): Promise<ChannelVoucher | null> {
     return this.backends.session(sessionKeyOf(account)).bestVoucher();
+  }
+
+  /** The settler's view of the sessions: their best vouchers, and where chain state goes after a claim or close. */
+  voucherSource(): VoucherSource {
+    return {
+      best: (session) => this.backends.session(session).bestVoucher(),
+      update: async (session, channel, info) => {
+        await this.backends.session(session).syncChannel(channel, info);
+      },
+    };
   }
 
   /** A failed deterministic check: the provider is never paid for this request. */

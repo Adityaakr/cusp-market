@@ -178,6 +178,23 @@ export class ChannelSessionCore {
     });
   }
 
+  /**
+   * What the chain says about the attached channel: its deposit (after a `top_up`), the settled watermark and
+   * whether it is closing or closed. A closing channel takes no new holds.
+   */
+  syncChannel(address: string, info: { depositMicro: string; settledMicro: string; status: ChannelStatus }): Promise<boolean> {
+    return this.lock.run(async () => {
+      const s = await this.state();
+      const ch = s.channel;
+      if (!ch || ch.address !== address) return false;
+      if (big(info.depositMicro) > big(ch.deposit)) ch.deposit = info.depositMicro;
+      if (big(info.settledMicro) > big(ch.settled)) ch.settled = info.settledMicro;
+      ch.status = info.status;
+      await this.storage.put(STATE, s);
+      return true;
+    });
+  }
+
   /** What a hold of `amount` would use, without reserving anything. */
   quote(amountMicro: string, voucher?: ChannelVoucher | null): Promise<QuoteResult> {
     const amount = big(amountMicro);
