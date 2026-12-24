@@ -506,7 +506,9 @@ app.get("/v1/providers/:provider", async (c) => {
   if (!rows.length) throw notFound("provider_not_found", "no such provider");
   const day = Date.now() - 86_400_000;
   const stats = await c.env.DB.prepare("SELECT COUNT(*) AS requests, SUM(CASE WHEN status = 'ok' THEN 1 ELSE 0 END) AS ok, SUM(CAST(provider_micro AS INTEGER)) AS earned_micro, SUM(completion_tokens) AS completion_tokens FROM requests WHERE provider = ? AND created_at > ?").bind(provider, day).first();
-  return c.json({ provider, name: rows[0]!.name, operator: rows[0]!.operator, status: rows[0]!.status, endpoints: rows.map((r) => endpointView(r, c.env)), last_24h: stats });
+  // Stake as last read from chain (chain sync); null for a provider the sync has not seen.
+  const chain = await c.env.DB.prepare("SELECT stake_micro, stake_mint FROM chain_providers WHERE provider = ?").bind(provider).first<{ stake_micro: string; stake_mint: string | null }>();
+  return c.json({ provider, name: rows[0]!.name, operator: rows[0]!.operator, status: rows[0]!.status, stake_micro: chain?.stake_micro ?? null, stake_mint: chain?.stake_mint ?? null, stake_mint_name: chain?.stake_mint ? mintName(chain.stake_mint) : null, endpoints: rows.map((r) => endpointView(r, c.env)), last_24h: stats });
 });
 
 app.get("/v1/generation", async (c) => {

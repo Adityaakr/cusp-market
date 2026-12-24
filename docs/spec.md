@@ -484,7 +484,8 @@ the authority; the mirror is for 8004 readers (`gateway/src/agent-registry/score
 **Catalogue**
 - `GET /v1/models/{author}/{slug}/endpoints`: one row per provider endpoint, with price, quantization, context,
   tier, score, uptime, ttft and tps.
-- `GET /v1/providers`, `GET /v1/providers/{authority}`.
+- `GET /v1/providers`, `GET /v1/providers/{authority}`. The detail carries the on-chain stake as chain sync last read
+  it: `stake_micro`, `stake_mint` (the stake vault's mint) and `stake_mint_name`, null for a provider not seen on chain.
 - `GET /v1/generation?id=`: receipt, countersignature, anchor proof, audit.
 - `GET /v1/network/stats`, `GET /v1/status` (components, incidents, last anchor, settler lag).
 - `GET /v1/capacity`, `GET /v1/capacity/{author}/{slug}`: warm nodes wanted, ready and loading per model (section 5).

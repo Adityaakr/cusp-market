@@ -35,6 +35,8 @@ export interface ChainProvider {
   name: string;
   status: ChainStatus;
   stakeMicro: string;
+  /** The mint of the provider's stake vault: the settlement mint or one the admin allowed (`allow_stake_mint`). */
+  stakeMint?: string | null;
   signers: string[];
   offers: Record<string, ChainOffer>;
 }
@@ -74,7 +76,7 @@ class Reader {
 
 const hex = (b: Uint8Array) => Array.from(b, (x) => x.toString(16).padStart(2, "0")).join("");
 
-export function decodeProvider(data: Uint8Array): { authority: string; name: string; status: ChainStatus; stakeMicro: string } {
+export function decodeProvider(data: Uint8Array): { authority: string; name: string; status: ChainStatus; stakeMicro: string; stakeVault: string } {
   const r = new Reader(data);
   const authority = r.pubkey();
   const name = r.str();
@@ -84,8 +86,8 @@ export function decodeProvider(data: Uint8Array): { authority: string; name: str
   if (!status) throw new Error("unknown provider status");
   r.bytes(32); // status_reason
   r.bytes(8); // status_at
-  r.bytes(32); // stake_vault
-  return { authority, name, status, stakeMicro: r.u64().toString() };
+  const stakeVault = r.pubkey();
+  return { authority, name, status, stakeMicro: r.u64().toString(), stakeVault };
 }
 
 export function decodeReceiptKey(data: Uint8Array): { provider: string; key: string } {
@@ -125,12 +127,27 @@ async function accounts(rpc: JsonRpc, programId: string, disc: Uint8Array, autho
 export async function readRegistry(rpc: JsonRpc, programId: string, authority?: string): Promise<ChainProvider[]> {
   const [provs, keys, offers] = await Promise.all([accounts(rpc, programId, DISC.provider, authority), accounts(rpc, programId, DISC.receiptKey, authority), accounts(rpc, programId, DISC.offer, authority)]);
   const out = new Map<string, ChainProvider>();
+  const vaults = new Map<string, string>();
   for (const d of provs) {
     try {
       const p = decodeProvider(d);
-      out.set(p.authority, { provider: p.authority, name: p.name, status: p.status, stakeMicro: p.stakeMicro, signers: [], offers: {} });
+      out.set(p.authority, { provider: p.authority, name: p.name, status: p.status, stakeMicro: p.stakeMicro, stakeMint: null, signers: [], offers: {} });
+      vaults.set(p.authority, p.stakeVault);
     } catch {
       /* not a provider account this layout knows */
+    }
+  }
+  // A stake vault is an SPL token account: its mint is its first 32 bytes. Unknown when the read fails.
+  const owners = [...vaults.keys()];
+  for (let i = 0; i < owners.length; i += 100) {
+    const batch = owners.slice(i, i + 100);
+    try {
+      const infos = await rpc.getMultipleAccounts(batch.map((o) => vaults.get(o)!));
+      infos.forEach((a, k) => {
+        if (a && a.data.length >= 32) out.get(batch[k]!)!.stakeMint = encodeBase58(a.data.subarray(0, 32));
+      });
+    } catch {
+      /* the stake mint stays unknown */
     }
   }
   for (const d of keys) {
@@ -160,8 +177,8 @@ export async function readRegistry(rpc: JsonRpc, programId: string, authority?: 
 export async function storeRegistry(db: D1Database, providers: ChainProvider[], full: boolean, now = Date.now()): Promise<number> {
   const stmts = providers.map((p) =>
     db
-      .prepare("INSERT OR REPLACE INTO chain_providers (provider, name, status, stake_micro, signers, offers, synced_at) VALUES (?, ?, ?, ?, ?, ?, ?)")
-      .bind(p.provider, p.name, p.status, p.stakeMicro, JSON.stringify(p.signers), JSON.stringify(p.offers), now),
+      .prepare("INSERT OR REPLACE INTO chain_providers (provider, name, status, stake_micro, stake_mint, signers, offers, synced_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)")
+      .bind(p.provider, p.name, p.status, p.stakeMicro, p.stakeMint ?? null, JSON.stringify(p.signers), JSON.stringify(p.offers), now),
   );
   if (full) stmts.push(db.prepare("DELETE FROM chain_providers WHERE synced_at < ?").bind(now));
   if (stmts.length) await db.batch(stmts);
@@ -179,9 +196,9 @@ export function gatewayStatus(s: ChainStatus): ProviderStatus {
 }
 
 export async function chainProvider(db: D1Database, provider: string): Promise<ChainProvider | null> {
-  const row = await db.prepare("SELECT provider, name, status, stake_micro, signers, offers FROM chain_providers WHERE provider = ?").bind(provider).first<{ provider: string; name: string; status: ChainStatus; stake_micro: string; signers: string; offers: string }>();
+  const row = await db.prepare("SELECT provider, name, status, stake_micro, stake_mint, signers, offers FROM chain_providers WHERE provider = ?").bind(provider).first<{ provider: string; name: string; status: ChainStatus; stake_micro: string; stake_mint: string | null; signers: string; offers: string }>();
   if (!row) return null;
-  return { provider: row.provider, name: row.name, status: row.status, stakeMicro: row.stake_micro, signers: JSON.parse(row.signers) as string[], offers: JSON.parse(row.offers) as Record<string, ChainOffer> };
+  return { provider: row.provider, name: row.name, status: row.status, stakeMicro: row.stake_micro, stakeMint: row.stake_mint, signers: JSON.parse(row.signers) as string[], offers: JSON.parse(row.offers) as Record<string, ChainOffer> };
 }
 
 interface RegistryEnv {

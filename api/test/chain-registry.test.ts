@@ -14,6 +14,7 @@ const hexBytes = (h: string) => Uint8Array.from(h.match(/../g)!.map((x) => parse
 const zeros = (n: number) => new Uint8Array(n);
 
 const authority = Keypair.generate().publicKey.toBase58();
+const CIRCLE = "4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU";
 const nodeKey = Keypair.generate().publicKey.toBase58();
 const qwen = CATALOG.find((m) => m.id === "qwen/qwen3-8b")!;
 const root = qwen.manifests[0]!.root;
@@ -34,6 +35,8 @@ function fakeRpc(byDisc: Record<string, Uint8Array[]>): JsonRpc {
       const kind = Object.entries(DISC).find(([, d]) => f === encode(d))?.[0];
       return (kind ? byDisc[kind] ?? [] : []).map((d) => ({ pubkey: "x", account: { data: [toBase64(d), "base64"] } }));
     },
+    // Every stake vault is a token account of the Circle mint.
+    getMultipleAccounts: async (as: string[]) => as.map(() => ({ owner: "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", lamports: 1, executable: false, data: concat(pubkeyBytes(CIRCLE), zeros(133)) })),
   } as unknown as JsonRpc;
 }
 const encode = (d: number[]) => encodeBase58(Uint8Array.from(d));
@@ -45,6 +48,7 @@ test("chain registry: a registered provider's status, receipt keys and newest ac
   assert.equal(p!.name, "demo operator");
   assert.equal(p!.status, "registered");
   assert.equal(p!.stakeMicro, "10000000");
+  assert.equal(p!.stakeMint, CIRCLE, "the stake mint is read from the stake vault");
   assert.deepEqual(p!.signers, [nodeKey]);
   // Version 2 is the newest active offer; the inactive v3 and the uncatalogued manifest are left out.
   assert.deepEqual(p!.offers, { "qwen/qwen3-8b": { priceIn: "60000", priceOut: "150000", priceCached: "25000", version: 2, manifestRoot: root } });
