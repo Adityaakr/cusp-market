@@ -35,6 +35,7 @@ export interface SimOptions {
   /** Test hooks: corrupt receipts to exercise the gateway's checks. */
   tamper?: "none" | "usage" | "model" | "response";
   log?: (s: string) => void;
+  onClose?: (code: number) => void;
 }
 
 export interface SimNode {
@@ -105,6 +106,8 @@ export function startSimNode(o: SimOptions): SimNode {
   ws.on("close", (code, reason) => {
     log(`closed ${code} ${reason}`);
     if (ping) clearInterval(ping);
+    for (const ac of inflight.values()) ac.abort();
+    o.onClose?.(code);
   });
   ws.on("error", (e) => log(`ws error ${e.message}`));
   ws.on("message", (raw) => {
@@ -197,6 +200,26 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   };
   const all = (k: string) => args.flatMap((a, i) => (a === `--${k}` ? [args[i + 1]!] : []));
   const key = seedFromSecretKey(JSON.parse(readFileSync(get("key")!, "utf8")) as number[]);
-  const node = startSimNode({ gateway: get("gateway")!, key, provider: get("provider")!, engine: get("engine") ?? "stub", models: all("model").map(parseModel), gpuClass: get("gpu") ?? null, capacity: Number(get("capacity") ?? 2), log: (s) => console.log(new Date().toISOString(), s) });
-  void node.welcomed.then((w) => console.log(`connected: status=${w.status} gateway=${w.gateway}`));
+  // Stay connected: reconnect with capped exponential backoff, reset once a session lasts a minute.
+  let backoff = 1_000;
+  const run = () => {
+    const started = Date.now();
+    const node = startSimNode({
+      gateway: get("gateway")!,
+      key,
+      provider: get("provider")!,
+      engine: get("engine") ?? "stub",
+      models: all("model").map(parseModel),
+      gpuClass: get("gpu") ?? null,
+      capacity: Number(get("capacity") ?? 2),
+      log: (s) => console.log(new Date().toISOString(), s),
+      onClose: () => {
+        backoff = Date.now() - started > 60_000 ? 1_000 : Math.min(backoff * 2, 60_000);
+        console.log(new Date().toISOString(), `reconnecting in ${backoff} ms`);
+        setTimeout(run, backoff);
+      },
+    });
+    void node.welcomed.then((w) => console.log(new Date().toISOString(), `connected: status=${w.status} gateway=${w.gateway}`));
+  };
+  run();
 }
