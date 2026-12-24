@@ -3,7 +3,8 @@
 /**
  * "Change one line, get a receipt": the agents section's lead card. Left, the three steps from an existing SDK call to
  * a checked answer, with the docs and machine-readable entry points. Right, a code window per client with the one
- * changed line marked, and under it the cusp object a response carries, drawn as a receipt. Provider, tier, engine,
+ * changed line marked, and under it the cusp object a response carries, drawn as a receipt. Under the left column's
+ * links, the clients that work unchanged and three live network figures, so both columns end level. Provider, tier, engine,
  * first-token time and price come live from the gateway for the example model; ids and signatures are shortened.
  */
 import { Button } from "@/components/ui/Button";
@@ -17,6 +18,16 @@ const steps = [
   { title: "Change the base URL", text: `Point the SDK, MCP client or Agent Kit you already use at ${apiBase.replace(/^https?:\/\//, "")}/v1.` },
   { title: "Send the request", text: "The same chat-completions call, for any open model. Add a provider object to route by price, speed or tier." },
   { title: "Read the signed receipt", text: "Every response carries a cusp object: who served it, the tier, the cost and a receipt signed by that node." },
+];
+
+/** Clients that work unchanged: what you set in each to reach CUSP. */
+const worksWith: { name: string; how: string }[] = [
+  { name: "JavaScript SDK", how: "baseURL" },
+  { name: "Python SDK", how: "base_url" },
+  { name: "Vercel AI SDK", how: "baseURL" },
+  { name: "LangChain", how: "base_url" },
+  { name: "Claude Code", how: "MCP" },
+  { name: "Solana Agent Kit", how: "plugin" },
 ];
 
 /** Example request size for the cost line: a short prompt and answer. */
@@ -33,6 +44,12 @@ export function ChangeOneLine() {
   const costMicro =
     ep && ep.priceIn !== null && ep.priceOut !== null ? Math.max(1, Math.round(PROMPT * ep.priceIn + COMPLETION * ep.priceOut)) : null;
   const pending = live.state === "loading" ? "…" : "–";
+  const ready = live.state === "ready";
+  const stats = [
+    { label: "Models live", unit: "", value: ready ? String(live.models.filter((m) => m.endpoints > 0).length) : pending },
+    { label: "Median first token, 1h", value: ready && live.lastHour.ttftMs !== null ? String(live.lastHour.ttftMs) : pending, unit: "ms" },
+    { label: "Signed receipts, 1h", unit: "", value: ready ? live.lastHour.ok.toLocaleString("en-US") : pending },
+  ];
 
   const rows: { k: string; v: string; live?: boolean }[] = [
     { k: "model", v: exampleModel },
@@ -88,6 +105,37 @@ export function ChangeOneLine() {
             <a href={`${apiBase}/v1/models`}>Model catalogue (JSON)</a>
           </li>
         </ul>
+
+        <div className={styles.extra}>
+          <div className={styles.works}>
+            <p className={styles.miniLabel}>Works with, unchanged</p>
+            <ul className={styles.worksGrid}>
+              {worksWith.map((w) => (
+                <li key={w.name}>
+                  <span className={styles.worksName}>{w.name}</span>
+                  <span className={styles.worksHow}>{w.how}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
+          <div className={styles.stats}>
+            <p className={styles.miniLabel}>
+              <span>The network right now</span>
+              <span className={ready ? styles.liveWord : styles.mutedWord}>{ready ? "Live" : live.state === "loading" ? "Reading" : "Unavailable"}</span>
+            </p>
+            <dl className={styles.statGrid}>
+              {stats.map((s) => (
+                <div key={s.label}>
+                  <dt>{s.label}</dt>
+                  <dd>
+                    {s.value}
+                    {s.unit && /\d/.test(s.value) ? <small>{s.unit}</small> : null}
+                  </dd>
+                </div>
+              ))}
+            </dl>
+          </div>
+        </div>
       </div>
 
       <div className={styles.right}>
