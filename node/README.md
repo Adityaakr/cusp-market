@@ -234,7 +234,7 @@ cusp-node offer --price-in 0.12 --price-out 0.35          # a new offer version 
 cusp-node offer --model qwen/qwen3-8b --close
 ```
 
-`register` sends only what is missing, using the program v2 client in `sdk/src/program`:
+`register` sends only what is missing. The transactions come from `sdk/src/provider-tx.ts`, which the dashboard uses too:
 
 1. `register_provider` with the stake. On devnet the stake is the program's test USDC, at least the minimum stake.
 2. `add_receipt_key` for this node's key, which the authority and the receipt key both sign.
@@ -251,6 +251,12 @@ Hugging Face manifest, which must hash to the catalogue's root.
 
 If the node holds only a `login --pubkey` wallet, both commands print base64 transactions, already signed by the
 receipt key where needed, for the wallet to sign. Both check that the RPC is devnet before sending anything.
+
+It is easier to do this in the browser. `cusp-node status` and `register` print a link to "Next steps" on
+cusp.fi/app/provider, where you fund the wallet, register and post prices with the wallet itself. Your running node
+signs its part when the page asks, through the gateway. It signs only its own registration: the wallet it is linked to,
+its own receipt key and offers, and nothing else (`src/cosign.ts`). Re-pricing and closing offers are on the Nodes page.
+You can also paste the printed transactions there. They expire in about a minute.
 
 Stake on the program, in test USDC on devnet:
 

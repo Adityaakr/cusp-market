@@ -21,6 +21,7 @@ import type {
   ApiNetworkLedger,
   ApiNetworkStats,
   ApiNewKey,
+  ApiOnboarding,
   ApiProviderDetail,
   ApiProviderSummary,
   ApiDeposit,
@@ -199,6 +200,26 @@ export class CuspApi {
   /** Not served yet: the provider dashboard's nodes, last 24 hours, recent errors and earnings. */
   activity(provider: string): Promise<Sourced<ApiProviderActivity>> {
     return this.read<ApiProviderActivity>(`/v1/providers/${encodeURIComponent(provider)}/activity`, () => ({ ...fx.activity, provider }));
+  }
+
+  /** Where a provider stands on the way to earning. Null with no gateway, or one that does not serve it. */
+  onboarding(provider: string): Promise<Sourced<ApiOnboarding | null>> {
+    return this.read<ApiOnboarding | null>(`/v1/providers/${encodeURIComponent(provider)}/onboarding`, () => null);
+  }
+
+  /** Asks the gateway to read this provider from chain now, instead of at its next scheduled look. */
+  syncProvider(provider: string): Promise<{ registered: boolean; status: string | null; signers: string[] }> {
+    return this.request(`/v1/providers/${encodeURIComponent(provider)}/sync`, { method: "POST" });
+  }
+
+  /** The node's receipt key signs its own registration (hex ed25519 over the transaction message). */
+  cosign(session: string, provider: string, node: string, message: string): Promise<{ signature: string }> {
+    return this.request(`/v1/providers/${encodeURIComponent(provider)}/nodes/${encodeURIComponent(node)}/cosign`, { method: "POST", token: session, body: JSON.stringify({ message }) });
+  }
+
+  /** SOL and CUSP USDC for a new provider's first stake (rate limited by the gateway). */
+  fundProvider(session: string, provider: string): Promise<{ signature: string; usdc_micro: string; lamports: string }> {
+    return this.request(`/v1/providers/${encodeURIComponent(provider)}/fund`, { method: "POST", token: session });
   }
 
   devVaults(): Promise<Sourced<DevVault[]>> {

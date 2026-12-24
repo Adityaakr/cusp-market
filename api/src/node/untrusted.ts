@@ -9,6 +9,8 @@ export const MAX_NODE_MODELS = 32;
 export const MAX_NODE_CAPACITY = 1024;
 
 const str = (v: unknown, max: number): string | null => (typeof v === "string" && v.length ? v.replace(/[\u0000-\u001f\u007f]/g, " ").slice(0, max) : null);
+/** Text from a node, bounded, without control characters. */
+export const cleanText = str;
 const int = (v: unknown, lo: number, hi: number, otherwise: number): number => (typeof v === "number" && Number.isFinite(v) ? Math.min(hi, Math.max(lo, Math.floor(v))) : otherwise);
 
 function cleanModel(v: unknown): NodeModel | null {
@@ -48,6 +50,7 @@ export function cleanNodeInfo(v: unknown): NodeInfo {
     capacity: int(n.capacity, 0, MAX_NODE_CAPACITY, 1),
     models: cleanModels(n.models),
     ...(load ? { load } : {}),
+    ...(Array.isArray(n.features) && n.features.includes("cosign") ? { features: ["cosign"] } : {}),
   };
 }
 

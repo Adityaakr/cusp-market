@@ -12,6 +12,7 @@ import { addr, dateTime, day, microUsdc, ms, num, perM, relTime, score, tps } fr
 import { useCopy, useNow, useQuery } from "../api";
 import { CheckList, CodeBlock, Empty, ErrorNote, MiniLink, PageHeader, Panel, Skeleton, SourceTag, Stat, StatGrid, StatusTag, TierTag, cx, ui } from "../ui";
 import { ConnectNode } from "./ConnectNode";
+import { PricesPanel } from "./Registration";
 import { NotAProvider, ProviderFrame, useProviderAuthority, type ProviderCtx } from "./useProvider";
 import pages from "../pages.module.css";
 import styles from "./Provider.module.css";
@@ -288,6 +289,8 @@ function NodesBody({ ctx }: { ctx: ProviderCtx }) {
           </div>
         </Panel>
       </section>
+
+      <PricesPanel ctx={ctx} />
 
       <section className={pages.section} id="admission">
         <Panel title="Admission and canary checks" subtitle="The verifier's latest report per model. A failed check says what to fix; admission runs again when the node reconnects." actions={<SourceTag source={checks.source} />}>

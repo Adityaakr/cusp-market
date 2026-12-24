@@ -73,7 +73,7 @@ export function wireBytes(signatures: SigSlot[], message: Uint8Array): Uint8Arra
  * returns a Promise, so an adapter would send or hand the wallet a Promise instead of bytes. This gives the deposit
  * transaction a synchronous serialize() with the same output.
  */
-function withSyncSerialize(tx: Transaction): Transaction {
+export function withSyncSerialize(tx: Transaction): Transaction {
   const t = tx as unknown as { serializeMessage(): Uint8Array; signatures: SigSlot[]; serialize: unknown };
   t.serialize = () => wireBytes(t.signatures, t.serializeMessage());
   return tx;

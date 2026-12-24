@@ -1,0 +1,49 @@
+{
+  "date": "2026-12-24",
+  "network": "solana devnet",
+  "program": "84DvD6Dz8e9JZFkGRassg9Bh1vL6t46bmM4ACBedFscE",
+  "what": "A watch-only cusp-node (test wallet, stub engine, local gateway) taken from connected to routable in the app: one-click funds, registration co-signed by the running node, re-price, close, a pasted cusp-node offer transaction.",
+  "provider": "GbmSYW8PYNAqdPQSYtkBvrb1dseJ22vhY2qgaiCFQnJy",
+  "transactions": [
+    {
+      "what": "transfer",
+      "ok": true,
+      "explorer": "https://explorer.solana.com/tx/2XDBxxUk1RB5zkuAUF4eTEVTJRFFzcjQCqp9SdsdLqs3nXgJizct9dkyuqdBb9cDjLh8RqqrzA7XUX1DWpkD6nA4?cluster=devnet"
+    },
+    {
+      "what": "RegisterProvider + AddReceiptKey",
+      "ok": true,
+      "explorer": "https://explorer.solana.com/tx/DPRb4JAxxEESVmAJv3PyjKAJsnKeWmEAJhSZfV9iwiLTLuP72qM8fLnWHgE3Wmc2LaymRoanSoW5JcyTa18mkVJ?cluster=devnet"
+    },
+    {
+      "what": "UpsertOffer",
+      "ok": true,
+      "explorer": "https://explorer.solana.com/tx/B1E6nghaqmkUnv1mCnyCN1kjHSE8WL8396kvoXqnXWzdJyRuTC8k94GEdj8d66ctw3qUrxcrPR7mH2uNbEj4XCQ?cluster=devnet"
+    },
+    {
+      "what": "UpsertOffer",
+      "ok": true,
+      "explorer": "https://explorer.solana.com/tx/2KArqP7QZXuAtsz93qS9SS3pzmJLJhoHN1bcfZ6KPf3QsW65jxz6h6ssu9QBquocM5kNFxp5dTThZpdgh3hRCkUZ?cluster=devnet"
+    },
+    {
+      "what": "CloseOffer",
+      "ok": true,
+      "explorer": "https://explorer.solana.com/tx/figP4n1hVRKoqnQPezk5upJ8j4iwDvb56FvuDqbZmffWhZm1HW3nSsA42k6YHopJ3GJ5vcBMP1SJqor64YCxP9t?cluster=devnet"
+    },
+    {
+      "what": "UpsertOffer",
+      "ok": true,
+      "explorer": "https://explorer.solana.com/tx/3Kxp6QQ2czxj2UpQE2kftJd7846yodT1nLbkgYC83gLiPabtp4eYMc7D3JwdooFtQcxWRxop96JeE4iHDHuDbERs?cluster=devnet"
+    },
+    {
+      "what": "CloseOffer",
+      "ok": true,
+      "explorer": "https://explorer.solana.com/tx/2gz81cjD1jStaG7qAuKb7CnRHd3xvqJ381eGKjrjFHFdCn4Eee58mnb8SrqBc5uxPW1gUfU8MPkqR8UEbVvbNQrm?cluster=devnet"
+    },
+    {
+      "what": "UpsertOffer",
+      "ok": true,
+      "explorer": "https://explorer.solana.com/tx/4BvZfhyJmazeEBQZeas9Jm7hdk59c94ohshSHWQajuNkQhoBm3NTrj35mRgydVD1X9VG7x51DLs9JhByYoQQkrf8?cluster=devnet"
+    }
+  ]
+}

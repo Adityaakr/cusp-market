@@ -7,7 +7,7 @@
  * request.
  */
 import { DurableObject } from "cloudflare:workers";
-import { verifyHello, parseFrame, type DoneFrame, type ErrorFrame, type GatewayToNodeFrame, type HelloFrame, type VoucherFrame, type NodeInfo, type NodeLoad, type NodeModel, type NodeToGatewayFrame, type ProviderStatus, type RequestFrame } from "@cusp/sdk/node-protocol";
+import { verifyHello, parseFrame, type DoneFrame, type CosignedFrame, type ErrorFrame, type GatewayToNodeFrame, type HelloFrame, type VoucherFrame, type NodeInfo, type NodeLoad, type NodeModel, type NodeToGatewayFrame, type ProviderStatus, type RequestFrame } from "@cusp/sdk/node-protocol";
 import { countersign, publicKeyOf, randomNonceHex, receiptV1Hash, requestHashV1, responseHashV1, signReceiptV1, verifyReceiptV1, type Countersignature, type HashedRequest, type ReceiptV1, type SignedReceiptV1 } from "@cusp/sdk/receipt-v1";
 
 import { chainProvider, gatewayStatus, syncRegistry } from "../chain/registry";
@@ -23,7 +23,7 @@ import { countRequest } from "../network";
 import { doStorage } from "../payments/ledger";
 import { useNonceIn } from "../payments/storage";
 import { isPubkey } from "../auth/tokens";
-import { buyerChunk, buyerUsage, cleanError, cleanLoad, cleanNodeInfo, isChunk, payableShare, plausibleUsage, relayLimit } from "./untrusted";
+import { buyerChunk, buyerUsage, cleanError, cleanLoad, cleanNodeInfo, cleanText, isChunk, payableShare, plausibleUsage, relayLimit } from "./untrusted";
 
 const HELLO_TIMEOUT_MS = 5_000;
 const HEARTBEAT_MS = 20_000;
@@ -39,6 +39,9 @@ const MIN_PREFILL_SAMPLE = 128;
 const MIN_DECODE_SAMPLE = 8;
 /** Longest a fan-out follower waits for its leader's prefill on this node before going ahead anyway. */
 const FANOUT_WAIT_MS = 4_000;
+/** Longest a node may take to co-sign, and how many may wait at once. */
+const COSIGN_TIMEOUT_MS = 10_000;
+const MAX_COSIGNS = 4;
 /** Sockets on one node key that have connected but not said hello yet. */
 const MAX_AWAITING_HELLO = 8;
 
@@ -211,6 +214,8 @@ export class ProviderConnection extends DurableObject<Env> {
       if (l && l.provider === provider && voucher?.t === "voucher") l.send(voucher);
       return Response.json({ sent: !!(l && l.provider === provider) });
     }
+    if (url.pathname === "/refresh" && request.method === "POST") return Response.json({ status: await this.refreshRegistration() });
+    if (url.pathname === "/cosign" && request.method === "POST") return this.relayCosign((await request.json()) as { provider: string; message: string });
     if (url.pathname === "/warm" && request.method === "POST") {
       const w = (await request.json()) as { model: string; until: number };
       const ws = this.socket();
@@ -245,6 +250,44 @@ export class ProviderConnection extends DurableObject<Env> {
     const l = this.link();
     const a = this.socket()?.deserializeAttachment() as Attachment | undefined;
     return { connected: !!l, builtin: !!l && !a, provider: l?.provider ?? null, signer: l?.signer ?? null, status: a?.status ?? (l ? this.houseRegistration(l.provider, l.signer)?.status ?? "unregistered" : null), inflight: this.pending.size, node: l?.node ?? null };
+  }
+
+  /**
+   * The provider's registration changed on chain while this node stayed connected: take its status and offers from the
+   * directory's copy, publish the endpoints again, and tell the node. Null when no node is connected here.
+   */
+  private async refreshRegistration(): Promise<ProviderStatus | null> {
+    const ws = this.socket();
+    const a = ws?.deserializeAttachment() as Attachment | undefined;
+    if (!ws || !a?.provider || !a.signer || !a.node) return null;
+    const reg = await this.registration(a.provider, a.signer);
+    ws.serializeAttachment({ ...a, status: reg.status, name: reg.name, operator: reg.operator } satisfies Attachment);
+    await this.publish({ provider: a.provider, signer: a.signer, node: a.node });
+    if (reg.status !== a.status) this.send(ws, { t: "provider", status: reg.status });
+    return reg.status;
+  }
+
+  private cosigns = new Map<string, (f: CosignedFrame) => void>();
+
+  /** Ask the connected node to sign its registration with its receipt key. The node checks the message itself. */
+  private async relayCosign(q: { provider: string; message: string }): Promise<Response> {
+    const refuse = (status: number, code: string, message: string) => Response.json({ error: { message, type: "provider_error", code } }, { status });
+    const ws = this.socket();
+    const a = ws?.deserializeAttachment() as Attachment | undefined;
+    if (!ws || a?.provider !== q.provider) return refuse(409, "node_offline", "this node is not connected for this provider");
+    if (!a.node?.features?.includes("cosign")) return refuse(409, "node_too_old", "this node's version cannot sign from the dashboard");
+    if (this.cosigns.size >= MAX_COSIGNS) return refuse(429, "node_busy", "the node is already being asked to sign");
+    const id = crypto.randomUUID();
+    const answer = deferred<CosignedFrame | null>();
+    this.cosigns.set(id, answer.resolve);
+    const timer = setTimeout(() => answer.resolve(null), COSIGN_TIMEOUT_MS);
+    this.send(ws, { t: "cosign", id, message: q.message });
+    const f = await answer.promise;
+    clearTimeout(timer);
+    this.cosigns.delete(id);
+    if (!f) return refuse(504, "node_timeout", "the node did not answer in time");
+    if (typeof f.signature !== "string" || !/^[0-9a-f]{128}$/.test(f.signature)) return refuse(422, "node_refused", `the node refused to sign: ${cleanText(f.error, 160) ?? "no reason given"}`);
+    return Response.json({ signature: f.signature });
   }
 
   private async publishBuiltin(): Promise<Response> {
@@ -373,6 +416,9 @@ export class ProviderConnection extends DurableObject<Env> {
         return this.onDone(f);
       case "error":
         return this.onError(f);
+      case "cosigned":
+        this.cosigns.get(f.id)?.(f);
+        return;
       case "ping":
         this.send(ws, { t: "pong", ts: Date.now() });
         return this.heartbeat(a);

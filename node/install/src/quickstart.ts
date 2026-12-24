@@ -24,6 +24,7 @@ import { detectLocalModels, type LocalModel } from "./local-models";
 import { expandPath, inspectModelPath, ModelPathError, type PathModel } from "./model-path";
 import { installService, serviceKind, type ServiceKind } from "./service";
 import type { Ui } from "./ui";
+import { dashboardUrl } from "../../src/dashboard";
 
 export interface QuickstartOptions {
   yes: boolean;
@@ -545,6 +546,11 @@ export async function quickstart(opts: QuickstartOptions, realDeps: QuickstartDe
     ui.ok(`connected to ${res.gateway} as ${view!.status ?? "unknown status"} (receipt key ${res.signer})`);
     for (const e of view!.endpoints ?? []) ui.say(`    ${e.model}: ${e.routable ? "routable" : `not routed yet (${e.reason ?? "pending"})`}`);
     ui.say("");
+    if (view!.status === "unregistered" && res.provider) {
+      const url = dashboardUrl({ api: res.gateway, provider: res.provider }, res.signer);
+      ui.say("  Not earning yet: this provider is not registered, so buyers' requests are not routed to it.");
+      ui.say(`  Next steps (fund the wallet, stake, set prices): ${url ?? "cusp-node register --stake 10 --price-in 0.05 --price-out 0.20"}`);
+    }
     ui.say("  Next: `cusp-node status` shows requests and earnings; docs/node/README.md explains admission, scoring and payouts.");
     res.code = 0;
   } else {

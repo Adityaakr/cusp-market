@@ -121,6 +121,7 @@ committed; keep the key files outside the repo):
 | `HOUSE_AI_KEY` | 64 hex: seed the Workers AI house node signs receipts with; its public key must be in that entry's `signers` |
 | `OPERATOR_KEY` | 64 hex: signs operator-mode leg-1 vouchers (payments, lane M) |
 | `ROUTER_KEY` | 64 hex: signs leg-2 vouchers to providers (payments, lane M) |
+| `PROVIDER_FAUCET_KEY` | 64 hex: a devnet key holding SOL and CUSP USDC, used only for new providers' one-click funds (`/v1/providers/:provider/fund`). Off without it; `/v1/status` says when it runs low |
 | `SOLANA_RPC_URL` | Keyed Solana devnet RPC URL (the public devnet RPC answers 403 to Cloudflare Workers); the pay-per-request door, session admission, settlement and hourly anchors need it |
 
 First deploy, from `api/`:

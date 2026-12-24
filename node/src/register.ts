@@ -1,6 +1,7 @@
 /**
  * `cusp-node register` and `cusp-node offer`: put this provider on the CUSP program v2 on devnet (docs/spec.md
- * section 8) through the SDK's program client (sdk/src/program).
+ * section 8). The provider's transactions come from sdk/src/provider-tx.ts, which the dashboard signs too; reads and
+ * model entries go through the SDK's program client (sdk/src/program).
  *
  * register sends, in order and only what is missing:
  *   1. `register_model` for a served build the program does not know, only with --register-models (it is shared state:
@@ -13,9 +14,10 @@
  * write the unsigned transactions (base64, already signed by the receipt key where needed) for the wallet to sign.
  * Devnet only: the RPC's genesis hash is checked before anything is sent.
  */
-import { Connection, Keypair, PublicKey, sendAndConfirmTransaction, Transaction } from "@solana/web3.js";
+import { Connection, Keypair, PublicKey, sendAndConfirmTransaction, Transaction, TransactionInstruction } from "@solana/web3.js";
 
-import { CuspProgramClient, DEVNET_GENESIS_HASH, LICENCE, OFFER_JSON, OFFER_REASONING, OFFER_STREAMING, OFFER_TOOLS, packTransactions, programError, type OfferTerms, type ProviderView } from "@cusp/sdk/program";
+import { CuspProgramClient, DEVNET_GENESIS_HASH, LICENCE, programError, type ProviderView } from "@cusp/sdk/program";
+import { ProviderTxBuilder, type OfferSpec, type ProviderTx } from "@cusp/sdk/provider-tx";
 
 import { buildManifest, HubClient } from "../../gateway/src/registry/hub";
 import type { NodeConfig, ServedModel } from "./config";
@@ -28,10 +30,8 @@ export interface Prices {
   priceCached: bigint;
 }
 
-export function offerTerms(m: ServedModel, p: Prices): OfferTerms {
-  if (p.priceCached > p.priceIn) throw new Error("the cached-token price must not exceed the input price");
-  const flags = OFFER_STREAMING | (m.supports.tools ? OFFER_TOOLS : 0) | (m.supports.json ? OFFER_JSON : 0) | (m.supports.reasoning ? OFFER_REASONING : 0);
-  return { priceIn: p.priceIn, priceOut: p.priceOut, priceCached: p.priceCached, contextLength: m.contextLength, maxOutput: m.maxOutput, quantization: m.quantization, flags };
+export function offerSpec(m: ServedModel, p: Prices): OfferSpec {
+  return { model: m.id, manifestRoot: m.manifestRoot, ...p, contextLength: m.contextLength, maxOutput: m.maxOutput, quantization: m.quantization, supports: m.supports };
 }
 
 const licenceClass = (c: string) => (c === "permissive" ? LICENCE.permissive : c === "copyleft" || c === "custom" ? LICENCE.openRestricted : c === "non-commercial" ? LICENCE.nonCommercial : LICENCE.unknown);
@@ -77,6 +77,8 @@ async function send(c: Ctx, what: string, tx: Transaction, extra: Keypair[] = []
   }
 }
 
+const transaction = (t: ProviderTx) => new Transaction().add(...t.instructions.map((i) => new TransactionInstruction({ programId: new PublicKey(i.programId), data: Buffer.from(i.data), keys: i.keys.map((k) => ({ ...k, pubkey: new PublicKey(k.pubkey) })) })));
+
 export interface RegisterOptions {
   rpc: string;
   config: NodeConfig;
@@ -119,6 +121,7 @@ export async function register(o: RegisterOptions): Promise<RegisterResult> {
   const steps: Step[] = [];
   const cfg = await c.client.fetchConfig();
   if (cfg.paused) throw new Error("the program is paused");
+  const b = builder(c, cfg.usdcMint);
 
   // 1. Model entries.
   for (const m of o.config.models) {
@@ -139,11 +142,10 @@ export async function register(o: RegisterOptions): Promise<RegisterResult> {
   if (!view) {
     const stake = o.stake ?? cfg.minStake;
     if (stake < cfg.minStake) throw new Error(`the minimum stake is ${cfg.minStake} micro-USDC`);
-    const ixs = [await c.client.registerProvider(c.authority, { name: o.name, stake, ...(o.stakeMint ? { stakeMint: new PublicKey(o.stakeMint) } : {}) })];
-    if (!keyOwner) ixs.push(await c.client.addReceiptKey(c.authority, c.receiptKey.publicKey));
-    steps.push(await send(c, `register_provider (stake ${stake}) + add_receipt_key`, new Transaction().add(...ixs), keyOwner ? [] : [c.receiptKey]));
+    const [tx] = b.plan({ register: { name: o.name, stake, ...(o.stakeMint ? { mint: o.stakeMint } : {}) }, receiptKey: keyOwner ? null : c.receiptKey.publicKey.toBase58() });
+    steps.push(await send(c, `register_provider (stake ${stake}) + add_receipt_key`, transaction(tx!), keyOwner ? [] : [c.receiptKey]));
   } else if (!keyOwner) {
-    steps.push(await send(c, "add_receipt_key", new Transaction().add(await c.client.addReceiptKey(c.authority, c.receiptKey.publicKey)), [c.receiptKey]));
+    steps.push(await send(c, "add_receipt_key", transaction(b.plan({ receiptKey: c.receiptKey.publicKey.toBase58() })[0]!), [c.receiptKey]));
   }
 
   // 3. Offers.
@@ -152,16 +154,16 @@ export async function register(o: RegisterOptions): Promise<RegisterResult> {
   return { provider: c.authority.toBase58(), steps, view };
 }
 
+const builder = (c: Ctx, settlementMint?: PublicKey) => new ProviderTxBuilder(c.authority.toBase58(), c.client.programId.toBase58(), settlementMint?.toBase58());
+
 async function upsertOffers(c: Ctx, models: ServedModel[], prices: Map<string, Prices>): Promise<Step[]> {
-  const groups: { what: string; ixs: Awaited<ReturnType<CuspProgramClient["upsertOffer"]>>[] }[] = [];
-  for (const m of models) {
+  const offers = models.map((m) => {
     const p = prices.get(m.id);
     if (!p) throw new Error(`no price for ${m.id}: pass --price-in and --price-out (USDC per 1M tokens)`);
-    groups.push({ what: `upsert_offer ${m.id} (${m.quantization})`, ixs: [await c.client.upsertOffer(c.authority, m.manifestRoot, offerTerms(m, p))] });
-  }
-  const txs = packTransactions(c.authority, groups.map((g) => g.ixs));
+    return offerSpec(m, p);
+  });
   const out: Step[] = [];
-  for (const [k, tx] of txs.entries()) out.push(await send(c, txs.length === groups.length ? groups[k]!.what : `upsert_offer × ${groups.length} (tx ${k + 1}/${txs.length})`, tx));
+  for (const t of builder(c).plan({ offers })) out.push(await send(c, `upsert_offer ${t.models.map((id) => `${id} (${models.find((m) => m.id === id)!.quantization})`).join(", ")}`, transaction(t)));
   return out;
 }
 
@@ -180,7 +182,7 @@ export async function offer(o: OfferOptions): Promise<{ steps: Step[]; offers: {
   let steps: Step[];
   if (o.close) {
     steps = [];
-    for (const m of models) steps.push(await send(c, `close_offer ${m.id}`, new Transaction().add(await c.client.closeOffer(c.authority, m.manifestRoot))));
+    for (const m of models) steps.push(await send(c, `close_offer ${m.id}`, transaction(builder(c).closeOfferTx(m.id, m.manifestRoot))));
   } else steps = await upsertOffers(c, models, o.prices);
   const offers = [];
   for (const m of models) {

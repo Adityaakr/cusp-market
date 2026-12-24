@@ -24,6 +24,7 @@ import { allowedOrigin, API_CSP, bearerIs, BoundedCache, clientNetwork, playgrou
 import { randomU32, ulid } from "./ids";
 import { registerVerifierRoutes } from "./verifier/routes";
 import { serveMcp } from "./mcp";
+import { checkFaucet, faucetStatus, refreshChangedNodes, registerOnboardingRoutes } from "./onboarding";
 import { readTotals, registerNetworkRoutes, ttftMedian } from "./network";
 import { DAY_MS, faucetConfig, faucetDecision } from "./faucet";
 import { syncRegistry } from "./chain/registry";
@@ -821,6 +822,11 @@ app.get("/v1/node/vouchers", (c) => {
   return handleNodeVouchers(c.req.raw, nodeVouchersDeps(env.PROVIDER_LEDGER, isProviderSigner, { mint: primaryMint(env), treasuryOwner, cluster: env.CLUSTER ?? "devnet" }, (provider) => payoutMintOf(env.DB, provider)));
 });
 
+/* ---------- getting a provider live (src/onboarding.ts) ---------- */
+
+const houseSet = (env: Env) => new Set(houseProviders(env).map((h) => h.provider));
+registerOnboardingRoutes(app, { session, ipHash, houseProviders: houseSet });
+
 /* ---------- network and status ---------- */
 
 /**
@@ -899,7 +905,7 @@ app.get("/v1/status", async (c) => {
   const anchoring = sinceAnchor === null ? "not yet live" : sinceAnchor < 3 * 3_600_000 ? "hourly roots on Solana" : `delayed: last root ${Math.round(sinceAnchor / 3_600_000)} h ago`;
   return c.json({
     status: db === "ok" && models.some((m) => m.endpoints > 0) ? "operational" : db === "ok" ? "degraded" : "down",
-    components: { api: "ok", directory: db, payments: doorConfigured(c.env) ? "credits, pay per request, sessions" : "credits", anchoring, fee_payers: await feePayerStatus(c.env.DB) },
+    components: { api: "ok", directory: db, payments: doorConfigured(c.env) ? "credits, pay per request, sessions" : "credits", anchoring, fee_payers: await feePayerStatus(c.env.DB), provider_faucet: await faucetStatus(c.env) },
     models,
     last_hour: recent ? { ...recent, ttft_p50_ms: p50.p50_ms } : recent,
     checked_in_ms: Date.now() - t0,
@@ -983,9 +989,11 @@ export default {
     await publishHouse(env);
     // Providers registered on the program: status, receipt keys and offers (a node's next hello or status picks them up).
     await syncRegistry(env as Env & { SOLANA_RPC_URL?: string; CUSP_PROGRAM_ID?: string }).catch((e: unknown) => console.log(`chain registry: ${String(e)}`));
+    await refreshChangedNodes(env, houseSet(env)).catch((e: unknown) => console.log(`node refresh: ${String(e)}`));
     await updateCapacity(env);
     // SOL of the keys that pay the gateway's fees: alert when low, and on devnet ask for an airdrop (A6).
     await checkFeePayers(env as FeeEnv).catch((e: unknown) => console.log(`fee payers: ${String(e)}`));
+    await checkFaucet(env).catch((e: unknown) => console.log(`provider faucet: ${String(e)}`));
     await env.DB.prepare("DELETE FROM prefix_routes WHERE at < ?").bind(Date.now() - 6 * PREFIX_TTL_MS).run();
     // Anchor the hours that have ended (kind Receipts, signed by the program's operator).
     const anchored = await anchorReceipts(anchorDeps(env, env.PUBLIC_API_URL ?? "https://api.cusp.fi")).catch((e: unknown) => [{ error: String(e) }]);

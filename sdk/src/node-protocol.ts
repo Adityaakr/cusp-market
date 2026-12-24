@@ -47,6 +47,8 @@ export interface NodeInfo {
   /** Optional HTTPS endpoint for direct mode. */
   endpoint?: string;
   load?: NodeLoad;
+  /** Optional abilities, by name. `cosign`: answers `cosign` frames. Older versions send none. */
+  features?: string[];
 }
 
 export interface HelloFrame {
@@ -150,13 +152,38 @@ export interface WarmFrame {
   until: number;
 }
 
+/**
+ * Asks the node to sign a registration transaction with its receipt key: the program wants that key's signature beside
+ * the provider wallet's on `add_receipt_key`. The node checks every instruction before signing (node/src/cosign.ts).
+ */
+export interface CosignFrame {
+  t: "cosign";
+  id: string;
+  /** Base64 legacy transaction message. */
+  message: string;
+}
+
+export interface CosignedFrame {
+  t: "cosigned";
+  id: string;
+  /** Hex ed25519 over the message; null when the node refused, with the reason in `error`. */
+  signature: string | null;
+  error?: string;
+}
+
+/** The provider's standing changed while the node was connected (registered, admitted, suspended). */
+export interface ProviderFrame {
+  t: "provider";
+  status: ProviderStatus;
+}
+
 export interface PingFrame {
   t: "ping" | "pong";
   ts: number;
 }
 
-export type NodeToGatewayFrame = HelloFrame | ChunksFrame | DoneFrame | ErrorFrame | StatusFrame | PingFrame;
-export type GatewayToNodeFrame = WelcomeFrame | RequestFrame | CancelFrame | VoucherFrame | WarmFrame | PingFrame;
+export type NodeToGatewayFrame = HelloFrame | ChunksFrame | DoneFrame | ErrorFrame | StatusFrame | CosignedFrame | PingFrame;
+export type GatewayToNodeFrame = WelcomeFrame | RequestFrame | CancelFrame | VoucherFrame | WarmFrame | CosignFrame | ProviderFrame | PingFrame;
 
 export function helloMessage(f: Pick<HelloFrame, "provider" | "signer" | "ts" | "nonce">): Uint8Array {
   return new TextEncoder().encode([NODE_HELLO_DOMAIN, f.provider, f.signer, String(f.ts), f.nonce].join("\n"));

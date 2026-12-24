@@ -516,3 +516,26 @@ export interface ApiNetworkLedger {
   open_channels: { leg1: number; leg2: number };
   totals: { settled_micro: string; dev_vaults_micro: string; fees_micro: string };
 }
+
+/** One node of `GET /v1/providers/{provider}/onboarding`. */
+export interface OnboardingNode {
+  /** The node's receipt key. */
+  signer: string;
+  connected: boolean;
+  last_seen: number;
+  version: string | null;
+  /** The node can sign its own registration when the dashboard asks. */
+  cosign: boolean;
+  registered: boolean;
+  models: { id: string; manifest_root: string; accepted: boolean; quantization: string; context_length: number; max_output: number; supports: Supports; routable: boolean; reason: string | null; phase: string }[];
+}
+
+/** `GET /v1/providers/{provider}/onboarding`: what the dashboard's next steps are computed from. */
+export interface ApiOnboarding {
+  provider: string;
+  house: boolean;
+  chain: { status: string; name: string; stake_micro: string; stake_mint: string | null; signers: string[]; offers: Record<string, { priceIn: string; priceOut: string; priceCached: string; version: number; manifestRoot: string }> } | null;
+  nodes: OnboardingNode[];
+  /** What the gateway sends a new provider's wallet, when it does. */
+  fund: { usdc_micro: string; lamports: string; mint: string; mint_name: string } | null;
+}

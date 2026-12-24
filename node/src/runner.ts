@@ -4,11 +4,13 @@ import type { Server } from "node:http";
 import { makeHello, type NodeInfo, type NodeLoad, type NodeStats, type NodeToGatewayFrame } from "@cusp/sdk/node-protocol";
 
 import { pullAdmission, summarize } from "./admission";
+import { cosign } from "./cosign";
 import { announcedModels, connectUrl, engineUrls, type NodeConfig } from "./config";
 import { scrapeEngineStats, type EngineStats } from "./engine-stats";
 import { keepModelLoaded, probeEngine } from "./engines/adapters";
 import type { EngineKind, Fetch } from "./engines/types";
 import type { NodeHome } from "./home";
+import { nextSteps } from "./dashboard";
 import type { KeyFile } from "./keys";
 import { GatewayLink } from "./link";
 import { Metrics, startHealthServer } from "./metrics";
@@ -110,7 +112,7 @@ export function runNode(o: RunOptions): RunningNode {
   };
   const stateTimer = setInterval(flush, 1000);
 
-  const info = (): NodeInfo => ({ version: NODE_VERSION, engine: config.engine.kind, engineVersion: config.engine.version, gpuClass: config.gpuClass, capacity: config.capacity, models: engineUp ? announcedModels(config) : [], load: load() });
+  const info = (): NodeInfo => ({ version: NODE_VERSION, engine: config.engine.kind, engineVersion: config.engine.version, gpuClass: config.gpuClass, capacity: config.capacity, models: engineUp ? announcedModels(config) : [], load: load(), features: ["cosign"] });
   const load = (): NodeLoad => ({
     phase: server.draining ? "draining" : engineUp ? "ready" : "loading",
     since: engineSince,
@@ -205,7 +207,7 @@ export function runNode(o: RunOptions): RunningNode {
       if (ls.phase !== was) flush();
       if (ls.phase === "connected" && was !== "connected") {
         log(`connected to ${config.api} as ${receiptKey.publicKey} (provider ${config.provider}); gateway says ${ls.welcome?.status}`);
-        if (ls.welcome?.status === "unregistered") log("this provider is not registered on chain yet: the gateway routes it canaries only. Run `cusp-node register` when ready.");
+        if (ls.welcome?.status === "unregistered") log(`this provider is not registered on chain yet, so it gets test requests only. Next steps: ${nextSteps(config, receiptKey.publicKey)}`);
         refreshAdmission();
         // Catch up on a voucher sent while this node was offline.
         const gateway = ls.welcome?.gateway ?? null;
@@ -234,6 +236,19 @@ export function runNode(o: RunOptions): RunningNode {
           else dirty = true;
           return;
         }
+        case "cosign": {
+          const r = cosign(f, config.provider, receiptKey);
+          log(r.signature ? "signed the registration of this node's receipt key; the provider wallet signs next" : `refused to sign a transaction from the gateway: ${r.error}`);
+          link.send(r);
+          return;
+        }
+        case "provider":
+          if (s.link.status !== f.status) log(`provider status is now ${f.status}${f.status === "unregistered" ? "" : " (no restart needed)"}`);
+          s.link.status = f.status;
+          if (link.state.welcome) link.state.welcome.status = f.status;
+          dirty = true;
+          refreshAdmission();
+          return;
         case "warm": {
           const m = config.models.find((x) => x.id === f.model);
           if (m && engineUp && !server.draining) void keepModelLoaded(config.engine.url, config.engine.kind as EngineKind, m.engineModel, f.until - Date.now(), o.fetch);

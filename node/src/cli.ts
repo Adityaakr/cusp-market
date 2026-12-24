@@ -18,6 +18,7 @@ import { fileURLToPath } from "node:url";
 import { parseArgs, type Args } from "./args";
 import { estimateCapacity } from "./capacity";
 import { fetchCatalogue, ggufLabel, matchModels, verifyWeights, type CatalogueModel } from "./catalog";
+import { dashboardUrl, nextSteps } from "./dashboard";
 import { readConfig, secureApi, writeConfig, type NodeConfig, type ServedModel } from "./config";
 import { probeEngine } from "./engines/adapters";
 import { DEFAULT_ENGINE_URLS, ENGINE_KINDS, type EngineKind, type EngineProbe } from "./engines/types";
@@ -327,8 +328,10 @@ async function cmdStatus(args: Args, home: NodeHome): Promise<void> {
   say(`node         ${running ? `running (pid ${s!.pid})` : "not running"}`);
   say(`gateway      ${cfg.api}${s ? `: ${s.draining && running ? "draining" : s.link.phase}${s.link.status ? `, provider status ${s.link.status}` : ""}` : ""}`);
   if (s?.link.lastClose && s.link.phase !== "connected") say(`last close   ${s.link.lastClose.code} ${s.link.lastClose.reason}`);
+  const signer = s?.signer ?? readKeyFile(cfg.receiptKeyPath).publicKey;
   say(`provider     ${cfg.provider}`);
-  say(`receipt key  ${s?.signer ?? readKeyFile(cfg.receiptKeyPath).publicKey}`);
+  say(`receipt key  ${signer}`);
+  if (running && s!.link.status === "unregistered") say(`next steps   ${nextSteps(cfg, signer)}`);
   say(`engine       ${cfg.engine.kind} ${cfg.engine.version ?? ""} at ${(cfg.engine.replicas ?? [cfg.engine.url]).join(", ")}`);
   for (const m of cfg.models) say(`  model      ${m.id} ${m.quantization} ← ${m.engineModel} (manifest ${m.manifestRoot.slice(0, 12)}…${m.weightsChecked ? ", weights checked" : ""})`);
   if (s) {
@@ -355,7 +358,7 @@ async function printChain(args: Args, cfg: NodeConfig): Promise<void> {
   const client = new CuspProgramClient(new Connection(args.get("rpc") ?? cfg.rpc ?? process.env.CUSP_RPC ?? DEVNET_RPC, "confirmed"));
   const authority = new PublicKey(cfg.provider);
   const p = await client.fetchProvider(authority);
-  if (!p) return say("on chain     not registered: run cusp-node register");
+  if (!p) return say(`on chain     not registered. Next steps: ${nextSteps(cfg, readKeyFile(cfg.receiptKeyPath).publicKey)}`);
   const keyOwner = await client.receiptKeyOwner(new PublicKey(readKeyFile(cfg.receiptKeyPath).publicKey));
   say(`on chain     ${p.status}${p.statusReason && p.statusReason !== "0".repeat(64) ? ` (${p.statusReason.slice(0, 12)}…)` : ""}, stake ${fmtUsdc(p.stake)} USDC${p.unbondingAmount ? `, ${fmtUsdc(p.unbondingAmount)} unbonding` : ""}, ${p.receiptKeys} receipt key(s)${keyOwner?.equals(authority) ? " incl. this node's" : "; this node's key is NOT registered"}`);
   for (const m of cfg.models) {
@@ -508,11 +511,15 @@ async function pricesFrom(args: Args, models: { id: string }[]): Promise<Map<str
   return out;
 }
 
-function printSteps(steps: import("./register").Step[]): void {
+function printSteps(steps: import("./register").Step[], cfg: NodeConfig, page: "register" | "prices"): void {
   for (const s of steps) {
     if (s.signature) say(`  ${s.what}: ${s.signature}`);
     else say(`  ${s.what}: unsigned, sign with your wallet and send:\n    ${s.unsigned}`);
   }
+  if (!steps.some((s) => s.unsigned)) return;
+  const url = dashboardUrl(cfg, readKeyFile(cfg.receiptKeyPath).publicKey, page);
+  say("Nothing is on chain yet: this node watches your wallet and cannot sign for it. These transactions expire in about a minute.");
+  if (url) say(`or sign in the app: ${url}`);
 }
 
 /** `cusp` (the settlement mint) is the default; `circle` is Circle's devnet USDC; anything else is a mint address. */
@@ -543,7 +550,7 @@ async function cmdRegister(args: Args, home: NodeHome): Promise<void> {
   });
   if (args.has("json")) return say(JSON.stringify(r, (_k, v) => (typeof v === "bigint" ? v.toString() : v), 2));
   say(`provider ${r.provider}`);
-  printSteps(r.steps);
+  printSteps(r.steps, cfg, "register");
   if (!r.steps.length) say("  nothing to do: already registered with this receipt key and these offers");
   if (r.view) say(`on chain: ${r.view.status}, stake ${fmtUsdc(r.view.stake)} USDC, ${r.view.receiptKeys} receipt key(s), ${r.view.offers} offer(s)`);
 }
@@ -564,7 +571,7 @@ async function cmdStake(args: Args, home: NodeHome): Promise<void> {
     amount,
   });
   if (args.has("json")) return say(JSON.stringify(r, (_k, v) => (typeof v === "bigint" ? v.toString() : v), 2));
-  printSteps(r.steps);
+  printSteps(r.steps, cfg, "prices");
   const v = r.view;
   say(`stake ${fmtUsdc(v.stake)} USDC${v.unbondingAmount ? `; ${fmtUsdc(v.unbondingAmount)} unbonding until ${new Date(v.unbondingAt * 1000).toISOString()}` : ""}`);
 }
@@ -584,7 +591,7 @@ async function cmdOffer(args: Args, home: NodeHome): Promise<void> {
     close: args.has("close"),
   });
   if (args.has("json")) return say(JSON.stringify(r, null, 2));
-  printSteps(r.steps);
+  printSteps(r.steps, cfg, "prices");
   for (const o of r.offers) say(`  ${o.model}: ${o.active === null ? "no offer" : `version ${o.version}, ${o.active ? "active" : "closed"}`}`);
 }
 
@@ -593,7 +600,7 @@ async function cmdChecks(args: Args, home: NodeHome): Promise<void> {
   const { pullAdmission, hintFor } = await import("./admission");
   const reports = await pullAdmission(cfg.api, cfg.provider, readKeyFile(cfg.receiptKeyPath));
   if (args.has("json")) return say(JSON.stringify(reports, null, 2));
-  if (!reports.length) return say(`no admission results yet. The verifier runs admission once the node is connected and its models are listed (provider ${cfg.provider}); unregistered providers get canaries only.`);
+  if (!reports.length) return say(`no admission results yet. The verifier runs admission once the node is connected and its models are listed (provider ${cfg.provider}); unregistered providers get test requests only.\nnext steps: ${nextSteps(cfg, readKeyFile(cfg.receiptKeyPath).publicKey)}`);
   for (const r of reports) {
     say(`${r.passed ? "PASS" : "FAIL"}  ${r.model} (manifest ${r.manifestRoot.slice(0, 12)}…), ${new Date(r.at).toISOString()}`);
     for (const c of r.checks) {

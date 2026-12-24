@@ -148,11 +148,14 @@ per node in a `ProviderConnection` Durable Object.
 | gw → node | `cancel` | `id` |
 | gw → node | `voucher` | leg-2 voucher: `channel`, `cumulative` (string micro-USDC), `expiresAt`, `signer`, `signature` (section 7) |
 | node → gw | `status` | `inflight`, `capacity`, and when they change `models` and `load` (below) |
+| gw → node | `provider` | `status`: the provider's registration changed on chain while this node stayed connected |
+| gw → node | `cosign` | `id`, `message` (base64): the legacy transaction message that registers this node's receipt key (below) |
+| node → gw | `cosigned` | `id`, `signature` (hex, null when refused), `error` |
 | gw → node | `warm` | `model`, `until` (unix ms): keep this model in memory until then. A node may ignore it |
 | both | `ping` / `pong` | `ts` |
 
 The `node` object in `hello` is
-`{ version, engine, engineVersion, gpuClass, capacity, models: NodeModel[], endpoint?: string, load?: NodeLoad }`. Each `NodeModel` is
+`{ version, engine, engineVersion, gpuClass, capacity, models: NodeModel[], endpoint?: string, load?: NodeLoad, features?: string[] }`. Each `NodeModel` is
 `{ id, manifestRoot, quantization, kvCacheDtype, contextLength, maxOutput, supports: { tools, json, reasoning, logprobs } }`.
 
 **Gateway checks on `hello`**
@@ -162,6 +165,18 @@ The `node` object in `hello` is
 - Prices come from the provider's on-chain `Offer` accounts. Anything the node sends about price is ignored.
 - An unregistered provider may connect but gets `status: "unregistered"` and is routed only canaries, so its
   operator can see admission results before staking.
+
+**Registering from the browser.** `add_receipt_key` needs the wallet's signature and the receipt key's, and a node that
+only watches its wallet holds just the second. The dashboard builds the transaction (`sdk/src/provider-tx.ts`, the same
+builder `cusp-node register` uses), the gateway relays its message to the node as `cosign`, and the wallet signs last
+and sends. A node that can do this lists `cosign` in `features`. The node trusts neither the browser nor the gateway:
+it signs only a legacy message whose fee payer is its own provider, whose two signers are that wallet and its receipt
+key (read-only), and which holds nothing but `register_provider`, exactly one `add_receipt_key` and `upsert_offer` for
+that provider, plus compute budget (`node/src/cosign.ts`).
+
+**Registration changes.** The gateway re-reads a provider when its page asks (`POST /v1/providers/{authority}/sync`) and
+all of them on its schedule. A connected node whose status, key or offers changed is updated at once, without
+reconnecting, and gets a `provider` frame when its status changed.
 
 Rules:
 - One request in flight per `id`.
@@ -486,6 +501,10 @@ the authority; the mirror is for 8004 readers (`gateway/src/agent-registry/score
   tier, score, uptime, ttft and tps.
 - `GET /v1/providers`, `GET /v1/providers/{authority}`. The detail carries the on-chain stake as chain sync last read
   it: `stake_micro`, `stake_mint` (the stake vault's mint) and `stake_mint_name`, null for a provider not seen on chain.
+- `GET /v1/providers/{authority}/onboarding`: what the dashboard's "Next steps" reads: the address's nodes (connected,
+  version, whether they can `cosign`, each model with `accepted`, `routable` and `reason`), its registration as last read
+  from chain, and what `fund` hands out (null when off).
+- `POST /v1/providers/{authority}/sync`: read this provider from chain now and update its connected nodes.
 - `GET /v1/generation?id=`: receipt, countersignature, anchor proof, audit.
 - `GET /v1/network/stats`, `GET /v1/status` (components, incidents, last anchor, settler lag).
 - `GET /v1/capacity`, `GET /v1/capacity/{author}/{slug}`: warm nodes wanted, ready and loading per model (section 5).
@@ -520,6 +539,14 @@ the authority; the mirror is for 8004 readers (`gateway/src/agent-registry/score
   key) sets it for a registered provider (404 `not_a_provider` otherwise, 400 `invalid_mint` for a mint not accepted).
 - `POST /v1/account/channel/open` and `POST /v1/account/channel/topup`: return unsigned transactions for the wallet.
 - `POST /v1/account/channel/close`.
+
+**Provider setup** (session of the provider's own wallet, 403 `not_your_provider` otherwise)
+- `POST /v1/providers/{authority}/nodes/{signer}/cosign { message }`: returns the node's `{ signature }` (section 5), or
+  409 `node_offline` or `node_too_old`, 422 `node_refused`, 504 `node_timeout`.
+- `POST /v1/providers/{authority}/fund`: devnet SOL and CUSP USDC for the first stake, topped up to 0.05 SOL and 25 USDC
+  from a key used for nothing else (`PROVIDER_FAUCET_KEY`; off without it). Once per wallet and once per network a day,
+  10 a day in all. Errors: 429 `fund_limit`, 409 `fund_not_needed`, 503 `fund_empty` or `fund_off`. `/v1/status` reports
+  `provider_faucet`, which turns `low` below 4 claims.
 
 **Nodes**
 - `GET /v1/node/connect` (WebSocket).

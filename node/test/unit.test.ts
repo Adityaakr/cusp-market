@@ -221,18 +221,18 @@ test("voucher pull requests are signed exactly as sdk/src/request-auth.ts verifi
 });
 
 test("offer terms: prices in micro-USDC per 1M tokens, capability flags, quantization tier from the served build", async () => {
-  const { offerTerms, usdcPerMillion } = await import("../src/register");
-  const { OFFER_JSON, OFFER_REASONING, OFFER_STREAMING, OFFER_TOOLS } = await import("@cusp/sdk/program");
+  const { offerSpec, usdcPerMillion } = await import("../src/register");
+  const { ProviderTxBuilder } = await import("@cusp/sdk/provider-tx");
   assert.equal(usdcPerMillion("0.10"), 100_000n);
   assert.equal(usdcPerMillion("2"), 2_000_000n);
   assert.throws(() => usdcPerMillion("0.1234567"));
   assert.throws(() => usdcPerMillion("-1"));
-  const m = { id: "qwen/qwen3-8b", quantization: "int4", contextLength: 32768, maxOutput: 8192, supports: { tools: true, json: true, reasoning: true, logprobs: false } } as Parameters<typeof offerTerms>[0];
-  const t = offerTerms(m, { priceIn: 100_000n, priceOut: 300_000n, priceCached: 50_000n });
-  assert.equal(t.flags, OFFER_STREAMING | OFFER_TOOLS | OFFER_JSON | OFFER_REASONING);
-  assert.equal(t.quantization, "int4");
-  assert.equal(t.contextLength, 32768);
-  assert.throws(() => offerTerms(m, { priceIn: 1n, priceOut: 1n, priceCached: 2n }), /cached-token price/);
+  const m = { id: "qwen/qwen3-8b", manifestRoot: "ab".repeat(32), quantization: "int4", contextLength: 32768, maxOutput: 8192, supports: { tools: true, json: true, reasoning: true, logprobs: false } } as Parameters<typeof offerSpec>[0];
+  const t = offerSpec(m, { priceIn: 100_000n, priceOut: 300_000n, priceCached: 50_000n });
+  assert.deepEqual([t.model, t.manifestRoot, t.quantization, t.contextLength, t.maxOutput, t.priceIn], ["qwen/qwen3-8b", "ab".repeat(32), "int4", 32768, 8192, 100_000n]);
+  const b = new ProviderTxBuilder("2BZC2geMwfhaRTVG2foMbDvj4SG2nuGyPvauFDbVrwE1");
+  assert.equal(b.upsertOffer(t).data.at(-4), 15, "tools, JSON, reasoning and streaming");
+  assert.throws(() => b.upsertOffer(offerSpec(m, { priceIn: 1n, priceOut: 1n, priceCached: 2n })), /cached-token price/);
 });
 
 test("ttft parts: prefill from the engine's prompt_ms, queue as the rest before the first decode step, absent without timings", async () => {
