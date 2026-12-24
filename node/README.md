@@ -184,7 +184,8 @@ TTFT and cache hits are in the signed receipt. The other numbers ride on the `do
 object, for routing. A rolling window over the last 500 requests gives TTFT p50/p95, gap p95, decode speed, the
 cache-hit ratio and goodput: the share of all requests, failed ones included, that succeeded within the SLO.
 
-`status` shows the window. `http://127.0.0.1:7470/metrics` serves it, with the counters, as Prometheus text.
+`status` and the local `/status` JSON show the window. For Prometheus, `start --health-port N` serves `/metrics`,
+`/healthz` and `/readyz`.
 
 ## Stopping: graceful drain
 
