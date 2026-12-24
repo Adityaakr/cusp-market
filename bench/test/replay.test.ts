@@ -1,7 +1,7 @@
 import { strict as assert } from "node:assert";
 import { createServer, type RequestListener } from "node:http";
 import type { AddressInfo } from "node:net";
-import { test } from "node:test";
+import { describe, test } from "node:test";
 
 import { chat } from "../src/client";
 import { DEFAULT_SLO } from "../src/metrics";
@@ -95,33 +95,36 @@ test("the gateway client does not accept a reply without a receipt", () =>
 const trace = sliceTrace(loadTrace("smoke"), 7, 11);
 const replay = (e: StubEngine, cache: CacheMode, salt?: string) => run({ name: cache, trace, quality, target: { kind: "engine", url: e.url, model: STUB_MODEL }, cache, slo: DEFAULT_SLO, timeoutMs: 5000, metricsUrl: `${e.url}/metrics`, salt });
 
-test("a replay keeps the trace's times and order, grades every reply, and records engine peaks", () =>
-  withStub({}, async (e) => {
-    const r = await replay(e, "cold");
-    assert.equal(r.requests.length, trace.requests.length);
-    assert.deepEqual(r.requests.map((x) => [x.i, x.atMs, x.q]), trace.requests.map((x, i) => [i, x.atMs, x.q]));
-    assert.equal(r.summary.correct, trace.requests.length);
-    assert.ok(r.wallMs >= trace.requests.at(-1)!.atMs);
-    assert.equal(r.engine!.engine, "stub");
-    assert.ok(r.engine!.peakRunning! >= 1 && r.engine!.peakKvUse! > 0);
-  }));
+// Each test has a stub of its own and mostly waits on the trace clock, so they run side by side.
+describe("replay", { concurrency: true }, () => {
+  test("a replay keeps the trace's times and order, grades every reply, and records engine peaks", () =>
+    withStub({}, async (e) => {
+      const r = await replay(e, "cold");
+      assert.equal(r.requests.length, trace.requests.length);
+      assert.deepEqual(r.requests.map((x) => [x.i, x.atMs, x.q]), trace.requests.map((x, i) => [i, x.atMs, x.q]));
+      assert.equal(r.summary.correct, trace.requests.length);
+      assert.ok(r.wallMs >= trace.requests.at(-1)!.atMs);
+      assert.equal(r.engine!.engine, "stub");
+      assert.ok(r.engine!.peakRunning! >= 1 && r.engine!.peakKvUse! > 0);
+    }));
 
-test("cold runs do not reuse each other's prefixes, and warm runs are primed", () =>
-  withStub({}, async (e) => {
-    const a = await replay(e, "cold");
-    const b = await replay(e, "cold");
-    const warm = await replay(e, "warm");
-    const firstDoc = (r: typeof a) => r.requests.find((x) => x.doc)!.tokens!.cached!;
-    assert.equal(firstDoc(a), 0);
-    assert.equal(firstDoc(b), 0);
-    assert.ok(firstDoc(warm) > 0);
-    assert.equal(warm.primed, new Set(trace.requests.map((x) => x.doc).filter(Boolean)).size);
-  }));
+  test("cold runs do not reuse each other's prefixes, and warm runs are primed", () =>
+    withStub({}, async (e) => {
+      // Two cold runs at once on one engine: only the salt keeps them apart.
+      const [a, b] = await Promise.all([replay(e, "cold"), replay(e, "cold")]);
+      const warm = await replay(e, "warm");
+      const firstDoc = (r: typeof a) => r.requests.find((x) => x.doc)!.tokens!.cached!;
+      assert.equal(firstDoc(a), 0);
+      assert.equal(firstDoc(b), 0);
+      assert.ok(firstDoc(warm) > 0);
+      assert.equal(warm.primed, new Set(trace.requests.map((x) => x.doc).filter(Boolean)).size);
+    }));
 
-test("the stub answers wrongly for the share of questions it is told to", () =>
-  withStub({ errorRate: 1 }, async (e) => {
-    const r = await replay(e, "none");
-    assert.equal(r.summary.outcomes.ok, trace.requests.length);
-    assert.equal(r.summary.correct, 0);
-    assert.equal(r.summary.goodputRps, 0);
-  }));
+  test("the stub answers wrongly for the share of questions it is told to", () =>
+    withStub({ errorRate: 1 }, async (e) => {
+      const r = await replay(e, "none");
+      assert.equal(r.summary.outcomes.ok, trace.requests.length);
+      assert.equal(r.summary.correct, 0);
+      assert.equal(r.summary.goodputRps, 0);
+    }));
+});

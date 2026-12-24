@@ -33,6 +33,9 @@ export interface RunSummary {
   p95GapMs: Summary;
   maxGapMs: Summary;
   lastTokenMs: Summary;
+  /** The same first token on the gateway's clock and as the node signed it. */
+  gatewayTtftMs: Summary;
+  nodeTtftMs: Summary;
   queueMs: Summary;
   prefillMs: Summary;
   tokens: { prompt: number; cached: number | null; completion: number; cachedShare: number | null };
@@ -77,6 +80,8 @@ export function summarizeRun(rs: RequestRecord[], wallMs: number, cost: CostBasi
     p95GapMs: col((r) => r.client.p95GapMs),
     maxGapMs: col((r) => r.client.maxGapMs),
     lastTokenMs: col((r) => r.client.lastTokenMs),
+    gatewayTtftMs: col((r) => r.gateway?.ttftMs ?? null),
+    nodeTtftMs: col((r) => r.node.ttftMs),
     queueMs: col((r) => r.node.queueMs),
     prefillMs: col((r) => r.node.prefillMs),
     tokens: { prompt: sum(withTokens.map((r) => r.tokens!.prompt)), cached, completion: sum(withTokens.map((r) => r.tokens!.completion)), cachedShare: cached === null || !cachedOf ? null : cached / cachedOf },
@@ -147,6 +152,8 @@ export function renderRun(run: Run): string {
     "| | Median | p95 | Worst |",
     "|---|---|---|---|",
     row("First token", s.ttftMs),
+    ...(s.gatewayTtftMs.n ? [row("First token, on the gateway's clock", s.gatewayTtftMs)] : []),
+    ...(s.nodeTtftMs.n ? [row("First token, as the node signed it", s.nodeTtftMs)] : []),
     row("Mean gap between tokens", s.meanGapMs),
     row("Longest gap in a reply", s.maxGapMs),
     row("Last token", s.lastTokenMs),

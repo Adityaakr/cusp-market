@@ -6,7 +6,7 @@
  */
 import { randomBytes } from "node:crypto";
 
-import { chat, type ChatReply, type Target } from "./client";
+import { chat, gatewayTiming, type ChatReply, type Target } from "./client";
 import { EngineSampler, type EnginePeaks } from "./engine-metrics";
 import { meetsSlo, type RequestRecord, type Slo } from "./metrics";
 import { grade, type LoadedQuality } from "./quality";
@@ -104,6 +104,7 @@ export async function run(o: RunOptions): Promise<Run> {
   );
   const wallMs = performance.now() - t0;
   const engine = (await sampler?.stop()) ?? null;
+  if (o.target.kind === "gateway") await addGatewayTiming(o.target, requests);
   const cost: CostBasis = { usdPerHour: o.usdPerHour ?? null };
   return {
     v: 1,
@@ -120,6 +121,15 @@ export async function run(o: RunOptions): Promise<Run> {
   };
 }
 
+/** Fetched after the clock stops, a few at a time, so it adds no load to what was measured. */
+async function addGatewayTiming(target: Target, requests: RequestRecord[]): Promise<void> {
+  const todo = requests.filter((r) => r.requestId);
+  const worker = async () => {
+    for (let r = todo.shift(); r; r = todo.shift()) r.gateway = await gatewayTiming(target, r.requestId!);
+  };
+  await Promise.all(Array.from({ length: 8 }, worker));
+}
+
 function record(i: number, r: Trace["requests"][number], lagMs: number, reply: ChatReply, correct: boolean, slo: Slo): RequestRecord {
   return {
     i,
@@ -133,6 +143,7 @@ function record(i: number, r: Trace["requests"][number], lagMs: number, reply: C
     error: reply.error,
     client: reply.client,
     node: reply.node,
+    gateway: null,
     tokens: reply.tokens,
     finishReason: reply.finishReason,
     reply: reply.text,

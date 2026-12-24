@@ -6,7 +6,7 @@ import { receiptV1Hash, verifyCountersignature, verifyReceiptV1, type Countersig
 import { Assembler } from "@cusp/node/src/assemble";
 import { sseData } from "@cusp/node/src/engines/sse";
 
-import type { ClientTiming, NodeTiming, Outcome, TokenCounts } from "./metrics";
+import type { ClientTiming, GatewayTiming, NodeTiming, Outcome, TokenCounts } from "./metrics";
 import { percentile } from "./stats";
 
 export interface Target {
@@ -156,4 +156,22 @@ export async function chat(target: Target, call: ChatCall): Promise<ChatReply> {
   } finally {
     clearTimeout(timer);
   }
+}
+
+/** The gateway's own timing for a request it served; null when it has none or did not answer. */
+export async function gatewayTiming(target: Target, requestId: string): Promise<GatewayTiming | null> {
+  // The gateway writes the record just after the stream closes, so the newest one can take a moment.
+  for (let attempt = 0; attempt < 3; attempt++) {
+    if (attempt) await new Promise((r) => setTimeout(r, 250));
+    try {
+      const res = await fetch(`${target.url.replace(/\/+$/, "")}/v1/generation?id=${encodeURIComponent(requestId)}`, { signal: AbortSignal.timeout(5000) });
+      if (res.status === 429) return null;
+      if (!res.ok) continue;
+      const t = ((await res.json()) as { timing?: Record<string, unknown> }).timing;
+      if (t && numOrNull(t.total_ms) !== null) return { queueMs: numOrNull(t.queue_ms), ttftMs: numOrNull(t.ttft_ms), totalMs: numOrNull(t.total_ms) };
+    } catch {
+      /* try again */
+    }
+  }
+  return null;
 }

@@ -63,6 +63,7 @@ uses; the third is the last token within 15 s. Timeouts are counted, never avera
 | `client.p95GapMs`, `maxGapMs` | Waits between arrivals. The node sends tokens in small batches, so through the gateway these are waits between batches | client |
 | `client.lastTokenMs` | Request sent to last output token | client |
 | `node.ttftMs`, `latencyMs` | The node's own measurement | signed receipt |
+| `gateway.queueMs`, `ttftMs`, `totalMs` | The gateway's own clock, which neither side can set | `GET /v1/generation` |
 | `node.queueMs`, `prefillMs`, `decodeMs` | Where the time went inside the engine | the engine's `timings`: llama.cpp sends the last two, the stub all three |
 | `tokens.prompt`, `cached`, `completion` | Tokens read, read from cache, and written | usage, checked against the receipt at the gateway |
 | `billedMicro` | What the buyer paid, in millionths of a (test) USDC | gateway |

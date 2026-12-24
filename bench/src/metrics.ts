@@ -38,6 +38,14 @@ export interface NodeTiming {
   decodeMs: number | null;
 }
 
+/** The gateway's own clock, from GET /v1/generation: neither the buyer nor the node can set it. */
+export interface GatewayTiming {
+  /** Accepted by the gateway to sent to the node, to the first output token, and to the last frame. */
+  queueMs: number | null;
+  ttftMs: number | null;
+  totalMs: number | null;
+}
+
 export interface TokenCounts {
   prompt: number;
   /** Prompt tokens served from the prefix cache, as the engine reported them; null when it reported nothing. */
@@ -59,6 +67,8 @@ export interface RequestRecord {
   error: string | null;
   client: ClientTiming;
   node: NodeTiming;
+  /** Null for a run against an engine, or when the gateway gave no timing. */
+  gateway: GatewayTiming | null;
   tokens: TokenCounts | null;
   finishReason: string | null;
   reply: string | null;

@@ -15,6 +15,7 @@ const rec = (i: number, p: { outcome?: Outcome; correct?: boolean; onTime?: bool
     i, atMs: i * 10, lagMs: 0, q: "q", doc: null, job: p.job ?? null, outcome, httpStatus: 200, error: null,
     client: { ttftMs: ok ? (p.ttft ?? 100) : null, meanGapMs: ok ? 10 : null, p95GapMs: ok ? 12 : null, maxGapMs: ok ? 15 : null, lastTokenMs: ok ? (p.ttft ?? 100) + 200 : null, totalMs: (p.ttft ?? 100) + 210 },
     node: { ttftMs: null, latencyMs: null, queueMs: null, prefillMs: null, decodeMs: null },
+    gateway: null,
     tokens: ok ? { prompt: 100, cached: 40, completion: 21 } : null, finishReason: "stop", reply: "x",
     correct: ok && (p.correct ?? true), onTime: ok && (p.onTime ?? true), billedMicro: p.billed ?? null, provider: null, requestId: null, receiptOk: null,
   };

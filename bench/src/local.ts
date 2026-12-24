@@ -96,6 +96,9 @@ export async function local(outDir: string, log: (s: string) => void = console.l
 
   for (const r of [one, two]) {
     check(`${r.name}: every receipt passes its checks`, r.summary.receipts?.checked === trace.requests.length && r.summary.receipts.ok === r.summary.receipts.checked, `${r.summary.receipts?.ok ?? 0} of ${r.summary.receipts?.checked ?? 0}`);
+    check(`${r.name}: the gateway timed every reply`, r.requests.every((x) => x.gateway?.ttftMs != null));
+    // Both nodes and the gateway run here, so their clocks agree; 5 ms covers rounding.
+    check(`${r.name}: the first token reaches the node, the gateway and the buyer in that order`, r.requests.every((x) => x.node.ttftMs! <= x.gateway!.ttftMs! + 5 && x.gateway!.ttftMs! <= x.client.ttftMs! + 5));
     check(`${r.name}: every reply was billed`, r.requests.every((x) => BigInt(x.billedMicro ?? "0") > 0n));
   }
   const served = (r: Run) => new Set(r.requests.map((x) => x.provider));
