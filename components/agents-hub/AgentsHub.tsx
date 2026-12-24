@@ -1,31 +1,13 @@
 /**
  * The /agents hub. Two entry cards, the safety contract every guide holds an agent to, then each section in
  * detail: For providers (run a node; the guide and skill come from the provider lane) and For developers (buy
- * inference: MCP, skill, x402, sessions, credits, receipts). Each section has one prompt, a tab per tool, a runbook
- * where every step ends with its check, and the errors keyed by their exact text. The same content, for agents, is
+ * inference: MCP, skill, x402, sessions, credits, receipts), each in its own file. Both have one prompt, a tab per
+ * tool, steps that end with their check, and the errors keyed by their exact text. The same content, for agents, is
  * public/agents.md and the two files it links.
  */
-import Link from "next/link";
-import { Button } from "@/components/ui/Button";
-import { CodeWindow } from "@/components/ui/code/CodeWindow";
 import { apiBase } from "@/lib/site";
-import { CopyLine } from "./CopyLine";
-import {
-  agentFiles,
-  developerErrors,
-  developerSamples,
-  developersLine,
-  developerSteps,
-  mcpUrl,
-  needsLabel,
-  payModes,
-  safety,
-  statusEndpoints,
-  tools,
-  x402Sample,
-  type AgentStep,
-  type ErrorRow,
-} from "./hub";
+import { DevelopersSection } from "./DevelopersSection";
+import { agentFiles, safety, statusEndpoints } from "./hub";
 import { ProvidersSection } from "./ProvidersSection";
 import styles from "./AgentsHub.module.css";
 
@@ -59,56 +41,6 @@ function SectionHead({ id, kicker, title, children }: { id: string; kicker: stri
       </h2>
       <p className={styles.sectionLede}>{children}</p>
     </header>
-  );
-}
-
-function Runbook({ steps, label }: { steps: AgentStep[]; label: string }) {
-  return (
-    <ol className={styles.runbook} aria-label={label}>
-      {steps.map((s, i) => (
-        <li key={s.title} className={styles.runStep}>
-          <span className={styles.stepNum} aria-hidden="true">
-            {String(i + 1).padStart(2, "0")}
-          </span>
-          <div className={styles.runHead}>
-            <h4 className={styles.runTitle}>{s.title}</h4>
-            {s.asks && <span className={styles.asks}>asks you first</span>}
-          </div>
-          <pre className={styles.runCmd}>
-            <code>{s.command}</code>
-          </pre>
-          <p className={styles.runCheck}>
-            <b>Check.</b> {s.check}
-          </p>
-        </li>
-      ))}
-    </ol>
-  );
-}
-
-function Errors({ rows, caption }: { rows: ErrorRow[]; caption: string }) {
-  return (
-    <div className={styles.block}>
-      <h3 className={styles.blockTitle}>{caption}</h3>
-      <div className={styles.tableWrap}>
-        <table className={styles.table}>
-          <thead>
-            <tr>
-              <th scope="col">Error text</th>
-              <th scope="col">Do this</th>
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map((r) => (
-              <tr key={r.error}>
-                <td className={styles.monoWrap}>{r.error}</td>
-                <td>{r.fix}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-    </div>
   );
 }
 
@@ -182,80 +114,7 @@ export function AgentsHub() {
 
       <ProvidersSection />
 
-      <section id="developers" className={styles.section} aria-labelledby="developers-title">
-        <SectionHead id="developers-title" kicker="For developers" title="Buy inference from your agent">
-          One MCP server at <code>{mcpUrl}</code>, nothing to install. It lists live models and prices, runs chat completions, checks each receipt and keeps to your cap.
-        </SectionHead>
-
-        <div className={styles.lead}>
-          <CopyLine label="prompt" line={developersLine} />
-          <CodeWindow samples={developerSamples} title="Connect CUSP" lineNumbers={false} />
-        </div>
-
-        <div className={styles.split}>
-          <div className={styles.block}>
-            <h3 className={styles.blockTitle}>What the agent runs</h3>
-            <Runbook steps={developerSteps} label="Developer setup steps" />
-            <p className={styles.stepText}>
-              Keys come from <Link href="/app/keys">/app/keys</Link>: sign in with a Solana wallet; daily credits are free. To test with nothing from you, the agent can sign in with a fresh wallet of its own and claim the daily faucet (developers.md, Sandbox).
-            </p>
-          </div>
-          <div className={styles.stack}>
-            <div className={styles.block}>
-              <h3 className={styles.blockTitle}>The tools</h3>
-              <div className={styles.tableWrap}>
-                <table className={styles.table}>
-                  <thead>
-                    <tr>
-                      <th scope="col">Tool</th>
-                      <th scope="col">Does</th>
-                      <th scope="col">Needs</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {tools.map((t) => (
-                      <tr key={t.name}>
-                        <td className={styles.mono}>{t.name}</td>
-                        <td>{t.does}</td>
-                        <td className={styles.needs} data-needs={t.needs}>
-                          {needsLabel[t.needs]}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </div>
-            <Errors rows={developerErrors} caption="Errors, by code" />
-          </div>
-        </div>
-
-        <div className={styles.split}>
-          <div className={styles.block}>
-            <h3 className={styles.blockTitle}>Three ways to pay</h3>
-            <ul className={styles.facts}>
-              {payModes.map((m) => (
-                <li key={m.mode}>
-                  <b>{m.mode}.</b> {m.how}
-                </li>
-              ))}
-              <li>
-                <b>Receipts.</b> <code>signed</code> means the provider claimed this model for this exact request and answer. It does not prove the model ran.
-              </li>
-              <li>
-                <b>Fallbacks.</b> If a model has no live provider the closest live one answers, and the response says so.
-              </li>
-            </ul>
-          </div>
-          <div className={styles.block}>
-            <h3 className={styles.blockTitle}>Pay per request, no key</h3>
-            <p className={styles.stepText}>
-              A request with no key gets a <code>402</code> naming its price. The reference agent pays it with one USDC transfer, never above <code>--max-usdc</code>, and checks the receipt that comes back.
-            </p>
-            <CodeWindow samples={[x402Sample]} lineNumbers={false} />
-          </div>
-        </div>
-      </section>
+      <DevelopersSection />
 
       <section className={styles.section} aria-labelledby="machine-title">
         <SectionHead id="machine-title" kicker="For agents" title="Plain files and live status">

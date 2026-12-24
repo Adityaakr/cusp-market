@@ -35,7 +35,7 @@ const tiles: { icon: PixelIconName; color: string; title: string; body: string; 
     color: pixelTone.blue,
     title: "MCP server",
     body: "Plug CUSP into Claude, Cursor or any MCP client and call any open model as a tool, with the receipt returned alongside the answer.",
-    note: "Five tools, read-only until you give it a key. Runs from the repo.",
+    note: "Nine tools at api.cusp.fi/mcp, nothing to install. It spends nothing until you add a key.",
     status: "Available",
   },
   {
@@ -50,9 +50,9 @@ const tiles: { icon: PixelIconName; color: string; title: string; body: string; 
     icon: 4,
     color: pixelTone.green,
     title: "Pay per request, no account",
-    body: "A session key signs cumulative vouchers on a Solana payment channel, only after the receipt checks out. The agent never pays more than it signed.",
-    note: "x402 and MPP payments are built and tested, not yet on the public endpoint.",
-    status: "Building",
+    body: "Send a request with no key and the answer is its price. The agent pays it with one USDC transfer, or opens a payment session and signs for each answer only after its receipt checks out.",
+    note: "x402 and payment sessions, on the same endpoint as everything else.",
+    status: "Available",
   },
   {
     icon: 2,

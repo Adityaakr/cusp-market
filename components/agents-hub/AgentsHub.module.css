@@ -36,8 +36,7 @@
 
 .pathIndex,
 .kicker,
-.lineLabel,
-.stepNum {
+.lineLabel {
   font-family: var(--cusp-font-mono);
   font-size: var(--cusp-fs-label);
   letter-spacing: var(--cusp-tracking-label);
@@ -102,45 +101,10 @@
 }
 
 .sectionLede code,
-.stepText code,
-.facts code {
+.stepText code {
   font-family: var(--cusp-font-mono);
   font-size: 0.88em;
   overflow-wrap: anywhere;
-}
-
-/* ---- steps ---- */
-.steps {
-  display: grid;
-  gap: var(--cusp-space-8);
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.step {
-  display: grid;
-  grid-template-columns: 48px minmax(0, 1fr);
-  gap: var(--cusp-space-4);
-  min-width: 0;
-}
-
-.stepNum {
-  padding-top: 5px;
-  color: var(--cusp-signal);
-}
-
-.stepBody {
-  display: grid;
-  gap: var(--cusp-space-4);
-  min-width: 0;
-}
-
-.stepTitle {
-  font-size: var(--cusp-fs-heading-md);
-  font-weight: 600;
-  line-height: var(--cusp-lh-heading);
-  letter-spacing: var(--cusp-tracking-heading);
 }
 
 .stepText {
@@ -257,41 +221,6 @@
   vertical-align: top;
 }
 
-.mono {
-  font-family: var(--cusp-font-mono);
-  font-size: var(--cusp-fs-caption);
-  white-space: nowrap;
-  color: var(--cusp-ink) !important;
-}
-
-.needs {
-  white-space: nowrap;
-}
-
-.needs[data-needs="key"] {
-  color: var(--cusp-ink) !important;
-}
-
-.needs[data-needs="wallet"] {
-  color: var(--cusp-signal) !important;
-}
-
-.facts {
-  display: grid;
-  gap: var(--cusp-space-3);
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  font-size: var(--cusp-fs-body-sm);
-  line-height: var(--cusp-lh-body);
-  color: var(--cusp-ink-2);
-}
-
-.facts b {
-  color: var(--cusp-ink);
-  font-weight: 600;
-}
-
 .actions {
   display: flex;
   flex-wrap: wrap;
@@ -403,85 +332,10 @@
   min-width: 0;
 }
 
-.stack {
-  display: grid;
-  align-content: start;
-  gap: var(--cusp-space-8);
-  min-width: 0;
-}
-
 .sectionLede a {
   color: var(--cusp-ink);
   text-decoration: underline;
   text-underline-offset: 3px;
-}
-
-/* ---- runbook: command, then how to know it worked ---- */
-.runbook {
-  display: grid;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  border-top: 1px solid var(--cusp-line);
-}
-
-.runStep {
-  display: grid;
-  grid-template-columns: 40px minmax(0, 1fr);
-  column-gap: var(--cusp-space-3);
-  row-gap: var(--cusp-space-2);
-  padding: var(--cusp-space-5) 0;
-  border-bottom: 1px solid var(--cusp-line);
-  min-width: 0;
-}
-
-.runStep > .stepNum {
-  grid-row: span 3;
-  padding-top: 2px;
-}
-
-.runHead {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: var(--cusp-space-3);
-}
-
-.runTitle {
-  font-size: var(--cusp-fs-body);
-  font-weight: 600;
-  color: var(--cusp-ink);
-}
-
-.asks {
-  font-family: var(--cusp-font-mono);
-  font-size: var(--cusp-fs-label);
-  letter-spacing: var(--cusp-tracking-label);
-  text-transform: uppercase;
-  color: var(--cusp-signal);
-}
-
-.runCmd {
-  margin: 0;
-  padding: var(--cusp-space-3) var(--cusp-space-4);
-  background: var(--cusp-bg-inverse);
-  color: var(--cusp-ink-inverse);
-  font-family: var(--cusp-font-mono);
-  font-size: var(--cusp-fs-caption);
-  line-height: 1.6;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-}
-
-.runCheck {
-  font-size: var(--cusp-fs-body-sm);
-  line-height: var(--cusp-lh-body);
-  color: var(--cusp-ink-2);
-}
-
-.runCheck b {
-  font-weight: 600;
-  color: var(--cusp-ink);
 }
 
 @media (max-width: 1199.98px) {
@@ -500,10 +354,6 @@
   .path {
     padding: var(--cusp-space-6);
   }
-  .step {
-    grid-template-columns: minmax(0, 1fr);
-    gap: var(--cusp-space-2);
-  }
   .line {
     grid-template-columns: minmax(0, 1fr) auto;
     padding-left: var(--cusp-space-4);
@@ -519,7 +369,7 @@
   }
 }
 
-/* Error text and commands in tables wrap; tool names (.mono) stay on one line. */
+/* Commands in tables wrap. */
 .monoWrap {
   font-family: var(--cusp-font-mono);
   font-size: var(--cusp-fs-caption);

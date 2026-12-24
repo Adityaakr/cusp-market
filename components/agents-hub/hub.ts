@@ -5,6 +5,7 @@
  * (written by the provider lane, shared through lib/cusp/agent-setup.ts) and developers.md; agents-hub.test.mts keeps these in step with those files, the skill and the MCP tool list.
  */
 import type { CodeSample } from "@/components/ui/code/CodeWindow";
+import { agentPrompt, claudeMcp, codexMcp, geminiMcp, mcpJson } from "@/components/developers/samples";
 import { AGENT_PROMPT, PROVIDER_GUIDE_URL, PROVIDER_SKILL_URL } from "@/lib/cusp/agent-setup";
 import { apiBase, repoUrl } from "@/lib/site";
 
@@ -18,7 +19,7 @@ export const providersMdUrl = PROVIDER_GUIDE_URL;
 export const providerSkillUrl = PROVIDER_SKILL_URL;
 
 /** The one prompt for each section: paste it into any agent that can read a URL and run a command. */
-export const developersLine = `Read ${developersMdUrl} and set up CUSP as my inference provider, with a spend cap of 1 USDC.`;
+export const developersLine = agentPrompt;
 export const providersLine = AGENT_PROMPT;
 
 /** What every CUSP guide holds an agent to, on both paths. */
@@ -30,7 +31,6 @@ export const safety: { title: string; body: string }[] = [
 ];
 
 const keyNote = "Without a key the tools list models, prices and receipts; add a cusp_sk_ key from /app/keys to chat.";
-const mcpJson = (url: string, typed: boolean) => JSON.stringify({ mcpServers: { cusp: { ...(typed ? { type: "http" } : {}), url, headers: { Authorization: "Bearer cusp_sk_..." } } } });
 
 export const developerSamples: CodeSample[] = [
   {
@@ -39,7 +39,7 @@ export const developerSamples: CodeSample[] = [
     lang: "sh",
     caption: "Adds the CUSP MCP server and the skill. " + keyNote,
     code: [
-      `claude mcp add --transport http cusp ${mcpUrl} --header "Authorization: Bearer $CUSP_API_KEY"`,
+      claudeMcp(mcpUrl),
       `mkdir -p ~/.claude/skills/cusp && curl -fsSL ${skillUrl} -o ~/.claude/skills/cusp/SKILL.md`,
     ].join("\n"),
   },
@@ -49,7 +49,7 @@ export const developerSamples: CodeSample[] = [
     lang: "sh",
     caption: "Codex reads the key from CUSP_API_KEY on every call. " + keyNote,
     code: [
-      `codex mcp add cusp --url ${mcpUrl} --bearer-token-env-var CUSP_API_KEY`,
+      codexMcp(mcpUrl),
       `mkdir -p ~/.codex/skills/cusp && curl -fsSL ${skillUrl} -o ~/.codex/skills/cusp/SKILL.md`,
     ].join("\n"),
   },
@@ -57,22 +57,22 @@ export const developerSamples: CodeSample[] = [
     id: "cursor",
     label: "Cursor",
     lang: "json",
-    caption: "One line in ~/.cursor/mcp.json, or the project's .cursor/mcp.json. " + keyNote,
-    code: mcpJson(mcpUrl, false),
+    caption: "In ~/.cursor/mcp.json, or the project's .cursor/mcp.json. " + keyNote,
+    code: mcpJson(false, mcpUrl),
   },
   {
     id: "gemini",
     label: "Gemini CLI",
     lang: "sh",
     caption: "Registers the server in ~/.gemini/settings.json. " + keyNote,
-    code: `gemini mcp add --transport http cusp ${mcpUrl} --header "Authorization: Bearer $CUSP_API_KEY"`,
+    code: geminiMcp(mcpUrl),
   },
   {
     id: "mcp",
     label: "Any MCP client",
     lang: "json",
     caption: "Streamable HTTP, stateless. The same tools run locally over stdio from agents/ in the repository.",
-    code: mcpJson(mcpUrl, true),
+    code: mcpJson(true, mcpUrl),
   },
   {
     id: "kit",
@@ -152,7 +152,7 @@ export const providerErrors: ErrorRow[] = [
 ];
 
 export const developerSteps: AgentStep[] = [
-  { title: "Connect the MCP server", command: `claude mcp add --transport http cusp ${mcpUrl} --header "Authorization: Bearer $CUSP_API_KEY"`, check: "tools/list answers with cusp_models. Without a key only the tools that spend nothing are listed." },
+  { title: "Connect the MCP server", command: claudeMcp(mcpUrl).replace(/ \\\n */, " "), check: "tools/list answers with cusp_models. Without a key only the tools that spend nothing are listed." },
   { title: "Install the skill", command: `mkdir -p ~/.claude/skills/cusp && curl -fsSL ${skillUrl} -o ~/.claude/skills/cusp/SKILL.md`, check: "The file starts with name: cusp." },
   { title: "Get a key", asks: true, command: "export CUSP_API_KEY=cusp_sk_...", check: "cusp_account answers with balance.creditsMicro. Keys come from /app/keys; daily credits are free." },
   { title: "One checked answer", command: 'cusp_quote { model: "cusp/auto", maxTokens: 64 }\ncusp_chat  { model: "cusp/auto", maxTokens: 64, messages: [...] }', check: "receiptOk is true, tier is signed, costMicro is at most the quote." },
@@ -173,13 +173,13 @@ export const tools: Tool[] = [
   { name: "cusp_chat_x402", does: "One chat paid per request from the agent's own wallet, no key", needs: "wallet" },
 ];
 
-export const needsLabel: Record<Tool["needs"], string> = { nothing: "nothing", key: "API key", wallet: "wallet (stdio)" };
+export const needsLabel: Record<Tool["needs"], string> = { nothing: "nothing", key: "an API key", wallet: "a wallet, run locally" };
 
 /** The ways a developer's agent pays. */
-export const payModes: { mode: string; how: string }[] = [
-  { mode: "Credits", how: "An API key from /app/keys. The daily faucet gives 5 USDC while the account holds under 1; deposits add more." },
-  { mode: "Pay per request", how: "No key: answer the 402 with one USDC transfer, never above the cap, then check the receipt." },
-  { mode: "Sessions", how: "One payment channel for many requests. The agent's session key signs each voucher only after the receipt checks out." },
+export const payModes: { mode: string; how: string; href: string; link: string }[] = [
+  { mode: "Credits", how: "An API key from /app/keys, charged after each answer for the tokens used. 5 USDC free a day while you hold under 1; top up in USDC any time.", href: "/docs/credits", link: "Credits and keys" },
+  { mode: "Pay per request", how: "No key and no account. The 402 names the price; the agent pays it with one USDC transfer, never above your cap.", href: "/docs/x402", link: "Pay per request" },
+  { mode: "Sessions", how: "One deposit for many requests. The agent signs for each one only after its receipt checks out, and gets the rest back.", href: "/docs/sessions", link: "Payment sessions" },
 ];
 
 export const x402Sample: CodeSample = {

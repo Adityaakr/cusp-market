@@ -22,7 +22,7 @@ const steps = [
 
 /** Clients that work unchanged: what you set in each to reach CUSP. */
 const worksWith: { name: string; how: string }[] = [
-  { name: "JavaScript SDK", how: "baseURL" },
+  { name: "TypeScript SDK", how: "baseURL" },
   { name: "Python SDK", how: "base_url" },
   { name: "Vercel AI SDK", how: "baseURL" },
   { name: "LangChain", how: "base_url" },
@@ -92,11 +92,11 @@ export function ChangeOneLine() {
           ))}
         </ol>
         <div className={styles.actions}>
-          <Button href="/docs/agents" variant="primary" arrow>
-            Agents docs
-          </Button>
-          <Button href="/docs/quickstart" variant="secondary">
+          <Button href="/docs/quickstart" variant="primary" arrow>
             Quickstart
+          </Button>
+          <Button href="/agents#developers" variant="secondary">
+            Set up an agent
           </Button>
         </div>
         <ul className={styles.links} aria-label="Machine-readable entry points">
