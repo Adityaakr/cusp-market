@@ -29,9 +29,10 @@ import styles from "./hero/Hero.module.css";
 
 export const heroCopy = {
   eyebrow: "open inference marketplace",
-  titleLines: ["The open market", "for AI inference."],
+  /** Line two ends with the official Solana logomark set inline before the word "Solana". */
+  titleLines: ["The open market", "for AI inference on", "Solana"],
   description:
-    "One API to every open model. Any provider can join, every response carries a signed receipt of the model that served it, and payments settle on Solana.",
+    "One OpenAI-compatible API for every open model. Route each request by price, latency or reputation across an open network of providers. Every response returns a signed receipt naming the exact model, and usage settles per token in USDC on Solana.",
   primary: { label: "Start building", href: "/docs/quickstart" },
   secondary: { label: "Run a node", href: "/docs/run-a-node" },
 } as const;
@@ -63,12 +64,15 @@ export function Hero() {
           <Appear y={50} delay={0} className={styles.titleGroup}>
             <Eyebrow>{heroCopy.eyebrow}</Eyebrow>
             <h1 id="hero-title" className={`t-h1 ${styles.title}`}>
-              {heroCopy.titleLines.map((line, i) => (
-                <span key={line} className={styles.titleLine}>
-                  {line}
-                  {i < heroCopy.titleLines.length - 1 ? " " : null}
+              <span className={styles.titleLine}>{heroCopy.titleLines[0]} </span>
+              <span className={styles.titleLine}>
+                {heroCopy.titleLines[1]}{" "}
+                <span className={styles.solana}>
+                  {/* Official Solana logomark (solana.com/branding, solanaLogoMark.svg), unmodified. */}
+                  <img src="/logos/solana-logomark.svg" alt="" width={101} height={88} className={styles.solanaMark} draggable={false} />
+                  {heroCopy.titleLines[2]}
                 </span>
-              ))}
+              </span>
             </h1>
           </Appear>
           <Appear y={40} delay={0.1}>

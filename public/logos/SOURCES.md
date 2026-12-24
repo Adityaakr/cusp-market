@@ -32,3 +32,9 @@ edited, except where noted below.
 | multicoin-capital.svg | Multicoin Capital | multicoin.capital, site header mark (inline SVG) |
 | solana-foundation.svg | Solana Foundation | solana.com/branding, `solanaLogoMark.svg` |
 | galaxy.svg | Galaxy | galaxy.com, site header mark (inline SVG) |
+
+## Hero
+
+| File | Organisation | Source |
+| --- | --- | --- |
+| solana-logomark.svg | Solana | solana.com/branding, `solanaLogoMark.svg` (byte-identical copy of solana-foundation.svg), shown unmodified beside the word Solana |

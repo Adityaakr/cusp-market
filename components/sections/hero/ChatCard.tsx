@@ -19,7 +19,7 @@ const tabs: { label: string; tone: BadgeTone }[] = [
   { label: "Rank", tone: "violet" },
 ];
 
-export const heroPrompt = "Qwen3 8B on the cheapest audited node";
+export const heroPrompt = "Summarise 40 tickets with the fastest audited Qwen under $0.20 per 1M";
 
 const START_DELAY = 700; // ms, after the card has appeared
 const PER_CHAR = 38; // ms

@@ -69,6 +69,20 @@
   flex: none;
 }
 
+.chromeLabel {
+  position: absolute;
+  right: 16px;
+  top: 16px;
+  padding: 1px 7px;
+  border-radius: 4px;
+  box-shadow: inset 0 0 0 1px rgb(228, 228, 228);
+  font-size: 9.5px;
+  line-height: 13px;
+  font-weight: 500;
+  letter-spacing: -0.005em;
+  color: rgb(130, 130, 130);
+}
+
 .tabTitle {
   font-size: 11px;
   line-height: 14px;
@@ -177,8 +191,7 @@
 }
 
 .sideCount {
-  font-family: var(--font-mono);
-  font-size: 10px;
+  font-size: 10.5px;
   color: rgb(150, 150, 150);
   letter-spacing: 0;
 }
@@ -233,10 +246,9 @@
 }
 
 .rowMeta {
-  font-family: var(--font-mono);
-  font-size: 9.5px;
+  font-size: 10px;
   line-height: 12px;
-  letter-spacing: 0;
+  letter-spacing: -0.005em;
   color: rgb(140, 140, 140);
   white-space: nowrap;
 }
@@ -253,8 +265,8 @@
   display: flex;
   flex-direction: column;
   align-items: flex-end;
-  gap: 5px;
-  padding: 14px 140px 0 0;
+  gap: 4px;
+  padding: 12px 262px 0 0;
 }
 
 .incoming {
@@ -262,13 +274,13 @@
   flex-direction: column;
   align-items: flex-start;
   gap: 6px;
-  padding: 6px 0 0 60px;
+  padding: 4px 0 0 28px;
 }
 
 .steps {
   display: flex;
   flex-direction: column;
-  gap: 5px;
+  gap: 6px;
 }
 
 .steps li {
@@ -287,8 +299,11 @@
   color: var(--color-black);
 }
 
-.stepLive {
-  color: var(--color-black) !important;
+.verb {
+  width: 58px;
+  flex: none;
+  font-weight: 600;
+  color: var(--color-black);
 }
 
 .check {
@@ -300,55 +315,25 @@
   width: 13px;
   height: 13px;
   border-radius: 3px;
-  background: rgb(0, 111, 255);
+  background: rgb(98, 186, 84);
   color: var(--color-white);
 }
 
-.checkLive {
-  background: rgb(214, 232, 252);
-}
-
-.checkLive i {
-  width: 2px;
-  height: 2px;
-  border-radius: 1px;
-  background: rgb(0, 111, 255);
-  animation: pulse 1.2s ease-in-out infinite;
-}
-
-.checkLive i:nth-child(2) {
-  animation-delay: 0.2s;
-}
-
-.checkLive i:nth-child(3) {
-  animation-delay: 0.4s;
-}
-
-@keyframes pulse {
-  0%,
-  100% {
-    opacity: 0.3;
-  }
-  50% {
-    opacity: 1;
-  }
-}
-
-/* Gateway receipt, pinned in the right gutter of the conversation. */
+/* Receipt card, pinned in the right gutter of the run: label and value columns, monospace id only. */
 .receipt {
   position: absolute;
-  right: 20px;
-  top: 62px;
-  width: 184px;
+  right: 16px;
+  top: 12px;
+  width: 226px;
   display: flex;
   flex-direction: column;
-  gap: 5px;
-  padding: 10px 12px;
+  gap: 6px;
+  padding: 9px 12px 8px;
   border-radius: 8px;
   background: var(--color-white);
   box-shadow:
-    inset 0 0 0 1px rgb(232, 232, 232),
-    0 6px 16px rgba(0, 0, 0, 0.04);
+    inset 0 0 0 1px rgb(230, 230, 230),
+    0 8px 20px rgba(0, 0, 0, 0.05);
 }
 
 .receiptHead {
@@ -356,47 +341,70 @@
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  margin-bottom: 2px;
   white-space: nowrap;
+}
+
+.receiptTitle {
+  font-size: 11px;
+  line-height: 14px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  color: var(--color-black);
+}
+
+.receiptId {
+  margin-left: 4px;
   font-family: var(--font-mono);
   font-size: 9.5px;
-  line-height: 12px;
-  letter-spacing: 0;
+  font-weight: 400;
   color: rgb(120, 120, 120);
 }
 
 .verified {
-  padding: 1px 5px;
-  border-radius: 3px;
-  background: rgb(226, 245, 222);
-  color: rgb(40, 120, 30);
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: rgb(236, 247, 233);
+  box-shadow: inset 0 0 0 1px rgb(205, 232, 198);
+  font-size: 9.5px;
+  line-height: 13px;
+  font-weight: 500;
+  color: rgb(46, 120, 36);
+}
+
+.receiptGrid {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding-top: 6px;
+  border-top: 1px solid rgb(240, 240, 240);
 }
 
 .receiptRow {
-  display: flex;
-  justify-content: space-between;
+  display: grid;
+  grid-template-columns: 56px 1fr;
   font-size: 10.5px;
   line-height: 13px;
-  color: rgb(120, 120, 120);
+  letter-spacing: -0.005em;
 }
 
-.receiptRow b {
-  font-weight: 600;
+.receiptRow dt {
+  color: rgb(135, 135, 135);
+}
+
+.receiptRow dd {
+  text-align: right;
+  font-weight: 500;
   color: var(--color-black);
+  white-space: nowrap;
 }
 
-.scoreBar {
-  height: 4px;
-  border-radius: 2px;
-  background: rgb(238, 238, 238);
-  overflow: hidden;
-}
-
-.scoreBar i {
-  display: block;
-  height: 100%;
-  border-radius: 2px;
-  background: rgb(98, 197, 84);
+.explorer {
+  padding-top: 6px;
+  border-top: 1px solid rgb(240, 240, 240);
+  font-size: 10px;
+  line-height: 12px;
+  font-weight: 500;
+  color: rgb(0, 111, 255);
 }
 
 .composer {
@@ -419,9 +427,8 @@
   display: flex;
   align-items: center;
   padding-left: 14px;
-  font-family: var(--font-mono);
-  font-size: 9.5px;
-  letter-spacing: 0;
+  font-size: 10.5px;
+  letter-spacing: -0.01em;
   color: rgb(150, 150, 150);
 }
 
@@ -465,12 +472,13 @@
   font-size: 13px;
 }
 
-.composerMono {
+.composerChip {
   width: auto;
-  padding: 0 6px;
-  font-family: var(--font-mono);
-  font-size: 9.5px;
-  letter-spacing: 0;
+  padding: 0 8px;
+  font-size: 10.5px;
+  font-weight: 500;
+  letter-spacing: -0.01em;
+  color: var(--color-black);
 }
 
 .squareDark {
@@ -478,45 +486,34 @@
   color: var(--color-white);
 }
 
-.tag {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 2px 8px;
-  border-radius: 3px;
-  background: rgb(214, 232, 252);
-  color: rgb(40, 40, 40);
-  font-family: var(--font-mono);
+.who {
+  font-size: 10px;
+  line-height: 12px;
+  font-weight: 500;
+  letter-spacing: -0.005em;
+  color: rgb(140, 140, 140);
+}
+
+.newRun {
+  padding: 4px 10px;
+  border-radius: 6px;
+  background: var(--color-white);
+  box-shadow: inset 0 0 0 1px rgb(228, 228, 228);
   font-size: 11px;
   line-height: 14px;
-  letter-spacing: 0;
-}
-
-.tagLg {
-  font-size: 12px;
-  line-height: 16px;
-  padding: 2px 8px;
-}
-
-.tagAgent {
-  background: rgb(236, 236, 236);
+  font-weight: 500;
+  letter-spacing: -0.01em;
+  color: var(--color-black);
 }
 
 .bubble {
-  max-width: 300px;
-  padding: 4px 8px;
-  border-radius: 3px;
-  background: rgb(214, 232, 252);
-  font-family: var(--font-mono);
+  max-width: 330px;
+  padding: 6px 10px;
+  border-radius: 8px 8px 2px 8px;
+  background: rgb(232, 241, 253);
   font-size: 11px;
-  line-height: 13px;
-  letter-spacing: 0;
-  color: rgb(40, 40, 40);
+  line-height: 15px;
+  letter-spacing: -0.01em;
+  color: rgb(30, 30, 30);
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .checkLive i {
-    animation: none;
-    opacity: 1;
-  }
-}

@@ -148,11 +148,31 @@
 }
 
 .title {
-  text-wrap: balance;
+  /* Exactly two lines at every width: each line never wraps, and the size shrinks with the viewport so line two
+     ("for AI inference on [mark] Solana", about 15.4em wide) always fits. The title may run wider than the text
+     block, centred over it. */
+  width: max-content;
+  font-size: min(var(--fs-h1), calc((100vw - 40px) / 15.6));
 }
 
 .titleLine {
   display: block;
+  white-space: nowrap;
+}
+
+/* "Solana" with the official logomark inline, sized to the cap height and sitting on the baseline. */
+.solana {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.14em;
+  white-space: nowrap;
+}
+
+.solanaMark {
+  width: auto;
+  height: 0.7em;
+  align-self: baseline;
+  transform: translateY(0.02em);
 }
 
 .description {
