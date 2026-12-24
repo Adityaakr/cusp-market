@@ -1,0 +1,16 @@
+// Test Worker for the payments front door (scripts/sf-front-door-worker.sh). Local only: `wrangler dev` with
+// secrets from an --env-file outside the repo. Never deployed.
+{
+  "name": "cusp-payments-front-door-test",
+  "main": "index.ts",
+  "compatibility_date": "2026-12-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "durable_objects": {
+    "bindings": [
+      { "name": "LEDGER", "class_name": "AccountLedger" },
+      { "name": "PROVIDER_LEDGER", "class_name": "ProviderLedger" },
+      { "name": "PAYMENTS_OPS", "class_name": "PaymentsOps" }
+    ]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["AccountLedger", "ProviderLedger", "PaymentsOps"] }]
+}

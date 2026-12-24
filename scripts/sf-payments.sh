@@ -6,7 +6,10 @@
 # leg 2: CUSP-funded provider channels (open, top up, close-watch), router-key vouchers per checked response, a
 # withheld voucher, the router-key exposure cap, and the provider settling and distributing its own vouchers.
 #
-#   scripts/sf-payments.sh [--out DIR]
+# front door (--steps front-door, needs the pay CLI): the Worker front door in `wrangler dev` (real Durable
+# Objects), paid by `pay curl` over MPP session and x402 exact, then the settlement loop and the provider's claim.
+#
+#   scripts/sf-payments.sh [--out DIR] [--steps "leg1 leg2 hub front-door"]
 #
 # The binary is read from mainnet once with `solana program dump` (a read-only RPC call) and cached; its sha256 must
 # equal PAYMENT_CHANNELS_MAINNET_SO_SHA256 in sdk/src/payment-channels.ts. Nothing is sent to mainnet. Money is a
@@ -14,7 +17,8 @@
 #
 # Environment: CUSP_SF_SO (a binary to use instead of the cache), CUSP_SF_CACHE (~/.cache/cusp),
 # CUSP_MAINNET_RPC (https://api.mainnet-beta.solana.com, read only), CUSP_RUN_DIR, and the validator ports
-# CUSP_RPC_PORT (19999), CUSP_FAUCET_PORT (21000), CUSP_GOSSIP_PORT (21100), CUSP_DYNAMIC_PORTS (21101-21400).
+# CUSP_RPC_PORT (19999), CUSP_FAUCET_PORT (21000), CUSP_GOSSIP_PORT (21100), CUSP_DYNAMIC_PORTS (21101-21400),
+# CUSP_PAY_BIN (the pay CLI for the front-door step) and CUSP_WORKER_PORT (18797).
 set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 RPC_PORT="${CUSP_RPC_PORT:-19999}"
@@ -28,12 +32,14 @@ CACHE="${CUSP_SF_CACHE:-$HOME/.cache/cusp}"
 MAINNET_RPC="${CUSP_MAINNET_RPC:-https://api.mainnet-beta.solana.com}"
 RUN_DIR="${CUSP_RUN_DIR:-$(mktemp -d "${TMPDIR:-/tmp}/cusp-sfp.XXXXXX")}"
 OUT=""
+STEPS="leg1 leg2 hub"
 VALIDATOR_PID=""
 
 while [ $# -gt 0 ]; do
   case "$1" in
-    -h|--help) sed -n '2,17p' "$0"; exit 0 ;;
+    -h|--help) sed -n '2,21p' "$0"; exit 0 ;;
     --out) OUT="$2"; shift 2 ;;
+    --steps) STEPS="$2"; shift 2 ;;
     *) echo "unknown argument: $1" >&2; exit 2 ;;
   esac
 done
@@ -72,9 +78,11 @@ for pkg in sdk api; do
 done
 
 say "Starting solana-test-validator on $RPC"
+# A local mint at the mainnet USDC address (per-run authority), for clients that only auto-pay known stablecoins.
+(cd "$ROOT/api" && node_modules/.bin/tsx test/payments/local-usdc.ts --dir "$RUN_DIR/usdc") >/dev/null
 solana-test-validator --reset --quiet --ledger "$RUN_DIR/ledger" --bind-address 127.0.0.1 \
   --rpc-port "$RPC_PORT" --faucet-port "$FAUCET_PORT" --gossip-port "$GOSSIP_PORT" --dynamic-port-range "$DYN_PORTS" \
-  --bpf-program "$PROGRAM_ID" "$SO" >"$RUN_DIR/logs/validator.log" 2>&1 &
+  --bpf-program "$PROGRAM_ID" "$SO" --account EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v "$RUN_DIR/usdc/usdc-mint.json" >"$RUN_DIR/logs/validator.log" 2>&1 &
 VALIDATOR_PID=$!
 for i in $(seq 1 120); do
   curl -s -X POST -H 'content-type: application/json' -d '{"jsonrpc":"2.0","id":1,"method":"getHealth"}' "$RPC" 2>/dev/null | grep -q '"ok"' && break
@@ -85,11 +93,25 @@ done
 echo "validator is up ($(solana --url "$RPC" cluster-version 2>/dev/null || echo unknown version))"
 printf '{"programSha256":"%s","validator":"%s"}\n' "$GOT" "$(solana-test-validator --version | head -n1)" >"$OUT/binary.json"
 
-say "Leg 1: operator-mode channels through the payments engine"
-(cd "$ROOT/api" && node_modules/.bin/tsx test/payments/localnet.ts --rpc "$RPC" --out "$OUT") 2>&1 | tee "$RUN_DIR/logs/leg1.log"
+has() { case " $STEPS " in *" $1 "*) return 0 ;; *) return 1 ;; esac; }
 
-say "Leg 2: CUSP-funded provider channels, router-key vouchers, the provider's own claims"
-(cd "$ROOT/api" && node_modules/.bin/tsx test/payments/localnet-leg2.ts --rpc "$RPC" --out "$OUT") 2>&1 | tee "$RUN_DIR/logs/leg2.log"
-
-say "Hub: both legs through the settlement loop, from serve to the provider's withdraw"
-(cd "$ROOT/api" && node_modules/.bin/tsx test/payments/hub-run.ts --rpc "$RPC" --out "$OUT") 2>&1 | tee "$RUN_DIR/logs/hub.log"
+if has leg1; then
+  say "Leg 1: operator-mode channels through the payments engine"
+  (cd "$ROOT/api" && node_modules/.bin/tsx test/payments/localnet.ts --rpc "$RPC" --out "$OUT") 2>&1 | tee "$RUN_DIR/logs/leg1.log"
+fi
+if has leg2; then
+  say "Leg 2: CUSP-funded provider channels, router-key vouchers, the provider's own claims"
+  (cd "$ROOT/api" && node_modules/.bin/tsx test/payments/localnet-leg2.ts --rpc "$RPC" --out "$OUT") 2>&1 | tee "$RUN_DIR/logs/leg2.log"
+fi
+if has hub; then
+  say "Hub: both legs through the settlement loop, from serve to the provider's withdraw"
+  (cd "$ROOT/api" && node_modules/.bin/tsx test/payments/hub-run.ts --rpc "$RPC" --out "$OUT") 2>&1 | tee "$RUN_DIR/logs/hub.log"
+fi
+if has front-door; then
+  PAY_BIN="${CUSP_PAY_BIN:-$(command -v pay || true)}"
+  [ -n "$PAY_BIN" ] && [ -x "$PAY_BIN" ] || { echo "the front-door step needs the pay CLI: set CUSP_PAY_BIN" >&2; exit 1; }
+  WORKER_PORT="${CUSP_WORKER_PORT:-18797}"
+  if lsof -nP -iTCP:"$WORKER_PORT" -sTCP:LISTEN >/dev/null 2>&1; then echo "port $WORKER_PORT is in use; set CUSP_WORKER_PORT" >&2; exit 1; fi
+  say "Front door: the Worker in wrangler dev, paid by pay curl (MPP session, x402 exact)"
+  (cd "$ROOT/api" && node_modules/.bin/tsx test/payments/front-door-worker.ts --rpc "$RPC" --out "$OUT/front-door" --pay "$PAY_BIN" --usdc-authority "$RUN_DIR/usdc/usdc-authority.hex" --port "$WORKER_PORT") 2>&1 | tee "$RUN_DIR/logs/front-door.log"
+fi
