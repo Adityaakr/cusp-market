@@ -1,7 +1,6 @@
 /**
  * /providers: the whole case for running a node, in the order a person decides. What it earns, what it needs, how it
- * works, three ways to start, the live offers, then the questions left. The home page's Run a node section is the
- * short version and shares these components.
+ * works, three ways to start, the live offers, then the questions left.
  */
 import type { ReactNode } from "react";
 import { Button } from "@/components/ui/Button";

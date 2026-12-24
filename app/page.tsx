@@ -15,7 +15,6 @@ import { Integrations } from "@/components/sections/Integrations";
 import { Pricing } from "@/components/sections/Pricing";
 import { ProblemAndDifference } from "@/components/sections/ProblemAndDifference";
 import { Results } from "@/components/sections/Results";
-import { RunANode } from "@/components/sections/RunANode";
 import { Testimonials } from "@/components/sections/Testimonials";
 import { UseCases } from "@/components/sections/UseCases";
 
@@ -33,7 +32,6 @@ export default function HomePage() {
         <Results />
         <Examples />
         <Integrations />
-        <RunANode />
         <Testimonials />
         <Pricing />
         <Faq />

@@ -1,7 +1,7 @@
 /**
  * What a provider earns: tokens served times the provider's own posted price. The buyer pays CUSP's 2% and the model
  * developer's 1% on top (docs/spec.md section 7), so nothing is taken from this figure. Used by the calculator on the
- * home page and /providers. It multiplies the numbers a person picks; it predicts nothing.
+ * /providers page. It multiplies the numbers a person picks; it predicts nothing.
  */
 
 /** What buyers pay over the provider's price, before any royalty a claimed model adds. */

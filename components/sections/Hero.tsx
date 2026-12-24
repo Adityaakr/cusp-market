@@ -16,7 +16,7 @@ export const heroCopy = {
   titleLines: ["The open market for", "verifiable AI inference on", "Solana"],
   description: brand.description,
   primary: { label: "Start building", href: "/docs/quickstart" },
-  secondary: { label: "Run a node", href: "/#node-setup" },
+  secondary: { label: "Run a node", href: "/providers" },
 } as const;
 
 export function Hero() {

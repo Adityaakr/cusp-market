@@ -18,7 +18,6 @@ export const sectionIds = {
   results: "results",
   examples: "examples",
   integrations: "integrations",
-  node: "run-a-node",
   verification: "verification",
   pricing: "pricing",
   faq: "faq",

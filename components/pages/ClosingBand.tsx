@@ -11,7 +11,7 @@ export const finalCtaCopy = {
   description:
     "Sign in with a Solana wallet to get starter credits, create a key and point the SDK you already use at CUSP. Or run a node and start serving.",
   primary: { label: "Start building", href: "/docs/quickstart" },
-  secondary: { label: "Run a node", href: "/#node-setup" },
+  secondary: { label: "Run a node", href: "/providers" },
 } as const;
 
 const ticks = Array.from({ length: 49 }, (_, i) => i);
