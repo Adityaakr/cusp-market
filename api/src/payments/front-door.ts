@@ -1,0 +1,301 @@
+/**
+ * The 402 front door for the Worker: any agent can pay per call with no CUSP account. A request that carries neither
+ * an account nor a payment credential gets `402 Payment Required` with two offers:
+ *
+ *   - MPP `session` (`WWW-Authenticate: Payment … intent="session"`), operator-signed: the client opens a Foundation
+ *     payment channel to the lifecycle key (splits 100% to the vault, the hub's leg-1 grace), CUSP co-signs as fee
+ *     payer, and every later call is a `use` with the payer's bearer proof. The channel lives in a ChannelSession like
+ *     any operator channel (`chan:<channel>`), and the settlement loop claims it and answers its close.
+ *   - x402 v2 `exact` (`PAYMENT-REQUIRED`): one TransferChecked of the request's ceiling to the vault, co-signed by
+ *     CUSP as sponsor after the static checks; the ledger bills it through a fixed-price hold.
+ *
+ * Ported from `gateway/src/spot/front-door.ts` (node, web3.js, in-memory sessions) to Workers: fetch RPC, the
+ * engine's Durable Object ledgers for all state, and request-scoped work only (claims happen in `PaymentsOps`).
+ * The caller computes each request's ceiling and supplies `serve`, which routes the call and returns its signed
+ * receipt and actual cost; the front door only takes the money and keeps the books.
+ */
+import type { SignedReceiptV1 } from "@cusp/sdk/receipt-v1";
+
+import { admitChannel, leg1Splits } from "./admission";
+import { decodeChannel, PAYMENT_CHANNELS_PROGRAM, type SplitEntry } from "./channels";
+import type { CuspPaymentEngine } from "./engine";
+import { makeChallenge, MppError, parseCredential, PAYMENT_RECEIPT_HEADER, PROBLEM_BASE, receipt, verifyOpen, verifyProof, wwwAuthenticate, type Credential, type SessionTerms } from "./mpp";
+import { Settler, type VoucherSource } from "./settler";
+import { cosignTransaction, type SolanaRpc, type TxSigner } from "./solana";
+import { MemoryStorage } from "./storage";
+import type { AccountRef, Hold } from "./types";
+import { encodeHeader, exactRequirements, parsePaymentHeader, paymentRequired, settlementResponse, verifyExact, X402_PAYMENT_REQUIRED, X402_PAYMENT_RESPONSE, X402_PAYMENT_SIGNATURE, X402Error, type ExactTerms } from "./x402";
+
+export interface FrontDoorConfig {
+  engine: CuspPaymentEngine;
+  rpc: SolanaRpc;
+  /** Leg-1 payee, fee payer and rent payer of MPP channels, and the x402 sponsor. */
+  lifecycle: TxSigner;
+  /** The operator key's public key: MPP channels' voucher signer. */
+  operator: string;
+  vault: string;
+  mint: string;
+  decimals?: number;
+  mppNetwork: "mainnet" | "devnet" | "localnet";
+  x402Network: string;
+  pricePerTokenMicro: bigint;
+  suggestedDepositMicro: bigint;
+  minimumDepositMicro: bigint;
+  /** The operator-mode deposit cap (CUSP's key can sign all of it). */
+  maxDepositMicro: bigint;
+  graceSecs?: number;
+  challengeSecret: Uint8Array;
+  realm: string;
+  treasuryOwner: string;
+  programId?: string;
+  /** The settlement loop: claims MPP channels and answers their close. */
+  ops?: { trackChannel(channel: string, session: string, splits: SplitEntry[]): Promise<void> };
+  now?: () => number;
+}
+
+export interface Served {
+  status: number;
+  json: unknown;
+  /** What the call cost (micro-USDC), at most the ceiling. */
+  actualMicro: bigint;
+  /** The provider's signed receipt; without one nothing is billed. */
+  receipt: SignedReceiptV1 | null;
+  headers?: Record<string, string>;
+}
+
+export type Serve = (ctx: { account: AccountRef; requestId: string; ceilingMicro: bigint }) => Promise<Served>;
+
+const problem = (kind: string, detail: string) => ({ type: `${PROBLEM_BASE}${kind}`, title: kind, status: 402, detail });
+const json = (status: number, body: unknown, headers: Record<string, string> = {}) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json", ...headers } });
+
+export function isFrontDoorRequest(h: Headers): boolean {
+  return h.has(X402_PAYMENT_SIGNATURE) || (h.get("authorization") ?? "").startsWith("Payment ");
+}
+
+export class FrontDoor {
+  private readonly cfg: FrontDoorConfig;
+  private readonly now: () => number;
+  private readonly splits: SplitEntry[];
+
+  constructor(cfg: FrontDoorConfig) {
+    this.cfg = cfg;
+    this.now = cfg.now ?? Date.now;
+    this.splits = leg1Splits(cfg.vault);
+  }
+
+  private grace(): number {
+    return this.cfg.graceSecs ?? 3600;
+  }
+
+  sessionTerms(): SessionTerms {
+    return {
+      realm: this.cfg.realm,
+      network: this.cfg.mppNetwork,
+      currency: this.cfg.mint,
+      decimals: this.cfg.decimals ?? 6,
+      payee: this.cfg.lifecycle.publicKey,
+      operator: this.cfg.operator,
+      pricePerToken: this.cfg.pricePerTokenMicro,
+      suggestedDeposit: this.cfg.suggestedDepositMicro,
+      minimumDeposit: this.cfg.minimumDepositMicro,
+      gracePeriodSeconds: this.grace(),
+      splits: this.splits,
+      idleTimeoutSeconds: 3600,
+      challengeTtlMs: 300_000,
+      programId: this.cfg.programId,
+    };
+  }
+
+  exactTerms(): ExactTerms {
+    return { network: this.cfg.x402Network, asset: this.cfg.mint, decimals: this.cfg.decimals ?? 6, payTo: this.cfg.vault, feePayer: this.cfg.lifecycle.publicKey, maxTimeoutSeconds: 60 };
+  }
+
+  /** The 402 with every offer for a request whose worst case is `ceilingMicro`. */
+  async challenge(url: string, ceilingMicro: bigint, why?: { problem?: ReturnType<typeof problem>; x402Error?: string }): Promise<Response> {
+    const [bh, slot] = await Promise.all([this.cfg.rpc.getLatestBlockhash(), this.cfg.rpc.getSlot()]);
+    const mpp = makeChallenge(this.cfg.challengeSecret, this.sessionTerms(), { blockhash: bh.blockhash, slot }, this.now());
+    const pr = paymentRequired(url, "CUSP inference", [exactRequirements(this.exactTerms(), ceilingMicro, bh)], why?.x402Error);
+    return json(402, { ...pr, ...(why?.problem ? { problem: why.problem } : {}) }, { "www-authenticate": wwwAuthenticate(mpp), [X402_PAYMENT_REQUIRED]: encodeHeader(pr), "cache-control": "no-store" });
+  }
+
+  /** Take payment for one call and serve it. `ceilingMicro` is the most it can cost. */
+  async handle(req: Request, ceilingMicro: bigint, serve: Serve): Promise<Response> {
+    const sig = req.headers.get(X402_PAYMENT_SIGNATURE);
+    const auth = req.headers.get("authorization") ?? "";
+    if (sig) return this.exact(req.url, sig, ceilingMicro, serve);
+    if (auth.startsWith("Payment ")) return this.mpp(req.url, auth, ceilingMicro, serve);
+    return this.challenge(req.url, ceilingMicro);
+  }
+
+  // ---------------------------------------------------------------- shared
+
+  private async sendCosigned(tx: Parameters<typeof cosignTransaction>[0]): Promise<string> {
+    const wire = await cosignTransaction(tx, this.cfg.lifecycle);
+    const signature = await this.cfg.rpc.sendTransaction(wire);
+    await this.cfg.rpc.confirm(signature);
+    return signature;
+  }
+
+  /** Bill one call: hold the ceiling, serve, capture what the receipt covers (or release). */
+  private async serveOn(account: AccountRef, ceilingMicro: bigint, serve: Serve, flat = false): Promise<{ served: Served; hold: Hold; billed: bigint } | { refused: string; availableMicro: string }> {
+    const requestId = crypto.randomUUID();
+    const h = await this.cfg.engine.hold(account, requestId, ceilingMicro, { flat });
+    if (!h.ok) return { refused: h.reason ?? h.code ?? "refused", availableMicro: h.availableMicro };
+    let served: Served;
+    try {
+      served = await serve({ account, requestId, ceilingMicro });
+    } catch (e) {
+      await this.cfg.engine.release(h.hold);
+      served = { status: 502, json: { error: { message: e instanceof Error ? e.message : String(e), type: "upstream_error" } }, actualMicro: 0n, receipt: null };
+      return { served, hold: h.hold, billed: 0n };
+    }
+    if (served.status >= 400 || !served.receipt || served.actualMicro <= 0n) {
+      await this.cfg.engine.release(h.hold);
+      return { served, hold: h.hold, billed: 0n };
+    }
+    const c = await this.cfg.engine.capture(h.hold, served.actualMicro, served.receipt);
+    return { served, hold: h.hold, billed: BigInt(c.billedMicro) };
+  }
+
+  private settler(): Settler {
+    return new Settler(new MemoryStorage(), { rpc: this.cfg.rpc, payee: this.cfg.lifecycle, feePayer: this.cfg.lifecycle, treasuryOwner: this.cfg.treasuryOwner, programId: this.cfg.programId });
+  }
+
+  /** Close an MPP channel now: settle_and_seal with the operator's latest voucher, then distribute. */
+  private async closeNow(channel: string): Promise<{ signature: string | null; settled: bigint }> {
+    const s = this.settler();
+    const session = `chan:${channel}`;
+    await s.track(channel, session, this.splits);
+    const source: VoucherSource = this.cfg.engine.voucherSource();
+    const evs = await s.closeNow(channel, source);
+    const err = evs.find((e) => e.kind === "error");
+    if (err) throw new Error(String(err.detail.message ?? "close failed"));
+    const sealed = evs.find((e) => e.kind === "sealed_with_voucher" || e.kind === "sealed_without_voucher");
+    const acct = await this.cfg.rpc.getAccountInfo(channel);
+    const settled = acct ? decodeChannel(acct.data).settled : BigInt(String(sealed?.detail.settled ?? 0));
+    return { signature: sealed?.signature ?? null, settled };
+  }
+
+  // ---------------------------------------------------------------- MPP session
+
+  private async mpp(url: string, authorization: string, ceilingMicro: bigint, serve: Serve): Promise<Response> {
+    const refuse = (e: MppError) => this.challenge(url, ceilingMicro, { problem: problem(e.problem, e.message) });
+    let cred: Credential;
+    try {
+      cred = parseCredential(authorization, this.cfg.challengeSecret, this.now());
+    } catch (e) {
+      if (e instanceof MppError) return refuse(e);
+      throw e;
+    }
+    try {
+      const action = cred.payload.action;
+      if (action === "open") return await this.mppOpen(cred, ceilingMicro, serve);
+      const channel = String(cred.payload.channelId ?? "");
+      const proof = verifyProof(cred.payload.authentication, channel);
+      const account: AccountRef = { id: channel, session: { channel, voucher: null } };
+      const view = await this.cfg.engine.view(account);
+      if (!view.channel || view.channel.address !== channel) throw new MppError("verification-failed", "no open session for this channel");
+      if (view.channel.payer !== proof.payer) throw new MppError("verification-failed", "the bearer proof is not the channel payer's");
+      if (view.channel.status !== "open") throw new MppError("verification-failed", "the session is closed");
+      if (action === "use") return await this.mppServe(account, cred, ceilingMicro, serve);
+      if (action === "close") return await this.mppClose(account, cred);
+      throw new MppError("verification-failed", `action ${String(action)} is not supported on an operator-signed session`);
+    } catch (e) {
+      if (e instanceof MppError) return refuse(e);
+      throw e;
+    }
+  }
+
+  private async mppOpen(cred: Credential, ceilingMicro: bigint, serve: Serve): Promise<Response> {
+    const terms = this.sessionTerms();
+    const v = verifyOpen(cred, terms, BigInt(await this.cfg.rpc.getSlot()));
+    if (v.deposit > this.cfg.maxDepositMicro) throw new MppError("verification-failed", `deposit ${v.deposit} is above the ${this.cfg.maxDepositMicro} operator-mode cap`);
+    const account: AccountRef = { id: v.channel, session: { channel: v.channel, voucher: null } };
+    if (!(await this.cfg.engine.useNonce(account, "mpp-open", v.channel))) throw new MppError("verification-failed", "an open for this channel is already in flight");
+    if (await this.cfg.rpc.getAccountInfo(v.channel)) throw new MppError("verification-failed", "this channel is already open (replayed open)");
+    try {
+      await this.sendCosigned(v.open.tx);
+    } catch (e) {
+      throw new MppError("verification-failed", `open failed on chain: ${e instanceof Error ? e.message : String(e)}`);
+    }
+    const acct = await this.cfg.rpc.getAccountInfo(v.channel);
+    if (!acct) throw new MppError("verification-failed", "channel not found after open");
+    const state = decodeChannel(acct.data);
+    const adm = admitChannel(state, { owner: acct.owner, address: v.channel, splits: v.splits }, {
+      payee: terms.payee,
+      vault: this.cfg.vault,
+      mint: this.cfg.mint,
+      minGraceSecs: this.grace(),
+      expectedSigner: this.cfg.operator,
+      minDeposit: this.cfg.minimumDepositMicro,
+      maxDeposit: this.cfg.maxDepositMicro,
+      programId: this.cfg.programId ?? PAYMENT_CHANNELS_PROGRAM,
+    });
+    const bound = state.payer === v.payer && state.rentPayer === terms.payee && state.deposit === v.deposit;
+    if (!adm.ok || !bound) {
+      await this.closeNow(v.channel).catch(() => undefined);
+      throw new MppError("verification-failed", bound ? `admission refused: ${adm.detail.join("; ")}` : "the confirmed channel does not bind the challenge");
+    }
+    await this.cfg.engine.attachChannel(account, { address: v.channel, kind: "operator", signer: this.cfg.operator, depositMicro: state.deposit.toString(), settledMicro: "0", status: "open", payer: v.payer });
+    await this.cfg.ops?.trackChannel(v.channel, `chan:${v.channel}`, v.splits);
+    return this.mppServe(account, cred, ceilingMicro, serve);
+  }
+
+  private async mppServe(account: AccountRef, cred: Credential, ceilingMicro: bigint, serve: Serve): Promise<Response> {
+    const r = await this.serveOn(account, ceilingMicro, serve);
+    if ("refused" in r) throw new MppError("verification-failed", `the channel has ${r.availableMicro} left and this call can cost up to ${ceilingMicro}: ${r.refused}. Close it and open a new session`);
+    const view = await this.cfg.engine.view(account);
+    const spent = BigInt(view.channel?.spentMicro ?? "0");
+    return json(r.served.status, r.served.json, {
+      ...r.served.headers,
+      [PAYMENT_RECEIPT_HEADER]: receipt({ channelId: account.session!.channel, challengeId: cred.challenge.id, acceptedCumulative: spent, spent, idleTimeoutSeconds: 3600 }, this.now()),
+      "x-cusp-charged": r.billed.toString(),
+      "x-cusp-channel": account.session!.channel,
+    });
+  }
+
+  private async mppClose(account: AccountRef, cred: Credential): Promise<Response> {
+    const channel = account.session!.channel;
+    const view = await this.cfg.engine.view(account);
+    const deposit = BigInt(view.channel?.depositMicro ?? "0");
+    const spent = BigInt(view.channel?.spentMicro ?? "0");
+    const closed = await this.closeNow(channel);
+    return json(
+      200,
+      { closed: true, channel, settled: closed.settled.toString(), refunded: (deposit - closed.settled).toString(), signature: closed.signature },
+      { [PAYMENT_RECEIPT_HEADER]: receipt({ channelId: channel, challengeId: cred.challenge.id, acceptedCumulative: spent, spent: closed.settled, idleTimeoutSeconds: 3600, ...(closed.signature ? { txHash: closed.signature } : {}), refunded: deposit - closed.settled }, this.now()) },
+    );
+  }
+
+  // ---------------------------------------------------------------- x402 exact
+
+  private async exact(url: string, header: string, ceilingMicro: bigint, serve: Serve): Promise<Response> {
+    const terms = this.exactTerms();
+    const refuse = (code: string, detail: string) => this.challenge(url, ceilingMicro, { x402Error: `${code}: ${detail}`, problem: problem("verification-failed", `${code}: ${detail}`) });
+    let v;
+    try {
+      v = verifyExact(parsePaymentHeader(header), terms, ceilingMicro);
+    } catch (e) {
+      if (e instanceof X402Error) return refuse(e.code, e.message);
+      throw e;
+    }
+    const account: AccountRef = { id: `x402:${v.payer}` };
+    // Duplicate-settlement guard (spec "Duplicate Settlement Mitigation"): one settle per client signature.
+    if (!(await this.cfg.engine.useNonce(account, "x402-exact", v.clientSignature))) return refuse("duplicate_settlement", "this payment is already being settled");
+    let signature: string;
+    try {
+      signature = await this.sendCosigned(v.tx);
+    } catch (e) {
+      return refuse("invalid_exact_svm_payload_transaction_simulation_failed", e instanceof Error ? e.message : String(e));
+    }
+    // The money is in the vault: book it as this payer's credit and bill it with a fixed-price hold.
+    await this.cfg.engine.grantCredits(account, v.amount);
+    const r = await this.serveOn(account, v.amount, serve, true);
+    if ("refused" in r) return json(500, { error: { message: `paid but not billable: ${r.refused}`, type: "payment_error" } }, { [X402_PAYMENT_RESPONSE]: settlementResponse(true, v.payer, signature, terms.network, v.amount) });
+    return json(r.served.status, r.served.json, {
+      ...r.served.headers,
+      [X402_PAYMENT_RESPONSE]: settlementResponse(true, v.payer, signature, terms.network, v.amount),
+      "x-cusp-charged": r.billed.toString(),
+    });
+  }
+}
