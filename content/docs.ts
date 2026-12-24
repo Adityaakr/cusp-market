@@ -264,8 +264,9 @@ print(res.model_extra["cusp"]["provider"], res.model_extra["cusp"]["costMicro"])
         p: "Every response comes with a receipt v1, signed with the node's receipt key and countersigned by the gateway. It names the provider, the model and its manifest root, the engine, the quantization and GPU class, hashes of your exact request and response, the token counts, timings and the offer version that priced it.",
       },
       { h: "See one checked" },
-      { p: "This is a real request. Your browser checks its signatures here, with the same code the SDK uses. Change a value and see which signature breaks, or paste a request id of your own." },
+      { p: "This is a real request. Your browser checks its signatures here, with the same code the SDK uses, and reads the hourly root from Solana. Change a value and see which signature breaks, or paste a request id of your own." },
       { h: "Tiers: what each one proves, and what it does not" },
+      { p: "These are the definitions. [How verification works](/verification) shows which checks run today, on which providers, and what is still coming." },
       {
         table: {
           head: ["Tier", "Applies to", "Proves", "Does not prove"],
@@ -459,5 +460,5 @@ export const docs: Doc[] = [...corePages, ...developerDocs].sort((a, b) => rank(
 export const docIntro = {
   title: "CUSP docs",
   description:
-    "Call open models through one API, check what served each answer, run a node or claim the models you trained.",
+    "The open market for verifiable AI inference on Solana. Call open models through one API, check the receipt on every answer, run a node or claim the models you trained.",
 };

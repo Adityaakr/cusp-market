@@ -64,7 +64,6 @@
 }
 
 .title {
-  max-width: 15em;
   margin-top: var(--cusp-space-6);
   font-family: var(--cusp-font-display);
   font-stretch: var(--cusp-display-stretch);
@@ -108,6 +107,19 @@
   line-height: var(--cusp-lh-body);
   color: var(--cusp-ink-2);
   text-wrap: pretty;
+}
+
+.proof {
+  color: var(--cusp-ink);
+  white-space: nowrap;
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-decoration-color: var(--cusp-n-300);
+  text-underline-offset: 4px;
+}
+
+.proof:hover {
+  text-decoration-color: currentColor;
 }
 
 .actions {

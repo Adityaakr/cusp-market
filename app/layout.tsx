@@ -30,7 +30,7 @@ const archivo = Archivo({
   display: "swap",
 });
 
-const siteTitle = `${brand.name}: ${brand.tagline.toLowerCase()}`;
+const siteTitle = `${brand.name}: ${brand.tagline}`;
 
 export const metadata: Metadata = {
   metadataBase: new URL(siteUrl),

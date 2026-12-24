@@ -29,7 +29,7 @@ export function AppShell({ children }: { children: ReactNode }) {
               <LogoMark size={16} tone="current" />
               <span>CUSP</span>
               <span className={styles.footRule} aria-hidden="true" />
-              <span>The open marketplace for AI inference</span>
+              <span>The open market for verifiable AI inference on Solana</span>
             </span>
             <span className={styles.footLinks}>
               <Link href="/">Site</Link>

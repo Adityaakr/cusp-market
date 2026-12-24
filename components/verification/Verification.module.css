@@ -1,0 +1,324 @@
+/* One measure, one rhythm, as on /providers: hairline, title and lede on a shared row, then the content full width. */
+.page {
+  display: grid;
+  gap: var(--cusp-space-24);
+  min-width: 0;
+}
+
+.section {
+  display: grid;
+  gap: var(--cusp-space-8);
+  min-width: 0;
+  scroll-margin-top: calc(var(--cusp-nav-h) + var(--cusp-space-8));
+}
+
+.section > * {
+  min-width: 0;
+}
+
+.head {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  align-items: end;
+  gap: var(--cusp-space-8);
+  padding-top: var(--cusp-space-8);
+  border-top: 1px solid var(--cusp-line-strong);
+}
+
+.title {
+  font-family: var(--cusp-font-display);
+  font-weight: var(--cusp-display-weight);
+  font-size: var(--cusp-fs-display-md);
+  line-height: var(--cusp-lh-display);
+  letter-spacing: var(--cusp-tracking-display);
+  text-wrap: balance;
+}
+
+.lede {
+  max-width: 56ch;
+  font-size: var(--cusp-fs-body);
+  line-height: var(--cusp-lh-body);
+  color: var(--cusp-ink-2);
+  text-wrap: pretty;
+}
+
+.labPlaceholder {
+  min-height: 900px;
+  background: var(--cusp-n-0);
+  box-shadow: var(--cusp-elev-1);
+}
+
+/* ---- claims: what holds, and its limit, on one row ---- */
+.claims {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.claims li {
+  display: grid;
+  grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.3fr) minmax(0, 1fr);
+  gap: var(--cusp-space-8);
+  padding: var(--cusp-space-6) 0;
+  border-bottom: 1px solid var(--cusp-line);
+}
+
+.claims li:first-child {
+  padding-top: 0;
+}
+
+.claims h3 {
+  font-size: var(--cusp-fs-heading-md);
+  font-weight: 600;
+  line-height: var(--cusp-lh-heading);
+  letter-spacing: var(--cusp-tracking-heading);
+  text-wrap: balance;
+}
+
+.claims p {
+  font-size: 15px;
+  line-height: var(--cusp-lh-body);
+  color: var(--cusp-ink-2);
+  text-wrap: pretty;
+}
+
+.claims .limit {
+  padding-left: var(--cusp-space-5);
+  border-left: 1px solid var(--cusp-ink);
+  color: var(--cusp-ink);
+}
+
+.limit b {
+  display: block;
+  margin-bottom: var(--cusp-space-1);
+  font-size: var(--cusp-fs-caption);
+  font-weight: 500;
+  color: var(--cusp-ink-3);
+}
+
+/* ---- live sheets ---- */
+.sheet {
+  min-width: 0;
+  margin: 0;
+  background: var(--cusp-n-0);
+  box-shadow: var(--cusp-elev-1);
+}
+
+.sheet figcaption {
+  padding: var(--cusp-space-4);
+  font-size: var(--cusp-fs-heading-sm);
+  font-weight: 600;
+  letter-spacing: -0.015em;
+}
+
+.sheet table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.sheet th,
+.sheet td {
+  padding: 13px var(--cusp-space-4);
+  border-top: 1px solid var(--cusp-line);
+  font-size: 14px;
+  font-weight: 400;
+  text-align: left;
+  vertical-align: baseline;
+  font-variant-numeric: tabular-nums;
+}
+
+.sheet thead th {
+  background: var(--cusp-bg-raised);
+  font-size: 13px;
+  color: var(--cusp-ink-3);
+}
+
+.sheet tbody th {
+  font-weight: 500;
+}
+
+.sheet tbody th span {
+  margin-left: var(--cusp-space-3);
+  font-weight: 400;
+  color: var(--cusp-ink-3);
+}
+
+.sheet td {
+  color: var(--cusp-ink-2);
+}
+
+.sheet td a {
+  font-family: var(--cusp-font-mono);
+  font-size: 13px;
+}
+
+.sheet a {
+  color: var(--cusp-ink);
+  text-decoration: underline;
+  text-decoration-color: var(--cusp-n-300);
+  text-underline-offset: 3px;
+}
+
+.sheet a:hover {
+  text-decoration-color: currentColor;
+}
+
+.sheet .message {
+  height: 120px;
+  vertical-align: middle;
+  color: var(--cusp-ink-3);
+}
+
+.sheet > p {
+  padding: var(--cusp-space-3) var(--cusp-space-4);
+  border-top: 1px solid var(--cusp-line);
+  background: var(--cusp-bg-raised);
+  font-size: var(--cusp-fs-caption);
+  color: var(--cusp-ink-3);
+}
+
+/* ---- coming ---- */
+.coming {
+  display: grid;
+}
+
+.coming article {
+  display: grid;
+  grid-template-columns: minmax(0, 0.8fr) minmax(0, 1fr) minmax(0, 1.3fr);
+  gap: var(--cusp-space-8);
+  padding: var(--cusp-space-6) 0;
+  border-bottom: 1px solid var(--cusp-line);
+}
+
+.coming article:first-child {
+  padding-top: 0;
+}
+
+.coming h3 {
+  font-size: var(--cusp-fs-heading-md);
+  font-weight: 600;
+  line-height: var(--cusp-lh-heading);
+  letter-spacing: var(--cusp-tracking-heading);
+  text-wrap: balance;
+}
+
+.coming p {
+  margin-top: var(--cusp-space-2);
+  font-size: 15px;
+  line-height: var(--cusp-lh-body);
+  color: var(--cusp-ink-2);
+  text-wrap: pretty;
+}
+
+.coming p b {
+  font-weight: 600;
+  color: var(--cusp-ink);
+}
+
+.now,
+.next {
+  display: inline-block;
+  padding: 3px 8px;
+  font-size: var(--cusp-fs-caption);
+  font-weight: 500;
+  line-height: 1.3;
+}
+
+.now {
+  background: var(--cusp-ok-tint);
+  color: var(--cusp-ok);
+}
+
+.next {
+  background: var(--cusp-warn-tint);
+  color: var(--cusp-warn);
+}
+
+.close {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--cusp-space-6);
+  padding: var(--cusp-space-12) var(--cusp-space-10);
+  background: var(--cusp-bg-raised);
+  box-shadow: var(--cusp-elev-1);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--cusp-space-3);
+}
+
+@media (max-width: 1000px) {
+  .claims li,
+  .coming article {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: var(--cusp-space-4) var(--cusp-space-8);
+  }
+  .claims h3,
+  .coming h3 {
+    grid-column: 1 / -1;
+  }
+}
+
+@media (max-width: 809.98px) {
+  .page {
+    gap: var(--cusp-space-16);
+  }
+  .section {
+    gap: var(--cusp-space-6);
+  }
+  .head {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--cusp-space-3);
+    padding-top: var(--cusp-space-6);
+  }
+  .labPlaceholder {
+    min-height: 1500px;
+  }
+  .close {
+    padding: var(--cusp-space-8) var(--cusp-space-5);
+  }
+  .close .actions,
+  .close .actions > * {
+    width: 100%;
+  }
+}
+
+/* Phone: one column of text, and each provider becomes a small labelled block instead of a scrolling table. */
+@media (max-width: 640px) {
+  .claims li,
+  .coming article {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--cusp-space-3);
+  }
+  .sheet:has(td[data-label]) thead {
+    display: none;
+  }
+  .sheet tr:has(td[data-label]) {
+    display: grid;
+    gap: 6px;
+    padding: var(--cusp-space-4);
+    border-top: 1px solid var(--cusp-line);
+  }
+  .sheet tr:has(td[data-label]) > * {
+    display: flex;
+    justify-content: space-between;
+    gap: var(--cusp-space-4);
+    padding: 0;
+    border: 0;
+  }
+  .sheet td[data-label]::before {
+    content: attr(data-label);
+    color: var(--cusp-ink-3);
+  }
+  .sheet td[data-label] {
+    text-align: right;
+  }
+  .sheet th,
+  .sheet td {
+    font-size: 13.5px;
+  }
+}

@@ -7,7 +7,7 @@
 
 <h1 align="center">CUSP</h1>
 
-<p align="center"><strong>The open market for AI inference</strong></p>
+<p align="center"><strong>The open market for verifiable AI inference on Solana</strong><br>Every answer signed by its provider and anchored on Solana.</p>
 
 <p align="center">
   <a href="https://github.com/Adityaakr/cusp-market/actions/workflows/bench.yml"><img src="https://github.com/Adityaakr/cusp-market/actions/workflows/bench.yml/badge.svg" alt="bench"></a>
@@ -19,6 +19,7 @@
   <a href="https://cusp.fi">Site</a> ·
   <a href="https://cusp.fi/app">App</a> ·
   <a href="https://cusp.fi/docs">Docs</a> ·
+  <a href="https://cusp.fi/verification">How verification works</a> ·
   <a href="https://cusp.fi/status">Status</a> ·
   <a href="https://api.cusp.fi/v1/models">API</a> ·
   <a href="docs/spec.md">Spec</a>

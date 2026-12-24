@@ -3,22 +3,27 @@
 /**
  * A real receipt, explained by checking it: the four places it passes through (your request, the node's signature,
  * CUSP's countersignature, the hourly root on Solana), then the receipt itself with the checks this browser runs on
- * it (lib/cusp/receipt.ts, the SDK's own code). Changing a value shows which signature breaks. Any request id can be
- * pasted in. Hash checks of the text itself need the request and answer, which only the caller holds; it says so.
+ * it (lib/cusp/receipt.ts, the SDK's own code). The root and the signing key's registration are read from Solana
+ * itself, not from the gateway (lib/cusp/onchain.ts). Changing a value shows which check breaks. With `proof`, the
+ * steps from the receipt to the root are drawn too (the /verification page). Any request id can be pasted in. Hash checks of the text itself need the request and answer, which only the caller holds; it says so.
  */
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import type { AnchorProof, Countersignature, SignedReceiptV1 } from "@/lib/cusp/api-types";
 import { explorerUrl } from "@/lib/cusp/config";
 import { receiptV1Hash } from "@cusp/sdk/receipt-v1";
 import { addr, hexShort } from "@/lib/cusp/format";
-import { receiptLeaf } from "@/lib/cusp/merkle";
+import { foldProof, receiptLeaf } from "@/lib/cusp/merkle";
+import { readEvidence, type OnchainEvidence } from "@/lib/cusp/onchain";
 import { checkReceipt } from "@/lib/cusp/receipt";
 import { apiBase } from "@/lib/site";
+import { ProofPath } from "@/components/verification/ProofPath";
 import styles from "./Developers.module.css";
 
 const EXAMPLE = "01MAMK4F7FBS3RR7CVFYRMZYQK";
 
 type Generation = { id: string; model: string; provider: string; tier: string | null; receipt: SignedReceiptV1 | null; countersignature: Countersignature | null; anchor: AnchorProof | null };
+/** What the browser read beside the receipt: who the provider is (gateway) and what Solana holds. */
+type Chain = { key: string; who?: { name: string; operator: string }; evidence?: OnchainEvidence; failed?: boolean };
 type Edit = "none" | "model" | "tokens" | "bill";
 
 const EDITS: { id: Edit; label: string }[] = [
@@ -31,12 +36,14 @@ const EDITS: { id: Edit; label: string }[] = [
 /** One character of the first number in a model id: gpt-oss-20b becomes gpt-oss-70b. */
 const otherModel = (m: string) => (/\d/.test(m) ? m.replace(/\d/, (d) => (d === "7" ? "2" : "7")) : `${m}x`);
 
-export function ReceiptLab() {
+export function ReceiptLab({ proof = false }: { proof?: boolean }) {
   const [id, setId] = useState(EXAMPLE);
   const [input, setInput] = useState("");
   const [attempt, setAttempt] = useState(0);
   const [got, setGot] = useState<{ key: string; gen?: Generation; error?: string } | null>(null);
   const [edit, setEdit] = useState<Edit>("none");
+  const [read, setRead] = useState<Chain | null>(null);
+  const [rereads, setRereads] = useState(0);
   const key = `${id}:${attempt}`;
 
   useEffect(() => {
@@ -55,6 +62,20 @@ export function ReceiptLab() {
 
   const loading = got?.key !== key;
   const gen = loading ? undefined : got?.gen;
+  const chainKey = `${key}:${rereads}`;
+  const chain = read?.key === chainKey ? read : null;
+
+  useEffect(() => {
+    if (!gen?.receipt) return;
+    const ctl = new AbortController();
+    const who = fetch(`${apiBase}/v1/providers/${gen.provider}`, { signal: ctl.signal })
+      .then((r) => (r.ok ? (r.json() as Promise<{ name: string; operator: string }>) : undefined))
+      .catch(() => undefined);
+    const evidence = readEvidence({ signer: gen.receipt.receipt.signer, epoch: gen.anchor?.epoch ?? null }, ctl.signal).catch(() => undefined);
+    void Promise.all([who, evidence]).then(([w, e]) => !ctl.signal.aborted && setRead({ key: chainKey, who: w, evidence: e, failed: !e }));
+    return () => ctl.abort();
+  }, [gen, chainKey]);
+
   const shown = useMemo(() => {
     if (!gen?.receipt) return null;
     const r = gen.receipt.receipt;
@@ -67,11 +88,26 @@ export function ReceiptLab() {
     // The gateway sends the proof without its leaf, so the leaf is computed here, from the receipt being checked.
     const anchor = gen.anchor && { ...gen.anchor, leaf: receiptLeaf(receiptV1Hash(receipt.receipt)) };
     const result = checkReceipt({ receipt, countersignature, anchor, expect: { provider: gen.provider, requestId: gen.id } });
-    return { r: receipt.receipt, sig: receipt.signature, cs: countersignature, checks: result.checks.filter((c) => c.ok !== null), hash: result.receiptHash };
+    const steps = anchor ? foldProof(anchor.leaf, anchor.proof) : null;
+    return { r: receipt.receipt, sig: receipt.signature, cs: countersignature, checks: result.checks.filter((c) => c.ok !== null), steps };
   }, [gen, edit]);
 
   const ok = (k: string) => shown?.checks.find((c) => c.key === k)?.ok;
-  const failed = shown?.checks.filter((c) => c.ok === false).length ?? 0;
+  const solana = chain?.evidence;
+  const waiting = chain?.failed ? "no answer" : "reading";
+  // The two checks that read Solana. `ok: null` is a plain statement, neither a pass nor a fail.
+  // An unregistered key is a fault only for an independent provider: CUSP's own nodes may run without a registration.
+  const registered = !solana ? null : solana.keyProvider !== null ? solana.keyProvider === shown?.r.provider : chain?.who?.operator === "independent" ? false : null;
+  const sameRoot = !solana || !shown?.steps ? null : solana.root !== null && shown.steps.at(-1) === solana.root;
+  const rows: { key: string; label: string; ok: boolean | null; says?: string }[] = shown
+    ? [
+        ...shown.checks,
+        { key: "registered", label: "Signing key registered on Solana", ok: registered, says: solana ? "not registered" : waiting },
+        ...(shown.steps ? [{ key: "chain-root", label: "Same root as the one on Solana", ok: sameRoot, says: waiting }] : []),
+      ]
+    : [];
+  const failed = rows.filter((c) => c.ok === false).length;
+  const passed = rows.filter((c) => c.ok).length;
   const word = (v: boolean | null | undefined, yes: string, no: string, wait: string) => (v === true ? yes : v === false ? no : wait);
 
   const submit = (e: FormEvent) => {
@@ -85,13 +121,14 @@ export function ReceiptLab() {
 
   const nodeOk = ok("signature");
   const csOk = ok("countersignature") === undefined ? undefined : Boolean(ok("countersignature") && ok("covers"));
-  const anchorOk = ok("anchor");
+  // Solana's own copy of the root decides once it is read; until then the proof against the gateway's copy does.
+  const anchorOk = sameRoot ?? ok("anchor");
   const stages = shown
     ? [
         { t: "You send a request", v: hexShort(shown.r.requestHash), d: "Its hash goes into the receipt.", s: "hashed", bad: false },
-        { t: "The node signs", v: addr(shown.r.signer, 5), d: "Model, build, tokens and both hashes.", s: word(nodeOk, "signature matches", "signature fails", "not checked"), bad: nodeOk === false },
+        { t: chain?.who ? `${chain.who.name} signs` : "The node signs", v: addr(shown.r.signer, 5), d: "Model, build, tokens and both hashes.", s: word(nodeOk, "signature matches", "signature fails", "not checked"), bad: nodeOk === false },
         { t: "CUSP countersigns", v: shown.cs ? `${shown.cs.billedMicro} µUSDC` : "none", d: "The receipt's hash and your bill.", s: word(csOk, "signature matches", "does not match", "not present"), bad: csOk === false },
-        { t: "Solana keeps the root", v: gen?.anchor ? hexShort(gen.anchor.root) : "next hourly root", d: "One root covers the hour's receipts.", s: word(anchorOk, "included", "not included", "waiting for the hour"), bad: anchorOk === false },
+        { t: "Solana keeps the root", v: gen?.anchor ? hexShort(gen.anchor.root) : "next hourly root", d: "One root covers the hour's receipts.", s: word(anchorOk, sameRoot ? "read from Solana, matches" : "included", "does not match", "waiting for the hour"), bad: anchorOk === false },
       ]
     : [];
 
@@ -100,7 +137,7 @@ export function ReceiptLab() {
       <header className={styles.panelHead}>
         <span>Receipt {shown ? hexShort(id, 6) : ""}</span>
         <span role="status" className={failed ? styles.badWord : shown ? styles.liveWord : styles.mutedWord}>
-          {loading ? "Reading" : !shown ? "Unavailable" : failed ? `${failed} check${failed === 1 ? "" : "s"} fail` : "All checks pass"}
+          {loading ? "Reading" : !shown ? "Unavailable" : failed ? `${failed} check${failed === 1 ? " fails" : "s fail"}` : `${passed} checks pass`}
         </span>
       </header>
 
@@ -170,14 +207,15 @@ export function ReceiptLab() {
               ))}
             </dl>
             <ul className={styles.checks} aria-label="Checks run in this browser">
-              {shown.checks.map((c) => (
-                <li key={c.key} data-bad={c.ok === false || undefined}>
+              {rows.map((c) => (
+                <li key={c.key} data-bad={c.ok === false || undefined} data-quiet={c.ok === null || undefined}>
                   <span>{c.label}</span>
-                  <b>{c.ok ? "pass" : "fail"}</b>
+                  <b>{c.ok === null ? c.says : c.ok ? "pass" : "fail"}</b>
                 </li>
               ))}
             </ul>
           </div>
+          {proof ? <ProofPath anchor={gen?.anchor ?? null} steps={shown.steps} solana={solana ? solana.root : undefined} failed={!!chain?.failed} onRetry={() => setRereads((n) => n + 1)} /> : null}
         </>
       )}
 

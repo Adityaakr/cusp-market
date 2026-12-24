@@ -29,8 +29,11 @@ const SITE = [
   "app/status",
   "app/agents",
   "app/providers",
+  "app/verification",
   "components/agents-hub",
   "components/providers",
+  "components/verification",
+  "components/developers",
   "components/sections",
   "components/layout",
   "components/ui",
@@ -177,9 +180,25 @@ test("the provider guide is one text at /agents/providers.md, /provider.md and t
   assert.match(guide, /Do not set `CUSP_ALLOW_UNVERIFIED=1`/);
 });
 
-test("the hero leads with the open marketplace", async () => {
-  const src = readFileSync(join(ROOT, "components/sections/Hero.tsx"), "utf8");
-  assert.match(src, /titleLines: \["The open market", "for AI inference on", "Solana"\]/);
+test("the headline and subline are the owner's, the same everywhere they appear", () => {
+  const read = (f: string) => readFileSync(join(ROOT, f), "utf8");
+  const tagline = "The open market for verifiable AI inference on Solana";
+  const subline = "Every answer signed by its provider and anchored on Solana.";
+  assert.match(read("components/sections/Hero.tsx"), /titleLines: \["The open market", "for verifiable AI inference on", "Solana"\]/);
+  for (const f of ["lib/site.ts", "public/llms.txt", "README.md"]) for (const s of [tagline, subline]) assert.ok(read(f).includes(s), `${f}: ${s}`);
+  for (const f of ["content/docs.ts", "components/app/AppShell.tsx"]) assert.ok(read(f).includes(tagline), f);
+  // "Private" is a promise nothing keeps until a confidential tier runs.
+  assert.doesNotMatch(read("lib/site.ts") + read("components/sections/Hero.tsx"), /verifiable and private/i);
+});
+
+test("planned checks appear on /verification only as coming", () => {
+  const src = readFileSync(join(ROOT, "components/verification/VerificationPage.tsx"), "utf8");
+  const [now, later] = [src.slice(src.indexOf("const today"), src.indexOf("const coming")), src.slice(src.indexOf("const coming"))];
+  for (const planned of ["Spot checks", "Guaranteed tier", "Confidential tier"]) {
+    assert.ok(!now.includes(planned), `${planned} is listed as working today`);
+    assert.ok(later.includes(planned));
+  }
+  assert.ok(later.includes("None of this runs yet"));
 });
 
 test("each tier states what it does not prove", async () => {

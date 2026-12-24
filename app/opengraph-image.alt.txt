@@ -1,1 +1,1 @@
-CUSP: the open market for AI inference on Solana
+CUSP: the open market for verifiable AI inference on Solana

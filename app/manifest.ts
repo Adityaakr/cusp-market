@@ -3,7 +3,7 @@ import { brand } from "@/lib/site";
 
 export default function manifest(): MetadataRoute.Manifest {
   return {
-    name: `${brand.name}: ${brand.tagline.toLowerCase()}`,
+    name: `${brand.name}: ${brand.tagline}`,
     short_name: brand.name,
     description: brand.metaDescription,
     start_url: "/",

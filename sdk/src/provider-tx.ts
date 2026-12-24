@@ -119,6 +119,12 @@ const pda = (programId: string, seed: string, ...rest: Uint8Array[]) => derive([
 /** The program's entry for a model build. An offer needs it to exist. */
 export const modelEntry = (manifestRoot: string, programId = CUSP_PROGRAM): string => pda(programId, "model", root32(manifestRoot));
 export const providerAccount = (wallet: string, programId = CUSP_PROGRAM): string => pda(programId, "provider", decodeBase58(wallet));
+/** The token account holding a provider's stake. */
+export const stakeVault = (wallet: string, programId = CUSP_PROGRAM): string => pda(programId, "stake", decodeBase58(wallet));
+/** The entry that ties a receipt key to its one provider. */
+export const receiptKeyAccount = (key: string, programId = CUSP_PROGRAM): string => pda(programId, "rkey", decodeBase58(key));
+/** The account holding the receipts root of one unix hour (anchor kind 0). */
+export const receiptsAnchorAccount = (epoch: number, programId = CUSP_PROGRAM): string => pda(programId, "anchor", Uint8Array.of(0), u64(BigInt(epoch)));
 
 /** Account flags: `s` signs, `w` is written. */
 type Account = [pubkey: string, flags: "" | "s" | "w" | "ws"];

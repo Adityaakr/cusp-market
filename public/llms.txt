@@ -1,6 +1,8 @@
 # CUSP
 
-> CUSP is a single API for open-model inference, served by an open network of providers. Pick the price, speed and reputation you need, get a signed receipt naming which model answered, and pay per request in USDC on Solana.
+> The open market for verifiable AI inference on Solana. Every answer signed by its provider and anchored on Solana.
+
+CUSP is a single API for open-model inference, served by an open network of providers. Pick the price, speed and reputation you need, get a signed receipt naming which model answered, and pay per request in USDC on Solana. What that proves today, its limits and what is coming: https://cusp.fi/verification.
 
 Agents: start at https://cusp.fi/agents.md.
 
@@ -42,7 +44,7 @@ Tiers, with what each does not prove:
 - `re-executed`: a secret ~2% sample of real requests matched M's weights on a reference. Does not prove unsampled requests.
 - `upstream-attested`: a TEE upstream's attested enclave signed the request and response.
 
-Named verifiers run these checks off chain. Solana stores the evidence and moves the money.
+Every live endpoint is at `signed` today; read `tier` on the endpoint or the answer. Named verifiers run these checks off chain. Solana stores the evidence and moves the money.
 
 ## Pay
 
@@ -78,6 +80,7 @@ Named verifiers run these checks off chain. Solana stores the evidence and moves
 - Quickstart: /docs/quickstart
 - Provider routing: /docs/routing
 - Receipts: /docs/receipts
+- How verification works, with a live check: /verification
 - Payments: /docs/payments
 - For agents: /docs/agents (hub: /agents, entry for agents: /agents.md)
 - Run a node: /docs/run-a-node

@@ -59,15 +59,16 @@ export const agentsCta: NavLink = { label: "For agents", href: "/agents" };
 
 export const brand = {
   name: "CUSP",
-  tagline: "An open marketplace for AI inference",
-  description:
-    "CUSP is a single API for open-model inference, served by an open network of providers. Pick the price, speed and reputation you need, get a signed receipt naming which model answered, and pay per request in USDC on Solana.",
-  /** Under 160 characters, for search and link previews. */
+  /** The owner's wording. "and private" joins it only once a confidential tier runs. */
+  tagline: "The open market for verifiable AI inference on Solana",
+  /** Under the headline, linked to /verification, which explains each claim and its limit. */
+  subline: "Every answer signed by its provider and anchored on Solana.",
   /** Footer line: the brand line reworded so the page does not repeat the hero verbatim. */
   footerLine:
     "Open-model inference from an open network of providers, behind one API. Every answer comes with a signed receipt, and every request settles in USDC on Solana.",
+  /** Under 160 characters, for search and link previews. */
   metaDescription:
-    "One API for open-model inference from an open network of providers, with signed receipts and pay-per-request USDC on Solana.",
+    "Every answer signed by its provider and anchored on Solana. One API for open models, paid per request in USDC.",
 } as const;
 
 export const footerColumns: { label: string; links: NavLink[] }[] = [
@@ -90,7 +91,7 @@ export const footerColumns: { label: string; links: NavLink[] }[] = [
       { label: "Setup guide", href: "/docs/run-a-node" },
       { label: "Claim a model", href: "/docs/claim-a-model" },
       { label: "Pricing", href: `/#${sectionIds.pricing}` },
-      { label: "Verification", href: `/#${sectionIds.verification}` },
+      { label: "How verification works", href: "/verification" },
     ],
   },
   {

@@ -1,9 +1,9 @@
 # CUSP for agents
 
-CUSP is an open marketplace for AI inference: one chat-completions API in front of open-weight models served by an
-open network of providers. Every answer carries a receipt signed by the provider that served it; every request is
-paid in USDC on Solana. This file is the entry point for an agent. Everything here is plain markdown: append `.md`
-to a page (or follow the links below) and never scrape HTML.
+CUSP is the open market for verifiable AI inference on Solana: one chat-completions API in front of open-weight models
+served by an open network of providers. Every answer signed by its provider and anchored on Solana; every request is
+paid in USDC. What that proves, and what it does not: https://cusp.fi/verification. This file is the entry point for an
+agent. Everything here is plain markdown: append `.md` to a page (or follow the links below) and never scrape HTML.
 
 ## Pick a path
 

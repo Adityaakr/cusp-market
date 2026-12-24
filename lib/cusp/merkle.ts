@@ -65,7 +65,14 @@ export function merkleProof(leaves: string[], leaf: string): string[] {
   return proof;
 }
 
-/** Fold a proof from a leaf hash up to a root. Odd carried nodes add no sibling, so they need no step. */
+/** The hash after each step of a proof, from the leaf (first) to the root (last). Odd carried nodes add no step. */
+export function foldProof(leaf: string, proof: string[]): string[] {
+  const out = [leaf];
+  for (const sib of proof) out.push(nodeHash(out[out.length - 1]!, sib));
+  return out;
+}
+
+/** Whether a proof folds from a leaf hash up to a root. */
 export function verifyProof(leaf: string, proof: string[], root: string): boolean {
-  return proof.reduce((acc, sib) => nodeHash(acc, sib), leaf) === root;
+  return foldProof(leaf, proof).at(-1) === root;
 }

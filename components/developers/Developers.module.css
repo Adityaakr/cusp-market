@@ -482,6 +482,11 @@ tr[data-off] .modelName {
   color: var(--cusp-bad);
 }
 
+.checks li[data-quiet] b {
+  font-weight: 500;
+  color: var(--cusp-ink-3);
+}
+
 .lookup {
   display: flex;
   align-items: center;
