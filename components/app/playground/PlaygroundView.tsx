@@ -1,30 +1,30 @@
 "use client";
 
 /**
- * Playground: pick a model and routing limits, stream an answer through the gateway, and check the node's signed
- * receipt in this browser against what was sent and what arrived. With sample data it replays a recorded
- * exchange, whose receipt is checked the same way. `?model=&sort=&max=&tier=&prompt=` prefill the form (the
- * command bar links here).
+ * Playground, chat first: pick a model, talk to it, and every answer carries the node's signed receipt, checked in
+ * this browser against what was sent and what arrived. Routing preferences sit behind a "Routing" disclosure in
+ * plain words. With sample data it replays a recorded exchange, whose receipt is checked the same way.
+ * `?model=&sort=&max=&tier=&prompt=` prefill it (the command bar links here).
  */
 import { useWallet } from "@solana/wallet-adapter-react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import type { ChatRequest } from "@/lib/cusp/api";
 import { BUILD_API_URL } from "@/lib/cusp/config";
 import * as fx from "@/lib/cusp/fixtures";
-import { addr, microUsdc, ms, perM } from "@/lib/cusp/format";
+import { addr, microUsdc, ms } from "@/lib/cusp/format";
 import { ChatAssembler } from "@/lib/cusp/stream";
 import { TIERS } from "@/lib/cusp/tiers";
 import { useApi, useQuery } from "../api";
 import { Snippets } from "../overview/Snippets";
 import { ReceiptCard } from "../receipt/ReceiptCard";
-import { ActionButton, Empty, ErrorNote, Field, Input, KV, MiniButton, PageHeader, Panel, Select, SourceTag, TierTag, ui } from "../ui";
+import { ActionButton, ErrorNote, Input, MiniButton, Panel, Segmented, Select, SourceTag, TierTag, cx, ui } from "../ui";
 import { useWalletModal } from "../wallet/WalletButton";
-import pages from "../pages.module.css";
+import { ModelPicker } from "./ModelPicker";
 import styles from "./Playground.module.css";
 
-type Sort = "" | "price" | "latency" | "throughput";
+type Sort = "" | "price" | "latency";
 
 interface Run {
   request: ChatRequest;
@@ -37,7 +37,22 @@ interface Run {
   error: Error | null;
 }
 
-const DEFAULT_PROMPT = "In two sentences: what does a signed receipt from an inference provider prove, and what does it not prove?";
+interface Turn {
+  prompt: string;
+  run: Run;
+}
+
+const SUGGESTIONS = [
+  "In two sentences: what does a signed receipt from an inference provider prove, and what does it not prove?",
+  "Write a haiku about open models.",
+  "Explain what a Merkle proof is to a new developer, with one small example.",
+];
+
+const SORTS: { value: Sort; label: string }[] = [
+  { value: "", label: "Best reputation" },
+  { value: "price", label: "Cheapest" },
+  { value: "latency", label: "Fastest" },
+];
 
 export function PlaygroundView() {
   const params = useSearchParams();
@@ -46,15 +61,19 @@ export function PlaygroundView() {
   const modal = useWalletModal();
   const models = useQuery((a) => a.models(), []);
 
+  const initialSort = params.get("sort");
   const [model, setModel] = useState(params.get("model") ?? "");
-  const [sort, setSort] = useState<Sort>((params.get("sort") as Sort) ?? "");
+  const [sort, setSort] = useState<Sort>(initialSort === "price" || initialSort === "latency" ? initialSort : "");
   const [max, setMax] = useState(params.get("max") ?? "");
   const [tier, setTier] = useState(params.get("tier") ?? "");
-  const [prompt, setPrompt] = useState(params.get("prompt") ?? DEFAULT_PROMPT);
-  const [maxTokens, setMaxTokens] = useState("256");
-  const [run, setRun] = useState<Run | null>(null);
+  const [maxTokens, setMaxTokens] = useState("512");
+  const [routing, setRouting] = useState(!!(params.get("sort") || params.get("max") || params.get("tier")));
+  const [draft, setDraft] = useState(params.get("prompt") ?? "");
+  const [turns, setTurns] = useState<Turn[]>([]);
+  const [selected, setSelected] = useState<number | null>(null);
   const [, force] = useState(0);
   const abort = useRef<AbortController | null>(null);
+  const threadEnd = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     if (!model && models.data?.length) setModel((models.data.find((m) => m.cusp.endpoints > 0) ?? models.data[0]!).id);
@@ -69,198 +88,278 @@ export function PlaygroundView() {
     return Object.keys(p).length ? p : null;
   }, [sort, max, tier]);
 
-  const request: ChatRequest = useMemo(() => {
-    const r: ChatRequest = { model, messages: [{ role: "user", content: prompt }] };
+  const live = api.source === "live";
+  const last = turns[turns.length - 1];
+  const busy = !!last && !last.run.done;
+  const canSend = !!model && draft.trim().length > 0 && !busy && (!live || !!session);
+  const shown = selected ?? (turns.length ? turns.length - 1 : null);
+  const focus = shown != null ? turns[shown] : undefined;
+
+  useEffect(() => {
+    threadEnd.current?.scrollIntoView({ block: "end", behavior: "smooth" });
+  }, [turns.length, last?.run.assembler.text.length]);
+
+  function buildRequest(prompt: string): ChatRequest {
+    const messages: ChatRequest["messages"] = [];
+    for (const t of turns) {
+      if (t.run.error || !t.run.assembler.text) continue;
+      messages.push({ role: "user", content: t.prompt }, { role: "assistant", content: t.run.assembler.text });
+    }
+    messages.push({ role: "user", content: prompt });
+    const r: ChatRequest = { model, messages };
     const mt = Number(maxTokens);
     if (maxTokens && Number.isFinite(mt) && mt > 0) r.max_tokens = Math.floor(mt);
     if (provider) r.provider = provider;
     return r;
-  }, [model, prompt, maxTokens, provider]);
+  }
 
-  const live = api.source === "live";
-  const canSend = !!model && prompt.trim().length > 0 && (!live || !!session);
-  const busy = !!run && !run.done;
+  function update(i: number, patch: Partial<Run>) {
+    setTurns((ts) => ts.map((t, j) => (j === i ? { ...t, run: { ...t.run, ...patch } } : t)));
+  }
 
-  async function send() {
+  async function send(text = draft) {
+    const prompt = text.trim();
+    if (!prompt) return;
     abort.current?.abort();
     const ctrl = new AbortController();
     abort.current = ctrl;
-    const assembler = new ChatAssembler();
-    const r: Run = { request, assembler, headers: {}, ttftMs: null, latencyMs: null, done: false, sample: !live, error: null };
-    setRun(r);
-    if (!live) return replay(r, ctrl.signal);
+    const run: Run = { request: buildRequest(prompt), assembler: new ChatAssembler(), headers: {}, ttftMs: null, latencyMs: null, done: false, sample: !live, error: null };
+    const i = turns.length;
+    setTurns((ts) => [...ts, { prompt, run }]);
+    setSelected(null);
+    setDraft("");
+    if (!live) return replay(i, run, ctrl.signal);
     try {
-      const res = await api.chat(session!.token, request, { signal: ctrl.signal, onDelta: () => force((n) => n + 1) });
-      setRun({ ...r, assembler: res.assembler, headers: res.headers, ttftMs: res.ttftMs, latencyMs: res.latencyMs, done: true });
+      const res = await api.chat(session!.token, run.request, { signal: ctrl.signal, onDelta: () => force((n) => n + 1) });
+      update(i, { assembler: res.assembler, headers: res.headers, ttftMs: res.ttftMs, latencyMs: res.latencyMs, done: true });
     } catch (e) {
-      if ((e as Error).name === "AbortError") return setRun({ ...r, done: true });
-      setRun({ ...r, done: true, error: e as Error });
+      update(i, (e as Error).name === "AbortError" ? { done: true } : { done: true, error: e as Error });
     }
   }
 
   /** Sample data: replay the recorded exchange for this model, chunk by chunk, at its recorded pace. */
-  async function replay(r: Run, signal: AbortSignal) {
+  async function replay(i: number, run: Run, signal: AbortSignal) {
     const ex = fx.playground.find((x) => x.model === model) ?? fx.playground[0]!;
-    r.request = { ...ex.request, messages: ex.request.messages, model: ex.model } as ChatRequest;
+    run.request = { ...ex.request, messages: ex.request.messages, model: ex.model } as ChatRequest;
+    update(i, { request: run.request });
     const step = Math.max(12, (ex.latency_ms - ex.ttft_ms) / Math.max(1, ex.chunks.length));
     await new Promise((res) => setTimeout(res, Math.min(ex.ttft_ms, 600)));
     for (const d of ex.chunks) {
-      if (signal.aborted) return;
-      r.assembler.pushData(d);
+      if (signal.aborted) return update(i, { done: true });
+      run.assembler.pushData(d);
       force((n) => n + 1);
       await new Promise((res) => setTimeout(res, Math.min(step, 40)));
     }
-    setRun({ ...r, ttftMs: ex.ttft_ms, latencyMs: ex.latency_ms, done: true });
+    update(i, { ttftMs: ex.ttft_ms, latencyMs: ex.latency_ms, done: true });
   }
 
-  const a = run?.assembler;
-  const meta = a?.meta ?? null;
-  const sentRequest = run ? { ...run.request, provider: undefined, stream: undefined } : null;
-  const sampleModelMismatch = !live && run?.sample && run.request.model !== model;
+  function onComposerKey(e: KeyboardEvent<HTMLTextAreaElement>) {
+    if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+      e.preventDefault();
+      if (canSend) void send();
+    }
+  }
+
+  const needsSignIn = live && !session;
+  const signInButton = (
+    <ActionButton busy={signingIn} onClick={publicKey ? () => void signIn() : modal.open}>
+      {publicKey ? "Sign in to chat" : "Connect a wallet to chat"}
+    </ActionButton>
+  );
 
   return (
-    <>
-      <PageHeader
-        eyebrow="developer"
-        title="Playground"
-        tag={<SourceTag source={api.source} />}
-        description="Send a prompt through the network and watch the answer stream. When it finishes, your browser checks the node's signed receipt against what you sent and what arrived."
-      />
-
-      <section className={pages.section}>
-        <div className={styles.grid}>
-          <div className={pages.col}>
-            <Panel title="Request">
-              <div className={pages.form}>
-                <Field label="Model" htmlFor="pg-model">
-                  <Select id="pg-model" value={model} onChange={(e) => setModel(e.target.value)}>
-                    {(models.data ?? []).map((m) => (
-                      <option key={m.id} value={m.id}>
-                        {m.name} {m.cusp.endpoints ? `· from ${perM(m.cusp.pricing.completion)}/1M out` : "· no live endpoint"}
-                      </option>
-                    ))}
-                  </Select>
-                </Field>
-                <Field label="Prompt" htmlFor="pg-prompt">
-                  <textarea id="pg-prompt" className={styles.prompt} value={prompt} onChange={(e) => setPrompt(e.target.value)} rows={5} />
-                </Field>
-                <div className={styles.row3}>
-                  <Field label="Route by" htmlFor="pg-sort">
-                    <Select id="pg-sort" value={sort} onChange={(e) => setSort(e.target.value as Sort)}>
-                      <option value="">Balanced</option>
-                      <option value="price">Cheapest</option>
-                      <option value="latency">Fastest</option>
-                      <option value="throughput">Most tokens/s</option>
-                    </Select>
-                  </Field>
-                  <Field label="Max price" htmlFor="pg-max" hint="USDC per 1M tokens">
-                    <Input id="pg-max" inputMode="decimal" placeholder="none" value={max} onChange={(e) => setMax(e.target.value)} />
-                  </Field>
-                  <Field label="Minimum tier" htmlFor="pg-tier">
-                    <Select id="pg-tier" value={tier} onChange={(e) => setTier(e.target.value)}>
-                      <option value="">Any (signed)</option>
-                      {TIERS.filter((t) => t.tier !== "signed").map((t) => (
-                        <option key={t.tier} value={t.tier}>
-                          {t.label}
-                        </option>
-                      ))}
-                    </Select>
-                  </Field>
-                </div>
-                <Field label="Max output tokens" htmlFor="pg-mt">
-                  <Input id="pg-mt" inputMode="numeric" value={maxTokens} onChange={(e) => setMaxTokens(e.target.value)} />
-                </Field>
-
-                {live && !session ? (
-                  publicKey ? (
-                    <ActionButton busy={signingIn} onClick={() => void signIn()} full>
-                      Sign in to send
-                    </ActionButton>
-                  ) : (
-                    <ActionButton onClick={modal.open} full>
-                      Sign in to send
-                    </ActionButton>
-                  )
-                ) : (
-                  <div className={styles.sendRow}>
-                    <ActionButton onClick={() => void send()} disabled={!canSend} busy={busy} full>
-                      {live ? "Send" : "Replay a sample answer"}
-                    </ActionButton>
-                    {busy ? <MiniButton onClick={() => abort.current?.abort()}>Stop</MiniButton> : null}
-                  </div>
-                )}
-                <p className={pages.fine}>
-                  {live ? "Billed per token from your credits at the provider's posted price. New accounts get starter credits." : "Sample data: the answer and its receipt are a recording, signed with a fixed sample key. Connect a gateway in Settings to send real prompts."}
-                </p>
-              </div>
-            </Panel>
-
-            <Panel title="What will be sent" subtitle="The exact body. Routing limits go in the provider field, OpenRouter's names.">
-              <pre className={styles.json}>{JSON.stringify({ ...request, stream: true }, null, 2)}</pre>
-            </Panel>
-          </div>
-
-          <div className={pages.col}>
-            <Panel
-              title="Answer"
-              actions={meta ? <TierTag tier={meta.tier} /> : undefined}
-              subtitle={run ? (run.sample ? "Sample replay" : busy ? "Streaming…" : run.error ? "Failed" : "Done") : undefined}
+    <div className={styles.page}>
+      <div className={styles.chatCol}>
+        <div className={styles.toolbar}>
+          <ModelPicker models={models.data ?? null} value={model} onChange={setModel} />
+          <button type="button" className={cx(styles.toolButton, routing && styles.toolButtonOn)} onClick={() => setRouting((v) => !v)} aria-expanded={routing} aria-controls="pg-routing">
+            Routing{provider ? " · custom" : ""}
+          </button>
+          <span className={styles.toolSpacer} />
+          <SourceTag source={api.source} />
+          {turns.length ? (
+            <MiniButton
+              onClick={() => {
+                abort.current?.abort();
+                setTurns([]);
+                setSelected(null);
+              }}
             >
-              {!run ? (
-                <Empty title="Nothing sent yet">The answer streams here, then the receipt is checked below it.</Empty>
-              ) : run.error ? (
-                <ErrorNote error={run.error} onRetry={() => void send()} />
-              ) : (
-                <div className={pages.stack}>
-                  {sampleModelMismatch ? <p className={pages.fine}>No recording exists for this model, so this replays the {run.request.model} recording.</p> : null}
-                  {a?.thinking ? (
-                    <details className={styles.thinking}>
-                      <summary>Reasoning</summary>
-                      <p>{a.thinking}</p>
-                    </details>
-                  ) : null}
-                  <div className={styles.answer} aria-live="polite">
-                    {a?.text || (busy ? <span className={ui.muted}>Waiting for the first token…</span> : <span className={ui.muted}>No text in the answer.</span>)}
-                    {busy ? <span className={styles.caret} aria-hidden="true" /> : null}
-                  </div>
-                  {meta ? (
-                    <KV
-                      rows={[
-                        ["Served by", <Link key="p" className={ui.linkish} href={`/app/providers/${meta.provider}`}>{addr(meta.provider, 6)}</Link>],
-                        ["Model", meta.model],
-                        ["Cost", microUsdc(meta.costMicro)],
-                        ["Tokens", a?.usage ? `${a.usage.prompt_tokens} in · ${a.usage.completion_tokens} out` : "—"],
-                        ["First token / total", `${ms(run.ttftMs == null ? null : Math.round(run.ttftMs))} / ${ms(run.latencyMs == null ? null : Math.round(run.latencyMs))}`],
-                        ["Request id", <span key="r" className={ui.mono}>{meta.requestId}</span>],
-                      ]}
-                    />
-                  ) : run.done ? (
-                    <p className={pages.fine}>The stream ended without CUSP's receipt chunk, so there is nothing to check.</p>
-                  ) : null}
-                </div>
-              )}
-            </Panel>
-
-            {meta && run?.done ? (
-              <ReceiptCard
-                title="Receipt, checked here"
-                receipt={meta.receipt}
-                countersignature={meta.countersignature}
-                tier={meta.tier}
-                costMicro={meta.costMicro}
-                request={sentRequest as never}
-                response={a!.assembled()}
-                expect={{ provider: run.headers["cusp-provider"] ?? meta.provider, model: run.headers["cusp-model"] ?? meta.model, manifestRoot: run.headers["cusp-manifest-root"] ?? meta.manifestRoot, requestId: run.headers["cusp-request-id"] ?? meta.requestId }}
-                sample={run.sample}
-              />
-            ) : null}
-
-            <Panel title="The same call in code">
-              <Snippets input={{ baseUrl: api.baseUrl ?? BUILD_API_URL, model: model || "qwen/qwen3-8b", provider, prompt }} kinds={["ts", "curl", "py"]} />
-            </Panel>
-          </div>
+              New chat
+            </MiniButton>
+          ) : null}
         </div>
-      </section>
+
+        {routing ? (
+          <div className={styles.routing} id="pg-routing">
+            <div className={styles.routingRow}>
+              <span className={styles.routingLabel}>Send each request to</span>
+              <Segmented label="Routing preference" options={SORTS} value={sort} onChange={setSort} />
+            </div>
+            <p className={styles.routingHelp}>
+              {sort === "price" ? "The provider with the lowest posted price that passes the other limits." : sort === "latency" ? "The provider with the quickest first token recently." : "The provider with the best record: reliability, passed checks and speed, within your price limit."}
+            </p>
+            <div className={styles.routingGrid}>
+              <label className={styles.routingField}>
+                <span>Price limit</span>
+                <Input inputMode="decimal" placeholder="No limit" value={max} onChange={(e) => setMax(e.target.value)} suffix="USDC / 1M" aria-describedby="pg-max-help" />
+                <small id="pg-max-help">Skip providers that charge more than this per million tokens.</small>
+              </label>
+              <label className={styles.routingField}>
+                <span>Only checked providers</span>
+                <Select value={tier} onChange={(e) => setTier(e.target.value)}>
+                  <option value="">Any provider (every answer is signed)</option>
+                  {TIERS.filter((t) => t.tier !== "signed").map((t) => (
+                    <option key={t.tier} value={t.tier}>
+                      {t.label} or stronger
+                    </option>
+                  ))}
+                </Select>
+                <small>
+                  How much of a provider&apos;s work has been checked. <Link href="/app/models#tiers" className={ui.linkish}>What each level means</Link>
+                </small>
+              </label>
+              <label className={styles.routingField}>
+                <span>Longest answer</span>
+                <Input inputMode="numeric" value={maxTokens} onChange={(e) => setMaxTokens(e.target.value)} suffix="tokens" />
+                <small>Caps the cost of each answer.</small>
+              </label>
+            </div>
+          </div>
+        ) : null}
+
+        <div className={styles.thread} aria-live="polite">
+          {turns.length === 0 ? (
+            <div className={styles.welcome}>
+              <h1>Chat with any open model</h1>
+              <p>Every answer comes with a receipt signed by the machine that produced it. Your browser checks it as soon as the answer ends.</p>
+              <div className={styles.suggestions}>
+                {SUGGESTIONS.map((s) => (
+                  <button key={s} type="button" className={styles.suggestion} onClick={() => (needsSignIn ? setDraft(s) : void send(s))}>
+                    {s}
+                  </button>
+                ))}
+              </div>
+              {!live ? <p className={styles.fine}>Sample data: answers are a recording with a sample receipt. Connect a gateway in Settings to chat for real.</p> : null}
+            </div>
+          ) : (
+            turns.map((t, i) => <TurnView key={i} turn={t} active={i === shown} onSelect={() => setSelected(i)} model={model} onRetry={() => void send(t.prompt)} />)
+          )}
+          <div ref={threadEnd} />
+        </div>
+
+        <div className={styles.composer}>
+          {needsSignIn ? (
+            <div className={styles.composerGate}>
+              <span>Sign in with your wallet to chat. New accounts get starter credits.</span>
+              {signInButton}
+            </div>
+          ) : (
+            <>
+              <textarea
+                className={styles.composerInput}
+                value={draft}
+                onChange={(e) => setDraft(e.target.value)}
+                onKeyDown={onComposerKey}
+                placeholder={live ? "Send a message" : "Send a message (replays a sample answer)"}
+                rows={Math.min(8, Math.max(1, draft.split("\n").length))}
+                aria-label="Message"
+              />
+              {busy ? (
+                <MiniButton onClick={() => abort.current?.abort()}>Stop</MiniButton>
+              ) : (
+                <button type="button" className={styles.sendButton} onClick={() => void send()} disabled={!canSend} aria-label="Send">
+                  <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
+                    <path d="M8 13V3M3.5 7.5 8 3l4.5 4.5" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+                  </svg>
+                </button>
+              )}
+            </>
+          )}
+        </div>
+        <p className={styles.composerFoot}>{live ? "Billed per token from your credits. Enter sends, Shift+Enter adds a line." : "Enter sends, Shift+Enter adds a line."}</p>
+      </div>
+
+      <aside className={styles.rail}>
+        {focus?.run.done && focus.run.assembler.meta ? (
+          <ReceiptCard
+            title={turns.length > 1 ? `Receipt for answer ${shown! + 1}` : "Receipt, checked here"}
+            receipt={focus.run.assembler.meta.receipt}
+            countersignature={focus.run.assembler.meta.countersignature}
+            tier={focus.run.assembler.meta.tier}
+            costMicro={focus.run.assembler.meta.costMicro}
+            request={{ ...focus.run.request, provider: undefined, stream: undefined } as never}
+            response={focus.run.assembler.assembled()}
+            expect={{
+              provider: focus.run.headers["cusp-provider"] ?? focus.run.assembler.meta.provider,
+              model: focus.run.headers["cusp-model"] ?? focus.run.assembler.meta.model,
+              manifestRoot: focus.run.headers["cusp-manifest-root"] ?? focus.run.assembler.meta.manifestRoot,
+              requestId: focus.run.headers["cusp-request-id"] ?? focus.run.assembler.meta.requestId,
+            }}
+            sample={focus.run.sample}
+          />
+        ) : (
+          <Panel title="Receipt" subtitle="Checked in your browser when an answer ends.">
+            <p className={styles.fine}>{busy ? "Waiting for the answer to end…" : "Send a message: its receipt shows here, with what each check means."}</p>
+          </Panel>
+        )}
+        <Panel title="Use it in code" subtitle="OpenAI-compatible. Swap the base URL and key.">
+          <Snippets input={{ baseUrl: api.baseUrl ?? BUILD_API_URL, model: model || "qwen/qwen3-8b", provider, prompt: last?.prompt ?? SUGGESTIONS[0]! }} kinds={["ts", "curl", "py"]} />
+        </Panel>
+      </aside>
+    </div>
+  );
+}
+
+function TurnView({ turn, active, onSelect, model, onRetry }: { turn: Turn; active: boolean; onSelect: () => void; model: string; onRetry: () => void }) {
+  const { run } = turn;
+  const a = run.assembler;
+  const meta = a.meta;
+  const busy = !run.done;
+  return (
+    <>
+      <div className={styles.user}>{turn.prompt}</div>
+      <div className={cx(styles.assistant, active && styles.assistantActive)}>
+        {run.sample ? (
+          <p className={styles.fine}>
+            Sample data: a recorded answer to a fixed prompt{run.request.model !== model ? `, from ${run.request.model} (no recording exists for this model)` : ""}.
+          </p>
+        ) : null}
+        {run.error ? (
+          <ErrorNote error={run.error} onRetry={onRetry} />
+        ) : (
+          <>
+            {a.thinking ? (
+              <details className={styles.thinking}>
+                <summary>Reasoning</summary>
+                <p>{a.thinking}</p>
+              </details>
+            ) : null}
+            <div className={styles.answer}>
+              {a.text || (busy ? <span className={ui.muted}>Waiting for the first token…</span> : <span className={ui.muted}>No text in the answer.</span>)}
+              {busy ? <span className={styles.caret} aria-hidden="true" /> : null}
+            </div>
+            {meta && run.done ? (
+              <div className={styles.meta}>
+                <TierTag tier={meta.tier} />
+                <span>{microUsdc(meta.costMicro)}</span>
+                <span>{a.usage ? `${a.usage.prompt_tokens} in · ${a.usage.completion_tokens} out` : "—"}</span>
+                <span>
+                  {ms(run.ttftMs == null ? null : Math.round(run.ttftMs))} first token · {ms(run.latencyMs == null ? null : Math.round(run.latencyMs))}
+                </span>
+                <span>
+                  by <Link className={ui.linkish} href={`/app/providers/${meta.provider}`}>{addr(meta.provider, 4)}</Link>
+                </span>
+                <button type="button" className={styles.metaReceipt} onClick={onSelect} aria-pressed={active}>
+                  {active ? "Receipt shown" : "Show receipt"}
+                </button>
+              </div>
+            ) : run.done ? (
+              <p className={styles.fine}>The stream ended without CUSP&apos;s receipt, so there is nothing to check.</p>
+            ) : null}
+          </>
+        )}
+      </div>
     </>
   );
 }
