@@ -135,3 +135,13 @@ test("parseFrame rejects junk", () => {
   assert.equal(parseFrame("{}"), null);
   assert.deepEqual(parseFrame('{"t":"ping","ts":1}'), { t: "ping", ts: 1 });
 });
+
+test("queueMs and prefillMs are optional: absent they leave the hash as it was, present they are signed", () => {
+  const plain = receipt();
+  assert.equal(receiptV1Hash(receipt({ queueMs: undefined, prefillMs: undefined })), receiptV1Hash(plain));
+  const timed = receipt({ queueMs: 3, prefillMs: 25 });
+  assert.notEqual(receiptV1Hash(timed), receiptV1Hash(plain));
+  const signed = signReceiptV1(key, timed);
+  assert.equal(verifyReceiptV1(signed).ok, true);
+  assert.equal(verifyReceiptV1({ ...signed, receipt: { ...timed, prefillMs: 1 } }).ok, false);
+});

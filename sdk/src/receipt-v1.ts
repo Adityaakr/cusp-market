@@ -47,6 +47,12 @@ export interface ReceiptV1 {
   finishReason: string | null;
   ttftMs: number;
   latencyMs: number;
+  /**
+   * Parts of `ttftMs`, when the engine reports them: waiting for a slot, and reading the prompt. Leave a field out
+   * when it is unknown; an absent field is not in the signed message, so receipts without them hash as before.
+   */
+  queueMs?: number;
+  prefillMs?: number;
   servedAt: number;
   offerVersion: number;
   nonce: string;
