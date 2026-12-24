@@ -77,7 +77,7 @@ app.get("/", (c) =>
     : c.json({
     name: "CUSP gateway",
     cluster: c.env.CLUSTER ?? "devnet",
-    note: "Devnet: test tokens only. Named verifiers check models off chain; Solana holds identity, stake, evidence and payments.",
+    note: "Named verifiers check models off chain; Solana holds identity, stake, evidence and payments.",
     docs: "https://github.com/Adityaakr/cusp-market/blob/main/docs/spec.md",
     openai_base_url: new URL("/v1", c.req.url).toString(),
     playground: new URL("/playground", c.req.url).toString(),
@@ -216,7 +216,7 @@ app.get("/v1/models", async (c) => {
         hf_repo: m.hfRepo,
         manifests: m.manifests.map((x) => ({ root: x.root, repo: x.repo, commit: x.commit, file: x.file ?? null, quantization: x.quantization, base: x.base ?? null })),
         endpoints: eps.length,
-        pricing: { prompt: min(shown.map((s) => s.prompt)) === null ? null : micro(min(shown.map((s) => s.prompt))!), completion: min(shown.map((s) => s.completion)) === null ? null : micro(min(shown.map((s) => s.completion))!), unit: "USDC per 1M tokens (devnet test value)" },
+        pricing: { prompt: min(shown.map((s) => s.prompt)) === null ? null : micro(min(shown.map((s) => s.prompt))!), completion: min(shown.map((s) => s.completion)) === null ? null : micro(min(shown.map((s) => s.completion))!), unit: "USDC per 1M tokens" },
         tiers: [...new Set(eps.map((e) => e.tier))],
         supports: m.supports,
       },
@@ -244,7 +244,7 @@ function endpointView(r: EndpointRow, env: Env) {
     reason: r.reason,
     tier: r.tier,
     score_bps: r.score_bps,
-    pricing: r.price_in === null ? null : { prompt: micro(shown.prompt), completion: micro(shown.completion), cached: micro(shown.cached), provider_prompt: micro(e.price.priceIn), provider_completion: micro(e.price.priceOut), unit: "USDC per 1M tokens (devnet test value)" },
+    pricing: r.price_in === null ? null : { prompt: micro(shown.prompt), completion: micro(shown.completion), cached: micro(shown.cached), provider_prompt: micro(e.price.priceIn), provider_completion: micro(e.price.priceOut), unit: "USDC per 1M tokens" },
     ttft_p50_ms: r.ttft_p50_ms,
     tps_p50: r.tps_p50,
     capacity: r.capacity,
@@ -342,13 +342,13 @@ app.post("/v1/chat/completions", async (c) => {
   const cap = BigInt(c.env.DAILY_SPEND_CAP_MICRO ?? "1000000");
   const spent = await spentToday(c.env, account);
   if (spent + worst > cap) {
-    throw new ApiError(429, "rate_limit_error", "daily_spend_cap", `this account has spent ${micro(spent)} of its ${micro(cap)} test USDC daily cap; this request may cost up to ${micro(worst)}`);
+    throw new ApiError(429, "rate_limit_error", "daily_spend_cap", `this account has spent ${micro(spent)} of its ${micro(cap)} USDC daily cap; this request may cost up to ${micro(worst)}`);
   }
   const requestId = ulid();
   const led = ledger(c.env, account);
   const held = await led.hold(account, requestId, worst.toString());
   if (!held.ok) {
-    throw paymentRequired(`this request may cost up to ${micro(worst)} test USDC; ${micro(held.availableMicro)} is available`, { needed_micro: held.neededMicro, available_micro: held.availableMicro });
+    throw paymentRequired(`this request may cost up to ${micro(worst)} USDC; ${micro(held.availableMicro)} is available`, { needed_micro: held.neededMicro, available_micro: held.availableMicro });
   }
   const created = Math.floor(Date.now() / 1000);
   let last: Response | null = null;
@@ -432,7 +432,7 @@ app.get("/v1/status", async (c) => {
   const models = CATALOG.map((m) => ({ model: m.id, endpoints: live.results.find((r) => r.model === m.id)?.endpoints ?? 0 }));
   return c.json({
     status: db === "ok" && models.some((m) => m.endpoints > 0) ? "operational" : db === "ok" ? "degraded" : "down",
-    components: { api: "ok", directory: db, payments: "credits only (devnet)", anchoring: "not yet live" },
+    components: { api: "ok", directory: db, payments: "credits", anchoring: "not yet live" },
     models,
     last_hour: recent,
     checked_in_ms: Date.now() - t0,

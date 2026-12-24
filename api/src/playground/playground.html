@@ -94,7 +94,6 @@
 <div class="wrap">
 <header class="nav">
   <span class="logo">CUSP</span>
-  <span class="badge"><svg width="11" height="11"><use href="#cusp-i-plus-star"/></svg>Devnet · test credits only</span>
   <span id="status-pill" class="badge"><span class="dot"></span><span id="status-text">checking…</span></span>
 </header>
 <div class="hero">
@@ -109,7 +108,7 @@
       <label for="key">API key or session</label>
       <div class="keyrow">
         <input id="key" placeholder="cusp_sk_…" autocomplete="off" spellcheck="false">
-        <button class="button secondary" id="signin" title="Sign a message with a Solana wallet (Phantom, Solflare, Backpack). Grants starter test credits.">Sign in with wallet</button>
+        <button class="button secondary" id="signin" title="Sign a message with a Solana wallet (Phantom, Solflare, Backpack). Grants starter credits.">Sign in with wallet</button>
       </div>
       <div class="row">
         <div><label for="model">Model</label><select id="model"></select></div>
@@ -131,7 +130,7 @@
       <h2 class="title">Receipt</h2>
       <div class="meta">
         <div><b>Provider</b><span id="m-provider"></span></div>
-        <div><b>Cost (test USDC)</b><span id="m-cost"></span></div>
+        <div><b>Cost (USDC)</b><span id="m-cost"></span></div>
         <div><b>Tier</b><span id="m-tier"></span></div>
         <div><b>Tokens in / out</b><span id="m-tokens"></span></div>
       </div>
@@ -213,7 +212,7 @@ async function loadAccount() {
   try {
     const a = await (await api("/account")).json();
     const u = await (await api("/account/usage?limit=5")).json();
-    $("account").innerHTML = "<div>Account <code>" + esc(a.account.slice(0, 6) + "…" + a.account.slice(-4)) + "</code> · balance <b>" + usdc(a.balance.creditsMicro) + "</b> test USDC · spent " + usdc(a.balance.spentMicro) + "</div>" +
+    $("account").innerHTML = "<div>Account <code>" + esc(a.account.slice(0, 6) + "…" + a.account.slice(-4)) + "</code> · balance <b>" + usdc(a.balance.creditsMicro) + "</b> USDC · spent " + usdc(a.balance.spentMicro) + "</div>" +
       (u.data.length ? "<table style='margin-top:8px'><thead><tr><th>Request</th><th>Model</th><th>Status</th><th>Cost</th></tr></thead><tbody>" + u.data.map((r) =>
         "<tr><td><code>" + esc(r.id.slice(-8)) + "</code></td><td>" + esc(r.model) + "</td><td class='" + (r.status === "ok" ? "ok" : "bad") + "'>" + esc(r.status) + "</td><td>" + usdc(r.billed_micro) + "</td></tr>").join("") + "</tbody></table>" : "");
   } catch (e) { $("account").textContent = e.message; }
