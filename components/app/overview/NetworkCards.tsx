@@ -43,7 +43,7 @@ export function NetworkCards() {
 
   return (
     <StatGrid cols={4}>
-      <Stat label="Tokens served, 24h" value={stats.error ? "—" : (missing ?? (live ? (served == null ? "—" : tokens(served)) : null))} hint={stats.error ? stats.error.message : hint(served != null, live ? `${tokens(live.last_24h.prompt_tokens)} in · ${tokens(live.last_24h.completion_tokens)} out` : "")} />
+      <Stat label="Tokens served, 24h" value={stats.error ? "—" : (missing ?? (live ? (served == null ? "—" : tokens(served)) : null))} hint={stats.error ? stats.error.message : hint(served != null, live ? `${tokens(live.last_24h.prompt_tokens)} in, ${tokens(live.last_24h.completion_tokens)} out` : "")} />
       <Stat label="Requests, 24h" value={stats.error ? "—" : (missing ?? (live ? num(live.last_24h.requests) : null))} hint={hint(live?.last_24h.requests != null, live ? `${num(live.last_24h.ok)} answered · ${plural(live.last_24h.accounts, "account")}` : "")} />
       <Stat label="Active providers" value={stats.error ? "—" : (missing ?? (live ? num(live.live.providers) : null))} hint={hint(live?.live.providers != null, live ? `${plural(live.live.nodes, "node")} connected · ${plural(live.live.endpoints, "endpoint")}` : "")} />
       <Stat

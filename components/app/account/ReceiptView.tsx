@@ -63,7 +63,7 @@ export function ReceiptView() {
                     ["Status", <StatusTag key="s" status={d.status === "ok" ? "ok" : "error"} label={d.status} />],
                     ["When", dateTime(d.created_at)],
                     ["Cost", microUsdc(d.cost_micro)],
-                    ["Tokens", `${d.usage.prompt_tokens ?? "—"} in · ${d.usage.completion_tokens ?? "—"} out`],
+                    ["Tokens", `${d.usage.prompt_tokens ?? "—"} in, ${d.usage.completion_tokens ?? "—"} out`],
                     ["First token / total", `${ms(d.ttft_ms)} / ${ms(d.latency_ms)}`],
                   ]}
                 />

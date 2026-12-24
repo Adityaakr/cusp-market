@@ -180,7 +180,7 @@ export function PlaygroundView() {
         <div className={styles.toolbar}>
           <ModelPicker models={models.data ?? null} value={model} onChange={setModel} />
           <button type="button" className={cx(styles.toolButton, routing && styles.toolButtonOn)} onClick={() => setRouting((v) => !v)} aria-expanded={routing} aria-controls="pg-routing">
-            Routing{provider ? " · custom" : ""}
+            Routing{provider ? ", custom" : ""}
           </button>
           <span className={styles.toolSpacer} />
           <SourceTag source={api.source} />
@@ -388,9 +388,9 @@ function TurnView({
               <div className={styles.meta}>
                 <TierTag tier={meta.tier} />
                 <span>{microUsdc(meta.costMicro)}</span>
-                <span>{a.usage ? `${a.usage.prompt_tokens} in · ${a.usage.completion_tokens} out` : "—"}</span>
+                <span>{a.usage ? `${a.usage.prompt_tokens} in, ${a.usage.completion_tokens} out` : "—"}</span>
                 <span>
-                  {ms(run.ttftMs == null ? null : Math.round(run.ttftMs))} first token · {ms(run.latencyMs == null ? null : Math.round(run.latencyMs))}
+                  {ms(run.ttftMs == null ? null : Math.round(run.ttftMs))} first token<span className={ui.vrule} aria-hidden="true" />{ms(run.latencyMs == null ? null : Math.round(run.latencyMs))}
                 </span>
                 <span>
                   by <Link className={ui.linkish} href={`/app/providers/${meta.provider}`}>{addr(meta.provider, 4)}</Link>

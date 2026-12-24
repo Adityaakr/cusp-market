@@ -47,7 +47,7 @@ export function ProviderPage() {
           <span style={{ display: "inline-flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
             <span className={ui.mono}>{addr(id, 6)}</span>
             <MiniButton onClick={() => copy(id, "Address copied")}>Copy address</MiniButton>
-            {d ? <span>· {d.operator === "cusp" ? "run by CUSP" : "independent operator"}</span> : null}
+            {d ? <span>{d.operator === "cusp" ? "run by CUSP" : "independent operator"}</span> : null}
           </span>
         }
         actions={<MiniLink href="/app/leaderboard">Leaderboard</MiniLink>}
@@ -99,8 +99,8 @@ export function ProviderPage() {
                           <span className={ui.cellStack}>
                             <span>{e.model}</span>
                             <span className={ui.cellSub}>
-                              {e.quantization} · {e.engine ?? "engine not reported"}
-                              {e.gpu_class ? ` · ${e.gpu_class}` : ""}
+                              {e.quantization}, {e.engine ?? "engine not reported"}
+                              {e.gpu_class ? `, ${e.gpu_class}` : ""}
                             </span>
                           </span>
                         </Link>
@@ -139,7 +139,7 @@ export function ProviderPage() {
                 {adm.data.map((r) => (
                   <div key={r.id} className={pages.stack}>
                     <p className={pages.fine}>
-                      <b>{r.model}</b> · {r.passed ? "passed" : "failed"} · {dateTime(r.at)}
+                      <b>{r.model}</b><span className={ui.vrule} aria-hidden="true" />{r.passed ? "passed" : "failed"}<span className={ui.vrule} aria-hidden="true" />{dateTime(r.at)}
                     </p>
                     <CheckList rows={r.checks.map((c) => ({ key: c.name, label: c.name, ok: c.ok, detail: c.ok ? c.detail : (c.fix ?? c.detail) }))} />
                   </div>
@@ -159,7 +159,7 @@ export function ProviderPage() {
                 {d.incidents.map((i) => (
                   <li key={i.id}>
                     <p>
-                      <b>{i.title}</b> <span className={ui.muted}>· {dateTime(i.at)}{i.resolved_at ? ` · resolved ${dateTime(i.resolved_at)}` : " · open"}</span>
+                      <b>{i.title}</b> <span className={ui.muted}><span className={ui.vrule} aria-hidden="true" />{dateTime(i.at)}{i.resolved_at ? `, resolved ${dateTime(i.resolved_at)}` : ", open"}</span>
                     </p>
                     <p className={pages.fine}>{i.detail}</p>
                     {i.evidence ? <p className={`${pages.fine} ${ui.mono}`}>evidence {i.evidence.slice(0, 16)}…</p> : null}

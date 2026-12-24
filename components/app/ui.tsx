@@ -242,7 +242,7 @@ export function CheckList({ rows }: { rows: { key: string; label: ReactNode; ok:
       {rows.map((r) => (
         <li key={r.key} className={styles.check}>
           <span className={cx(styles.checkMark, r.ok === true && styles.checkOk, r.ok === false && styles.checkBad)} aria-label={r.ok === true ? "passed" : r.ok === false ? "failed" : "not run"}>
-            {r.ok === true ? "✓" : r.ok === false ? "✕" : "·"}
+            {r.ok === true ? "✓" : r.ok === false ? "✕" : "–"}
           </span>
           <span className={styles.checkText}>
             <span className={styles.checkLabel}>{r.label}</span>
@@ -518,7 +518,7 @@ export function Delta({ value, digits = 0, invert = false }: { value: number | n
   const good = flat ? null : invert ? !up : up;
   return (
     <span className={cx(styles.delta, good === true && styles.deltaPos, good === false && styles.deltaNeg)}>
-      <span aria-hidden="true">{flat ? "·" : up ? "▲" : "▼"}</span>
+      <span aria-hidden="true">{flat ? "–" : up ? "▲" : "▼"}</span>
       {`${Math.abs(value * 100).toFixed(digits)}%`}
     </span>
   );

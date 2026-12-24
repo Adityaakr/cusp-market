@@ -44,12 +44,12 @@ export function NetworkView() {
         ) : (
           <StatGrid cols={4}>
             <Stat label="Requests, 24h" value={s ? (s.last_24h.requests == null ? "—" : num(s.last_24h.requests)) : null} hint={s?.last_24h.ok != null ? `${num(s.last_24h.ok)} answered` : undefined} />
-            <Stat label="Tokens, 24h" value={s ? (served == null ? "—" : tokens(served)) : null} hint={s && served != null ? `${tokens(s.last_24h.prompt_tokens)} in · ${tokens(s.last_24h.completion_tokens)} out` : undefined} />
+            <Stat label="Tokens, 24h" value={s ? (served == null ? "—" : tokens(served)) : null} hint={s && served != null ? `${tokens(s.last_24h.prompt_tokens)} in, ${tokens(s.last_24h.completion_tokens)} out` : undefined} />
             <Stat label="Billed, 24h" value={s ? (s.last_24h.billed_micro == null ? "—" : microUsdc(s.last_24h.billed_micro)) : null} hint={s?.last_24h.accounts != null ? `${num(s.last_24h.accounts)} paying accounts` : undefined} />
             <Stat
               label="Serving now"
               value={s ? (s.live.providers == null ? "—" : `${num(s.live.providers)} ${s.live.providers === 1 ? "provider" : "providers"}`) : null}
-              hint={s ? `${num(s.live.nodes)} nodes · ${num(s.live.endpoints)} endpoints${s.house_providers ? ` · ${s.house_providers} run by CUSP` : ""}` : undefined}
+              hint={s ? `${num(s.live.nodes)} nodes, ${num(s.live.endpoints)} endpoints${s.house_providers ? `, ${s.house_providers} run by CUSP` : ""}` : undefined}
             />
           </StatGrid>
         )}
@@ -70,7 +70,7 @@ export function NetworkView() {
               <Stat label="Settled to providers" value={l ? microUsdc(l.totals.settled_micro) : null} />
               <Stat label="To model developers" value={l ? microUsdc(l.totals.dev_vaults_micro) : null} hint="Royalties into developer vaults" />
               <Stat label="CUSP fees" value={l ? microUsdc(l.totals.fees_micro) : null} />
-              <Stat label="Open channels" value={l ? num(l.open_channels.leg1 + l.open_channels.leg2) : null} hint={l ? `${num(l.open_channels.leg1)} buyer · ${num(l.open_channels.leg2)} provider` : undefined} />
+              <Stat label="Open channels" value={l ? num(l.open_channels.leg1 + l.open_channels.leg2) : null} hint={l ? `${num(l.open_channels.leg1)} buyer, ${num(l.open_channels.leg2)} provider` : undefined} />
             </StatGrid>
           </section>
           <section className={pages.section}>

@@ -107,7 +107,7 @@ export function LiveBoard({ limit = 8 }: { limit?: number }) {
                         <span className={ui.cellStack}>
                           <span>{e.model}</span>
                           <span className={ui.cellSub}>
-                            {e.name} · <span className={ui.mono}>{addr(e.provider, 4)}</span>
+                            {e.name}<span className={ui.vrule} aria-hidden="true" /><span className={ui.mono}>{addr(e.provider, 4)}</span>
                           </span>
                         </span>
                       </Link>

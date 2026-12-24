@@ -105,7 +105,7 @@ export function ReceiptCard({
                     {addr(r.provider, 6)}
                   </Link>,
                 ],
-                ["Tokens", `${r.promptTokens} in · ${r.completionTokens} out`],
+                ["Tokens", `${r.promptTokens} in, ${r.completionTokens} out`],
                 ...(costMicro != null
                   ? ([["Billed", microUsdc(costMicro)]] as [string, string][])
                   : []),
@@ -126,11 +126,11 @@ export function ReceiptCard({
                 ["Manifest", hexShort(r.manifestRoot, 10)],
                 [
                   "Engine",
-                  `${r.engine}${r.engineVersion ? ` ${r.engineVersion}` : ""}${r.gpuClass ? ` · ${r.gpuClass}` : ""}`,
+                  `${r.engine}${r.engineVersion ? ` ${r.engineVersion}` : ""}${r.gpuClass ? `, ${r.gpuClass}` : ""}`,
                 ],
                 [
                   "Tokens",
-                  `${r.promptTokens} in · ${r.completionTokens} out${r.reasoningTokens ? ` · ${r.reasoningTokens} reasoning` : ""}`,
+                  `${r.promptTokens} in, ${r.completionTokens} out${r.reasoningTokens ? `, ${r.reasoningTokens} reasoning` : ""}`,
                 ],
                 ...(costMicro != null
                   ? ([["Billed", microUsdc(costMicro)]] as [string, string][])

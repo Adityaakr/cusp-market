@@ -46,8 +46,8 @@ function Header({ title, eyebrow = "provider", description, ctx, source }: { tit
       description={
         ctx ? (
           <>
-            {ctx.detail.data?.name ?? addr(ctx.authority, 6)} · <span className={ui.mono}>{addr(ctx.authority, 6)}</span>
-            {ctx.mine ? " · your wallet" : ""}
+            {ctx.detail.data?.name ?? addr(ctx.authority, 6)}<span className={ui.vrule} aria-hidden="true" /><span className={ui.mono}>{addr(ctx.authority, 6)}</span>
+            {ctx.mine ? ", your wallet" : ""}
             <br />
             {description}
           </>
@@ -147,7 +147,7 @@ function ErrorList({ a, now }: { a: ApiProviderActivity; now: number }) {
           <div className={styles.errorHead}>
             <StatusTag status="error" label={e.code} />
             <span className={ui.muted}>
-              {e.model} · {relTime(e.at, now)}
+              {e.model}<span className={ui.vrule} aria-hidden="true" />{relTime(e.at, now)}
             </span>
           </div>
           <p>{e.message}</p>
@@ -309,7 +309,7 @@ function NodesBody({ ctx }: { ctx: ProviderCtx }) {
                     <span className={ui.cellStack}>
                       <b>{r.model}</b>
                       <span className={ui.cellSub}>
-                        {dateTime(r.at)} · manifest {r.manifestRoot.slice(0, 8)}…
+                        {dateTime(r.at)}<span className={ui.vrule} aria-hidden="true" />manifest {r.manifestRoot.slice(0, 8)}…
                       </span>
                     </span>
                     <StatusTag status={r.passed ? "ok" : "error"} label={r.passed ? "passed" : "failed"} />
