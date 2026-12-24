@@ -9,7 +9,7 @@ import { useState } from "react";
 import { priceSplit } from "@/lib/cusp/api";
 import type { ApiEndpoint } from "@/lib/cusp/api-types";
 import { BUILD_API_URL } from "@/lib/cusp/config";
-import { addr, contextLen, hexShort, ms, pct, perM, score, tps } from "@/lib/cusp/format";
+import { addr, contextLen, hexShort, ms, pct, perM, plainDescription, score, tps } from "@/lib/cusp/format";
 import { useApi, useQuery } from "../api";
 import { Snippets } from "../overview/Snippets";
 import { Empty, ErrorNote, KV, MiniLink, PageHeader, Panel, Segmented, Skeleton, SourceTag, StatusTag, TierTag, cx, ui } from "../ui";
@@ -63,7 +63,7 @@ export function ModelView() {
         eyebrow="model"
         title={model?.name ?? <Skeleton w={220} h={28} />}
         tag={<SourceTag source={eps.source ?? models.source} />}
-        description={model?.description}
+        description={plainDescription(model?.description)}
         actions={
           <>
             <MiniLink href={`/app/playground?model=${encodeURIComponent(id)}`} solid>

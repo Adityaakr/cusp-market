@@ -32,3 +32,17 @@ test("people never see endpoint paths, payment schemes or 'try again tomorrow'",
   }
   assert.match(faucetMessage({ code: "faucet_wallet_limit", retryAt: 5 * 3_600_000 }, 0), /in about 5 hours/);
 });
+
+test("coin names drop the word test", async () => {
+  const { coinName } = await import("./credits.ts");
+  assert.equal(coinName("CUSP test USDC"), "CUSP USDC");
+  assert.equal(coinName("Circle USDC"), "Circle USDC");
+});
+
+test("model descriptions start at the model", async () => {
+  const { plainDescription } = await import("./format.ts");
+  assert.equal(plainDescription("OpenAI's open-weight 21B mixture-of-experts model."), "Open-weight 21B mixture-of-experts model.");
+  assert.equal(plainDescription("Built by OpenAI for agents."), "Built by its developer for agents.");
+  assert.equal(plainDescription("Google's Gemma 4."), "Google's Gemma 4.");
+  assert.equal(plainDescription(null), undefined);
+});

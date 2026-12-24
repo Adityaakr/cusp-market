@@ -6,7 +6,7 @@
  */
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { canClaim } from "@/lib/cusp/credits";
+import { canClaim, coinName } from "@/lib/cusp/credits";
 import { microUsdc, relTime, tokens } from "@/lib/cusp/format";
 import { useApi, useNow, useQuery } from "../api";
 import { SignInGate } from "../SignInGate";
@@ -71,7 +71,7 @@ function CreditsBody() {
       key: d.signature,
       what: (
         <a className={ui.rowLink} href={d.explorer} target="_blank" rel="noreferrer">
-          Top up, {d.mint_name} ↗
+          Top up, {coinName(d.mint_name)} ↗
         </a>
       ),
       detail: d.credited ? "credited" : "confirming",

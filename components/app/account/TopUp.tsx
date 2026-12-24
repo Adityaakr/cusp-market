@@ -8,6 +8,7 @@
 import { useConnection, useWallet } from "@solana/wallet-adapter-react";
 import { useCallback, useEffect, useState } from "react";
 import type { ApiDeposit, ApiDepositInfo } from "@/lib/cusp/api-types";
+import { coinName } from "@/lib/cusp/credits";
 import { depositTransaction, toMicro, walletBalances } from "@/lib/cusp/deposit";
 import { microUsdc } from "@/lib/cusp/format";
 import { useApi, useQuery } from "../api";
@@ -108,7 +109,7 @@ export function TopUp({ onDone }: { onDone?: (d: ApiDeposit) => void }) {
         : amount > max
           ? `The largest top-up is ${microUsdc(max)}.`
           : have != null && amount > have
-            ? `Your wallet holds ${microUsdc(have)} of ${chosen.name}.`
+            ? `Your wallet holds ${microUsdc(have)} of ${coinName(chosen.name)}.`
             : held && held.lamports < FEE_LAMPORTS
               ? "Your wallet needs a little SOL to pay the network fee."
               : null;
@@ -126,7 +127,7 @@ export function TopUp({ onDone }: { onDone?: (d: ApiDeposit) => void }) {
         try {
           const r = await api.deposit(session.token, signature);
           setPhase({ kind: "done", deposit: r });
-          toast.push({ tone: "success", title: `Added ${microUsdc(r.creditedMicro)} to your credits from ${r.mintName}.` });
+          toast.push({ tone: "success", title: `Added ${microUsdc(r.creditedMicro)} to your credits from ${coinName(r.mintName)}.` });
           bump();
           void loadHeld();
           onDone?.(r);
@@ -164,7 +165,7 @@ export function TopUp({ onDone }: { onDone?: (d: ApiDeposit) => void }) {
         <div className={styles.coins}>
           {d.mints.map((m) => (
             <button key={m.mint} type="button" className={cx(styles.coin, chosen.mint === m.mint && styles.coinOn)} aria-pressed={chosen.mint === m.mint} onClick={() => setMint(m.mint)} disabled={busy}>
-              <span className={styles.coinName}>{m.name}</span>
+              <span className={styles.coinName}>{coinName(m.name)}</span>
               <span className={styles.coinHeld}>{held ? `In your wallet: ${microUsdc(held.micro[m.mint] ?? 0n)}` : publicKey ? "Checking your wallet…" : "Connect a wallet to see your balance"}</span>
             </button>
           ))}
@@ -217,7 +218,7 @@ export function TopUp({ onDone }: { onDone?: (d: ApiDeposit) => void }) {
       ) : null}
       {phase.kind === "done" ? (
         <p className={cx(styles.status, styles.ok)}>
-          Added {microUsdc(phase.deposit.creditedMicro)} from {phase.deposit.mintName}.{" "}
+          Added {microUsdc(phase.deposit.creditedMicro)} from {coinName(phase.deposit.mintName)}.{" "}
           <a href={phase.deposit.explorer} target="_blank" rel="noreferrer">
             View transfer
           </a>

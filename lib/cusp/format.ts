@@ -101,3 +101,13 @@ export function hexShort(h: string | null | undefined, n = 6): string {
   if (!h) return "—";
   return h.length <= n * 2 + 1 ? h : `${h.slice(0, n)}…${h.slice(-4)}`;
 }
+
+/**
+ * A model description as shown in the app: the developer is named by the model id, so a description that opens with
+ * the developer's name ("Acme's open-weight 21B…") starts at the model itself.
+ */
+export function plainDescription(text: string | null | undefined): string | undefined {
+  if (!text) return undefined;
+  const t = text.replace(/\bOpenAI['’]s\s+/g, "").replace(/\bOpenAI\b/g, "its developer").trim();
+  return t.charAt(0).toUpperCase() + t.slice(1);
+}

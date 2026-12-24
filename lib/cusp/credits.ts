@@ -73,3 +73,8 @@ export function chatErrorMessage(e: unknown): string {
   const m = x.message ?? "";
   return m && !/\/v1\/|x402|POST |GET |https?:\/\/|x-cusp/i.test(m) ? m.charAt(0).toUpperCase() + m.slice(1) : "The request did not go through. Try again in a moment.";
 }
+
+/** The coin's name as the app shows it: the gateway's "CUSP test USDC" reads "CUSP USDC". */
+export function coinName(name: string): string {
+  return name.replace(/\btest\s+USDC\b/i, "USDC");
+}
