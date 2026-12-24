@@ -194,7 +194,7 @@ export function TierTag({ tier, link = true }: { tier: string | null | undefined
 export function SourceTag({ source }: { source: Source | undefined }) {
   if (!source) return null;
   return source === "live" ? (
-    <Badge variant="tag" tone="green" mono icon={<span className={styles.tagDot} />}>
+    <Badge variant="tag" tone="neutral" mono icon={<span className={cx(styles.tagDot, styles.liveDot)} />}>
       live
     </Badge>
   ) : (
@@ -549,5 +549,57 @@ export function MiniTimeline({
       <span className={cx(styles.timelineBar, styles[`timeline-${tone}`])} style={{ left: `${left * 100}%`, width: `${width * 100}%` }} />
       {now != null && now >= from && now <= to ? <span className={styles.timelineNow} style={{ left: `${clamp(now) * 100}%` }} /> : null}
     </span>
+  );
+}
+
+/** Round scales with their minor and labelled steps, in ms. */
+const RULER_SCALES: [max: number, step: number, major: number][] = [
+  [100, 5, 25],
+  [250, 10, 50],
+  [500, 25, 100],
+  [1000, 50, 250],
+  [2000, 100, 500],
+  [5000, 250, 1000],
+  [10_000, 500, 2500],
+  [30_000, 1000, 5000],
+  [60_000, 2500, 10_000],
+  [120_000, 5000, 30_000],
+];
+
+/** Seconds with hundredths, the timing-screen way: 0.28 s, 12.40 s. */
+export function splitTime(msValue: number): string {
+  return `${(msValue / 1000).toFixed(2)} s`;
+}
+
+/**
+ * Time runs left to right: a millisecond scale with ticks, split marks in ink and the finish line in timing red at the
+ * measured figure. The scale picks the smallest round range that holds every mark.
+ */
+export function TimingRuler({ marks, label, caption }: { marks: { at: number; label: string; finish?: boolean }[]; label: string; caption?: ReactNode }) {
+  const valid = marks.filter((m) => Number.isFinite(m.at) && m.at >= 0);
+  if (valid.length === 0) return null;
+  const top = Math.max(...valid.map((m) => m.at));
+  const [max, step, major] = RULER_SCALES.find(([m]) => m >= top * 1.08) ?? RULER_SCALES[RULER_SCALES.length - 1];
+  const ticks = Array.from({ length: Math.floor(max / step) + 1 }, (_, i) => i * step);
+  const pos = (v: number) => `${Math.min(1, v / max) * 100}%`;
+  const fmt = (v: number) => (max >= 2000 ? `${+(v / 1000).toFixed(2)}s` : `${Math.round(v)}`);
+  return (
+    <figure className={styles.ruler}>
+      <div className={styles.rulerScale} role="img" aria-label={`${label}: ${valid.map((m) => `${m.label} ${Math.round(m.at)} ms`).join(", ")}`}>
+        {ticks.map((t, i) => (
+          <span key={i} className={styles.rulerTick} style={{ left: pos(t) }} data-major={t % major === 0 || undefined} data-last={i === ticks.length - 1 || undefined}>
+            {t % major === 0 ? <b>{fmt(t)}</b> : null}
+          </span>
+        ))}
+        {valid.map((m) => (
+          <span key={m.label} className={cx(styles.rulerMark, m.finish && styles.rulerFinish)} style={{ left: pos(m.at) }}>
+            <b>
+              {m.label} {m.at >= 1000 ? splitTime(m.at) : `${Math.round(m.at)} ms`}
+            </b>
+          </span>
+        ))}
+      </div>
+      {caption ? <figcaption className={styles.rulerCaption}>{caption}</figcaption> : null}
+    </figure>
   );
 }

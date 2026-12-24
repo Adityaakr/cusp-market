@@ -403,3 +403,130 @@
   color: var(--app-logo);
 }
 
+/* ---------- design layer (inbox 013): ruled cells, a brand block, flat surfaces ---------- */
+.sidebar {
+  padding-top: 0;
+  background: var(--surface);
+  border-right-color: var(--line-strong);
+}
+
+/* The logo sits in a solid brand block as tall as the top bar, across the sidebar. */
+.brand {
+  height: var(--app-topbar);
+  margin: 0 -14px;
+  padding: 0 22px;
+  background: var(--brand);
+  color: var(--brand-ink);
+}
+
+.brand svg {
+  color: var(--brand-ink);
+}
+
+.brand .appTag {
+  background: transparent;
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--brand-ink) 40%, transparent);
+  color: var(--brand-ink);
+}
+
+.groupLabel {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.linkActive {
+  background: var(--surface-sunken);
+  box-shadow: inset 3px 0 0 var(--now);
+}
+
+.topbar {
+  background: var(--surface);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  border-bottom-color: var(--line-strong);
+}
+
+.topInner {
+  max-width: none;
+  padding-right: 0;
+}
+
+/* Right side: each control is a full-height cell divided by 1px rules. */
+.right {
+  align-self: stretch;
+  gap: 0;
+}
+
+.right > * {
+  align-self: stretch;
+}
+
+.command,
+.themeToggle {
+  height: auto;
+  border-radius: 0;
+  box-shadow: none;
+  border-left: 1px solid var(--line-strong);
+}
+
+.command {
+  padding: 0 16px;
+}
+
+.themeToggle {
+  width: var(--app-topbar);
+}
+
+.command:hover,
+.themeToggle:hover {
+  background: var(--hover-fill);
+}
+
+@media (max-width: 1199.98px) {
+  .brand {
+    margin: 0;
+  }
+
+  .topInner {
+    padding-right: var(--gutter);
+  }
+
+  .right {
+    gap: 8px;
+    align-self: center;
+  }
+
+  .right > * {
+    align-self: center;
+  }
+
+  .command,
+  .themeToggle {
+    height: 36px;
+    border: 0;
+    box-shadow: 0 0 0 1px var(--line-strong);
+  }
+
+  .themeToggle {
+    width: 36px;
+  }
+}
+
+/* Wordmark colour is inline (site component); in the brand block it takes the block's ink. */
+.brand .logo > span {
+  color: var(--brand-ink) !important;
+}
+
+@media (max-width: 1199.98px) {
+  /* Phone and tablet: the brand block sits flush with the left edge, as tall as the bar. */
+  .topBrand {
+    align-self: stretch;
+    margin-left: calc(-1 * var(--gutter));
+  }
+
+  .topBrand .brand {
+    height: 100%;
+  }
+}

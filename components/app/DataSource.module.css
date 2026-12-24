@@ -19,8 +19,8 @@
   height: 7px;
   border-radius: 50%;
   flex: none;
-  background: var(--pos);
-  box-shadow: 0 0 0 3px var(--pos-tint);
+  background: var(--now);
+  box-shadow: 0 0 0 3px color-mix(in oklch, var(--now) 22%, transparent);
 }
 
 .dotSample {

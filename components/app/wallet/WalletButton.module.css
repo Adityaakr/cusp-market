@@ -347,3 +347,51 @@
   height: 1px;
   background: var(--color-border);
 }
+
+/* Design layer: on desktop the wallet control is the top bar's last cell; Connect wallet is the accent block. */
+@media (min-width: 1200px) {
+  .wrap {
+    display: flex;
+    align-self: stretch;
+  }
+
+  .connect,
+  .connected {
+    height: auto;
+    min-width: 160px;
+    padding: 0 24px;
+    border-radius: 0;
+    box-shadow: none;
+    border-left: 1px solid var(--line-strong);
+  }
+
+  .connect {
+    background: var(--signal);
+    color: var(--signal-ink);
+  }
+
+  .connect:hover {
+    background: color-mix(in oklch, var(--signal) 88%, black);
+  }
+}
+
+/* The finish-line stripe, as on every main action. */
+.connect {
+  position: relative;
+  overflow: hidden;
+}
+
+.connect::after {
+  content: "";
+  position: absolute;
+  inset: 0 0 0 auto;
+  width: 4px;
+  background: var(--now);
+  transition: width 160ms var(--ease-finish);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .connect:hover::after {
+    width: 8px;
+  }
+}

@@ -5,6 +5,7 @@ import { ms, num, pct } from "@/lib/cusp/format";
 import { useQuery } from "../api";
 import { ErrorNote, KV, MiniLink, PageHeader, Panel, Skeleton, SourceTag, Stat, StatGrid, StatusTag, ui } from "../ui";
 import pages from "../pages.module.css";
+import { LastHourRuler } from "./LastHourRuler";
 
 const COMPONENT_LABEL: Record<string, string> = {
   api: "API",
@@ -51,6 +52,7 @@ export function StatusView() {
               <Stat label="First token, last hour" value={d ? ms(lh?.ttft_ms ?? null) : null} hint="Median across answered requests" />
               <Stat label="Report took" value={d ? ms(d.checked_in_ms) : null} hint="Time the gateway spent checking itself" />
             </StatGrid>
+            <LastHourRuler />
           </section>
           <section className={pages.section}>
             <div className={pages.twoColWide}>

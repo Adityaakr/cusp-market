@@ -19,7 +19,7 @@ import { TIERS } from "@/lib/cusp/tiers";
 import { useApi, useQuery } from "../api";
 import { Snippets } from "../overview/Snippets";
 import { ReceiptCard } from "../receipt/ReceiptCard";
-import { ActionButton, ErrorNote, Input, MiniButton, Panel, Segmented, Select, SourceTag, TierTag, cx, ui } from "../ui";
+import { ActionButton, ErrorNote, Input, MiniButton, Panel, Segmented, Select, SourceTag, TierTag, TimingRuler, cx, ui } from "../ui";
 import { useWalletModal } from "../wallet/WalletButton";
 import { ModelPicker } from "./ModelPicker";
 import styles from "./Playground.module.css";
@@ -354,7 +354,16 @@ function TurnView({ turn, active, onSelect, model, onRetry }: { turn: Turn; acti
                   {active ? "Receipt shown" : "Show receipt"}
                 </button>
               </div>
-            ) : run.done ? (
+            ) : null}
+            {meta && run.done && run.ttftMs != null && run.latencyMs != null ? (
+              <TimingRuler
+                label="This answer"
+                marks={[
+                  { at: run.ttftMs, label: "first token" },
+                  { at: run.latencyMs, label: "done", finish: true },
+                ]}
+              />
+            ) : !meta && run.done ? (
               <p className={styles.fine}>The stream ended without CUSP&apos;s receipt, so there is nothing to check.</p>
             ) : null}
           </>

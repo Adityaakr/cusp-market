@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useMemo, useState } from "react";
 import { addr, num, score } from "@/lib/cusp/format";
 import { useQuery } from "../api";
-import { Empty, ErrorNote, Input, Meter, PageHeader, Panel, Segmented, Skeleton, SourceTag, StatusTag, ui } from "../ui";
+import { Empty, ErrorNote, Input, Meter, PageHeader, Panel, Segmented, Skeleton, SourceTag, StatusTag, cx, ui } from "../ui";
 import pages from "../pages.module.css";
 
 type Filter = "all" | "online";
@@ -69,18 +69,21 @@ export function LeaderboardView() {
               <table className={ui.table}>
                 <thead>
                   <tr>
-                    <th className={ui.num}>#</th>
+                    <th>Pl.</th>
                     <th>Provider</th>
                     <th>Status</th>
                     <th>Models</th>
                     <th className={ui.num}>Nodes</th>
                     <th style={{ minWidth: 180 }}>Score</th>
+                    <th className={ui.num}>Gap</th>
                   </tr>
                 </thead>
                 <tbody>
                   {rows.map((p, i) => (
                     <tr key={p.provider}>
-                      <td className={ui.num}>{i + 1}</td>
+                      <td>
+                        <span className={cx(ui.place, i === 0 && p.connected && ui.placeFirst)}>{i + 1}</span>
+                      </td>
                       <td>
                         <Link className={ui.rowLink} href={`/app/providers/${p.provider}`}>
                           <span className={ui.cellStack}>
@@ -98,10 +101,11 @@ export function LeaderboardView() {
                       <td className={ui.num}>{p.nodes}</td>
                       <td>
                         <span style={{ display: "grid", gridTemplateColumns: "48px minmax(0, 1fr)", gap: 10, alignItems: "center" }}>
-                          <span className={ui.mono}>{score(p.score_bps)}</span>
+                          <span className={ui.mono}>{(p.score_bps / 100).toFixed(2)}</span>
                           <Meter value={p.score_bps} max={10_000} label={`Score ${score(p.score_bps)} of 100`} />
                         </span>
                       </td>
+                      <td className={`${ui.num} ${ui.mono}`}>{i === 0 ? "leader" : rows[0].score_bps === p.score_bps ? "tie" : `−${((rows[0].score_bps - p.score_bps) / 100).toFixed(2)}`}</td>
                     </tr>
                   ))}
                 </tbody>

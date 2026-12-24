@@ -1,6 +1,9 @@
 "use client";
 
-/** App theme: light, dark or the system's choice, stored in this browser and set as data-app-theme on <html>. */
+/**
+ * App theme, set as data-app-theme on <html>. Light (paper and ink) is the default; dark is opt-in from the toggle, and
+ * "system" follows the OS only when chosen. The choice is stored in this browser.
+ */
 import { useCallback, useEffect, useLayoutEffect, useState, useSyncExternalStore } from "react";
 const KEY = "cusp.app.theme";
 
@@ -10,9 +13,9 @@ const EVENT = "cusp:theme";
 function readPref(): ThemePref {
   try {
     const p = localStorage.getItem(KEY);
-    return p === "light" || p === "dark" ? p : "system";
+    return p === "dark" || p === "system" ? p : "light";
   } catch {
-    return "system";
+    return "light";
   }
 }
 
@@ -40,7 +43,7 @@ function subscribe(cb: () => void) {
 }
 
 export function useTheme() {
-  const pref = useSyncExternalStore(subscribe, readPref, () => "system" as ThemePref);
+  const pref = useSyncExternalStore(subscribe, readPref, () => "light" as ThemePref);
   // Until mounted, render as the server did (light); then follow the stored preference.
   const [mounted, setMounted] = useState(false);
   useEffect(() => setMounted(true), []);

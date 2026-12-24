@@ -294,9 +294,14 @@
   font-size: var(--fs-app-title);
   font-weight: var(--display-weight, 500);
   line-height: 1;
-  text-transform: var(--display-case, none);
+  text-transform: uppercase;
   text-wrap: balance;
-  letter-spacing: var(--tracking-tight);
+  font-family: var(--display-font);
+  font-stretch: var(--display-stretch);
+  font-style: var(--display-style);
+  font-weight: var(--display-weight);
+  letter-spacing: var(--display-tracking);
+  line-height: 0.95;
   color: var(--ink);
 }
 

@@ -1,66 +1,107 @@
 /*
  * App design layer and themes, scoped to html[data-app-theme] so it applies only while the app is mounted.
- * Themes: Light is the CUSP palette as the site uses it. Dark is the same palette inverted: black surfaces from
- * --color-black, ink from --color-main-grey, status hues from the template accents lifted for dark. The theme is set
+ *
+ * The CUSP identity (inbox 019, the owner's pick): the photo-finish direction blended with the dense, ruled, premium
+ * structure of the earlier pass. Every value comes from the shared roles in app/styles/cusp-system.css (--cusp-*), so
+ * the site and the app move together; the app names below only map onto them.
+ *   - Square and flat: 1px rules for edges, 2px ink rules under headers and above results; no glows, no glass.
+ *   - Time runs left to right: millisecond rulers with ticks, the finish line at the measured figure.
+ *   - One hot signal, timing red (--cusp-now), only for "now" and the finish: live dots, the current step, the finish
+ *     line, the stripe on the main action. CUSP green is the brand block and the logo.
+ *   - Display: Archivo at its widest, heavy italic uppercase, for page titles and key moments. Reading text in the
+ *     sans; figures and labels in mono, tabular.
+ *   - Motion: fast (under 300ms) with a strong ease-out; the slit-scan streak only on arrival, never looping.
+ * Themes: light is paper and ink; dark is the ink scope (.cusp-dark values) with lifted status hues. The theme is set
  * as data-app-theme on <html> (see ThemeController), so portals such as toasts and the wallet modal follow it.
  */
 html[data-app-theme] {
-  /*
-   * Look variables. Neutral CUSP baseline until the owner picks a direction (inbox 015); the chosen direction's
-   * shared tokens set these, and every app style reads them.
-   */
-  --r-card: 12px;
-  --r-control: 8px;
-  --r-tag: 4px;
-  --brand: #002816;
-  --brand-ink: rgb(244 244 244);
-  --signal: var(--color-black);
-  --signal-ink: var(--color-white);
-  --fs-app-title: 36px;
-  --display-weight: 500;
-  --display-tracking: -0.03em;
-  --display-case: none;
-  --label-font: var(--font-sans);
-  --label-case: none;
-  --label-tracking: 0;
-  --label-size: var(--fs-app-small);
+  /* Timing red: the one hot colour. Proposed for the shared file as --cusp-now; this is the fallback until then. */
+  --now: var(--cusp-now, oklch(0.6 0.23 27));
+  --now-ink: #fff;
 
-  --app-glass: rgb(249 249 249 / 0.82);
+  --radius-xs: var(--cusp-radius, 0px);
+  --radius-sm: var(--cusp-radius, 0px);
+  --radius-md: var(--cusp-radius, 0px);
+  --radius-lg: var(--cusp-radius, 0px);
+  --radius-xl: var(--cusp-radius, 0px);
+  --r-card: var(--cusp-radius, 0px);
+  --r-control: var(--cusp-radius, 0px);
+  --r-tag: var(--cusp-radius, 0px);
+
+  /* Surfaces and ink from the shared roles. */
+  --color-main-grey: var(--cusp-bg);
+  --color-white: var(--cusp-bg-raised);
+  --color-bg-alt: var(--cusp-bg-sunken);
+  --surface: var(--cusp-bg-raised);
+  --surface-sunken: var(--cusp-bg-sunken);
+  --surface-hover: var(--cusp-n-25);
+  --ink: var(--cusp-ink);
+  --ink-2: var(--cusp-ink-2);
+  --ink-3: var(--cusp-ink-3);
+  --ink-disabled: var(--cusp-ink-disabled);
+  --line: var(--cusp-n-100);
+  --line-strong: var(--cusp-line);
+  --rule-ink: var(--cusp-ink); /* the 2px rule under headers and above results */
+
+  /* Brand block: CUSP green with the lime signal tint for the mark on it. */
+  --brand: var(--cusp-brand);
+  --brand-ink: var(--cusp-lime-300);
+  /* The main action: ink, with the finish-line stripe in timing red. */
+  --signal: var(--cusp-ink);
+  --signal-ink: var(--cusp-bg-raised);
+
+  --elev-1: 0 0 0 1px var(--line-strong);
+  --elev-1-hover: 0 0 0 1px var(--ring-hover);
+  --focus-ring: var(--cusp-focus);
+
+  /* Type */
+  --display-font: var(--cusp-font-display);
+  --display-stretch: var(--cusp-display-stretch, 125%);
+  --display-style: italic;
+  --display-weight: 900;
+  --display-tracking: -0.03em;
+  --fs-app-title: 48px;
+  --fs-app-figure: 30px;
+  --font-mono: var(--cusp-font-mono);
+
+  /* Motion */
+  --ease-finish: var(--cusp-ease-out, cubic-bezier(0.16, 1, 0.3, 1));
+
+  --app-glass: color-mix(in oklch, var(--cusp-bg) 88%, transparent);
   --hover-fill: rgb(0 0 0 / 0.04);
-  --ring-hover: rgb(0 0 0 / 0.24);
+  --ring-hover: rgb(0 0 0 / 0.28);
   --focus-halo: rgb(0 0 0 / 0.06);
-  --app-logo: #002816;
+  --app-logo: var(--cusp-brand);
 }
 
 html[data-app-theme="dark"] {
   color-scheme: dark;
+  --now: var(--cusp-now-dark, oklch(0.68 0.21 27));
 
-  /* Shadows vanish on dark surfaces: depth becomes a faint white ring. */
-  --elev-1: 0 0 0 1px rgb(255 255 255 / 0.08);
-  --elev-1-hover: 0 0 0 1px rgb(255 255 255 / 0.14);
-
-  --color-black: rgb(244 244 244);
-  --color-black-hover: rgb(222 222 222);
-  --color-white: rgb(20 20 20);
-  --color-main-grey: rgb(10 10 10);
-  --color-bg-alt: rgb(28 28 28);
+  /* The ink scope of the shared file (.cusp-dark), mapped onto the app names. */
+  --color-black: var(--cusp-n-0);
+  --color-black-hover: var(--cusp-n-100);
+  --color-white: var(--cusp-n-900);
+  --color-main-grey: var(--cusp-n-950);
+  --color-bg-alt: var(--cusp-n-1000);
   --color-border: rgb(255 255 255 / 0.08);
-  --color-border-strong: rgb(255 255 255 / 0.18);
-  --color-text-secondary: rgb(168 168 168);
-  --color-text-muted: rgb(133 133 133);
+  --color-border-strong: rgb(255 255 255 / 0.16);
+  --color-text-secondary: rgb(255 255 255 / 0.74);
+  --color-text-muted: rgb(255 255 255 / 0.6);
 
-  --line: rgb(255 255 255 / 0.07);
-  --line-strong: rgb(255 255 255 / 0.13);
-  --surface: rgb(20 20 20);
-  --surface-sunken: rgb(28 28 28);
-  --surface-hover: rgb(32 32 32);
-  --ink: rgb(244 244 244);
-  --ink-2: rgb(168 168 168);
-  --ink-3: rgb(133 133 133);
-  --ink-disabled: rgb(88 88 88);
+  --line: rgb(255 255 255 / 0.08);
+  --line-strong: rgb(255 255 255 / 0.14);
+  --rule-ink: rgb(255 255 255 / 0.86);
+  --surface: var(--cusp-n-900);
+  --surface-sunken: var(--cusp-n-1000);
+  --surface-hover: var(--cusp-n-800);
+  --ink: var(--cusp-n-0);
+  --ink-2: rgb(255 255 255 / 0.74);
+  --ink-3: rgb(255 255 255 / 0.6);
+  --ink-disabled: rgb(255 255 255 / 0.36);
 
   --elev-pop:
-    0 0 0 1px rgb(255 255 255 / 0.1),
+    0 0 0 1px rgb(255 255 255 / 0.12),
     0 16px 48px -12px rgb(0 0 0 / 0.8);
 
   --pos: oklch(0.8 0.15 145);
@@ -76,12 +117,17 @@ html[data-app-theme="dark"] {
   --bar-pos: oklch(0.72 0.15 145);
   --bar-info: oklch(0.7 0.12 250);
 
-  --app-glass: rgb(10 10 10 / 0.78);
-  --hover-fill: rgb(255 255 255 / 0.05);
-  --ring-hover: rgb(255 255 255 / 0.28);
-  --focus-halo: rgb(255 255 255 / 0.1);
-  --app-logo: rgb(244 244 244);
+  --signal: var(--cusp-n-0);
+  --signal-ink: var(--cusp-n-950);
+  --brand: var(--cusp-green-800);
+  --brand-ink: var(--cusp-lime-300);
+  --focus-ring: var(--cusp-lime-500);
 
+  --app-glass: color-mix(in oklch, var(--cusp-n-950) 84%, transparent);
+  --hover-fill: rgb(255 255 255 / 0.05);
+  --ring-hover: rgb(255 255 255 / 0.3);
+  --focus-halo: rgb(255 255 255 / 0.1);
+  --app-logo: var(--cusp-n-0);
 }
 
 html[data-app-theme] body {
@@ -96,14 +142,9 @@ html[data-app-theme-switching] * {
 
 @media (max-width: 809.98px) {
   html[data-app-theme] {
-    --fs-app-title: 28px;
+    --fs-app-title: 32px;
+    --fs-app-figure: 24px;
   }
-}
-
-/* Review fixes (emil-ui-review pass). */
-html[data-app-theme="light"] {
-  /* Captions and hints: 128 grey was 3.9:1 on white; 112 passes 4.5:1. */
-  --ink-3: rgb(112 112 112);
 }
 
 /* iOS zooms into any focused field under 16px: keep fields at 16px where the pointer is coarse. */
@@ -127,5 +168,5 @@ html[data-app-theme="light"] {
 }
 
 html[data-app-theme] ::selection {
-  background: color-mix(in oklch, var(--signal, #a2e198) 55%, transparent);
+  background: color-mix(in oklch, var(--now) 30%, transparent);
 }

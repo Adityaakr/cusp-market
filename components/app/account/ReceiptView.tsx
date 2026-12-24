@@ -7,7 +7,7 @@ import { dateTime, microUsdc, ms } from "@/lib/cusp/format";
 import { idFromPathname } from "@/lib/cusp/route-id";
 import { useQuery } from "../api";
 import { ReceiptCard } from "../receipt/ReceiptCard";
-import { Empty, ErrorNote, KV, MiniLink, PageHeader, Panel, Skeleton, SourceTag, StatusTag, ui } from "../ui";
+import { Empty, ErrorNote, KV, MiniLink, PageHeader, Panel, Skeleton, SourceTag, StatusTag, TimingRuler, ui } from "../ui";
 import pages from "../pages.module.css";
 
 export function ReceiptView() {
@@ -31,6 +31,22 @@ export function ReceiptView() {
       {!d ? (
         <Skeleton h={300} />
       ) : (
+        <>
+        {d.ttft_ms != null || d.latency_ms != null ? (
+          <section className={pages.section}>
+            <Panel title="Split times" subtitle="From the node receiving the request, as the node signed them.">
+              <TimingRuler
+                label="Split times"
+                marks={[
+                  ...(d.receipt?.receipt.queueMs != null ? [{ at: d.receipt.receipt.queueMs, label: "queue" }] : []),
+                  ...(d.receipt?.receipt.queueMs != null && d.receipt?.receipt.prefillMs != null ? [{ at: d.receipt.receipt.queueMs + d.receipt.receipt.prefillMs, label: "prompt read" }] : []),
+                  ...(d.ttft_ms != null ? [{ at: d.ttft_ms, label: "first token" }] : []),
+                  ...(d.latency_ms != null ? [{ at: d.latency_ms, label: "done", finish: true }] : []),
+                ]}
+              />
+            </Panel>
+          </section>
+        ) : null}
         <section className={pages.section}>
           <div className={pages.twoColWide}>
             {d.receipt ? (
@@ -82,6 +98,7 @@ export function ReceiptView() {
             </div>
           </div>
         </section>
+        </>
       )}
     </>
   );

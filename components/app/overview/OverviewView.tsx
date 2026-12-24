@@ -8,6 +8,7 @@ import { useQuery } from "../api";
 import { ErrorNote, KV, MiniLink, PageHeader, Panel, Skeleton, SourceTag, TierTag, ui } from "../ui";
 import pages from "../pages.module.css";
 import styles from "./Overview.module.css";
+import { LastHourRuler } from "../network/LastHourRuler";
 import { NetworkCards } from "./NetworkCards";
 import { Quickstart } from "./Quickstart";
 
@@ -33,6 +34,7 @@ export function OverviewView() {
 
       <section className={pages.section}>
         <NetworkCards />
+        <LastHourRuler />
       </section>
 
       <section className={pages.section}>
