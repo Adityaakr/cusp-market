@@ -94,7 +94,7 @@
 
 .coinOn {
   border-color: var(--ink);
-  box-shadow: inset 3px 0 0 var(--now);
+  box-shadow: inset 0 0 0 1px var(--ink);
 }
 
 .coinName {
@@ -144,18 +144,18 @@
   gap: 8px 12px;
   margin: 0;
   padding: 10px 12px;
-  border-left: 3px solid var(--line-strong);
+  border: 1px solid var(--line);
   background: var(--surface-sunken);
   font-size: var(--fs-app-small);
   color: var(--ink);
 }
 
 .ok {
-  border-left-color: var(--cusp-green-600, #1d7a4b);
+  color: var(--ink);
 }
 
 .bad {
-  border-left-color: var(--now);
+  color: var(--cusp-red-700, #b4232a);
 }
 
 @media (max-width: 640px) {

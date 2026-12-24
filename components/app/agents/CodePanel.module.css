@@ -1,8 +1,8 @@
-/* The app's code panel: the site's code window language on the app's surfaces, with a timing-red edge on the left. */
+/* The app's code panel: the site's code window language on the app's surfaces, framed by an even hairline. */
 .panel {
   min-width: 0;
   background: var(--surface);
-  box-shadow: 0 0 0 1px var(--line-strong), inset 3px 0 0 var(--now);
+  box-shadow: 0 0 0 1px var(--line-strong);
 }
 
 .bar {

@@ -53,9 +53,7 @@
 .claimError {
   margin: 0;
   font-size: var(--fs-app-small);
-  color: var(--ink);
-  border-left: 3px solid var(--now);
-  padding-left: 10px;
+  color: var(--cusp-red-700, #b4232a);
 }
 
 /* A top-up in the activity list: the credited amount in CUSP green. */

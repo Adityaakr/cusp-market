@@ -21,14 +21,12 @@
   box-shadow: var(--elev-pop);
 }
 
-/* The tone is a rule along the toast's left edge, not a dot. */
+/* An even hairline all round, no coloured side edge; an error says so in red words. */
 .toast {
-  border-left: 3px solid var(--color-text-muted);
+  border: 1px solid var(--line-strong);
 }
 
-.success { border-left-color: var(--bar-pos); }
-.error { border-left-color: var(--color-red); }
-.info { border-left-color: var(--bar-info); }
+.error .title { color: var(--color-red); }
 
 .body {
   flex: 1;
