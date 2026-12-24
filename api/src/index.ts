@@ -28,6 +28,7 @@ import { routeEndpoints } from "./routing/route";
 
 export { ProviderConnection } from "./node/connection";
 export { AccountLedger, ProviderLedger } from "./payments/ledger";
+export { PaymentsOps } from "./payments/ops";
 
 type App = { Bindings: Env; Variables: { account: string; keyHash: string | null } };
 
@@ -509,6 +510,25 @@ app.get("/v1/status", async (c) => {
 });
 
 /* ---------- admin (devnet test credits) ---------- */
+
+/** The settlement loop (lane M's PaymentsOps, one object named "ops"): its last pass and work list, or run a pass now. */
+type OpsRpc = { status(): Promise<unknown>; runNow(): Promise<unknown> };
+const opsStub = (env: Env) => {
+  const ns = (env as unknown as { PAYMENTS_OPS?: DurableObjectNamespace }).PAYMENTS_OPS;
+  return ns ? (ns.get(ns.idFromName("ops")) as unknown as OpsRpc) : null;
+};
+app.get("/v1/admin/payments", async (c) => {
+  if (!c.env.ADMIN_TOKEN || c.req.header("authorization") !== `Bearer ${c.env.ADMIN_TOKEN}`) throw unauthorized("admin only");
+  const ops = opsStub(c.env);
+  if (!ops) throw notFound("payments_ops_unbound", "the settlement loop is not bound");
+  return c.json(await ops.status());
+});
+app.post("/v1/admin/payments/run", async (c) => {
+  if (!c.env.ADMIN_TOKEN || c.req.header("authorization") !== `Bearer ${c.env.ADMIN_TOKEN}`) throw unauthorized("admin only");
+  const ops = opsStub(c.env);
+  if (!ops) throw notFound("payments_ops_unbound", "the settlement loop is not bound");
+  return c.json(await ops.runNow());
+});
 
 app.post("/v1/admin/credits", async (c) => {
   if (!c.env.ADMIN_TOKEN || c.req.header("authorization") !== `Bearer ${c.env.ADMIN_TOKEN}`) throw unauthorized("admin only");
