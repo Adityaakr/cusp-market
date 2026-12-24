@@ -86,7 +86,7 @@ export function HeroLive() {
           {ready && !net ? <dd className={styles.quiet}>Not available</dd> : <dd>{big(net?.tokensServed)}</dd>}
         </div>
         <div>
-          <dt>Providers registered on chain</dt>
+          <dt>Providers on chain</dt>
           {ready && (!net || net.onChain === null) ? (
             <dd className={styles.quiet}>Not available</dd>
           ) : (

@@ -12,6 +12,7 @@ const COMPONENT_LABEL: Record<string, string> = {
   directory: "Provider directory",
   payments: "Payments",
   anchoring: "On-chain anchoring",
+  fee_payers: "Transaction fee balances",
   verifier: "Verifier",
   settler: "Settler",
 };

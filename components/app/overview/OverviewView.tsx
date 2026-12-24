@@ -5,7 +5,7 @@ import { pickLiveModel } from "@/lib/cusp/live-model";
 import { useCopy, useQuery } from "../api";
 import { CodeBlock, MiniLink, PageHeader, Panel } from "../ui";
 import pages from "../pages.module.css";
-import { LastHourRuler } from "../network/LastHourRuler";
+import { NetworkRuler } from "./NetworkRuler";
 import { LiveBoard } from "../network/LiveBoard";
 import { ReceiptPreview } from "./ReceiptPreview";
 import { NetworkCards } from "./NetworkCards";
@@ -42,7 +42,7 @@ export function OverviewView() {
 
       <section className={pages.section}>
         <NetworkCards />
-        <LastHourRuler />
+        <NetworkRuler />
       </section>
 
       <section className={pages.section}>

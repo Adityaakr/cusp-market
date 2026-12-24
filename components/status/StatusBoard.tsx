@@ -22,6 +22,7 @@ const labels: Record<string, string> = {
   directory: "Provider directory",
   payments: "Payments",
   anchoring: "Receipt anchoring on Solana",
+  fee_payers: "Transaction fee balances",
 };
 
 const overall: Record<Status["status"], string> = {
