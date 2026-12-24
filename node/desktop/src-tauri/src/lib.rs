@@ -78,7 +78,7 @@ async fn service_installed(app: &AppHandle) -> bool {
 }
 
 fn log_path(app: &AppHandle) -> Option<PathBuf> {
-    let home = std::env::var_os("CUSP_HOME")
+    let home = std::env::var_os("CUSP_NODE_HOME")
         .map(PathBuf::from)
         .or_else(|| app.path().home_dir().ok().map(|h| h.join(".cusp").join("node")))?;
     let dir = home.join("logs");
@@ -210,8 +210,13 @@ fn init_engine_kind(kind: &str) -> &str {
 
 /// `cusp-node init` arguments for serving `engine_model` from the engine at `engine_url`, mapped to the CUSP model
 /// `model` when given (otherwise init matches the engine's models to the catalogue itself).
-fn init_args(engine_url: &str, engine_kind: &str, engine_model: &str, model: Option<&str>) -> Vec<String> {
+/// The current gateway (`api`) is passed on: without `--api`, init would reset it to the built-in default.
+fn init_args(engine_url: &str, engine_kind: &str, engine_model: &str, model: Option<&str>, api: Option<&str>) -> Vec<String> {
     let mut args: Vec<String> = ["init", "--engine-url", engine_url, "--engine", init_engine_kind(engine_kind), "--force"].iter().map(|s| s.to_string()).collect();
+    if let Some(a) = api.filter(|a| !a.is_empty()) {
+        args.push("--api".into());
+        args.push(a.into());
+    }
     if let Some(m) = model.filter(|m| !m.is_empty()) {
         args.push("--map".into());
         args.push(format!("{engine_model}={m}"));
@@ -222,14 +227,13 @@ fn init_args(engine_url: &str, engine_kind: &str, engine_model: &str, model: Opt
 /// Re-run `cusp-node init` for the chosen engine model (keys are kept), then restart the node if it was running.
 #[tauri::command]
 async fn set_model(app: AppHandle, engine_url: String, engine_kind: String, engine_model: String, model: Option<String>) -> Result<String, String> {
-    let was_running = {
-        let s = status_inner(&app).await;
-        s["appRunning"].as_bool().unwrap_or(false) || s["service"]["running"].as_bool().unwrap_or(false)
-    };
+    let s = status_inner(&app).await;
+    let api = s["node"]["config"]["api"].as_str().map(str::to_string);
+    let was_running = s["appRunning"].as_bool().unwrap_or(false) || s["service"]["running"].as_bool().unwrap_or(false);
     if was_running {
         stop(app.clone()).await?;
     }
-    let args = init_args(&engine_url, &engine_kind, &engine_model, model.as_deref());
+    let args = init_args(&engine_url, &engine_kind, &engine_model, model.as_deref(), api.as_deref());
     let refs: Vec<&str> = args.iter().map(String::as_str).collect();
     let out = ok_or_err(cli(&app, &refs).await?)?;
     if was_running {
@@ -398,8 +402,11 @@ mod tests {
 
     #[test]
     fn init_args_follow_the_node_cli() {
-        assert_eq!(init_args("http://127.0.0.1:11434", "ollama", "hf.co/Qwen/Qwen3-8B-GGUF:Q4_K_M", Some("qwen/qwen3-8b")), vec!["init", "--engine-url", "http://127.0.0.1:11434", "--engine", "ollama", "--force", "--map", "hf.co/Qwen/Qwen3-8B-GGUF:Q4_K_M=qwen/qwen3-8b"]);
-        assert_eq!(init_args("http://127.0.0.1:1234", "openai", "x", None), vec!["init", "--engine-url", "http://127.0.0.1:1234", "--engine", "openai-compatible", "--force"]);
+        assert_eq!(
+            init_args("http://127.0.0.1:11434", "ollama", "hf.co/Qwen/Qwen3-8B-GGUF:Q4_K_M", Some("qwen/qwen3-8b"), Some("http://127.0.0.1:8787")),
+            vec!["init", "--engine-url", "http://127.0.0.1:11434", "--engine", "ollama", "--force", "--api", "http://127.0.0.1:8787", "--map", "hf.co/Qwen/Qwen3-8B-GGUF:Q4_K_M=qwen/qwen3-8b"]
+        );
+        assert_eq!(init_args("http://127.0.0.1:1234", "openai", "x", None, None), vec!["init", "--engine-url", "http://127.0.0.1:1234", "--engine", "openai-compatible", "--force"]);
     }
 
     #[test]
