@@ -55,7 +55,9 @@
         "modelMedianP90TtftMs": null,
         "goodputPerUsd": null,
         "modelMedianGoodputPerUsd": null,
-        "gate": "ok"
+        "gate": "ok",
+        "p50Tps": null,
+        "modelMedianP50Tps": null
       },
       "expected": {
         "R": 0.9835903112763326,
@@ -94,7 +96,9 @@
         "modelMedianP90TtftMs": 800,
         "goodputPerUsd": 900,
         "modelMedianGoodputPerUsd": 1000,
-        "gate": "ok"
+        "gate": "ok",
+        "p50Tps": 900,
+        "modelMedianP50Tps": 1000
       },
       "expected": {
         "R": 0.9721059879571234,
@@ -133,7 +137,9 @@
         "modelMedianP90TtftMs": null,
         "goodputPerUsd": null,
         "modelMedianGoodputPerUsd": null,
-        "gate": "ok"
+        "gate": "ok",
+        "p50Tps": null,
+        "modelMedianP50Tps": null
       },
       "expected": {
         "R": 0.88632608479838,
@@ -172,7 +178,9 @@
         "modelMedianP90TtftMs": null,
         "goodputPerUsd": null,
         "modelMedianGoodputPerUsd": null,
-        "gate": "ok"
+        "gate": "ok",
+        "p50Tps": null,
+        "modelMedianP50Tps": null
       },
       "expected": {
         "R": 0.939242236059599,
@@ -211,7 +219,9 @@
         "modelMedianP90TtftMs": null,
         "goodputPerUsd": null,
         "modelMedianGoodputPerUsd": null,
-        "gate": "ok"
+        "gate": "ok",
+        "p50Tps": null,
+        "modelMedianP50Tps": null
       },
       "expected": {
         "R": 0.9932454954163029,
@@ -250,7 +260,9 @@
         "modelMedianP90TtftMs": null,
         "goodputPerUsd": null,
         "modelMedianGoodputPerUsd": null,
-        "gate": "ok"
+        "gate": "ok",
+        "p50Tps": null,
+        "modelMedianP50Tps": null
       },
       "expected": {
         "R": 0.9835903112763326,
@@ -289,7 +301,9 @@
         "modelMedianP90TtftMs": null,
         "goodputPerUsd": null,
         "modelMedianGoodputPerUsd": null,
-        "gate": "probation"
+        "gate": "probation",
+        "p50Tps": null,
+        "modelMedianP50Tps": null
       },
       "expected": {
         "R": 0.9041478125813305,
@@ -328,7 +342,9 @@
         "modelMedianP90TtftMs": null,
         "goodputPerUsd": null,
         "modelMedianGoodputPerUsd": null,
-        "gate": "probation"
+        "gate": "probation",
+        "p50Tps": null,
+        "modelMedianP50Tps": null
       },
       "expected": {
         "R": 0.5407687136381664,
@@ -366,7 +382,9 @@
         "modelMedianP90TtftMs": null,
         "goodputPerUsd": null,
         "modelMedianGoodputPerUsd": null,
-        "gate": "fault"
+        "gate": "fault",
+        "p50Tps": null,
+        "modelMedianP50Tps": null
       },
       "expected": {
         "R": 0.9835903112763326,
@@ -404,7 +422,9 @@
         "modelMedianP90TtftMs": 400,
         "goodputPerUsd": 2000,
         "modelMedianGoodputPerUsd": 1000,
-        "gate": "ok"
+        "gate": "ok",
+        "p50Tps": 2000,
+        "modelMedianP50Tps": 1000
       },
       "expected": {
         "R": 0.9962320229250433,
@@ -442,7 +462,9 @@
         "modelMedianP90TtftMs": 1000,
         "goodputPerUsd": 250,
         "modelMedianGoodputPerUsd": 1000,
-        "gate": "ok"
+        "gate": "ok",
+        "p50Tps": 250,
+        "modelMedianP50Tps": 1000
       },
       "expected": {
         "R": 0.9962320229250433,

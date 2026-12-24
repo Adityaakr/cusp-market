@@ -133,7 +133,9 @@ function scoreVectors() {
       name: s.name,
       description: s.description,
       ...(s.reportBps !== undefined ? { reportBps: s.reportBps } : {}),
-      inputs,
+      // p50Tps and modelMedianP50Tps repeat the goodput values under the pre-goodput names, for readers not yet renamed
+      // (protocol/programs/cusp/tests/vectors.rs); T is the same ratio either way.
+      inputs: { ...inputs, p50Tps: inputs.goodputPerUsd, modelMedianP50Tps: inputs.modelMedianGoodputPerUsd },
       expected: { R: c.R, V: c.V, L: c.L, T: c.T, r: c.r, v: c.v, G: c.G, scoreBps: c.scoreBps, rBps: toBps(c.r), vBps: toBps(c.v), lBps: toBps(c.L), tBps: toBps(c.T) },
     };
   });
