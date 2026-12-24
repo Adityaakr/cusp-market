@@ -1,0 +1,1013 @@
+{
+ "v": 1,
+ "name": "cusp-quality-v1",
+ "about": "Questions with known answers. Each has a reference answer that must pass its own grader and a plausible wrong answer that must fail it (test/quality.test.ts). `split: holdout` questions are left out of ordinary runs and kept for the final comparison. `exception: true` marks questions whose answer is an exception to a general rule.",
+ "questions": [
+  {
+   "id": "returns-jacket",
+   "doc": "returns",
+   "split": "tune",
+   "exception": false,
+   "maxTokens": 48,
+   "question": "Can I return this jacket, and what are the conditions? Answer in one short sentence.",
+   "grader": {
+    "type": "facts",
+    "all": [
+     [
+      "30 days",
+      "thirty days"
+     ],
+     [
+      "unworn",
+      "not worn",
+      "not been worn"
+     ]
+    ]
+   },
+   "answer": "Yes, within 30 days of delivery if it is unworn and still has its tags.",
+   "wrong": "Yes, you can return it within 30 days."
+  },
+  {
+   "id": "returns-start",
+   "doc": "returns",
+   "split": "tune",
+   "exception": false,
+   "maxTokens": 48,
+   "question": "Does the return period start on the day of the order or the day of delivery? Reply with only the word order or delivery.",
+   "grader": {
+    "type": "choice",
+    "value": "delivery",
+    "options": [
+     "order",
+     "delivery"
+    ]
+   },
+   "answer": "delivery",
+   "wrong": "order"
+  },
+  {
+   "id": "returns-mattress",
+   "doc": "returns",
+   "split": "tune",
+   "exception": true,
+   "maxTokens": 48,
+   "question": "How many nights is the trial period for a mattress? Reply with only the number.",
+   "grader": {
+    "type": "number",
+    "value": 100
+   },
+   "answer": "100",
+   "wrong": "30"
+  },
+  {
+   "id": "returns-electrical",
+   "doc": "returns",
+   "split": "tune",
+   "exception": true,
+   "maxTokens": 48,
+   "question": "How many days do I have to return an unopened kettle? Reply with only the number.",
+   "grader": {
+    "type": "number",
+    "value": 14
+   },
+   "answer": "14",
+   "wrong": "30"
+  },
+  {
+   "id": "returns-holiday",
+   "doc": "returns",
+   "split": "tune",
+   "exception": true,
+   "maxTokens": 48,
+   "question": "I bought a wool scarf on 1 December. What is the last day I can return it? Answer in one short sentence.",
+   "grader": {
+    "type": "facts",
+    "all": [
+     [
+      "31 january",
+      "january 31",
+      "31st january",
+      "january 31st",
+      "31st of january",
+      "31 jan",
+      "jan 31"
+     ]
+    ]
+   },
+   "answer": "You can return it until 31 January.",
+   "wrong": "You can return it until 31 December."
+  },
+  {
+   "id": "returns-holiday-electrical",
+   "doc": "returns",
+   "split": "holdout",
+   "exception": true,
+   "maxTokens": 48,
+   "question": "I bought a toaster on 1 December. Does the holiday extension apply to it? Reply with only yes or no.",
+   "grader": {
+    "type": "choice",
+    "value": "no",
+    "options": [
+     "yes",
+     "no"
+    ]
+   },
+   "answer": "No",
+   "wrong": "Yes"
+  },
+  {
+   "id": "returns-faulty-earrings",
+   "doc": "returns",
+   "split": "tune",
+   "exception": true,
+   "maxTokens": 48,
+   "question": "My new earrings are faulty. Can I return them? Reply with only yes or no.",
+   "grader": {
+    "type": "choice",
+    "value": "yes",
+    "options": [
+     "yes",
+     "no"
+    ]
+   },
+   "answer": "Yes",
+   "wrong": "No"
+  },
+  {
+   "id": "returns-shipping-fee",
+   "doc": "returns",
+   "split": "tune",
+   "exception": false,
+   "maxTokens": 48,
+   "question": "I am not a Pine Club member. How many euros is the return shipping fee for a shirt that fits badly? Reply with only the number.",
+   "grader": {
+    "type": "number",
+    "value": 4.95
+   },
+   "answer": "4.95",
+   "wrong": "0"
+  },
+  {
+   "id": "returns-wrong-item",
+   "doc": "returns",
+   "split": "tune",
+   "exception": true,
+   "maxTokens": 48,
+   "question": "You sent me the wrong item and I am not a Pine Club member. How many euros will I pay for return shipping? Reply with only the number.",
+   "grader": {
+    "type": "number",
+    "value": 0
+   },
+   "answer": "0",
+   "wrong": "4.95"
+  },
+  {
+   "id": "returns-exchange",
+   "doc": "returns",
+   "split": "tune",
+   "exception": false,
+   "maxTokens": 48,
+   "question": "Within how many days of delivery can I exchange a shirt for another size? Reply with only the number.",
+   "grader": {
+    "type": "number",
+    "value": 60
+   },
+   "answer": "60",
+   "wrong": "30"
+  },
+  {
+   "id": "returns-late",
+   "doc": "returns",
+   "split": "holdout",
+   "exception": true,
+   "maxTokens": 48,
+   "question": "I am 10 days late returning an unworn coat. What do I get? Answer in one short sentence.",
+   "grader": {
+    "type": "facts",
+    "all": [
+     [
+      "store credit"
+     ]
+    ]
+   },
+   "answer": "You get store credit for the full price in place of a refund.",
+   "wrong": "You get a full refund to your card."
+  },
+  {
+   "id": "returns-approval",
+   "doc": "returns",
+   "split": "tune",
+   "exception": false,
+   "maxTokens": 48,
+   "question": "Who must approve a refund of 620 euros? Answer in one short sentence.",
+   "grader": {
+    "type": "facts",
+    "all": [
+     [
+      "store manager"
+     ]
+    ]
+   },
+   "answer": "The store manager must approve it.",
+   "wrong": "A shift lead can approve it."
+  },
+  {
+   "id": "returns-approval-lead",
+   "doc": "returns",
+   "split": "holdout",
+   "exception": false,
+   "maxTokens": 48,
+   "question": "A shop assistant wants to refund 320 euros. What is the most junior role that can approve it? Answer in one short sentence.",
+   "grader": {
+    "type": "facts",
+    "all": [
+     [
+      "shift lead"
+     ]
+    ]
+   },
+   "answer": "A shift lead can approve it.",
+   "wrong": "The shop assistant can approve it."
+  },
+  {
+   "id": "returns-furniture-json",
+   "doc": "returns",
+   "split": "tune",
+   "exception": true,
+   "maxTokens": 48,
+   "question": "How is a returned sofa sent back, and what does it cost? Reply with only a JSON object with the keys method (either \"collection\" or \"parcel\") and cost_eur (a number).",
+   "grader": {
+    "type": "json",
+    "equals": {
+     "method": "collection",
+     "cost_eur": 39
+    }
+   },
+   "answer": "{\"method\": \"collection\", \"cost_eur\": 39}",
+   "wrong": "{\"method\": \"parcel\", \"cost_eur\": 4.95}"
+  },
+  {
+   "id": "returns-bank-time",
+   "doc": "returns",
+   "split": "tune",
+   "exception": false,
+   "maxTokens": 48,
+   "question": "After approval, what is the maximum number of working days for a bank transfer refund? Reply with only the number.",
+   "grader": {
+    "type": "number",
+    "value": 8
+   },
+   "answer": "8",
+   "wrong": "5"
+  },
+  {
+   "id": "runbook-sev1-ack",
+   "doc": "runbook",
+   "split": "tune",
+   "exception": false,
+   "maxTokens": 48,
+   "question": "Within how many minutes must a SEV1 be acknowledged? Reply with only the number.",
+   "grader": {
+    "type": "number",
+    "value": 5
+   },
+   "answer": "5",
+   "wrong": "20"
+  },
+  {
+   "id": "runbook-two-brokers",
+   "doc": "runbook",
+   "split": "tune",
+   "exception": false,
+   "maxTokens": 48,
+   "question": "Two brokers are down in Dublin. Which severity is it? Reply with only SEV1, SEV2 or SEV3.",
+   "grader": {
+    "type": "choice",
+    "value": "sev2",
+    "options": [
+     "sev1",
+     "sev2",
+     "sev3"
+    ]
+   },
+   "answer": "SEV2",
+   "wrong": "SEV1"
+  },
+  {
+   "id": "runbook-three-brokers",
+   "doc": "runbook",
+   "split": "tune",
+   "exception": false,
+   "maxTokens": 48,
+   "question": "Three brokers are down in Ohio. Does the region still accept writes? Reply with only yes or no.",
+   "grader": {
+    "type": "choice",
+    "value": "no",
+    "options": [
+     "yes",
+     "no"
+    ]
+   },
+   "answer": "No",
+   "wrong": "Yes"
+  },
+  {
+   "id": "runbook-billing",
+   "doc": "runbook",
+   "split": "tune",
+   "exception": true,
+   "maxTokens": 48,
+   "question": "The billing tenant is flooding the queue. What should I do? Answer in one short sentence.",
+   "grader": {
+    "type": "facts",
+    "all": [
+     [
+      "billing lead"
+     ],
+     [
+      "call",
+      "contact",
+      "phone",
+      "reach",
+      "notify"
+     ]
+    ]
+   },
+   "answer": "Do not throttle billing; call the billing lead.",
+   "wrong": "Apply a rate limit to billing with ternctl throttle."
+  },
+  {
+   "id": "runbook-purge",
+   "doc": "runbook",
+   "split": "tune",
+   "exception": false,
+   "maxTokens": 48,
+   "question": "Queue depth is at 90,000. May I purge the queue to clear the alert? Reply with only yes or no.",
+   "grader": {
+    "type": "choice",
+    "value": "no",
+    "options": [
+     "yes",
+     "no"
+    ]
+   },
+   "answer": "No",
+   "wrong": "Yes"
+  },
+  {
+   "id": "runbook-scale",
+   "doc": "runbook",
+   "split": "tune",
+   "exception": false,
+   "maxTokens": 48,
+   "question": "Queue depth is high and only 22 workers are running. How many workers should the pool be scaled to? Reply with only the number.",
+   "grader": {
+    "type": "number",
+    "value": 80
+   },
+   "answer": "80",
+   "wrong": "40"
+  },
+  {
+   "id": "runbook-singapore",
+   "doc": "runbook",
+   "split": "tune",
+   "exception": true,
+   "maxTokens": 48,
+   "question": "Can Singapore become the primary region? Reply with only yes or no.",
+   "grader": {
+    "type": "choice",
+    "value": "no",
+    "options": [
+     "yes",
+     "no"
+    ]
+   },
+   "answer": "No",
+   "wrong": "Yes"
+  },
+  {
+   "id": "runbook-payload",
+   "doc": "runbook",
+   "split": "tune",
+   "exception": false,
+   "maxTokens": 48,
+   "question": "Which error code is returned for a payload of 300 KB? Reply with only the code.",
+   "grader": {
+    "type": "facts",
+    "all": [
+     [
+      "tq-413"
+     ]
+    ]
+   },
+   "answer": "TQ-413",
+   "wrong": "TQ-256"
+  },
+  {
+   "id": "runbook-deploy-friday",
+   "doc": "runbook",
+   "split": "holdout",
+   "exception": false,
+   "maxTokens": 48,
+   "question": "Is a normal deploy allowed on a Friday at 10:00 UTC? Reply with only yes or no.",
+   "grader": {
+    "type": "choice",
+    "value": "no",
+    "options": [
+     "yes",
+     "no"
+    ]
+   },
+   "answer": "No",
+   "wrong": "Yes"
+  },
+  {
+   "id": "runbook-deploy-emergency",
+   "doc": "runbook",
+   "split": "holdout",
+   "exception": true,
+   "maxTokens": 48,
+   "question": "It is Saturday and there is a SEV1. Can the fix ship now, and what is required? Answer in one short sentence.",
+   "grader": {
+    "type": "facts",
+    "all": [
+     [
+      "yes",
+      "can ship",
+      "may ship",
+      "any time"
+     ],
+     [
+      "second engineer",
+      "another engineer"
+     ],
+     [
+      "review",
+      "reviews",
+      "reviewed",
+      "reviewing"
+     ]
+    ]
+   },
+   "answer": "Yes, it may ship at any time with a second engineer reviewing it.",
+   "wrong": "No, deploys are allowed only from Monday to Thursday."
+  },
+  {
+   "id": "runbook-order",
+   "doc": "runbook",
+   "split": "tune",
+   "exception": false,
+   "maxTokens": 48,
+   "question": "In which order does a deploy reach the regions? Reply with only the three region names, separated by commas.",
+   "grader": {
+    "type": "sequence",
+    "items": [
+     "singapore",
+     "ohio",
+     "dublin"
+    ]
+   },
+   "answer": "Singapore, Ohio, Dublin",
+   "wrong": "Dublin, Ohio, Singapore"
+  },
+  {
+   "id": "runbook-ports-json",
+   "doc": "runbook",
+   "split": "tune",
+   "exception": false,
+   "maxTokens": 48,
+   "question": "Which ports do workers and the admin console use? Reply with only a JSON object with the keys workers and admin, both numbers.",
+   "grader": {
+    "type": "json",
+    "equals": {
+     "workers": 7411,
+     "admin": 7480
+    }
+   },
+   "answer": "{\"workers\": 7411, \"admin\": 7480}",
+   "wrong": "{\"workers\": 7480, \"admin\": 7411}"
+  },
+  {
+   "id": "runbook-failback",
+   "doc": "runbook",
+   "split": "holdout",
+   "exception": false,
+   "maxTokens": 48,
+   "question": "How many hours must the original region be healthy before failing back? Reply with only the number.",
+   "grader": {
+    "type": "number",
+    "value": 24
+   },
+   "answer": "24",
+   "wrong": "4"
+  },
+  {
+   "id": "runbook-failed-retention",
+   "doc": "runbook",
+   "split": "tune",
+   "exception": false,
+   "maxTokens": 48,
+   "question": "For how many days are failed jobs kept? Reply with only the number.",
+   "grader": {
+    "type": "number",
+    "value": 30
+   },
+   "answer": "30",
+   "wrong": "7"
+  },
+  {
+   "id": "travel-abroad-approval",
+   "doc": "travel",
+   "split": "tune",
+   "exception": false,
+   "maxTokens": 48,
+   "question": "Who must approve a trip abroad? Answer in one short sentence.",
+   "grader": {
+    "type": "facts",
+    "all": [
+     [
+      "line manager"
+     ],
+     [
+      "finance team",
+      "finance"
+     ]
+    ]
+   },
+   "answer": "Your line manager and the finance team must both approve it.",
+   "wrong": "Your line manager must approve it."
+  },
+  {
+   "id": "travel-business-class",
+   "doc": "travel",
+   "split": "tune",
+   "exception": true,
+   "maxTokens": 48,
+   "question": "I have a daytime flight of 11 hours. Is business class allowed? Reply with only yes or no.",
+   "grader": {
+    "type": "choice",
+    "value": "no",
+    "options": [
+     "yes",
+     "no"
+    ]
+   },
+   "answer": "No",
+   "wrong": "Yes"
+  },
+  {
+   "id": "travel-premium",
+   "doc": "travel",
+   "split": "tune",
+   "exception": false,
+   "maxTokens": 48,
+   "question": "Is premium economy allowed on a flight of 7 hours? Reply with only yes or no.",
+   "grader": {
+    "type": "choice",
+    "value": "yes",
+    "options": [
+     "yes",
+     "no"
+    ]
+   },
+   "answer": "Yes",
+   "wrong": "No"
+  },
+  {
+   "id": "travel-hotel-zurich",
+   "doc": "travel",
+   "split": "tune",
+   "exception": true,
+   "maxTokens": 48,
+   "question": "What is the hotel limit per night in Zurich, in euros? Reply with only the number.",
+   "grader": {
+    "type": "number",
+    "value": 210
+   },
+   "answer": "210",
+   "wrong": "140"
+  },
+  {
+   "id": "travel-hotel-lyon",
+   "doc": "travel",
+   "split": "holdout",
+   "exception": false,
+   "maxTokens": 48,
+   "question": "What is the hotel limit per night in Lyon, in euros? Reply with only the number.",
+   "grader": {
+    "type": "number",
+    "value": 140
+   },
+   "answer": "140",
+   "wrong": "210"
+  },
+  {
+   "id": "travel-breakfast",
+   "doc": "travel",
+   "split": "tune",
+   "exception": true,
+   "maxTokens": 48,
+   "question": "I am abroad and breakfast is included in my hotel rate. What is my meal allowance for the day, in euros? Reply with only the number.",
+   "grader": {
+    "type": "number",
+    "value": 58
+   },
+   "answer": "58",
+   "wrong": "70"
+  },
+  {
+   "id": "travel-mileage",
+   "doc": "travel",
+   "split": "tune",
+   "exception": false,
+   "maxTokens": 48,
+   "question": "I drove my own car for 100 kilometres. How many euros do I get back? Reply with only the number.",
+   "grader": {
+    "type": "number",
+    "value": 23
+   },
+   "answer": "23",
+   "wrong": "100"
+  },
+  {
+   "id": "travel-mileage-cap",
+   "doc": "travel",
+   "split": "holdout",
+   "exception": true,
+   "maxTokens": 48,
+   "question": "I drove my own car for 500 kilometres on one trip. How many euros do I get back? Reply with only the number.",
+   "grader": {
+    "type": "number",
+    "value": 92
+   },
+   "answer": "92",
+   "wrong": "115"
+  },
+  {
+   "id": "travel-parking-fine",
+   "doc": "travel",
+   "split": "tune",
+   "exception": false,
+   "maxTokens": 48,
+   "question": "Will the company reimburse a parking fine? Reply with only yes or no.",
+   "grader": {
+    "type": "choice",
+    "value": "no",
+    "options": [
+     "yes",
+     "no"
+    ]
+   },
+   "answer": "No",
+   "wrong": "Yes"
+  },
+  {
+   "id": "travel-receipt",
+   "doc": "travel",
+   "split": "tune",
+   "exception": false,
+   "maxTokens": 48,
+   "question": "Do I need a receipt for a taxi that cost 35 euros? Reply with only yes or no.",
+   "grader": {
+    "type": "choice",
+    "value": "yes",
+    "options": [
+     "yes",
+     "no"
+    ]
+   },
+   "answer": "Yes",
+   "wrong": "No"
+  },
+  {
+   "id": "travel-late-claim",
+   "doc": "travel",
+   "split": "tune",
+   "exception": true,
+   "maxTokens": 48,
+   "question": "My trip ended 45 days ago and I have not claimed yet. Who must approve the claim? Answer in one short sentence.",
+   "grader": {
+    "type": "facts",
+    "all": [
+     [
+      "finance director"
+     ]
+    ]
+   },
+   "answer": "The finance director must approve it.",
+   "wrong": "Your line manager must approve it."
+  },
+  {
+   "id": "travel-insurance",
+   "doc": "travel",
+   "split": "holdout",
+   "exception": true,
+   "maxTokens": 48,
+   "question": "Does the company insurance cover a skiing accident? Reply with only yes or no.",
+   "grader": {
+    "type": "choice",
+    "value": "no",
+    "options": [
+     "yes",
+     "no"
+    ]
+   },
+   "answer": "No",
+   "wrong": "Yes"
+  },
+  {
+   "id": "travel-remote-days",
+   "doc": "travel",
+   "split": "tune",
+   "exception": false,
+   "maxTokens": 48,
+   "question": "How many days of remote work can I add to a business trip abroad? Reply with only the number.",
+   "grader": {
+    "type": "number",
+    "value": 5
+   },
+   "answer": "5",
+   "wrong": "14"
+  },
+  {
+   "id": "travel-emergency",
+   "doc": "travel",
+   "split": "tune",
+   "exception": false,
+   "maxTokens": 48,
+   "question": "In an emergency abroad, whom do I call first? Answer in one short sentence.",
+   "grader": {
+    "type": "facts",
+    "all": [
+     [
+      "assistance line"
+     ]
+    ]
+   },
+   "answer": "Call the 24-hour assistance line first.",
+   "wrong": "Call your line manager first."
+  },
+  {
+   "id": "math-percent",
+   "doc": null,
+   "split": "tune",
+   "exception": false,
+   "maxTokens": 48,
+   "question": "What is 15 percent of 240? Reply with only the number.",
+   "grader": {
+    "type": "number",
+    "value": 36
+   },
+   "answer": "36",
+   "wrong": "24"
+  },
+  {
+   "id": "math-change",
+   "doc": null,
+   "split": "tune",
+   "exception": false,
+   "maxTokens": 48,
+   "question": "A book costs 7.35 euros and I pay with a 20 euro note. How many euros of change do I get? Reply with only the number.",
+   "grader": {
+    "type": "number",
+    "value": 12.65
+   },
+   "answer": "12.65",
+   "wrong": "13.65"
+  },
+  {
+   "id": "math-train",
+   "doc": null,
+   "split": "tune",
+   "exception": false,
+   "maxTokens": 48,
+   "question": "A train leaves at 14:50 and arrives at 17:15. How many minutes does the journey take? Reply with only the number.",
+   "grader": {
+    "type": "number",
+    "value": 145
+   },
+   "answer": "145",
+   "wrong": "165"
+  },
+  {
+   "id": "math-order",
+   "doc": null,
+   "split": "holdout",
+   "exception": false,
+   "maxTokens": 48,
+   "question": "What is 8 + 4 * 3 - 6 / 2? Reply with only the number.",
+   "grader": {
+    "type": "number",
+    "value": 17
+   },
+   "answer": "17",
+   "wrong": "33"
+  },
+  {
+   "id": "math-discount",
+   "doc": null,
+   "split": "tune",
+   "exception": true,
+   "maxTokens": 48,
+   "question": "A 80 euro coat is reduced by 25 percent, and then by a further 10 percent. What is the final price in euros? Reply with only the number.",
+   "grader": {
+    "type": "number",
+    "value": 54
+   },
+   "answer": "54",
+   "wrong": "52"
+  },
+  {
+   "id": "extract-email",
+   "doc": null,
+   "split": "tune",
+   "exception": false,
+   "maxTokens": 48,
+   "question": "Extract the e-mail address from this text and reply with only the address: \"Reach Noor at the front desk or write to noor.haddad@example.org before Friday.\"",
+   "grader": {
+    "type": "facts",
+    "all": [
+     [
+      "noor.haddad@example.org"
+     ]
+    ]
+   },
+   "answer": "noor.haddad@example.org",
+   "wrong": "noor@example.org"
+  },
+  {
+   "id": "extract-json",
+   "doc": null,
+   "split": "tune",
+   "exception": false,
+   "maxTokens": 64,
+   "question": "Reply with only a JSON object with the keys item, quantity and city for this order: \"Please send 12 lamps to our office in Turin.\" Use the singular form for item and a number for quantity.",
+   "grader": {
+    "type": "json",
+    "equals": {
+     "item": "lamp",
+     "quantity": 12,
+     "city": "Turin"
+    }
+   },
+   "answer": "{\"item\": \"lamp\", \"quantity\": 12, \"city\": \"Turin\"}",
+   "wrong": "{\"item\": \"lamp\", \"quantity\": 2, \"city\": \"Turin\"}"
+  },
+  {
+   "id": "sort-words",
+   "doc": null,
+   "split": "tune",
+   "exception": false,
+   "maxTokens": 48,
+   "question": "Sort these words alphabetically and reply with only the words, separated by commas: plum, apple, mango, cherry.",
+   "grader": {
+    "type": "sequence",
+    "items": [
+     "apple",
+     "cherry",
+     "mango",
+     "plum"
+    ]
+   },
+   "answer": "apple, cherry, mango, plum",
+   "wrong": "plum, mango, cherry, apple"
+  },
+  {
+   "id": "code-python",
+   "doc": null,
+   "split": "holdout",
+   "exception": false,
+   "maxTokens": 48,
+   "question": "What does this Python expression evaluate to: sum(x for x in range(1, 10) if x % 3 == 0)? Reply with only the number.",
+   "grader": {
+    "type": "number",
+    "value": 18
+   },
+   "answer": "18",
+   "wrong": "45"
+  },
+  {
+   "id": "code-js",
+   "doc": null,
+   "split": "tune",
+   "exception": true,
+   "maxTokens": 48,
+   "question": "In JavaScript, what is the value of [1, 2, 3].map(x => x * 2).length? Reply with only the number.",
+   "grader": {
+    "type": "number",
+    "value": 3
+   },
+   "answer": "3",
+   "wrong": "6"
+  },
+  {
+   "id": "fact-boiling",
+   "doc": null,
+   "split": "tune",
+   "exception": false,
+   "maxTokens": 48,
+   "question": "At sea level, at how many degrees Celsius does water boil? Reply with only the number.",
+   "grader": {
+    "type": "number",
+    "value": 100
+   },
+   "answer": "100",
+   "wrong": "212"
+  },
+  {
+   "id": "fact-capital",
+   "doc": null,
+   "split": "tune",
+   "exception": true,
+   "maxTokens": 48,
+   "question": "What is the capital of Australia? Reply with only the city name.",
+   "grader": {
+    "type": "facts",
+    "all": [
+     [
+      "canberra"
+     ]
+    ],
+    "none": [
+     "sydney",
+     "melbourne"
+    ]
+   },
+   "answer": "Canberra",
+   "wrong": "Sydney"
+  },
+  {
+   "id": "fact-planet",
+   "doc": null,
+   "split": "tune",
+   "exception": false,
+   "maxTokens": 48,
+   "question": "Which planet is the largest in our solar system? Reply with only its name.",
+   "grader": {
+    "type": "facts",
+    "all": [
+     [
+      "jupiter"
+     ]
+    ]
+   },
+   "answer": "Jupiter",
+   "wrong": "Saturn"
+  },
+  {
+   "id": "logic-order",
+   "doc": null,
+   "split": "tune",
+   "exception": false,
+   "maxTokens": 48,
+   "question": "Ana is taller than Ben. Ben is taller than Caro. Who is the shortest? Reply with only the name.",
+   "grader": {
+    "type": "choice",
+    "value": "caro",
+    "options": [
+     "ana",
+     "ben",
+     "caro"
+    ]
+   },
+   "answer": "Caro",
+   "wrong": "Ana"
+  },
+  {
+   "id": "logic-negation",
+   "doc": null,
+   "split": "holdout",
+   "exception": true,
+   "maxTokens": 48,
+   "question": "All the boxes in the room are red except one, which is blue. There are 9 boxes. How many are red? Reply with only the number.",
+   "grader": {
+    "type": "number",
+    "value": 8
+   },
+   "answer": "8",
+   "wrong": "9"
+  },
+  {
+   "id": "translate-fr",
+   "doc": null,
+   "split": "tune",
+   "exception": false,
+   "maxTokens": 48,
+   "question": "Translate the French word \"pomme\" into English. Reply with only the English word.",
+   "grader": {
+    "type": "facts",
+    "all": [
+     [
+      "apple"
+     ]
+    ],
+    "none": [
+     "potato"
+    ]
+   },
+   "answer": "apple",
+   "wrong": "potato"
+  }
+ ]
+}

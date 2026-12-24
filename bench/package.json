@@ -1,0 +1,25 @@
+{
+  "name": "cusp-bench",
+  "version": "0.1.0",
+  "description": "CUSP inference benchmark: replays a fixed traffic trace against an engine, a node or the gateway, and reports latency, quality, goodput and cost per 1,000 passing replies.",
+  "license": "Apache-2.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "traces": "tsx scripts/make-traces.ts",
+    "typecheck": "tsc --noEmit",
+    "test": "tsx --test test/*.test.ts"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "dependencies": {
+    "@cusp/node": "file:../node",
+    "@cusp/sdk": "file:../sdk"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.8",
+    "tsx": "^4.23.15",
+    "typescript": "~5.9.3"
+  }
+}
