@@ -38,3 +38,20 @@ edited, except where noted below.
 | File | Organisation | Source |
 | --- | --- | --- |
 | solana-logomark.svg | Solana | solana.com/branding, `solanaLogoMark.svg` (byte-identical copy of solana-foundation.svg), shown unmodified beside the word Solana |
+
+## Integrations strip ("Works with the SDKs, engines and payment rails you already use")
+
+Downloaded 2026-12-24, files unchanged. Shown for identification only (nominative use); none of these projects is a
+CUSP partner or endorser. OpenAI and x402 are set as text: OpenAI's brand page says not to use its logo without
+permission, and the x402 brand guidelines ask to be contacted before the logo is used on a website.
+
+| File | Project | Source | Terms |
+| --- | --- | --- | --- |
+| integrations/vllm.svg | vLLM (Linux Foundation) | github.com/vllm-project/media-kit, `vLLM-Logo.svg` (symbol) | Media kit: "Don't modify or distort" |
+| integrations/sglang.svg | SGLang | github.com/sgl-project/sglang, `assets/logo_square.svg` | No published brand terms |
+| integrations/llama-cpp.svg | llama.cpp (ggml-org) | github.com/ggml-org/llama-brand, symbol SVG | BRAND-USAGE.md permits nominative use; credit github.com/ggml-org/llama-brand |
+| integrations/ollama.svg | Ollama | github.com/ollama/ollama, `docs/favicon-dark.svg` | No published brand terms |
+| integrations/mlx.svg | MLX (Apple, ml-explore) | github.com/ml-explore/mlx, `docs/logo/mlx_logo.svg` | No published brand terms |
+| integrations/mcp.svg | Model Context Protocol (Linux Foundation) | Simple Icons (CC0), `modelcontextprotocol.svg` | LF trademark policy; no endorsement implied |
+| integrations/hugging-face.svg | Hugging Face | Simple Icons (CC0), `huggingface.svg` | No endorsement implied |
+| solana-logomark.svg, usdc.svg | Solana, Circle | see the tables above | |
