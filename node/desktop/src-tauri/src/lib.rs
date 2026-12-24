@@ -103,6 +103,15 @@ fn pick<'a>(v: &'a Value, paths: &[&str]) -> Option<&'a Value> {
     paths.iter().find_map(|p| v.pointer(p)).filter(|x| !x.is_null())
 }
 
+/// Start the node at launch only when it is set up and nothing runs it yet (this app, the login service or a terminal).
+fn should_autostart(v: &Value) -> bool {
+    let n = &v["node"];
+    let configured = !n["config"].is_null();
+    let phase = n["state"]["link"]["phase"].as_str().unwrap_or("stopped");
+    let running = v["appRunning"].as_bool().unwrap_or(false) || v["service"]["running"].as_bool().unwrap_or(false) || phase != "stopped";
+    configured && !running
+}
+
 /// One line for the tray: connection phase and today's earnings, from `cusp-node status --json`
 /// (`{ config, state }`, node/src/cli.ts and node/src/state.ts).
 fn tray_label(v: &Value) -> String {
@@ -191,9 +200,28 @@ async fn engines(app: AppHandle) -> Result<Value, String> {
     Ok(first_json(&o.stdout))
 }
 
-/// Re-run `cusp-node init` for the chosen engine model and CUSP model, then restart the node.
+/// `cusp-node init --engine` names: the setup commands report a generic OpenAI-compatible server as "openai".
+fn init_engine_kind(kind: &str) -> &str {
+    match kind {
+        "openai" | "" => "openai-compatible",
+        k => k,
+    }
+}
+
+/// `cusp-node init` arguments for serving `engine_model` from the engine at `engine_url`, mapped to the CUSP model
+/// `model` when given (otherwise init matches the engine's models to the catalogue itself).
+fn init_args(engine_url: &str, engine_kind: &str, engine_model: &str, model: Option<&str>) -> Vec<String> {
+    let mut args: Vec<String> = ["init", "--engine-url", engine_url, "--engine", init_engine_kind(engine_kind), "--force"].iter().map(|s| s.to_string()).collect();
+    if let Some(m) = model.filter(|m| !m.is_empty()) {
+        args.push("--map".into());
+        args.push(format!("{engine_model}={m}"));
+    }
+    args
+}
+
+/// Re-run `cusp-node init` for the chosen engine model (keys are kept), then restart the node if it was running.
 #[tauri::command]
-async fn set_model(app: AppHandle, engine_url: String, engine_model: String, model: Option<String>) -> Result<String, String> {
+async fn set_model(app: AppHandle, engine_url: String, engine_kind: String, engine_model: String, model: Option<String>) -> Result<String, String> {
     let was_running = {
         let s = status_inner(&app).await;
         s["appRunning"].as_bool().unwrap_or(false) || s["service"]["running"].as_bool().unwrap_or(false)
@@ -201,11 +229,9 @@ async fn set_model(app: AppHandle, engine_url: String, engine_model: String, mod
     if was_running {
         stop(app.clone()).await?;
     }
-    let mut args = vec!["init", "--yes", "--engine", engine_url.as_str(), "--engine-model", engine_model.as_str()];
-    if let Some(m) = model.as_deref().filter(|m| !m.is_empty()) {
-        args.extend(["--model", m]);
-    }
-    let out = ok_or_err(cli(&app, &args).await?)?;
+    let args = init_args(&engine_url, &engine_kind, &engine_model, model.as_deref());
+    let refs: Vec<&str> = args.iter().map(String::as_str).collect();
+    let out = ok_or_err(cli(&app, &refs).await?)?;
     if was_running {
         start(app.clone()).await?;
     }
@@ -253,6 +279,8 @@ fn kill_child(app: &AppHandle) {
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let hidden = std::env::args().any(|a| a == "--hidden");
+    // Launched at login (`--hidden`, by the autostart entry) or with `--start`: start the node unless it already runs.
+    let start_node = hidden || std::env::args().any(|a| a == "--start");
     tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| show_window(app)))
         .plugin(tauri_plugin_shell::init())
@@ -320,6 +348,15 @@ pub fn run() {
                 std::thread::sleep(Duration::from_secs(10));
             });
 
+            if start_node {
+                let handle = app.handle().clone();
+                tauri::async_runtime::spawn(async move {
+                    let v = status_inner(&handle).await;
+                    if should_autostart(&v) {
+                        let _ = start(handle).await;
+                    }
+                });
+            }
             if !hidden {
                 show_window(app.handle());
             }
@@ -348,6 +385,21 @@ mod tests {
     fn first_json_skips_a_banner() {
         assert_eq!(first_json("cusp-node 0.1\n{\"a\":1}\ntrailing"), json!({"a": 1}));
         assert_eq!(first_json("nothing"), Value::Null);
+    }
+
+    #[test]
+    fn autostart_only_when_set_up_and_idle() {
+        assert!(should_autostart(&json!({ "node": { "config": {}, "state": null } })));
+        assert!(should_autostart(&json!({ "node": { "config": {}, "state": { "link": { "phase": "stopped" } } } })));
+        assert!(!should_autostart(&json!({ "node": { "config": null, "state": null } })));
+        assert!(!should_autostart(&json!({ "node": { "config": {}, "state": { "link": { "phase": "connected" } } } })));
+        assert!(!should_autostart(&json!({ "service": { "running": true }, "node": { "config": {}, "state": null } })));
+    }
+
+    #[test]
+    fn init_args_follow_the_node_cli() {
+        assert_eq!(init_args("http://127.0.0.1:11434", "ollama", "hf.co/Qwen/Qwen3-8B-GGUF:Q4_K_M", Some("qwen/qwen3-8b")), vec!["init", "--engine-url", "http://127.0.0.1:11434", "--engine", "ollama", "--force", "--map", "hf.co/Qwen/Qwen3-8B-GGUF:Q4_K_M=qwen/qwen3-8b"]);
+        assert_eq!(init_args("http://127.0.0.1:1234", "openai", "x", None), vec!["init", "--engine-url", "http://127.0.0.1:1234", "--engine", "openai-compatible", "--force"]);
     }
 
     #[test]

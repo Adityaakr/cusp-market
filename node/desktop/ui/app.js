@@ -71,8 +71,12 @@ async function loadModels() {
     const v = await invoke("engines");
     const sel = $("model");
     sel.replaceChildren();
+    const byPull = new Map((v.catalog || []).filter((c) => c.pull).map((c) => [c.pull.toLowerCase(), c.id]));
     for (const e of v.engines || []) {
-      for (const m of e.models) sel.appendChild(option(JSON.stringify({ engineUrl: e.url, engineModel: m }), `${m}  (${e.engine})`));
+      for (const m of e.models) {
+        const model = byPull.get(m.toLowerCase()) ?? null;
+        sel.appendChild(option(JSON.stringify({ engineUrl: e.url, engineKind: e.engine, engineModel: m, model }), `${model ?? m}  (${e.engine}${model ? `, ${m}` : ""})`));
+      }
     }
     if (!sel.options.length) sel.appendChild(option("", "No engine running: run `cusp-node quickstart`", true));
     $("hw").textContent = `${v.hardware.summary}${v.recommended ? ` · recommended: ${v.recommended.id}` : ""}`;
@@ -99,8 +103,8 @@ $("stop").onclick = () => act($("stop"), () => invoke("stop"), "Stopped");
 $("apply-model").onclick = () => {
   const v = $("model").value;
   if (!v.startsWith("{")) return;
-  const { engineUrl, engineModel } = JSON.parse(v);
-  act($("apply-model"), () => invoke("set_model", { engineUrl, engineModel, model: null }), `Now serving ${engineModel}`);
+  const { engineUrl, engineKind, engineModel, model } = JSON.parse(v);
+  act($("apply-model"), () => invoke("set_model", { engineUrl, engineKind, engineModel, model }), `Now serving ${model ?? engineModel}`);
 };
 $("backup").onclick = () => act($("backup"), () => invoke("backup"));
 $("autostart").onchange = async (e) => {
