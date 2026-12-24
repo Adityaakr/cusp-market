@@ -4,8 +4,8 @@
  * Built from two native template patterns: one Examples card (cusp-node, with a mockup) over a
  * Features-style card grid for the steps after it.
  *
- * Status rule: "Building" means a lane is building it for devnet now; "Planned" is not started.
- * Nothing here is on mainnet.
+ * Status rule: "Available" works against the public API and program today; "Building" is being built now;
+ * "Planned" is not started. Nothing here is on mainnet.
  */
 import { Appear } from "@/components/ui/Appear";
 import { CornerBrackets } from "@/components/ui/Card";
@@ -22,7 +22,7 @@ import cardStyles from "./product/ShowcaseCard.module.css";
 import examplesStyles from "./product/Examples.module.css";
 import styles from "./product/OpenMarketplace.module.css";
 
-type Status = "Building" | "Planned";
+type Status = "Available" | "Building" | "Planned";
 
 function StatusPill({ status }: { status: Status }) {
   return (
@@ -47,7 +47,7 @@ const steps: {
     title: "Stake and prices on chain",
     body: "One transaction registers your provider with a stake and its receipt keys. One more posts each model’s price per 1M input, output and cached tokens. The gateway bills at the posted version.",
     note: "Prices sent by the node itself are ignored. The chain is the price list.",
-    status: "Building",
+    status: "Available",
   },
   {
     icon: 1,
@@ -111,9 +111,9 @@ export function RunANode() {
             iconColor={pixelTone.blue}
             title="cusp-node"
             body="Run cusp-node in front of vLLM, SGLang, llama.cpp, Ollama or MLX. It makes a receipt key, pins your model’s manifest from Hugging Face and dials out to the gateway, so you need no domain, tunnel or open port."
-            tags={["macOS", "Linux", "Docker"]}
+            tags={["macOS", "Linux", "Docker", "Cloud GPU"]}
             caption="Dials out, no open port"
-            status={<StatusPill status="Building" />}
+            status={<StatusPill status="Available" />}
             imageLabel="cusp-node connected to the CUSP gateway over an outbound WebSocket, serving three models with on-chain offers, with admission checks and per-response earnings."
             image={
               <ScaleToFit

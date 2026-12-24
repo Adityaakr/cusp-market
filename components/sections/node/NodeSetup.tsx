@@ -9,14 +9,29 @@
  * GET /v1/node/status?signer=. Nothing is estimated for the operator's earnings beyond price × tokens.
  */
 import Link from "next/link";
-import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { Button } from "@/components/ui/Button";
 import { apiBase, repoUrl } from "@/lib/site";
-import { BUILDS, MACHINE_PRESETS, guessMachine, qualify } from "@/lib/cusp/hardware";
+import {
+  BUILDS,
+  MACHINE_PRESETS,
+  guessMachine,
+  qualify,
+} from "@/lib/cusp/hardware";
 import styles from "./NodeSetup.module.css";
 
-const INSTALL_URL = "https://raw.githubusercontent.com/Adityaakr/cusp-market/main/node/install/install.sh";
+const INSTALL_URL =
+  "https://raw.githubusercontent.com/Adityaakr/cusp-market/main/node/install/install.sh";
 const HASH = "#node-setup";
+const REGISTER =
+  "cusp-node register --name <your name> --price-in 0.05 --price-out 0.20";
 
 type Platform = "macos" | "linux" | "docker" | "cloud";
 
@@ -28,7 +43,10 @@ const platforms: { id: Platform; label: string }[] = [
 ];
 
 /** Pinned vLLM revision of the build the cloud sample serves (node/install/src/models.ts). */
-const CLOUD_MODEL = { id: "openai/gpt-oss-20b", revision: "6cee5e81ee83917806bbde320786a8fb61efebee" };
+const CLOUD_MODEL = {
+  id: "openai/gpt-oss-20b",
+  revision: "6cee5e81ee83917806bbde320786a8fb61efebee",
+};
 
 function installFor(p: Platform): { code: string; note: string } {
   switch (p) {
@@ -65,7 +83,15 @@ docker run --gpus all -v cusp-data:/data -p 8080:8080 \\
   }
 }
 
-type NodeStatus = { connected: boolean; status: string | null; provider: string | null; endpoints: { model: string }[] };
+type NodeStatus = {
+  connected: boolean;
+  status: string | null;
+  provider: string | null;
+  endpoints: { model: string; status?: string; connected?: boolean }[];
+};
+
+/** Online if the node's socket is up, or the directory lists one of its endpoints as connected (house nodes). */
+const online = (n: NodeStatus) => n.connected || n.endpoints.some((e) => e.connected);
 
 function CopyButton({ text }: { text: string }) {
   const [copied, setCopied] = useState(false);
@@ -90,7 +116,12 @@ function CopyButton({ text }: { text: string }) {
 
 const kinds = [
   { kind: "apple", label: "Mac", detail: "Apple silicon", first: "apple-16" },
-  { kind: "nvidia", label: "NVIDIA GPU", detail: "Linux or Windows WSL", first: "nvidia-24" },
+  {
+    kind: "nvidia",
+    label: "NVIDIA GPU",
+    detail: "Linux or Windows WSL",
+    first: "nvidia-24",
+  },
   { kind: "cpu", label: "No GPU", detail: "CPU only, slow", first: "cpu-32" },
 ] as const;
 
@@ -107,7 +138,9 @@ export function NodeSetup() {
   const titleRef = useRef<HTMLHeadingElement>(null);
   const titleId = useId();
   const [step, setStep] = useState(0);
-  const [machine, setMachine] = useState(MACHINE_PRESETS.find((p) => p.key === "apple-16")!);
+  const [machine, setMachine] = useState(
+    MACHINE_PRESETS.find((p) => p.key === "apple-16")!,
+  );
   const [seen, setSeen] = useState<string | null>(null);
   const [platform, setPlatform] = useState<Platform>("macos");
   const [prices, setPrices] = useState<Record<string, number | null>>({});
@@ -135,7 +168,14 @@ export function NodeSetup() {
     // Next's <Link> changes the URL with pushState, which fires no hashchange, so catch the clicks themselves.
     const onClick = (e: MouseEvent) => {
       const a = (e.target as Element | null)?.closest?.("a[href]");
-      if (!a || !a.getAttribute("href")?.endsWith(HASH) || e.metaKey || e.ctrlKey || e.shiftKey) return;
+      if (
+        !a ||
+        !a.getAttribute("href")?.endsWith(HASH) ||
+        e.metaKey ||
+        e.ctrlKey ||
+        e.shiftKey
+      )
+        return;
       e.preventDefault();
       open();
     };
@@ -152,12 +192,15 @@ export function NodeSetup() {
     try {
       const gl = document.createElement("canvas").getContext("webgl");
       const ext = gl?.getExtension("WEBGL_debug_renderer_info");
-      const renderer = gl && ext ? String(gl.getParameter(ext.UNMASKED_RENDERER_WEBGL)) : null;
+      const renderer =
+        gl && ext ? String(gl.getParameter(ext.UNMASKED_RENDERER_WEBGL)) : null;
       const key = guessMachine({ renderer, platform: navigator.platform });
       const preset = MACHINE_PRESETS.find((p) => p.key === key);
       if (preset && renderer) {
         setMachine(preset);
-        const name = renderer.match(/(Apple M\d+(?: (?:Pro|Max|Ultra))?|NVIDIA [^,()]+|AMD [^,()]+)/);
+        const name = renderer.match(
+          /(Apple M\d+(?: (?:Pro|Max|Ultra))?|NVIDIA [^,()]+|AMD [^,()]+)/,
+        );
         setSeen(name ? name[1]!.replace(/ Direct3D.*$/, "").trim() : null);
         setPlatform(preset.machine.kind === "apple" ? "macos" : "linux");
       }
@@ -170,7 +213,12 @@ export function NodeSetup() {
     const d = ref.current;
     if (!d) return;
     const onClose = () => {
-      if (window.location.hash === HASH) history.replaceState(null, "", window.location.pathname + window.location.search);
+      if (window.location.hash === HASH)
+        history.replaceState(
+          null,
+          "",
+          window.location.pathname + window.location.search,
+        );
     };
     d.addEventListener("close", onClose);
     return () => d.removeEventListener("close", onClose);
@@ -182,11 +230,24 @@ export function NodeSetup() {
     for (const b of BUILDS) {
       fetch(`${apiBase}/v1/models/${b.id}/endpoints`)
         .then((r) => (r.ok ? r.json() : null))
-        .then((j: { data: { pricing: { provider_completion: string } | null }[] } | null) => {
-          if (!alive || !j) return;
-          const ps = j.data.map((e) => (e.pricing ? Number(e.pricing.provider_completion) : NaN)).filter((n) => Number.isFinite(n));
-          setPrices((p) => ({ ...p, [b.id]: ps.length ? Math.min(...ps) : null }));
-        })
+        .then(
+          (
+            j: {
+              data: { pricing: { provider_completion: string } | null }[];
+            } | null,
+          ) => {
+            if (!alive || !j) return;
+            const ps = j.data
+              .map((e) =>
+                e.pricing ? Number(e.pricing.provider_completion) : NaN,
+              )
+              .filter((n) => Number.isFinite(n));
+            setPrices((p) => ({
+              ...p,
+              [b.id]: ps.length ? Math.min(...ps) : null,
+            }));
+          },
+        )
         .catch(() => undefined);
     }
     return () => {
@@ -205,7 +266,9 @@ export function NodeSetup() {
     let alive = true;
     const load = () =>
       fetch(`${apiBase}/v1/node/status?signer=${key}`)
-        .then((r) => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))))
+        .then((r) =>
+          r.ok ? r.json() : Promise.reject(new Error(String(r.status))),
+        )
         .then((j: NodeStatus) => {
           if (alive) {
             setNode(j);
@@ -232,8 +295,13 @@ export function NodeSetup() {
       ? { tone: "bad", text: "Could not reach the API" }
       : !node
         ? { tone: "wait", text: "Checking…" }
-        : node.connected
-          ? { tone: "ok", text: `Connected · ${node.status ?? "unregistered"}${node.endpoints.length ? ` · ${node.endpoints.map((e) => e.model).join(", ")}` : ""}` }
+        : online(node)
+          ? {
+              tone: "ok",
+              text: `Connected · ${node.status ?? node.endpoints.find((e) => e.status)?.status ?? "unregistered"}${
+                node.endpoints.length ? ` · ${[...new Set(node.endpoints.map((e) => e.model))].join(", ")}` : ""
+              }`,
+            }
           : { tone: "wait", text: "Not connected yet: waiting for your node" };
 
   const stepTitles = ["Check your hardware", "Install", "Connect and register"];
@@ -248,16 +316,31 @@ export function NodeSetup() {
           Read the guide
         </Button>
       </div>
-      <dialog ref={ref} className={styles.dialog} aria-labelledby={titleId} onClick={(e) => e.target === ref.current && close()}>
+      <dialog
+        ref={ref}
+        className={styles.dialog}
+        aria-labelledby={titleId}
+        onClick={(e) => e.target === ref.current && close()}
+      >
         <div className={styles.panel}>
           <header className={styles.head}>
             <div>
               <p className={styles.eyebrow}>[ run a node ]</p>
-              <h2 id={titleId} ref={titleRef} className={styles.title} tabIndex={-1}>
+              <h2
+                id={titleId}
+                ref={titleRef}
+                className={styles.title}
+                tabIndex={-1}
+              >
                 Put your hardware on CUSP
               </h2>
             </div>
-            <button type="button" className={styles.close} onClick={close} aria-label="Close">
+            <button
+              type="button"
+              className={styles.close}
+              onClick={close}
+              aria-label="Close"
+            >
               ×
             </button>
           </header>
@@ -272,7 +355,9 @@ export function NodeSetup() {
                   data-done={i < step || undefined}
                   onClick={() => setStep(i)}
                 >
-                  <span className={styles.stepNum}>{i < step ? "✓" : i + 1}</span>
+                  <span className={styles.stepNum}>
+                    {i < step ? "✓" : i + 1}
+                  </span>
                   <span>{t}</span>
                 </button>
               </li>
@@ -288,14 +373,18 @@ export function NodeSetup() {
                 <p className={styles.lead}>
                   {seen ? (
                     <>
-                      This browser reports <strong>{seen}</strong>. Browsers cannot read memory size, so check the
-                      selection.
+                      This browser reports <strong>{seen}</strong>. Browsers
+                      cannot read memory size, so check the selection.
                     </>
                   ) : (
                     "Pick the machine the node will run on."
                   )}
                 </p>
-                <div className={styles.kinds} role="radiogroup" aria-label="Machine type">
+                <div
+                  className={styles.kinds}
+                  role="radiogroup"
+                  aria-label="Machine type"
+                >
                   {kinds.map((k) => (
                     <button
                       key={k.kind}
@@ -303,15 +392,25 @@ export function NodeSetup() {
                       role="radio"
                       aria-checked={machine.machine.kind === k.kind}
                       className={styles.kind}
-                      onClick={() => setMachine(MACHINE_PRESETS.find((p) => p.key === k.first)!)}
+                      onClick={() =>
+                        setMachine(
+                          MACHINE_PRESETS.find((p) => p.key === k.first)!,
+                        )
+                      }
                     >
                       <span className={styles.tierLabel}>{k.label}</span>
                       <span className={styles.tierDetail}>{k.detail}</span>
                     </button>
                   ))}
                 </div>
-                <div className={styles.mems} role="radiogroup" aria-label="Memory">
-                  {MACHINE_PRESETS.filter((p) => p.machine.kind === machine.machine.kind).map((p) => (
+                <div
+                  className={styles.mems}
+                  role="radiogroup"
+                  aria-label="Memory"
+                >
+                  {MACHINE_PRESETS.filter(
+                    (p) => p.machine.kind === machine.machine.kind,
+                  ).map((p) => (
                     <button
                       key={p.key}
                       type="button"
@@ -325,9 +424,14 @@ export function NodeSetup() {
                     </button>
                   ))}
                 </div>
-                <div className={styles.fitBox} data-ok={q.qualifies || undefined}>
+                <div
+                  className={styles.fitBox}
+                  data-ok={q.qualifies || undefined}
+                >
                   <p className={styles.fitHead}>
-                    <span className={styles.verdict}>{q.qualifies ? "Qualifies" : "Not yet"}</span>
+                    <span className={styles.verdict}>
+                      {q.qualifies ? "Qualifies" : "Not yet"}
+                    </span>
                     {q.why}
                   </p>
                   {q.fits.length ? (
@@ -347,9 +451,16 @@ export function NodeSetup() {
                               <tr key={f.id}>
                                 <td>{f.label}</td>
                                 <td>
-                                  {f.engine === "vllm" ? "vLLM" : "Ollama"} · {f.quantization}
+                                  {f.engine === "vllm" ? "vLLM" : "Ollama"} ·{" "}
+                                  {f.quantization}
                                 </td>
-                                <td>{p === undefined ? "…" : p === null ? "No live offer yet: you set it" : `${usd(p)} per 1M output`}</td>
+                                <td>
+                                  {p === undefined
+                                    ? "…"
+                                    : p === null
+                                      ? "No live offer yet: you set it"
+                                      : `${usd(p)} per 1M output`}
+                                </td>
                               </tr>
                             );
                           })}
@@ -358,8 +469,10 @@ export function NodeSetup() {
                     </div>
                   ) : null}
                   <p className={styles.small}>
-                    Illustrative only: a node earns its own posted price for each token it serves, paid after every response.
-                    Traffic depends on your price and score, so CUSP does not promise an amount.
+                    Illustrative only: a node earns its own posted price for
+                    each token it serves, paid after every response. Traffic
+                    depends on your price and score, so CUSP does not promise an
+                    amount.
                   </p>
                 </div>
               </section>
@@ -367,7 +480,11 @@ export function NodeSetup() {
 
             {step === 1 ? (
               <section aria-label={stepTitles[1]}>
-                <div className={styles.tabs} role="tablist" aria-label="Platform">
+                <div
+                  className={styles.tabs}
+                  role="tablist"
+                  aria-label="Platform"
+                >
                   {platforms.map((p, i) => (
                     <button
                       key={p.id}
@@ -378,17 +495,34 @@ export function NodeSetup() {
                       className={styles.tab}
                       onClick={() => setPlatform(p.id)}
                       onKeyDown={(e) => {
-                        if (e.key !== "ArrowRight" && e.key !== "ArrowLeft") return;
-                        const next = platforms[(i + (e.key === "ArrowRight" ? 1 : platforms.length - 1)) % platforms.length]!;
+                        if (e.key !== "ArrowRight" && e.key !== "ArrowLeft")
+                          return;
+                        const next =
+                          platforms[
+                            (i +
+                              (e.key === "ArrowRight"
+                                ? 1
+                                : platforms.length - 1)) %
+                              platforms.length
+                          ]!;
                         setPlatform(next.id);
-                        (e.currentTarget.parentElement?.querySelectorAll("button")[platforms.indexOf(next)] as HTMLButtonElement | undefined)?.focus();
+                        (
+                          e.currentTarget.parentElement?.querySelectorAll(
+                            "button",
+                          )[platforms.indexOf(next)] as
+                            HTMLButtonElement | undefined
+                        )?.focus();
                       }}
                     >
                       {p.label}
                     </button>
                   ))}
                 </div>
-                <div className={styles.codeBox} role="tabpanel" aria-label={platforms.find((p) => p.id === platform)!.label}>
+                <div
+                  className={styles.codeBox}
+                  role="tabpanel"
+                  aria-label={platforms.find((p) => p.id === platform)!.label}
+                >
                   <div className={styles.codeBar}>
                     <span>Terminal</span>
                     <CopyButton text={install.code} />
@@ -399,11 +533,18 @@ export function NodeSetup() {
                 </div>
                 <p className={styles.small}>{install.note}</p>
                 <p className={styles.small}>
-                  The node dials out to the gateway over one WebSocket: no open port, domain or tunnel.
+                  The node dials out to the gateway over one WebSocket: no open
+                  port, domain or tunnel.
                   {platform === "macos" || platform === "linux" ? (
                     <>
-                      {" "}Read the{" "}
-                      <a className={styles.link} href={INSTALL_URL} target="_blank" rel="noreferrer">
+                      {" "}
+                      Read the{" "}
+                      <a
+                        className={styles.link}
+                        href={INSTALL_URL}
+                        target="_blank"
+                        rel="noreferrer"
+                      >
                         installer script
                       </a>{" "}
                       before you run it.
@@ -415,80 +556,134 @@ export function NodeSetup() {
 
             {step === 2 ? (
               <section aria-label={stepTitles[2]} className={styles.connect}>
+                <div className={styles.watch}>
+                  <label className={styles.field}>
+                    <span>
+                      Is your node online? Paste its receipt key to watch it
+                      connect
+                    </span>
+                    <input
+                      className={styles.input}
+                      value={signer}
+                      onChange={(e) => setSigner(e.target.value)}
+                      placeholder="Receipt key (base58), from cusp-node status"
+                      spellCheck={false}
+                      autoComplete="off"
+                    />
+                  </label>
+                  {chip ? (
+                    <p
+                      className={`${styles.chip} ${styles[chip.tone]}`}
+                      role="status"
+                      aria-live="polite"
+                    >
+                      <span className={styles.dot} aria-hidden="true" />
+                      {chip.text}
+                    </p>
+                  ) : null}
+                </div>
                 <ol className={styles.checklist}>
                   <li>
-                    <strong>Your wallet is the provider.</strong> Link it by address, so its key never sits on the node:
+                    <strong>Your wallet is the provider.</strong> Link it by
+                    address, so its key never sits on the node:
                     <div className={styles.codeBox}>
                       <div className={styles.codeBar}>
                         <span>Terminal</span>
                         <CopyButton text="cusp-node login --pubkey <your wallet address>" />
                       </div>
                       <pre className={styles.code}>
-                        <code>cusp-node login --pubkey &lt;your wallet address&gt;</code>
+                        <code>
+                          cusp-node login --pubkey &lt;your wallet address&gt;
+                        </code>
                       </pre>
                     </div>
                   </li>
                   <li>
-                    <strong>The receipt key stays on the node.</strong> The installer created it; <code className={styles.inline}>cusp-node status</code>{" "}
+                    <strong>The receipt key stays on the node.</strong> The
+                    installer created it;{" "}
+                    <code className={styles.inline}>cusp-node status</code>{" "}
                     prints it. It signs every receipt.
                   </li>
                   <li>
-                    <strong>Stake, models and prices.</strong> Registering posts a 10 USDC stake and one offer per model, with
-                    your prices per 1M input, output and cached tokens. Until you register, your node gets admission canaries
-                    only, so you see the results first with <code className={styles.inline}>cusp-node checks</code>.
+                    <strong>Stake, models and prices.</strong> One command posts
+                    a 10 USDC stake, registers the receipt key and posts an
+                    offer for each model the node serves, at your prices per 1M
+                    input and output tokens. With a wallet linked by address, it
+                    prints the transactions for your wallet to sign.
+                    <div className={styles.codeBox}>
+                      <div className={styles.codeBar}>
+                        <span>Terminal · example prices</span>
+                        <CopyButton text={REGISTER} />
+                      </div>
+                      <pre className={styles.code}>
+                        <code>{REGISTER}</code>
+                      </pre>
+                    </div>
                   </li>
                 </ol>
                 <div className={styles.console}>
                   <div>
-                    <p className={styles.fitHead}>Connect your wallet in the provider console</p>
-                    <p className={styles.small}>It shows your nodes, admission checks with fixes, and earnings per response.</p>
+                    <p className={styles.fitHead}>
+                      Connect your wallet in the provider console
+                    </p>
+                    <p className={styles.small}>
+                      It shows your nodes, their checks, and what each response
+                      earned.
+                    </p>
                   </div>
-                  <Link href="/app/provider" className={styles.primaryLink} onClick={close}>
+                  <Link
+                    href="/app/provider"
+                    className={styles.primaryLink}
+                    onClick={close}
+                  >
                     Open provider console
                   </Link>
                 </div>
-                <label className={styles.field}>
-                  <span>Paste your node’s receipt key to watch it connect</span>
-                  <input
-                    className={styles.input}
-                    value={signer}
-                    onChange={(e) => setSigner(e.target.value)}
-                    placeholder="Receipt key (base58), from cusp-node status"
-                    spellCheck={false}
-                    autoComplete="off"
-                  />
-                </label>
-                {chip ? (
-                  <p className={`${styles.chip} ${styles[chip.tone]}`} role="status" aria-live="polite">
-                    <span className={styles.dot} aria-hidden="true" />
-                    {chip.text}
-                  </p>
-                ) : null}
               </section>
             ) : null}
           </div>
 
           <footer className={styles.foot}>
             <span className={styles.footLinks}>
-              <Link href="/docs/run-a-node" className={styles.link} onClick={close}>
+              <Link
+                href="/docs/run-a-node"
+                className={styles.link}
+                onClick={close}
+              >
                 Run a node docs
               </Link>
-              <Link href="/docs/run-a-node#troubleshooting" className={styles.link} onClick={close}>
+              <Link
+                href="/docs/run-a-node#troubleshooting"
+                className={styles.link}
+                onClick={close}
+              >
                 Troubleshooting
               </Link>
             </span>
             <span className={styles.nav}>
               {step > 0 ? (
-                <button type="button" className={styles.secondary} onClick={() => setStep(step - 1)}>
+                <button
+                  type="button"
+                  className={styles.secondary}
+                  onClick={() => setStep(step - 1)}
+                >
                   Back
                 </button>
               ) : null}
               {step < 2 ? (
-                <button type="button" className={styles.primary} onClick={() => setStep(step + 1)}>
+                <button
+                  type="button"
+                  className={styles.primary}
+                  onClick={() => setStep(step + 1)}
+                >
                   Next: {stepTitles[step + 1]}
                 </button>
               ) : (
-                <button type="button" className={styles.primary} onClick={close}>
+                <button
+                  type="button"
+                  className={styles.primary}
+                  onClick={close}
+                >
                   Done
                 </button>
               )}

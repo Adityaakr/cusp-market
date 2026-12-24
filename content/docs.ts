@@ -392,10 +392,21 @@ cusp-node start`,
           "`start` connects, announces your models and capacity, and serves requests.",
         ],
       },
-      { h: "3. Admission and stake" },
+      { h: "3. Stake, offers and admission" },
       {
-        p: "A node that has not registered on chain can still connect: it is routed only canary prompts, so you can see your admission results (`GET /v1/node/admission?provider=`) before you stake. Registering takes a stake of 10 USDC and an offer per model, which sets your price. New providers start on probation for 7 days, 1,000 requests and 5 distinct buyers.",
+        code: `cusp-node register --name <your name> --price-in 0.05 --price-out 0.20
+cusp-node offer --price-in 0.05 --price-out 0.18   # re-price: a new offer version
+cusp-node offer --model qwen/qwen3-8b --close      # stop offering one model`,
+        lang: "sh",
+        title: "Example prices, in USDC per 1M tokens",
       },
+      {
+        p: "`register` stakes 10 USDC (the program minimum, or `--stake`), registers this node's receipt key and posts an offer for each model it serves. `--price-cached` sets the cached-input price, which defaults to the input price. With a wallet linked by address (`--provider` or `cusp-node login --pubkey`), it prints the unsigned transactions for your wallet to sign and send. The gateway bills at the offer version posted on chain.",
+      },
+      {
+        p: "A node that has not registered can still connect, and gets canary prompts only. New providers start on probation for 7 days, 1,000 requests and 5 distinct buyers.",
+      },
+      { note: "Admission results for a provider (`GET /v1/node/admission`, read by `cusp-node checks`) are not on the public API yet." },
       { h: "4. Earnings" },
       {
         code: `cusp-node status     # connection, receipt key, models, today's requests and earnings
@@ -412,7 +423,7 @@ cusp-node settle     # settle and distribute the latest vouchers`,
             ["`init` finds no engine", "Start the engine first, or point at it: `--engine <kind> --engine-url http://127.0.0.1:<port>`"],
             ["A model is not announced", "It matched no pinned manifest. Map it with `--map <engine-model>=<cusp-id>`; a different quantization is a different manifest"],
             ["The node never shows as connected", "Run `cusp-node status`. The node needs outbound HTTPS (port 443) to the gateway, nothing inbound"],
-            ["Connected but no traffic", "Unregistered nodes get admission canaries only. Run `cusp-node checks` to see the results and what to fix"],
+            ["Connected but no paid traffic", "Register with an offer for each model (`cusp-node register`). Routing also favours a better price and score"],
             ["Requests fail with `model_not_loaded`", "The engine answered 404 for the model. Load it in the engine; the request moves to another node meanwhile"],
             ["Anything else", "`cusp-node doctor` checks this machine, the engines, the background service and the gateway connection in one pass"],
           ],
