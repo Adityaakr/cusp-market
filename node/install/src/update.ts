@@ -27,10 +27,12 @@ export const UPDATE_LABEL = "network.cusp.node.update";
 export const UPDATE_UNIT = "cusp-node-update";
 
 /**
- * PEM of the Ed25519 public key that signs each release's SHA256SUMS; install.sh carries the same key. Empty until
- * signed releases are published. $CUSP_RELEASE_PUBKEY overrides it (for a mirror or a test release).
+ * PEM of the Ed25519 public key that signs each release's SHA256SUMS; install.sh carries the same key.
+ * $CUSP_RELEASE_PUBKEY overrides it (for a mirror or a test release).
  */
-export const BUILTIN_RELEASE_PUBKEY = "";
+export const BUILTIN_RELEASE_PUBKEY = `-----BEGIN PUBLIC KEY-----
+MCowBQYDK2VwAyEAI+tKRv42UttI1le1r0clCDIGKYc/BajXfytrb2OK/Hg=
+-----END PUBLIC KEY-----`;
 
 export function releaseKey(env: NodeJS.ProcessEnv = process.env): string | null {
   const k = (env.CUSP_RELEASE_PUBKEY ?? BUILTIN_RELEASE_PUBKEY).trim();

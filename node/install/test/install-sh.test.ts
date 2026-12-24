@@ -30,12 +30,17 @@ const sha = (s: string) => createHash("sha256").update(s).digest("hex");
 let server: Server;
 let base = "";
 let sums = `${sha(FAKE)}  ${NAME}\n`;
-let sig: string | null = null;
+/** A stand-in release key; installs in these tests trust it through CUSP_RELEASE_PUBKEY. */
+const release = generateKeyPairSync("ed25519");
+const RELEASE_PEM = release.publicKey.export({ type: "spki", format: "pem" }).toString().trim();
+/** "good": sign the served SHA256SUMS with the release key; "forged": with another key; "none": no .sig file. */
+let sigMode: "good" | "forged" | "none" = "good";
+const forger = generateKeyPairSync("ed25519").privateKey;
 
 before(async () => {
   server = createServer((req, res) => {
     if (req.url === `/v1/SHA256SUMS`) return res.end(sums);
-    if (req.url === `/v1/SHA256SUMS.sig` && sig !== null) return res.end(sig);
+    if (req.url === `/v1/SHA256SUMS.sig` && sigMode !== "none") return res.end(sign(null, Buffer.from(sums), sigMode === "good" ? release.privateKey : forger).toString("base64"));
     if (req.url === `/v1/${NAME}`) return res.end(FAKE);
     res.statusCode = 404;
     res.end();
@@ -52,7 +57,7 @@ function install(env: Record<string, string>, args: string[] = []): Promise<{ st
   return new Promise((resolve) => {
     // detached: a new session with no controlling terminal, as under CI, so /dev/tty cannot open.
     const c = spawn("sh", [INSTALL, ...args], {
-      env: { PATH: process.env.PATH ?? "/usr/bin:/bin", HOME: home, SHELL: "/bin/bash", CUSP_DOWNLOAD_BASE: base, CUSP_INSTALL_METHOD: "binary", ...env },
+      env: { PATH: process.env.PATH ?? "/usr/bin:/bin", HOME: home, SHELL: "/bin/bash", CUSP_DOWNLOAD_BASE: base, CUSP_INSTALL_METHOD: "binary", CUSP_RELEASE_PUBKEY: RELEASE_PEM, ...env },
       stdio: ["ignore", "pipe", "pipe"],
       detached: true,
     });
@@ -74,7 +79,7 @@ test("binary method installs, verifies the checksum and edits PATH once", async 
   const bin = join(r.home, ".cusp", "bin", "cusp-node");
   assert.equal(readFileSync(bin, "utf8"), FAKE);
   assert.equal(statSync(bin).mode & 0o111, 0o111);
-  assert.match(r.stdout, /checksum verified/);
+  assert.match(r.stdout, /checksum( and signature)? verified/);
   const rc = readFileSync(join(r.home, ".bashrc"), "utf8");
   assert.equal(rc.match(/# cusp-node$/gm)?.length, 1);
   assert.match(rc, /\.cusp\/bin:\$PATH/);
@@ -115,37 +120,31 @@ test("CUSP_NO_MODIFY_PATH leaves shell files alone", async () => {
 
 /** install.sh checks signatures with openssl; skip the openssl-dependent checks where it lacks Ed25519. */
 const opensslEd25519 = spawnSync("sh", ["-c", "openssl genpkey -algorithm ed25519 >/dev/null 2>&1"]).status === 0;
-const release = generateKeyPairSync("ed25519");
-const RELEASE_PEM = release.publicKey.export({ type: "spki", format: "pem" }).toString().trim();
 
 test("a release signed by the release key installs, and says the signature was verified", { skip: !opensslEd25519 && "no openssl with Ed25519" }, async () => {
-  sig = sign(null, Buffer.from(sums), release.privateKey).toString("base64");
-  try {
-    const r = await install({ CUSP_NO_QUICKSTART: "1", CUSP_RELEASE_PUBKEY: RELEASE_PEM, CUSP_REQUIRE_SIGNATURE: "1" });
-    assert.equal(r.status, 0, r.stderr + r.stdout);
-    assert.match(r.stdout, /checksum and signature verified/);
-  } finally {
-    sig = null;
-  }
+  const r = await install({ CUSP_NO_QUICKSTART: "1", CUSP_REQUIRE_SIGNATURE: "1" });
+  assert.equal(r.status, 0, r.stderr + r.stdout);
+  assert.match(r.stdout, /checksum and signature verified/);
 });
 
 test("a forged or missing signature aborts and installs nothing", { skip: !opensslEd25519 && "no openssl with Ed25519" }, async () => {
-  sig = sign(null, Buffer.from(sums), generateKeyPairSync("ed25519").privateKey).toString("base64");
+  sigMode = "forged";
   try {
-    const forged = await install({ CUSP_NO_QUICKSTART: "1", CUSP_RELEASE_PUBKEY: RELEASE_PEM });
+    const forged = await install({ CUSP_NO_QUICKSTART: "1" });
     assert.notEqual(forged.status, 0);
     assert.match(forged.stderr, /signature does not match/);
     assert.ok(!existsSync(join(forged.home, ".cusp", "bin", "cusp-node")));
+    sigMode = "none";
+    const missing = await install({ CUSP_NO_QUICKSTART: "1" });
+    assert.notEqual(missing.status, 0);
+    assert.match(missing.stderr, /unsigned release/);
   } finally {
-    sig = null;
+    sigMode = "good";
   }
-  const missing = await install({ CUSP_NO_QUICKSTART: "1", CUSP_RELEASE_PUBKEY: RELEASE_PEM });
-  assert.notEqual(missing.status, 0);
-  assert.match(missing.stderr, /unsigned release/);
 });
 
-test("CUSP_REQUIRE_SIGNATURE=1 without a release key refuses to install", async () => {
-  const r = await install({ CUSP_NO_QUICKSTART: "1", CUSP_REQUIRE_SIGNATURE: "1" });
+test("the built-in release key is used when none is given: a release signed by another key is refused", { skip: !opensslEd25519 && "no openssl with Ed25519" }, async () => {
+  const r = await install({ CUSP_NO_QUICKSTART: "1", CUSP_RELEASE_PUBKEY: "" });
   assert.notEqual(r.status, 0);
-  assert.match(r.stderr, /no release key is configured/);
+  assert.match(r.stderr, /signature does not match/);
 });

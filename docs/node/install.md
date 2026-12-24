@@ -119,11 +119,21 @@ source update by running the installer again.
 Every release carries `SHA256SUMS`, and the installer and `cusp-node update` refuse a binary whose SHA-256 does not
 match it. Signed releases also carry `SHA256SUMS.sig`, an Ed25519 signature by the CUSP release key:
 
-- `cusp-node update` always checks it (Node's built-in crypto) once the release key is set, and refuses unsigned or
-  wrongly signed releases. This covers the daily automatic update.
+- `cusp-node update` always checks it (Node's built-in crypto) and refuses unsigned or wrongly signed releases.
+  This covers the daily automatic update.
 - `install.sh` checks it with `openssl` (OpenSSL 3 or later). Where `openssl` is missing, as in a bare Ubuntu or
   Debian image, it says so and relies on HTTPS and the checksum. `CUSP_REQUIRE_SIGNATURE=1` makes the check
   mandatory instead.
-- Maintainers sign a build with `sh node/install/sign-release.sh node/install/dist <key.pem>`; the private key never
-  enters this repository. Release signing turns on when the public key is published in `install.sh` and
-  `node/install/src/update.ts` (`BUILTIN_RELEASE_PUBKEY`). Until then downloads are checked by checksum only.
+- The release key's public half is pinned in `install.sh` and `node/install/src/update.ts`
+  (`BUILTIN_RELEASE_PUBKEY`):
+
+  ```
+  -----BEGIN PUBLIC KEY-----
+  MCowBQYDK2VwAyEAI+tKRv42UttI1le1r0clCDIGKYc/BajXfytrb2OK/Hg=
+  -----END PUBLIC KEY-----
+  ```
+
+  Maintainers sign a build with `sh node/install/sign-release.sh node/install/dist <key.pem>`; the private key never
+  enters this repository. To check a download by hand:
+  `openssl pkeyutl -verify -pubin -inkey release.pub -rawin -in SHA256SUMS -sigfile <(openssl base64 -d -A -in SHA256SUMS.sig)`
+  then `shasum -a 256 -c SHA256SUMS --ignore-missing`.

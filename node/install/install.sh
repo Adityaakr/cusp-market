@@ -100,9 +100,11 @@ sha256_of() {
   fi
 }
 
-# The Ed25519 public key that signs releases' SHA256SUMS (SHA256SUMS.sig, base64). Empty until signed releases are
-# published; then every download is checked against it. node/install/src/update.ts carries the same key.
-BUILTIN_RELEASE_PUBKEY=""
+# The Ed25519 public key that signs releases' SHA256SUMS (SHA256SUMS.sig, base64); every download is checked against
+# it. node/install/src/update.ts carries the same key.
+BUILTIN_RELEASE_PUBKEY="-----BEGIN PUBLIC KEY-----
+MCowBQYDK2VwAyEAI+tKRv42UttI1le1r0clCDIGKYc/BajXfytrb2OK/Hg=
+-----END PUBLIC KEY-----"
 
 verify_signature() { # verify_signature SUMSFILE: SHA256SUMS must carry a valid signature by the release key
   key="${CUSP_RELEASE_PUBKEY:-$BUILTIN_RELEASE_PUBKEY}"
