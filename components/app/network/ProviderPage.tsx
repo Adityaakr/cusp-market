@@ -6,7 +6,7 @@
  */
 import Link from "next/link";
 import { ApiError } from "@/lib/cusp/api";
-import { standing } from "@/lib/cusp/onboarding";
+import { communityOnly, standing } from "@/lib/cusp/onboarding";
 import { addr, dateTime, microUsdc, ms, num, perM, score, tps } from "@/lib/cusp/format";
 import { useCopy, useQuery } from "../api";
 import { CheckList, Empty, ErrorNote, MiniButton, MiniLink, PageHeader, Panel, Skeleton, SourceTag, Stat, StatGrid, StatusTag, TierTag, ui } from "../ui";
@@ -38,7 +38,7 @@ export function ProviderPage() {
   const eps = d?.endpoints ?? [];
   const routable = eps.filter((e) => e.routable).length;
   const best = eps.length ? Math.max(...eps.map((e) => e.score_bps)) : null;
-  const place = standing(live.data?.chain_status ?? d?.chain_status);
+  const place = standing(live.data?.chain_status ?? d?.chain_status, communityOnly(d?.endpoints));
   const online = eps.some((e) => e.connected);
 
   return (

@@ -437,6 +437,7 @@
     "uptime_7d": 0.991,
     "ttft_p90_ms": 5510,
     "tier_coverage": null,
-    "tier_checked_at": 1798016400000
+    "tier_checked_at": 1798016400000,
+    "community": true
   }
 ]

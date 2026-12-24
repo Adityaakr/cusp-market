@@ -50,6 +50,12 @@ export function standing(chainStatus: string | null | undefined, communityOnly =
   }
 }
 
+/** Whether what a provider serves now is only models of its own. */
+export const communityOnly = (eps: readonly { community?: boolean; connected: boolean }[] | undefined): boolean => {
+  const now = eps?.some((e) => e.connected) ? eps.filter((e) => e.connected) : eps;
+  return !!now?.length && now.every((e) => e.community);
+};
+
 /** The node to set up: the one asked for, else a registered one (connected first), else a connected one. */
 export function pickNode(o: ApiOnboarding, wanted: string | null): OnboardingNode | null {
   const rank = (n: OnboardingNode) => (n.signer === wanted ? 0 : n.registered ? (n.connected ? 1 : 2) : n.connected ? 3 : 4);

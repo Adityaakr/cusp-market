@@ -107,6 +107,8 @@ export interface ApiEndpoint {
   gpu_class: string | null;
   connected: boolean;
   last_seen: number;
+  /** A model of the provider's own (see ApiModel). */
+  community?: boolean;
   /** Not served yet: share of the last 7 days the endpoint was connected and answering, 0..1. */
   uptime_7d?: number | null;
   /** Not served yet: p90 time to first token over canaries, ms. */
@@ -130,6 +132,8 @@ export interface ApiProviderSummary {
   status: ProviderStatus | string;
   /** On-chain status; null for a provider that is not registered on the program. */
   chain_status?: string | null;
+  /** It serves nothing but models published under its own name, which have no admission. */
+  community_only?: boolean;
   nodes: number;
   models: string[];
   connected: boolean;

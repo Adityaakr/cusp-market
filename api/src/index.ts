@@ -643,6 +643,7 @@ function endpointView(r: EndpointRow, env: Env) {
     name: r.name,
     operator: r.operator,
     model: r.model,
+    ...(r.community === 1 ? { community: true } : {}),
     manifest_root: r.manifest_root,
     quantization: r.quantization,
     context_length: r.context_length,
@@ -698,6 +699,7 @@ app.get("/v1/providers", async (c) => {
     chain_status: chainStatus.get(provider) ?? null,
     nodes: new Set(rs.map((r) => r.signer)).size,
     models: [...new Set(rs.map((r) => r.model))],
+    community_only: rs.every((r) => r.community === 1),
     connected: rs.some((r) => r.connected && Date.now() - r.last_seen < STALE_MS),
     score_bps: Math.max(...rs.map((r) => r.score_bps)),
   }));

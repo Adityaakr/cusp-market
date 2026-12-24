@@ -8,7 +8,7 @@
 import Link from "next/link";
 import { useMemo, type ReactNode } from "react";
 import type { ApiProviderActivity, ApiProviderDetail } from "@/lib/cusp/api-types";
-import { standing } from "@/lib/cusp/onboarding";
+import { communityOnly, standing } from "@/lib/cusp/onboarding";
 import { addr, dateTime, day, hexShort, microUsdc, ms, num, perM, relTime, score, speedWords, tps } from "@/lib/cusp/format";
 import { Updated, useCopy, useNow, useQuery } from "../api";
 import { CheckList, CodeBlock, Empty, ErrorNote, MiniLink, PageHeader, Panel, Skeleton, SourceTag, Stat, StatGrid, StatusTag, TierTag, cx, ui } from "../ui";
@@ -103,7 +103,7 @@ function ActivityBody({ ctx }: { ctx: ProviderCtx }) {
   const now = useNow(30_000);
   const d = ctx.detail.data!;
   const a = act.data;
-  const place = standing(ctx.live.data?.chain_status ?? d.chain_status);
+  const place = standing(ctx.live.data?.chain_status ?? d.chain_status, communityOnly(d.endpoints));
   const best = Math.max(0, ...d.endpoints.map((e) => e.score_bps));
   const routable = d.endpoints.filter((e) => e.routable).length;
   return (
@@ -233,7 +233,7 @@ export function ProviderNodesView() {
 
 function NodesBody({ ctx }: { ctx: ProviderCtx }) {
   const act = useActivity(ctx);
-  const place = standing(ctx.live.data?.chain_status ?? ctx.detail.data?.chain_status);
+  const place = standing(ctx.live.data?.chain_status ?? ctx.detail.data?.chain_status, communityOnly(ctx.detail.data?.endpoints));
   const checks = useQuery((a) => a.admission(ctx.authority), [ctx.authority], { refreshMs: BACKSTOP_MS, rev: ctx.live.data?.rev });
   const now = useNow(30_000);
   const copy = useCopy();

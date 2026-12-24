@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { ApiAdmission, ApiOnboarding, OnboardingNode } from "./api-types.ts";
-import { isRoutable, nextSteps, onboardingMessage, pickNode, registerCommand, standing, unpricedModels, type Balances } from "./onboarding.ts";
+import { isRoutable, nextSteps, onboardingMessage, pickNode, registerCommand, communityOnly, standing, unpricedModels, type Balances } from "./onboarding.ts";
 
 const model = { id: "qwen/qwen3-8b", manifest_root: "aa", accepted: true, quantization: "int4", context_length: 1, max_output: 1, supports: { tools: true, json: true, reasoning: false }, routable: false, reason: null, phase: "ready" };
 const node = (o: Partial<OnboardingNode> = {}): OnboardingNode => ({ signer: "N1", connected: true, last_seen: 5, version: "0.1.4", cosign: true, registered: false, models: [model], ...o });
@@ -60,6 +60,8 @@ test("awaiting admission and admission passed are told apart by the status on ch
   assert.equal(standing("probation")!.label, "admission passed");
   assert.equal(standing("active")!.label, "active");
   assert.equal(standing(null), null, "a house provider has none");
+  assert.equal(standing("registered", true)!.label, "registered", "nothing to await for models of its own");
+  assert.equal(standing("active", true)!.label, "active");
   const o = rec({ chain: chain({ status: "probation" }), nodes: [routed] });
   assert.match(nextSteps(o, pickNode(o, null), true, rich, [report(true)]).at(-1)!.detail, /^Admission passed/);
 });
@@ -86,6 +88,13 @@ test("failures are named", () => {
   assert.match(onboardingMessage({ message: "User rejected the request." }), /^You declined/);
   assert.match(onboardingMessage({ message: "Allocate: account Address { … } already in use", logs: ["custom program error: 0x0"] }), /^Already registered/);
   assert.match(onboardingMessage({ code: "fund_limit" }), /24 hours/);
+});
+
+test("a provider of only its own models is told apart by what is connected now", () => {
+  const e = (community: boolean, connected: boolean) => ({ community, connected });
+  assert.equal(communityOnly([e(true, true), e(false, false)]), true, "the catalogue model it served before is offline");
+  assert.equal(communityOnly([e(true, true), e(false, true)]), false);
+  assert.equal(communityOnly([]), false);
 });
 
 test("a model published under the provider's own name: no canaries to pass, and SOL for its entry on chain", () => {

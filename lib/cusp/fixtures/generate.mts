@@ -244,6 +244,7 @@ const COMMUNITY = { id: "northbeam/tiny-poet-12b", provider: "northbeam", finger
 const communityEndpoint: ApiEndpoint = {
   ...endpointOf(OFFERS.find((o) => o.provider === COMMUNITY.provider)!),
   model: COMMUNITY.id,
+  community: true,
   manifest_root: COMMUNITY.fingerprint,
   quantization: COMMUNITY.quantization,
   context_length: COMMUNITY.context,

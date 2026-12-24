@@ -103,7 +103,7 @@ export function LeaderboardView() {
                         </Link>
                       </td>
                       <td>
-                        <StatusTag status={p.connected ? (standing(p.chain_status)?.status ?? (p.status === "active" ? "active" : "probation")) : "suspended"} label={p.connected ? (standing(p.chain_status)?.label ?? p.status) : "offline"} />
+                        <StatusTag status={p.connected ? (standing(p.chain_status, p.community_only)?.status ?? (p.status === "active" ? "active" : "probation")) : "suspended"} label={p.connected ? (standing(p.chain_status, p.community_only)?.label ?? p.status) : "offline"} />
                       </td>
                       <td className={ui.muted}>{p.models.length ? p.models.join(", ") : "—"}</td>
                       <td className={ui.num}>{p.nodes}</td>
