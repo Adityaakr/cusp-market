@@ -1,7 +1,7 @@
 [package]
 name = "cusp"
 version = "0.1.0"
-description = "CUSP: the forward market for inference on Solana. Bonded providers presell inference blocks as SPL claim tokens."
+description = "CUSP program v2: provider identity, stake, posted prices, evidence roots, scores and open-model developer vaults for an open AI inference marketplace."
 edition.workspace = true
 rust-version.workspace = true
 

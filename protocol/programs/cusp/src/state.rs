@@ -1,167 +1,147 @@
 //! Accounts. Units used everywhere:
-//! - claim tokens have 6 decimals and one base unit is one inference token, so one whole claim is 1M tokens;
-//! - prices are micro-USDC per 1M tokens (USDC has 6 decimals), so `$0.30 per 1M tokens` is `300_000`;
-//! - USDC amounts are base units (micro-USDC).
+//! - USDC amounts are base units (micro-USDC, 6 decimals);
+//! - prices are micro-USDC per 1M tokens, so `$0.30 per 1M tokens` is `300_000`;
+//! - fees and shares are basis points;
+//! - a provider is identified by its authority key (the wallet that registered it), in every seed and leaf. That is
+//!   the `provider` field of receipt v1 (`docs/spec.md` section 4).
 
 use anchor_lang::prelude::*;
 
-pub const BPS: u64 = 10_000;
-/// Inference tokens per priced unit: prices are quoted per 1M tokens.
-pub const TOKENS_PER_PRICE_UNIT: u128 = 1_000_000;
-pub const CLAIM_DECIMALS: u8 = 6;
-/// Bids a block can hold. Commits are capped at this, so every reveal fits.
-pub const MAX_BIDS: usize = 64;
-/// Guard rails on what governance can set: fees at most 20%, durations at most 90 days.
+pub const BPS: u16 = 10_000;
+/// Guard rails on what governance can set.
 pub const MAX_FEE_BPS: u16 = 2_000;
-pub const MAX_DURATION_SECS: i64 = 90 * 86_400;
+pub const MAX_ROYALTY_CAP_BPS: u16 = 2_000;
+/// Durations up to 400 days, so a 12-month unclaimed sweep fits.
+pub const MAX_DURATION_SECS: i64 = 400 * 86_400;
 pub const MAX_NAME: usize = 48;
-pub const MAX_MODEL_ID: usize = 64;
-/// Receipt-signing keys a provider can register at once (one per node, plus rotation slack).
-pub const MAX_RECEIPT_SIGNERS: usize = 8;
-/// A pause lasts at most this long unless the admin renews it; the guardian cannot extend one.
-pub const PAUSE_SECS: i64 = 72 * 3_600;
-/// An emergency freeze lasts at most this long and cannot be renewed while it runs.
-pub const FREEZE_SECS: i64 = 72 * 3_600;
-/// Settlements signed by a managed (custodial) signer wait this long before escrow moves, so the guardian can
-/// cancel them if the signer is compromised.
-pub const MANAGED_LOCK_SECS: i64 = 24 * 3_600;
-/// The window `max_settle_per_hour` is measured over.
-pub const RATE_WINDOW_SECS: i64 = 3_600;
+pub const MAX_URI: usize = 128;
+pub const MAX_SLUG: usize = 64;
+pub const MAX_HF_REPO: usize = 96;
+pub const MAX_QUANT: usize = 16;
+/// Receipt keys a provider can hold at once (one per node, plus rotation slack).
+pub const MAX_RECEIPT_KEYS: u8 = 8;
+/// Attestor slots in the config.
+pub const ATTESTORS: usize = 3;
+/// Longest Merkle proof accepted: 2^32 leaves.
+pub const MAX_PROOF: usize = 32;
+/// Hourly receipt anchors and daily usage and score anchors.
+pub const HOUR: i64 = 3_600;
+pub const DAY: i64 = 86_400;
+/// Developer-vault accrual ring: 13 buckets of `ceil(unclaimed_sweep_secs / 12)` each, so a bucket counts as aged
+/// (sweepable) only once every accrual in it is at least `unclaimed_sweep_secs` old.
+pub const RING: usize = 13;
+pub const RING_PERIODS: i64 = 12;
 
-/// Protocol parameters. One per program, created once by the program's upgrade authority.
+/// Protocol parameters and roles. One per program, created once by the program's upgrade authority.
 #[account]
 #[derive(InitSpace)]
 pub struct Config {
-    /// Governance key (a Squads multisig vault in production): parameters, roles, pause renewal, treasury.
+    /// Governance key (a multisig vault before mainnet): parameters, roles, unpause, claim disputes.
     pub admin: Pubkey,
     /// Set by `propose_admin`; becomes admin once it signs `accept_admin`.
     pub pending_admin: Pubkey,
-    /// May pause the protocol for up to `PAUSE_SECS`; cannot extend a pause, unpause or do anything else.
-    pub guardian: Pubkey,
-    /// Emergency role (a separate multisig quorum): freeze for up to `FREEZE_SECS`, unpause, unfreeze, and remove
-    /// the guardian or the attestor. It cannot add roles, change parameters or move funds.
-    pub emergency: Pubkey,
+    /// CUSP's gateway operator: anchors receipt and usage roots, funds developer vaults, records leg-2 channels.
+    pub operator: Pubkey,
+    /// The verifier's keys: anchor score roots and set provider status. An unused slot is the default key.
+    pub attestors: [Pubkey; ATTESTORS],
+    /// Checks `cusp.json` in a model's Hugging Face repo and attests developer claims.
+    pub claim_verifier: Pubkey,
+    /// May pause the protocol. Only the admin unpauses.
+    pub pauser: Pubkey,
     pub usdc_mint: Pubkey,
-    /// USDC token account owned by this config PDA: protocol fees, plus model developers' fees until claimed.
-    pub treasury: Pubkey,
-    /// The only owner treasury withdrawals can be paid to.
-    pub fee_recipient: Pubkey,
-    /// The verification service: reports missed deliveries, availability, latency, uptime and spot checks.
-    /// A single key until the attestor set (P-7, decision K13) replaces it.
-    pub attestor: Pubkey,
-    /// Set by `set_paused(true)`. Only in force until `pause_expires_at`: a pause lapses by itself.
+    /// CUSP fee on every request, in bps (shown on endpoint prices; collected off this program, in the hub).
+    pub fee_bps: u16,
+    /// Default model-developer share of every request, in bps, funded daily into developer vaults.
+    pub dev_share_bps: u16,
+    /// Most a claimed developer may add as a royalty, in bps.
+    pub max_royalty_bps: u16,
+    /// Smallest stake a provider must keep to stay listed.
+    pub min_stake: u64,
+    /// Wait between `request_unstake` and `withdraw_stake`.
+    pub unbonding_secs: i64,
+    /// Challenge window after a developer claim is attested; also the informational challenge window of anchors.
+    pub claim_window_secs: i64,
+    /// Accruals unclaimed this long may be swept into the open-weights pool.
+    pub unclaimed_sweep_secs: i64,
     pub paused: bool,
-    pub pause_expires_at: i64,
-    /// An emergency freeze is in force until this time. A freeze also halts exits.
-    pub frozen_until: i64,
-    /// Seconds the protocol has been halted (paused or frozen) in intervals already closed.
-    pub halt_accum_secs: i64,
-    /// Start of the halt interval still open, or 0. See `halted_secs`.
-    pub halt_started_at: i64,
-    /// Smallest sealed-bid deposit, so the bid slots of a block cannot be filled for free.
-    pub min_bid_deposit: u64,
-    /// Developer fees held in the treasury until each developer claims them.
-    pub dev_owed: u64,
-    pub primary_fee_bps: u16,
-    pub resale_fee_bps: u16,
-    /// Share of sale proceeds released to the provider at clearing. The primary fee is paid out of it.
-    pub advance_bps: u16,
-    /// Bond the provider must lock, as a share of proceeds.
-    pub bond_bps: u16,
-    /// Penalty paid from the bond on missed tokens, as a share of their value at the clearing price.
-    pub penalty_bps: u16,
-    /// Upper bound on the share of fees a model's developer can receive.
-    pub max_dev_share_bps: u16,
-    /// Economics invariant (P-17): `bond_bps + primary_fee_bps >= advance_bps + bond_margin_bps`, so a provider that
-    /// delivers nothing loses at least this share of proceeds once its misses are recorded.
-    pub bond_margin_bps: u16,
-    /// Economics invariant (P-17): a block's throughput floor over its window must cover this share of its
-    /// quantity (`min_tpm x window minutes >= quantity x min_tpm_coverage_bps / 10_000`).
-    pub min_tpm_coverage_bps: u16,
-    /// Share of expired escrow a block pays its provider when the attestor has not measured its availability.
-    pub default_availability_bps: u16,
-    pub min_provider_bond: u64,
-    /// After a buyer asks to close a channel, how long the provider has to settle its last voucher.
-    pub channel_dispute_secs: i64,
-    /// After the delivery window ends, how long final vouchers and miss reports are accepted.
-    pub settle_grace_secs: i64,
-    /// After the reveal phase ends, how long anyone may clear before the block can be cancelled.
-    pub clear_grace_secs: i64,
-    /// Most a halt can stop one block's or one channel's clock, in total.
-    pub max_clock_stop_secs: i64,
-    /// After settlement, how long holders of expired claims have to redeem their share of the withheld escrow.
-    pub expiry_claim_secs: i64,
     pub providers: u64,
-    /// Counters rolled up by `sweep_fees`, so per-trade instructions never write this account.
-    pub blocks: u64,
     pub models: u64,
-    pub fees_collected: u64,
-    pub dev_fees_paid: u64,
     pub bump: u8,
-    pub treasury_bump: u8,
 }
 
 impl Config {
     pub const SEED: &'static [u8] = b"config";
-    pub const TREASURY_SEED: &'static [u8] = b"treasury";
 
-    pub fn is_paused(&self, now: i64) -> bool {
-        self.paused && now < self.pause_expires_at
+    pub fn is_attestor(&self, key: &Pubkey) -> bool {
+        *key != Pubkey::default() && self.attestors.contains(key)
     }
 
-    pub fn is_frozen(&self, now: i64) -> bool {
-        now < self.frozen_until
+    pub fn is_operator(&self, key: &Pubkey) -> bool {
+        *key != Pubkey::default() && *key == self.operator
     }
 
-    /// When the current halt ends if nothing changes: the later of the pause's and the freeze's expiry.
-    fn halt_end(&self) -> i64 {
-        let pause_end = if self.paused { self.pause_expires_at } else { 0 };
-        pause_end.max(self.frozen_until)
-    }
-
-    /// Total seconds the protocol has been halted up to `now`. Never decreases, and grows at most as fast as the
-    /// clock, so `now - halted_secs(now)` never runs backwards: halts stop protocol clocks, they never reopen a
-    /// deadline that has passed.
-    pub fn halted_secs(&self, now: i64) -> i64 {
-        let open = if self.halt_started_at > 0 { (now.min(self.halt_end()) - self.halt_started_at).max(0) } else { 0 };
-        self.halt_accum_secs.saturating_add(open)
-    }
-
-    /// Close the open halt interval at `now`. Call before changing the pause or freeze, then `reopen_halt`.
-    pub fn close_halt(&mut self, now: i64) {
-        self.halt_accum_secs = self.halted_secs(now);
-        self.halt_started_at = 0;
-    }
-
-    /// Open a halt interval at `now` if the protocol is halted after a change.
-    pub fn reopen_halt(&mut self, now: i64) {
-        if self.is_paused(now) || self.is_frozen(now) {
-            self.halt_started_at = now;
-        }
+    pub fn is_claim_verifier(&self, key: &Pubkey) -> bool {
+        *key != Pubkey::default() && *key == self.claim_verifier
     }
 }
 
-/// A model anyone can register, with the reference weights hash spot checks compare against and the developer
-/// address that receives a share of the fees its blocks generate.
+#[derive(AnchorSerialize, AnchorDeserialize, Clone, Copy, Debug, PartialEq, Eq, InitSpace, Default)]
+pub enum ClaimState {
+    /// Nobody has claimed the model; its vault accrues and ages toward the sweep.
+    #[default]
+    Unclaimed,
+    /// The claim verifier attested a claim; it can be challenged until `challenge_until`.
+    Pending,
+    /// Someone challenged a pending claim; the admin resolves it in v1.
+    Challenged,
+    /// Final: `payout` withdraws from the vault.
+    Claimed,
+}
+
+#[derive(AnchorSerialize, AnchorDeserialize, Clone, Debug, PartialEq, Eq, InitSpace, Default)]
+pub struct ModelClaim {
+    pub state: ClaimState,
+    pub payout: Pubkey,
+    pub royalty_bps: u16,
+    /// When the claim was attested.
+    pub claimed_at: i64,
+    pub challenge_until: i64,
+    /// sha256 of the signed `cusp.json` and the Hugging Face commit it was read at.
+    pub evidence_hash: [u8; 32],
+    pub challenger: Pubkey,
+    pub challenge_hash: [u8; 32],
+}
+
+/// Licence classes, as the directory groups them.
+pub const LICENCE_UNKNOWN: u8 = 0;
+pub const LICENCE_PERMISSIVE: u8 = 1;
+pub const LICENCE_OPEN_RESTRICTED: u8 = 2;
+pub const LICENCE_NON_COMMERCIAL: u8 = 3;
+pub const LICENCE_MAX: u8 = 3;
+
+/// One model build, keyed by its manifest root (the Merkle root over every pinned file of a Hugging Face repo at a
+/// commit), so renames never move money.
 #[account]
 #[derive(InitSpace)]
 pub struct ModelEntry {
-    #[max_len(MAX_MODEL_ID)]
-    pub model_id: String,
-    pub weights_hash: [u8; 32],
-    pub developer: Pubkey,
-    pub dev_share_bps: u16,
-    /// Set by the admin once the developer route is confirmed to belong to the model's developer. Unverified
-    /// models pay no developer share, so registering someone else's model id earns nothing.
-    pub verified: bool,
-    /// Developer fees accrued and not yet claimed.
-    pub dev_owed: u64,
-    pub registrar: Pubkey,
-    /// Counters below are rolled up from blocks by `sweep_fees`, so per-trade instructions never write this account.
-    pub blocks: u32,
-    pub tokens_sold: u64,
-    pub tokens_delivered: u64,
-    pub dev_earned: u64,
+    pub manifest_root: [u8; 32],
+    /// CUSP model id, `author/slug`, lowercase.
+    #[max_len(MAX_SLUG)]
+    pub slug: String,
+    /// Hugging Face repo, `Org/Name`.
+    #[max_len(MAX_HF_REPO)]
+    pub hf_repo: String,
+    /// Git commit of the repo the manifest was pinned at (20-byte sha1).
+    pub hf_commit: [u8; 20],
+    /// Root over the weight files only.
+    pub weights_root: [u8; 32],
+    pub licence_class: u8,
+    #[max_len(MAX_QUANT)]
+    pub quantization: String,
+    /// The base build this one was quantized or derived from, or all zeros.
+    pub base_manifest: [u8; 32],
+    pub claim: ModelClaim,
+    pub registered_by: Pubkey,
     pub registered_at: i64,
     pub bump: u8,
 }
@@ -170,49 +150,133 @@ impl ModelEntry {
     pub const SEED: &'static [u8] = b"model";
 }
 
-/// A bonded inference provider. Registration is permissionless; the bond is the only gate.
+#[derive(AnchorSerialize, AnchorDeserialize, Clone, Copy, Debug, PartialEq, Eq, InitSpace, Default)]
+pub struct Accrual {
+    pub period: u64,
+    pub amount: u64,
+}
+
+/// Escrow of the developer share for one model build. Its USDC sits in `vault`, a token account owned by this PDA.
+#[account]
+#[derive(InitSpace)]
+pub struct DevVault {
+    pub manifest_root: [u8; 32],
+    pub vault: Pubkey,
+    pub accrued: u64,
+    pub withdrawn: u64,
+    pub swept: u64,
+    /// Accruals at least `unclaimed_sweep_secs` old and not yet swept.
+    pub aged: u64,
+    /// Bucket length of the accrual ring, fixed when the vault is created.
+    pub bucket_secs: i64,
+    pub ring: [Accrual; RING],
+    /// Last usage epoch funded into this vault; each epoch funds a vault at most once.
+    pub last_funded_epoch: u64,
+    pub bump: u8,
+    pub vault_bump: u8,
+}
+
+impl DevVault {
+    pub const SEED: &'static [u8] = b"devvault";
+    pub const VAULT_SEED: &'static [u8] = b"devvault_usdc";
+
+    pub fn bucket_for(unclaimed_sweep_secs: i64) -> i64 {
+        // ceil, so 12 buckets always span at least the sweep window.
+        ((unclaimed_sweep_secs + RING_PERIODS - 1) / RING_PERIODS).max(1)
+    }
+
+    pub fn period(&self, now: i64) -> u64 {
+        (now.max(0) / self.bucket_secs) as u64
+    }
+
+    /// Unswept, unwithdrawn balance.
+    pub fn balance(&self) -> u64 {
+        self.accrued.saturating_sub(self.withdrawn).saturating_sub(self.swept)
+    }
+
+    /// Move every bucket that is now old enough into `aged`.
+    pub fn age(&mut self, now: i64) {
+        let p = self.period(now);
+        for s in self.ring.iter_mut() {
+            if s.amount > 0 && s.period + RING as u64 <= p {
+                self.aged = self.aged.saturating_add(s.amount);
+                s.amount = 0;
+            }
+        }
+    }
+
+    pub fn accrue(&mut self, now: i64, amount: u64) -> Option<()> {
+        self.age(now);
+        let p = self.period(now);
+        let s = &mut self.ring[(p % RING as u64) as usize];
+        if s.period != p {
+            // A reused slot holds a period at least RING old: `age` has already moved it.
+            self.aged = self.aged.checked_add(s.amount)?;
+            *s = Accrual { period: p, amount: 0 };
+        }
+        s.amount = s.amount.checked_add(amount)?;
+        self.accrued = self.accrued.checked_add(amount)?;
+        Some(())
+    }
+}
+
+/// The open-weights pool: unclaimed developer funds swept after `unclaimed_sweep_secs`, paid to claimed developers
+/// in proportion to independent-buyer usage.
+#[account]
+#[derive(InitSpace)]
+pub struct OpenWeightsPool {
+    pub vault: Pubkey,
+    pub received: u64,
+    pub paid: u64,
+    pub bump: u8,
+    pub vault_bump: u8,
+}
+
+impl OpenWeightsPool {
+    pub const SEED: &'static [u8] = b"pool";
+    pub const VAULT_SEED: &'static [u8] = b"pool_usdc";
+}
+
+#[derive(AnchorSerialize, AnchorDeserialize, Clone, Copy, Debug, PartialEq, Eq, InitSpace, Default)]
+pub enum ProviderStatus {
+    /// Staked and registered; admission has not passed yet.
+    #[default]
+    Registered,
+    /// Passed admission; routed with a score gate and a spend cap.
+    Probation,
+    Active,
+    /// Not routed. Set by an attestor after a deterministic fault or a failed audit.
+    Suspended,
+    /// Stake fell below the minimum through `request_unstake`; not routed.
+    Exiting,
+}
+
 #[account]
 #[derive(InitSpace)]
 pub struct Provider {
     pub authority: Pubkey,
-    /// ed25519 keys the provider's nodes sign per-request receipts with; unused slots are the default key.
-    pub receipt_signers: [Pubkey; MAX_RECEIPT_SIGNERS],
-    /// ed25519 key the provider co-signs payout statements with.
-    pub statement_signer: Pubkey,
-    /// sha256 of the provider's manifest (endpoints, regions, models, receipt keys). The manifest and its endpoints
-    /// live off chain; this hash is what binds them to the bonded provider.
-    pub manifest_hash: [u8; 32],
     #[max_len(MAX_NAME)]
     pub name: String,
-    pub bond_vault: Pubkey,
-    /// USDC currently in the bond vault. Sale proceeds are credited here too (pull payments) and leave through
-    /// `withdraw_bond` once free.
-    pub bond_total: u64,
-    /// Lifetime USDC credited from sales: advances, releases and settlement.
-    pub earned: u64,
-    /// Part of the bond locked against live blocks.
-    pub bond_locked: u64,
-    pub bond_slashed: u64,
-    pub next_block_id: u64,
-    pub blocks_listed: u32,
-    pub blocks_settled: u32,
-    pub blocks_slashed: u32,
-    pub blocks_cancelled: u32,
-    // CUSP Score inputs.
-    pub tokens_sold: u64,
-    pub tokens_delivered: u64,
-    pub tokens_missed: u64,
-    pub tokens_expired: u64,
-    pub vouchers_settled: u64,
-    pub latency_ms_sum: u64,
-    pub latency_samples: u64,
-    pub latency_ms_max: u32,
-    pub probes_ok: u64,
-    pub probes_total: u64,
-    pub spot_checks_passed: u32,
-    pub spot_checks_failed: u32,
-    /// Derived from the inputs above on every update; see `math::score_bps`.
-    pub score_bps: u16,
+    /// Where the node's `/.well-known/cusp-node.json` (or an equivalent manifest) is published.
+    #[max_len(MAX_URI)]
+    pub manifest_uri: String,
+    pub manifest_hash: [u8; 32],
+    pub status: ProviderStatus,
+    /// sha256 of the attestor's published reason for the last status change.
+    pub status_reason: [u8; 32],
+    pub status_at: i64,
+    /// Token account owned by this PDA holding `stake + unbonding_amount`.
+    pub stake_vault: Pubkey,
+    pub stake: u64,
+    pub unbonding_amount: u64,
+    /// When `unbonding_amount` becomes withdrawable.
+    pub unbonding_at: i64,
+    /// Optional 8004 agent asset mirroring this provider.
+    pub agent_asset: Pubkey,
+    /// The CUSP-funded leg-2 payment channel paying this provider, recorded by the operator.
+    pub leg2_channel: Pubkey,
+    pub receipt_keys: u8,
+    pub offers: u16,
     pub registered_at: i64,
     pub bump: u8,
     pub vault_bump: u8,
@@ -220,303 +284,130 @@ pub struct Provider {
 
 impl Provider {
     pub const SEED: &'static [u8] = b"provider";
-    pub const BOND_SEED: &'static [u8] = b"bond";
+    pub const STAKE_SEED: &'static [u8] = b"stake";
 
-    pub fn free_bond(&self) -> u64 {
-        self.bond_total.saturating_sub(self.bond_locked)
-    }
-
-    pub fn has_receipt_signer(&self, key: &Pubkey) -> bool {
-        *key != Pubkey::default() && self.receipt_signers.contains(key)
+    pub fn is_open(&self) -> bool {
+        !matches!(self.status, ProviderStatus::Suspended | ProviderStatus::Exiting)
     }
 }
 
-#[derive(AnchorSerialize, AnchorDeserialize, Clone, Copy, PartialEq, Eq, InitSpace, Debug)]
-pub enum BlockState {
-    /// Commit phase until `commit_end`, reveal phase until `reveal_end`, then waiting to be cleared.
-    Bidding,
-    /// Claims minted to winners; redemption and resale run until `window_end`.
-    Cleared,
-    /// Window closed: misses refunded and penalised, the remainder paid out.
-    Settled,
-    /// Nothing sold, or never cleared in time. Bidders reclaim deposits.
-    Cancelled,
-}
-
-/// One block of inference offered by a provider: a model, a token quantity, a delivery window and a throughput
-/// floor. Its claim mint is the SPL token series buyers hold.
+/// One PDA per receipt key, so a key can sign receipts for only one provider.
 #[account]
 #[derive(InitSpace)]
-pub struct Block {
+pub struct ReceiptKey {
+    /// The provider authority this key signs for.
     pub provider: Pubkey,
-    pub provider_authority: Pubkey,
-    pub model: Pubkey,
-    pub block_id: u64,
-    pub claim_mint: Pubkey,
-    /// USDC token account owned by this block PDA: bid deposits, then the 70% held against delivery.
-    pub escrow: Pubkey,
-    pub quantity: u64,
-    pub reserve_price: u64,
-    /// Minimum throughput the provider guarantees, tokens per minute.
-    pub min_tpm: u64,
-    /// Delivery month label, YYYYMM.
-    pub delivery_month: u32,
-    pub commit_end: i64,
-    pub reveal_end: i64,
-    pub window_start: i64,
-    pub window_end: i64,
-    // Protocol parameters at listing time: governance changes never apply to a live block.
-    pub primary_fee_bps: u16,
-    pub resale_fee_bps: u16,
-    pub advance_bps: u16,
-    pub bond_bps: u16,
-    pub penalty_bps: u16,
-    pub channel_dispute_secs: i64,
-    pub settle_grace_secs: i64,
-    pub clear_grace_secs: i64,
-    pub max_clock_stop_secs: i64,
-    pub expiry_claim_secs: i64,
-    /// `config.halted_secs` when the block was listed. Halts after that stop this block's clock, up to
-    /// `max_clock_stop_secs`; see `Block::clock`.
-    pub halt_base: i64,
-    pub state: BlockState,
-    pub bids_committed: u32,
-    pub bids_revealed: u32,
-    pub bids_settled: u32,
-    pub clearing_price: u64,
-    pub sold: u64,
-    pub proceeds: u64,
-    /// Gross advance released at clearing, the primary fee included.
-    pub advance_paid: u64,
-    pub fee_paid: u64,
-    pub escrow_released: u64,
-    pub delivered: u64,
-    pub missed: u64,
-    pub expired: u64,
-    pub bond_locked: u64,
-    /// Bond the provider could not lock at clearing, even after its advance was credited.
-    pub bond_shortfall: u64,
-    pub bond_slashed: u64,
-    /// USDC set aside at settlement for holders of missed tokens: refund at the clearing price plus penalty.
-    pub refund_pool: u64,
-    pub refund_part: u64,
-    pub penalty_part: u64,
-    pub refunds_paid: u64,
-    pub resale_volume: u64,
-    pub resale_usdc: u64,
-    pub last_resale_price: u64,
-    pub cleared_at: i64,
-    pub settled_at: i64,
-    // Fees accrue in this block's escrow and reach the treasury through `sweep_fees`, so trades never write the
-    // shared config, model or treasury accounts.
-    /// Protocol fees accrued (primary and resale), the developer share included.
-    pub fees_accrued: u64,
-    /// Part of `fees_accrued` owed to the model's developer.
-    pub dev_fees_accrued: u64,
-    pub fees_swept: u64,
-    pub dev_fees_swept: u64,
-    /// `sold` and `delivered` as last rolled up into the model's counters.
-    pub synced_sold: u64,
-    pub synced_delivered: u64,
-    /// Whether this block is counted in the config's and the model's block counters yet.
-    pub counted: bool,
-    /// Share of expired escrow paid to the provider at settlement (P-17): the attestor's availability measurement,
-    /// or the config default if it never attested one.
-    pub availability_bps: u16,
-    pub availability_attested: bool,
-    /// Expired escrow withheld from the provider at settlement, for holders of expired claims to redeem.
-    pub expiry_pool: u64,
-    pub expiry_paid: u64,
-    /// Expired claim tokens redeemed against the pool so far.
-    pub expiry_redeemed: u64,
-    /// Managed-signer settlements waiting out their lock; the block cannot settle while any remain.
-    pub pending_settlements: u32,
-    // Open accounts that still need this block; it can only be closed once they are gone.
-    pub open_channels: u32,
-    pub open_listings: u32,
-    pub refund_channels: u32,
-    pub refunds_claimed: u32,
+    pub key: Pubkey,
+    pub added_at: i64,
     pub bump: u8,
-    pub mint_bump: u8,
-    pub escrow_bump: u8,
 }
 
-impl Block {
-    pub const SEED: &'static [u8] = b"block";
-    pub const MINT_SEED: &'static [u8] = b"claim";
-    pub const ESCROW_SEED: &'static [u8] = b"escrow";
-
-    /// USDC held against delivery after the advance: proceeds minus the gross advance.
-    pub fn escrow_total(&self) -> u64 {
-        self.proceeds.saturating_sub(self.advance_paid)
-    }
-
-    /// Seconds this block's clock has been stopped by halts since it was listed, capped.
-    pub fn clock_stop(&self, config: &Config, now: i64) -> i64 {
-        (config.halted_secs(now) - self.halt_base).clamp(0, self.max_clock_stop_secs)
-    }
-
-    /// The block's clock: wall time minus the time halts stopped it. Every deadline of the block (commit, reveal,
-    /// clearing grace, delivery window, settlement grace) is compared against this, so a pause or freeze moves them
-    /// all back by its length, up to `max_clock_stop_secs`. It never runs backwards.
-    pub fn clock(&self, config: &Config, now: i64) -> i64 {
-        now - self.clock_stop(config, now)
-    }
-
-    /// Fees and counters not yet moved out by `sweep_fees`.
-    pub fn needs_sweep(&self) -> bool {
-        self.fees_accrued != self.fees_swept || self.synced_sold != self.sold || self.synced_delivered != self.delivered || !self.counted
-    }
-
-    /// Expired escrow still unredeemed.
-    pub fn expiry_unredeemed(&self) -> u64 {
-        self.expiry_pool.saturating_sub(self.expiry_paid)
-    }
+impl ReceiptKey {
+    pub const SEED: &'static [u8] = b"rkey";
 }
 
-#[derive(AnchorSerialize, AnchorDeserialize, Clone, Copy, Default, InitSpace, Debug)]
-pub struct BookEntry {
-    pub bidder: Pubkey,
-    pub price: u64,
-    pub qty: u64,
-    pub alloc: u64,
-}
+/// Offer flags.
+pub const OFFER_TOOLS: u32 = 1 << 0;
+pub const OFFER_JSON: u32 = 1 << 1;
+pub const OFFER_REASONING: u32 = 1 << 2;
+pub const OFFER_STREAMING: u32 = 1 << 3;
 
-/// Revealed bids of one block, in reveal order. Clearing writes each allocation back.
+/// A provider's posted prices for one model build. Every change bumps `version`, and the gateway bills at the
+/// version the receipt names.
 #[account]
 #[derive(InitSpace)]
-pub struct BidBook {
-    pub block: Pubkey,
-    #[max_len(MAX_BIDS)]
-    pub entries: Vec<BookEntry>,
+pub struct Offer {
+    pub provider: Pubkey,
+    pub manifest_root: [u8; 32],
+    pub price_in: u64,
+    pub price_out: u64,
+    pub price_cached: u64,
+    pub context_length: u32,
+    pub max_output: u32,
+    #[max_len(MAX_QUANT)]
+    pub quantization: String,
+    pub flags: u32,
+    pub version: u32,
+    pub active: bool,
+    pub updated_at: i64,
     pub bump: u8,
 }
 
-impl BidBook {
-    pub const SEED: &'static [u8] = b"book";
+impl Offer {
+    pub const SEED: &'static [u8] = b"offer";
 }
 
-/// A sealed bid: a commitment and a USDC deposit until revealed.
-#[account]
-#[derive(InitSpace)]
-pub struct Bid {
-    pub block: Pubkey,
-    pub bidder: Pubkey,
-    /// Paid the bid account's rent (the bidder, or an app sponsoring it) and gets it back when the bid settles.
-    pub rent_payer: Pubkey,
-    pub commitment: [u8; 32],
-    pub deposit: u64,
-    pub price: u64,
-    pub qty: u64,
-    pub revealed: bool,
-    pub committed_at: i64,
-    pub bump: u8,
+#[derive(AnchorSerialize, AnchorDeserialize, Clone, Copy, Debug, PartialEq, Eq, InitSpace)]
+pub enum AnchorKind {
+    /// Hourly root over receipt leaves; epoch = unix hour. Posted by the operator. Seed byte 0.
+    Receipts,
+    /// Daily root over per-model usage leaves; epoch = unix day. Posted by the operator. Seed byte 1.
+    Usage,
+    /// Daily root over score leaves; epoch = unix day. Posted by an attestor. Seed byte 2.
+    Score,
 }
 
-impl Bid {
-    pub const SEED: &'static [u8] = b"bid";
-}
-
-#[derive(AnchorSerialize, AnchorDeserialize, Clone, Copy, PartialEq, Eq, InitSpace, Debug)]
-pub enum SignerMode {
-    /// The buyer holds the voucher key (a wallet or an agent's session key). Settlements apply at once.
-    SelfCustody,
-    /// A service holds the voucher key for the buyer (an API-key account). Settlements wait `MANAGED_LOCK_SECS`
-    /// before escrow moves, and the guardian can cancel them in that time.
-    Managed,
-}
-
-/// Limits the owner puts on its voucher key. The owner can change them, or revoke the key, at any time.
-#[derive(AnchorSerialize, AnchorDeserialize, Clone, Copy, PartialEq, Eq, InitSpace, Debug)]
-pub struct SignerPolicy {
-    pub mode: SignerMode,
-    /// Most tokens that can settle in one `RATE_WINDOW_SECS` window; 0 means no limit.
-    pub max_settle_per_hour: u64,
-    /// When non-zero, the key only signs vouchers that expire at or before this time.
-    pub signer_expires_at: i64,
-}
-
-/// A unidirectional payment channel of claim tokens from a buyer to the block's provider. The buyer's signer key
-/// signs cumulative vouchers off chain; anyone can settle the latest one, which burns that many claims and releases
-/// escrow to the provider.
-#[account]
-#[derive(InitSpace)]
-pub struct Channel {
-    pub block: Pubkey,
-    pub owner: Pubkey,
-    /// Paid the channel's and its vault's rent and gets it back on close.
-    pub rent_payer: Pubkey,
-    /// Key that signs vouchers, often a session key held by the buyer's agent. The default key means revoked.
-    pub signer: Pubkey,
-    pub policy: SignerPolicy,
-    pub vault: Pubkey,
-    pub deposited: u64,
-    /// Cumulative tokens settled through vouchers.
-    pub settled: u64,
-    /// Tokens the verification service attested the provider failed to serve.
-    pub missed: u64,
-    /// Managed channels: a settled voucher waiting out its lock (`pending_cumulative > settled` while one waits).
-    pub pending_cumulative: u64,
-    pub pending_since: i64,
-    /// Rate limit bookkeeping for `policy.max_settle_per_hour`.
-    pub rate_window_start: i64,
-    pub rate_window_settled: u64,
-    pub refund_paid: bool,
-    pub close_requested_at: i64,
-    /// `config.halted_secs` at the close request: halts after it freeze the dispute clock (see `dispute_over`).
-    pub close_halt_base: i64,
-    pub opened_at: i64,
-    pub bump: u8,
-    pub vault_bump: u8,
-}
-
-impl Channel {
-    pub const SEED: &'static [u8] = b"channel";
-    pub const VAULT_SEED: &'static [u8] = b"channel_vault";
-
-    pub fn has_pending(&self) -> bool {
-        self.pending_cumulative > self.settled
-    }
-
-    /// Settled tokens, counting a pending managed settlement as settled.
-    pub fn committed(&self) -> u64 {
-        self.settled.max(self.pending_cumulative)
-    }
-
-    pub fn available(&self) -> u64 {
-        self.deposited.saturating_sub(self.committed()).saturating_sub(self.missed)
-    }
-
-    /// The dispute period after a close request is over: `dispute_secs` of the channel's clock, which halts stop
-    /// (capped like the block's clock).
-    pub fn dispute_over(&self, config: &Config, block: &Block, now: i64) -> bool {
-        if self.close_requested_at == 0 {
-            return false;
+impl AnchorKind {
+    pub fn seed(self) -> u8 {
+        match self {
+            AnchorKind::Receipts => 0,
+            AnchorKind::Usage => 1,
+            AnchorKind::Score => 2,
         }
-        let stopped = (config.halted_secs(now) - self.close_halt_base).clamp(0, block.max_clock_stop_secs);
-        now - stopped >= self.close_requested_at.saturating_add(block.channel_dispute_secs)
+    }
+
+    pub fn epoch_secs(self) -> i64 {
+        match self {
+            AnchorKind::Receipts => HOUR,
+            AnchorKind::Usage | AnchorKind::Score => DAY,
+        }
     }
 }
 
-/// An offer on the resale board: claim tokens held by the listing PDA at a fixed price.
+/// An evidence root. Immutable once posted.
 #[account]
 #[derive(InitSpace)]
-pub struct Listing {
-    pub block: Pubkey,
-    pub seller: Pubkey,
-    /// Paid the listing's and its vault's rent and gets it back on cancel.
-    pub rent_payer: Pubkey,
-    pub listing_id: u64,
-    pub vault: Pubkey,
-    pub price: u64,
-    pub remaining: u64,
-    pub sold: u64,
-    pub listed_at: i64,
+pub struct EpochAnchor {
+    pub kind: AnchorKind,
+    pub epoch: u64,
+    pub root: [u8; 32],
+    /// sha256 of the published leaf file.
+    pub leaves_hash: [u8; 32],
+    #[max_len(MAX_URI)]
+    pub uri: String,
+    pub count: u32,
+    pub posted_at: i64,
+    pub challenge_until: i64,
+    pub poster: Pubkey,
+    /// Usage anchors: total moved into developer vaults against this root.
+    pub funded: u64,
     pub bump: u8,
-    pub vault_bump: u8,
 }
 
-impl Listing {
-    pub const SEED: &'static [u8] = b"listing";
-    pub const VAULT_SEED: &'static [u8] = b"listing_vault";
+impl EpochAnchor {
+    pub const SEED: &'static [u8] = b"anchor";
+}
+
+/// The latest posted score of one provider for one model build.
+#[account]
+#[derive(InitSpace)]
+pub struct ProviderModelStats {
+    pub provider: Pubkey,
+    pub manifest_root: [u8; 32],
+    pub score_bps: u16,
+    pub r_bps: u16,
+    pub v_bps: u16,
+    pub l_bps: u16,
+    pub t_bps: u16,
+    pub n_effective: u32,
+    /// Score epoch (unix day) of these values.
+    pub epoch: u64,
+    /// Last epoch whose score was zero (the fault gate was closed).
+    pub last_fault_epoch: u64,
+    pub updates: u32,
+    pub bump: u8,
+}
+
+impl ProviderModelStats {
+    pub const SEED: &'static [u8] = b"stats";
 }

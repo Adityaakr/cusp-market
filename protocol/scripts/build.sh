@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Build the CUSP program.
 #
-#   protocol/scripts/build.sh            # localnet build: target/deploy/cusp.so, IDL and types synced into sdk/src/idl
+#   protocol/scripts/build.sh            # devnet/localnet build: target/deploy/cusp.so, IDL and types synced into
+#                                        # sdk/src/program/idl
 #   protocol/scripts/build.sh --mainnet  # release build with the `mainnet` feature: mainnet program id, settlement
 #                                        # mint pinned to mainnet USDC. Writes target/mainnet/cusp.so and its sha256.
 #
@@ -24,7 +25,7 @@ for a in "$@"; do
   esac
 done
 
-# anchor build creates target/deploy/cusp-keypair.json when it is missing. Keep it equal to the localnet program key
+# anchor build creates target/deploy/cusp-keypair.json when it is missing. Keep it equal to the devnet program key
 # when you hold it (it is not in the repository; see keys/README.md). The build itself only needs declare_id!.
 mkdir -p "$here/target/deploy"
 if [ -f "$here/keys/cusp-program-keypair.json" ]; then
@@ -55,8 +56,8 @@ if [ "$mainnet" = 1 ]; then
 fi
 
 (cd "$here" && anchor build)
-sdk="$here/../sdk/src/idl"
+sdk="$here/../sdk/src/program/idl"
 mkdir -p "$sdk"
 cp "$here/target/idl/cusp.json" "$sdk/cusp.json"
 cp "$here/target/types/cusp.ts" "$sdk/cusp.ts"
-echo "built $local_id, IDL synced to sdk/src/idl"
+echo "built $local_id, IDL synced to sdk/src/program/idl"

@@ -4,154 +4,104 @@ use anchor_lang::prelude::*;
 pub enum CuspError {
     #[msg("A basis-point parameter is out of range")]
     InvalidBps,
-    #[msg("The advance must be at least the primary fee, since the fee is paid out of it")]
-    AdvanceBelowFee,
+    #[msg("A fee or share is above the protocol cap")]
+    FeeTooHigh,
     #[msg("A duration parameter is negative or longer than the protocol allows")]
     InvalidDuration,
     #[msg("Arithmetic overflow")]
     Overflow,
-    #[msg("String is too long")]
-    StringTooLong,
-    #[msg("Model id hash does not match the model id")]
-    ModelHashMismatch,
-    #[msg("Developer share exceeds the protocol maximum")]
-    DevShareTooHigh,
-    #[msg("Bond is below the protocol minimum")]
-    BondTooSmall,
-    #[msg("Not enough free bond for this block")]
-    InsufficientBond,
+    #[msg("String is empty or too long")]
+    InvalidString,
+    #[msg("Model id must be lowercase author/slug")]
+    InvalidSlug,
     #[msg("Amount must be greater than zero")]
     ZeroAmount,
-    #[msg("Block id must equal the provider's next block id")]
-    WrongBlockId,
-    #[msg("Block schedule must satisfy now < commit_end < reveal_end <= window_start < window_end")]
-    InvalidSchedule,
-    #[msg("The block is not in the required state")]
-    WrongBlockState,
-    #[msg("The commit phase has ended")]
-    CommitClosed,
-    #[msg("Too many bids on this block")]
-    TooManyBids,
-    #[msg("The reveal phase has not started")]
-    RevealNotOpen,
-    #[msg("The reveal phase has ended")]
-    RevealClosed,
-    #[msg("The bid is already revealed")]
-    AlreadyRevealed,
-    #[msg("Revealed price, quantity and salt do not match the commitment")]
-    CommitmentMismatch,
-    #[msg("Bid price is below the reserve")]
-    BelowReserve,
-    #[msg("Bid quantity is zero or larger than the block")]
-    InvalidQuantity,
-    #[msg("Deposit does not cover the revealed bid")]
-    InsufficientDeposit,
-    #[msg("The reveal phase has not ended")]
-    AuctionNotOver,
-    #[msg("The clearing deadline has passed; cancel the block instead")]
-    ClearDeadlinePassed,
-    #[msg("The block cannot be cancelled now")]
-    CannotCancel,
-    #[msg("The delivery window has ended")]
-    WindowClosed,
-    #[msg("The delivery window has not started")]
-    WindowNotOpen,
-    #[msg("The settlement grace period has not ended")]
-    WindowNotOver,
-    #[msg("The settlement grace period has ended")]
-    GraceOver,
-    #[msg("The channel is closing")]
-    ChannelClosing,
-    #[msg("Voucher is not newer than the last settled voucher")]
-    VoucherNotNewer,
-    #[msg("Voucher exceeds the channel's deposit")]
-    VoucherExceedsDeposit,
-    #[msg("Missing or malformed ed25519 signature instruction for the voucher")]
-    MissingSignature,
-    #[msg("The voucher was not signed by the channel signer")]
-    WrongVoucherSigner,
-    #[msg("The signed message is not this voucher")]
-    WrongVoucherMessage,
-    #[msg("The channel cannot be closed yet")]
-    ChannelNotClosable,
-    #[msg("Settle the missed-delivery refund before closing")]
-    RefundPending,
-    #[msg("Nothing to refund on this channel")]
-    NothingToRefund,
-    #[msg("Refund already paid")]
-    RefundAlreadyPaid,
-    #[msg("Miss report exceeds the channel's unserved balance")]
-    MissExceedsBalance,
-    #[msg("Listing has fewer tokens than requested")]
-    ListingTooSmall,
-    #[msg("Listing price is above the buyer's limit")]
-    PriceAboveLimit,
-    #[msg("Account does not match the expected address")]
+    #[msg("Account does not match the expected one")]
     WrongAccount,
-    #[msg("Probe or spot check counts are inconsistent")]
-    InvalidAttestation,
-    #[msg("Only the program's upgrade authority can initialize the protocol")]
-    NotUpgradeAuthority,
-    #[msg("The USDC mint is not the expected mint")]
+    #[msg("The settlement mint must have 6 decimals and match the config")]
     InvalidMint,
-    #[msg("The protocol is paused")]
-    Paused,
+    #[msg("Only the program's upgrade authority can initialize the config")]
+    NotUpgradeAuthority,
     #[msg("Only the admin can do this")]
     NotAdmin,
-    #[msg("No admin transfer is pending for this key")]
+    #[msg("Only the pending admin can accept")]
     NotPendingAdmin,
-    #[msg("A fee is above the protocol's hard cap")]
-    FeeTooHigh,
-    #[msg("Deposit is below the minimum bid deposit")]
-    DepositBelowMinimum,
-    #[msg("Withdrawal would take developer fees still owed")]
-    TreasuryReserved,
-    #[msg("Nothing to claim")]
-    NothingToClaim,
-    #[msg("The block still has open bids, channels, listings or unclaimed refunds")]
-    BlockNotClosable,
-    #[msg("The protocol is frozen")]
-    Frozen,
-    #[msg("A pause is already in force; only the admin can renew it")]
-    PauseActive,
-    #[msg("A freeze is already in force and cannot be renewed")]
-    FreezeActive,
-    #[msg("Only the emergency role can do this")]
-    NotEmergency,
-    #[msg("Only the guardian or the admin can do this")]
-    NotGuardian,
-    #[msg("Bond must cover the advance net of the primary fee plus the margin (bond + fee >= advance + margin)")]
-    BondBelowAdvance,
-    #[msg("Penalty plus primary fee must reach the bond margin (penalty + fee >= margin)")]
-    PenaltyBelowMargin,
-    #[msg("The throughput floor over the delivery window does not cover the block's quantity")]
-    ThroughputFloorTooLow,
-    #[msg("The voucher has expired")]
-    VoucherExpired,
-    #[msg("The channel's voucher signer has been revoked")]
-    SignerRevoked,
-    #[msg("The voucher expires after the signer's own expiry")]
-    VoucherOutlivesSigner,
-    #[msg("Settling this voucher would exceed the channel's hourly limit")]
-    RateLimited,
-    #[msg("A managed settlement is still waiting out its lock")]
-    SettlementPending,
-    #[msg("No managed settlement is pending on this channel")]
-    NoPendingSettlement,
-    #[msg("The managed settlement is still locked")]
-    SettlementLocked,
-    #[msg("The batch does not match its signature instruction")]
+    #[msg("Only the admin or the pauser can pause")]
+    NotPauser,
+    #[msg("Only the operator can do this")]
+    NotOperator,
+    #[msg("Only an attestor can do this")]
+    NotAttestor,
+    #[msg("Only the claim verifier can do this")]
+    NotClaimVerifier,
+    #[msg("Only the provider authority can do this")]
+    NotProvider,
+    #[msg("Only the claimed payout key can do this")]
+    NotPayout,
+    #[msg("Role slot out of range")]
+    InvalidRoleSlot,
+    #[msg("The protocol is paused")]
+    Paused,
+    #[msg("Stake is below the protocol minimum")]
+    StakeTooSmall,
+    #[msg("Not enough stake")]
+    InsufficientStake,
+    #[msg("Nothing is unbonding")]
+    NothingUnbonding,
+    #[msg("The unbonding period has not ended")]
+    StillUnbonding,
+    #[msg("The provider already holds the most receipt keys allowed")]
+    TooManyReceiptKeys,
+    #[msg("The provider is suspended or exiting")]
+    ProviderClosed,
+    #[msg("Attestors cannot set this status")]
+    InvalidStatus,
+    #[msg("Offer terms are invalid")]
+    InvalidOffer,
+    #[msg("The offer is already closed")]
+    OfferClosed,
+    #[msg("Licence class out of range")]
+    InvalidLicence,
+    #[msg("The model's claim is not in the required state")]
+    WrongClaimState,
+    #[msg("Royalty is above the configured maximum")]
+    RoyaltyTooHigh,
+    #[msg("The claim challenge window has not ended")]
+    ChallengeWindowOpen,
+    #[msg("The claim challenge window has ended")]
+    ChallengeWindowClosed,
+    #[msg("Nothing to sweep yet")]
+    NothingToSweep,
+    #[msg("Not enough in the vault")]
+    InsufficientVault,
+    #[msg("The epoch has not ended yet")]
+    EpochNotOver,
+    #[msg("Merkle proof does not match the anchored root")]
+    InvalidProof,
+    #[msg("Merkle proof is too long")]
+    ProofTooLong,
+    #[msg("A score component is above 10000 bps")]
+    InvalidScore,
+    #[msg("A newer score is already posted")]
+    StaleScore,
+    #[msg("Anchor kind does not match")]
+    WrongAnchorKind,
+    #[msg("Entries do not sum to the declared total")]
+    TotalMismatch,
+    #[msg("Every entry needs its vault accounts, in order")]
+    EntryAccountsMismatch,
+    #[msg("This vault is already funded for this epoch")]
+    AlreadyFunded,
+    #[msg("Too many entries")]
+    TooManyEntries,
+    #[msg("Pool payouts go only to claimed models")]
+    NotClaimed,
+    #[msg("No ed25519 signature instruction precedes this one")]
+    MissingSignature,
+    #[msg("Signature count does not match")]
     BatchMismatch,
-    #[msg("A batch must hold between 1 and the maximum number of vouchers")]
-    BatchSize,
-    #[msg("Too many receipt signers")]
-    TooManySigners,
-    #[msg("Fees or counters still need sweep_fees")]
-    FeesNotSwept,
-    #[msg("Expired claims can still be redeemed")]
-    ExpiryClaimOpen,
-    #[msg("Nothing to redeem: no expired escrow was withheld")]
-    NothingToRedeem,
-    #[msg("Redemption exceeds the expired tokens left")]
-    RedeemExceedsExpired,
+    #[msg("Signature is by the wrong key")]
+    WrongSigner,
+    #[msg("Signed message does not match")]
+    WrongMessage,
 }

@@ -1,14 +1,12 @@
-//! Payment-channel vouchers. A voucher is the channel signer's ed25519 signature over a 50-byte message in the same
-//! wire format as the Solana Foundation payment-channels program's voucher:
+//! Ed25519 precompile reader, plus the Solana Foundation payment-channels voucher wire format.
 //!
-//! `magic [0x56, 0x01] || channel (32 B) || cumulative u64 LE || expires_at i64 LE`
+//! The Foundation voucher (used by both legs of the hub, `docs/spec.md` section 7) is the channel signer's ed25519
+//! signature over 50 bytes: `magic [0x56, 0x01] || channel (32 B) || cumulative u64 LE || expires_at i64 LE`.
+//! `voucher_message` builds it so program tests can cross-check the SDK's encoder.
 //!
-//! `expires_at = 0` means the voucher does not expire. The channel address is a CUSP program PDA, so a CUSP voucher
-//! can never verify for a channel of another program, and the same signing code serves both.
-//!
-//! Settlement runs the ed25519 precompile in the instruction just before `settle_channel` (one signature) or
-//! `settle_batch` (one signature per voucher, in batch order); the program reads that instruction back through the
-//! instructions sysvar and checks every entry strictly: all of its data must sit inside that same instruction.
+//! `SignedVouchers` reads the ed25519 precompile instruction just before the current one through the instructions
+//! sysvar and checks every entry strictly: all of its data must sit inside that same instruction. v1 instructions do
+//! not call it; it is kept for v2's `slash_self_incriminating`, which checks a provider's own signed receipt.
 
 use anchor_lang::prelude::*;
 
@@ -81,8 +79,8 @@ impl SignedVouchers {
 pub fn verify_prior_ed25519(ix_sysvar: &AccountInfo, signer: &Pubkey, message: &[u8]) -> Result<()> {
     let v = SignedVouchers::load(ix_sysvar, 1)?;
     let (pk, m) = v.entry(0)?;
-    require!(pk == signer.as_ref(), CuspError::WrongVoucherSigner);
-    require!(m == message, CuspError::WrongVoucherMessage);
+    require!(pk == signer.as_ref(), CuspError::WrongSigner);
+    require!(m == message, CuspError::WrongMessage);
     Ok(())
 }
 
