@@ -18,6 +18,7 @@ import { pickLiveModel } from "@/lib/cusp/live-model";
 import * as fx from "@/lib/cusp/fixtures";
 import { addr, microUsdc, ms } from "@/lib/cusp/format";
 import { ChatAssembler } from "@/lib/cusp/stream";
+import { canTurnOffThinking, cutOffWhileThinking, NO_THINK, resumeMessages } from "@/lib/cusp/thinking";
 import { TIERS } from "@/lib/cusp/tiers";
 import { ClaimCredits } from "../account/ClaimCredits";
 import { useApi, useQuery } from "../api";
@@ -44,6 +45,13 @@ interface Run {
 interface Turn {
   prompt: string;
   run: Run;
+  /** The reasoning of an answer cut off while thinking, which this turn resumes. */
+  resumeFrom?: string;
+}
+
+interface SendOptions {
+  resumeFrom?: string;
+  noThink?: boolean;
 }
 
 const SUGGESTIONS = [
@@ -70,7 +78,9 @@ export function PlaygroundView() {
   const [sort, setSort] = useState<Sort>(initialSort === "price" || initialSort === "latency" ? initialSort : "");
   const [max, setMax] = useState(params.get("max") ?? "");
   const [tier, setTier] = useState(params.get("tier") ?? "");
-  const [maxTokens, setMaxTokens] = useState("512");
+  // Empty: the model's own default (4,096 or more for models that think first), which leaves room for the answer.
+  const [maxTokens, setMaxTokens] = useState("");
+  const [thinking, setThinking] = useState<"on" | "off">("on");
   const [routing, setRouting] = useState(!!(params.get("sort") || params.get("max") || params.get("tier")));
   const [draft, setDraft] = useState(params.get("prompt") ?? "");
   const [turns, setTurns] = useState<Turn[]>([]);
@@ -105,13 +115,14 @@ export function PlaygroundView() {
     threadEnd.current?.scrollIntoView({ block: "end", behavior: "smooth" });
   }, [turns.length, last?.run.assembler.text.length]);
 
-  function buildRequest(prompt: string): ChatRequest {
-    const messages: ChatRequest["messages"] = [];
+  function buildRequest(prompt: string, opts: SendOptions): ChatRequest {
+    const history: ChatRequest["messages"] = [];
     for (const t of turns) {
       if (t.run.error || !t.run.assembler.text) continue;
-      messages.push({ role: "user", content: t.prompt }, { role: "assistant", content: t.run.assembler.text });
+      history.push({ role: "user", content: t.prompt }, { role: "assistant", content: t.run.assembler.text });
     }
-    messages.push({ role: "user", content: prompt });
+    const off = opts.noThink && canTurnOffThinking(model);
+    const messages = opts.resumeFrom ? resumeMessages(history, prompt, opts.resumeFrom, model) : [...(off ? [NO_THINK] : []), ...history, { role: "user", content: prompt }];
     const r: ChatRequest = { model, messages };
     const mt = Number(maxTokens);
     if (maxTokens && Number.isFinite(mt) && mt > 0) r.max_tokens = Math.floor(mt);
@@ -123,16 +134,20 @@ export function PlaygroundView() {
     setTurns((ts) => ts.map((t, j) => (j === i ? { ...t, run: { ...t.run, ...patch } } : t)));
   }
 
-  /** Send a prompt; `replace` resends a failed turn in its own place instead of adding a new one. */
-  async function send(text = draft, replace?: number) {
+  /**
+   * Send a prompt; `replace` resends a failed turn in its own place instead of adding a new one. `resumeFrom` resumes
+   * an answer cut off while thinking, from its reasoning; `noThink` turns thinking off where the model has a switch.
+   */
+  async function send(text = draft, replace?: number, opts: SendOptions = { noThink: thinking === "off" }) {
     const prompt = text.trim();
     if (!prompt) return;
     abort.current?.abort();
     const ctrl = new AbortController();
     abort.current = ctrl;
-    const run: Run = { request: buildRequest(prompt), assembler: new ChatAssembler(), headers: {}, ttftMs: null, latencyMs: null, done: false, sample: !live, error: null };
+    const run: Run = { request: buildRequest(prompt, opts), assembler: new ChatAssembler(), headers: {}, ttftMs: null, latencyMs: null, done: false, sample: !live, error: null };
     const i = replace ?? turns.length;
-    setTurns((ts) => (replace != null ? ts.map((t, j) => (j === replace ? { prompt, run } : t)) : [...ts, { prompt, run }]));
+    const turn: Turn = { prompt, run, resumeFrom: opts.resumeFrom };
+    setTurns((ts) => (replace != null ? ts.map((t, j) => (j === replace ? turn : t)) : [...ts, turn]));
     setSelected(null);
     if (replace == null) setDraft("");
     if (!live) return replay(i, run, ctrl.signal);
@@ -228,9 +243,19 @@ export function PlaygroundView() {
               </label>
               <label className={styles.routingField}>
                 <span>Longest answer</span>
-                <Input inputMode="numeric" value={maxTokens} onChange={(e) => setMaxTokens(e.target.value)} suffix="tokens" />
-                <small>Caps the cost of each answer.</small>
+                <Input inputMode="numeric" placeholder="Model's default" value={maxTokens} onChange={(e) => setMaxTokens(e.target.value)} suffix="tokens" />
+                <small>Caps the cost of each answer. Models that think first spend part of it thinking, so leave at least 1,024.</small>
               </label>
+              {canTurnOffThinking(model) ? (
+                <label className={styles.routingField}>
+                  <span>Thinking</span>
+                  <Select value={thinking} onChange={(e) => setThinking(e.target.value === "off" ? "off" : "on")}>
+                    <option value="on">On: thinks first, better on hard questions</option>
+                    <option value="off">Off: answers at once, quicker and cheaper</option>
+                  </Select>
+                  <small>The model thinks before it answers, and the thinking counts as output.</small>
+                </label>
+              ) : null}
             </div>
           </div>
         ) : null}
@@ -257,7 +282,12 @@ export function PlaygroundView() {
                 active={i === shown}
                 onSelect={() => setSelected(i)}
                 model={model}
-                onRetry={() => void send(t.prompt, i)}
+                onRetry={() => void send(t.prompt, i, { resumeFrom: t.resumeFrom, noThink: thinking === "off" })}
+                onContinue={() => void send(t.prompt, undefined, { resumeFrom: t.run.assembler.thinking })}
+                onNoThink={() => {
+                  setThinking("off");
+                  void send(t.prompt, undefined, { noThink: true });
+                }}
               />
             ))
           )}
@@ -339,20 +369,26 @@ function TurnView({
   onSelect,
   model,
   onRetry,
+  onContinue,
+  onNoThink,
 }: {
   turn: Turn;
   active: boolean;
   onSelect: () => void;
   model: string;
   onRetry: () => void;
+  onContinue: () => void;
+  onNoThink: () => void;
 }) {
   const { run } = turn;
   const a = run.assembler;
   const meta = a.meta;
   const busy = !run.done;
+  const answeredBy = meta?.model ?? run.request.model;
+  const cutOff = run.done && !run.sample && cutOffWhileThinking({ text: a.text, thinking: a.thinking, finishReason: a.finishReason, completionTokens: a.usage?.completion_tokens ?? null, maxTokens: run.request.max_tokens ?? null });
   return (
     <>
-      <div className={styles.user}>{turn.prompt}</div>
+      <div className={styles.user}>{turn.resumeFrom ? <span className={ui.muted}>Continue the answer above</span> : turn.prompt}</div>
       <div className={cx(styles.assistant, active && styles.assistantActive)}>
         {run.sample ? (
           <p className={styles.fine}>
@@ -375,9 +411,21 @@ function TurnView({
               </details>
             ) : null}
             <div className={styles.answer}>
-              {a.text || (busy ? <span className={ui.muted}>Waiting for the first token…</span> : <span className={ui.muted}>No text in the answer.</span>)}
+              {a.text || (busy ? <span className={ui.muted}>{a.thinking ? "Thinking…" : "Waiting for the first token…"}</span> : cutOff ? null : <span className={ui.muted}>No text in the answer.</span>)}
               {busy ? <span className={styles.caret} aria-hidden="true" /> : null}
             </div>
+            {cutOff ? (
+              <div className={styles.creditOffer} role="status">
+                <span>
+                  The model used its whole budget thinking{a.usage ? ` (${a.usage.completion_tokens} tokens)` : ""} and stopped before it answered. Continue picks up from its reasoning
+                  {canTurnOffThinking(answeredBy) ? ", or ask again with thinking off for a quick answer." : "."}
+                </span>
+                <div className={styles.cutOffActions}>
+                  <MiniButton onClick={onContinue}>Continue</MiniButton>
+                  {canTurnOffThinking(answeredBy) ? <MiniButton onClick={onNoThink}>Ask without thinking</MiniButton> : null}
+                </div>
+              </div>
+            ) : null}
             {meta && meta.model !== run.request.model ? (
               <p className={styles.fine}>
                 Answered by {meta.model}

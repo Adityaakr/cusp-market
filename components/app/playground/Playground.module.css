@@ -537,3 +537,10 @@
   font-size: var(--fs-app-small);
   color: var(--ink);
 }
+
+/* The actions under an answer cut off while thinking: side by side, wrapping on a phone. */
+.cutOffActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
