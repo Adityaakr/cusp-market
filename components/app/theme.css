@@ -60,7 +60,7 @@ html[data-app-theme] {
   --display-style: italic;
   --display-weight: 900;
   --display-tracking: -0.03em;
-  --fs-app-title: 48px;
+  --fs-app-title: 40px;
   --fs-app-figure: 30px;
   --font-mono: var(--cusp-font-mono);
 
@@ -142,7 +142,7 @@ html[data-app-theme-switching] * {
 
 @media (max-width: 809.98px) {
   html[data-app-theme] {
-    --fs-app-title: 32px;
+    --fs-app-title: 28px;
     --fs-app-figure: 24px;
   }
 }
