@@ -7,7 +7,7 @@
 
 <h1 align="center">CUSP</h1>
 
-<p align="center"><strong>The open market for AI inference on Solana</strong></p>
+<p align="center"><strong>The open market for AI inference</strong></p>
 
 <p align="center">
   <a href="https://github.com/Adityaakr/cusp-market/actions/workflows/bench.yml"><img src="https://github.com/Adityaakr/cusp-market/actions/workflows/bench.yml/badge.svg" alt="bench"></a>
