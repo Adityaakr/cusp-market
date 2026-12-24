@@ -1471,3 +1471,10 @@ html[data-app-theme="dark"] .miniSolid {
   vertical-align: -0.1em;
   background: var(--line-strong);
 }
+
+/* A table column a phone leaves out, so the row's essentials (and its link) fit the screen. */
+@media (max-width: 559.98px) {
+  .hidePhone {
+    display: none;
+  }
+}

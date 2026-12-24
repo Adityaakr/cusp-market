@@ -97,11 +97,11 @@ function ActivityBody({ ctx, source }: { ctx: ProviderCtx; source: "live" | "sam
   const routable = d.endpoints.filter((e) => e.routable).length;
   return (
     <>
-      <Header title="Activity" ctx={ctx} source={source} description="Requests, errors and earnings across your nodes. Updated every 30 seconds." />
+      <Header title="Activity" ctx={ctx} source={source} description={`Requests, errors and earnings across ${ctx.mine ? "your" : "this provider's"} nodes. Updated every 30 seconds.`} />
       <section className={pages.section}>
         <StatGrid cols={4}>
           <Stat label="Requests, 24h" value={d.last_24h ? num(d.last_24h.requests) : "—"} hint={d.last_24h ? `${num(d.last_24h.ok)} answered` : "Not reported yet"} />
-          <Stat label="Earned, 24h" value={d.last_24h?.earned_micro != null ? microUsdc(d.last_24h.earned_micro) : a ? microUsdc(a.earnings.today_micro) : null} hint={d.last_24h?.earned_micro != null ? "Credited to your leg-2 channel" : "From the activity feed"} />
+          <Stat label="Earned, 24h" value={d.last_24h?.earned_micro != null ? microUsdc(d.last_24h.earned_micro) : a ? microUsdc(a.earnings.today_micro) : null} hint={d.last_24h?.earned_micro != null ? ctx.mine ? "Credited to your payment channel" : "Credited to its payment channel" : "From the activity feed"} />
           <Stat label="Endpoints routable" value={`${routable} of ${d.endpoints.length}`} hint={<StatusTag status={d.status} />} />
           <Stat label="Best score" value={score(best)} hint="0 to 100, from reliability, checks and latency" />
         </StatGrid>
@@ -120,7 +120,7 @@ function ActivityBody({ ctx, source }: { ctx: ProviderCtx; source: "live" | "sam
       </section>
 
       <section className={pages.section}>
-        <EndpointsPanel d={d} />
+        <EndpointsPanel d={d} mine={ctx.mine} />
       </section>
     </>
   );
@@ -158,9 +158,9 @@ function ErrorList({ a, now }: { a: ApiProviderActivity; now: number }) {
   );
 }
 
-function EndpointsPanel({ d }: { d: ApiProviderDetail }) {
+function EndpointsPanel({ d, mine }: { d: ApiProviderDetail; mine: boolean }) {
   return (
-    <Panel title="Endpoints" subtitle="One per model you offer. Only routable endpoints get traffic." flush>
+    <Panel title="Endpoints" subtitle={`One per model ${mine ? "you offer" : "it offers"}. Only routable endpoints get traffic.`} flush>
       {d.endpoints.length === 0 ? (
         <div style={{ padding: 16 }}>
           <Empty title="No endpoint yet">Endpoints appear when a node connects with a model that matches one of your offers.</Empty>
@@ -171,7 +171,7 @@ function EndpointsPanel({ d }: { d: ApiProviderDetail }) {
             <thead>
               <tr>
                 <th>Model</th>
-                <th>Your price, in / out per 1M</th>
+                <th>{mine ? "Your price" : "Price"}, in / out per 1M</th>
                 <th>Tier</th>
                 <th className={ui.num}>Score</th>
                 <th className={ui.num}>TTFT p50</th>

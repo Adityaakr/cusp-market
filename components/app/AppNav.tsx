@@ -7,8 +7,8 @@
  */
 import { AnimatePresence, motion } from "motion/react";
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
-import { useEffect, useId, useState } from "react";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { Suspense, useEffect, useId, useState } from "react";
 import { LogoMark, Wordmark } from "@/components/layout/Logo";
 import { CloseIcon, HamburgerIcon } from "@/components/ui/Icons";
 import { media, springDrawer } from "@/lib/tokens";
@@ -116,6 +116,19 @@ function ModeSwitch({ mode }: { mode: Mode }) {
   );
 }
 
+function NavLink({ href, label, active, onNavigate }: { href: string; label: string; active: boolean; onNavigate?: () => void }) {
+  return (
+    <Link className={cx(styles.link, active && styles.linkActive)} href={href} aria-current={active ? "page" : undefined} onClick={onNavigate}>
+      <span className={styles.linkLabel}>{label}</span>
+    </Link>
+  );
+}
+
+function ProviderNavLink(props: { href: string; label: string; active: boolean; onNavigate?: () => void }) {
+  const provider = useSearchParams().get("provider");
+  return <NavLink {...props} href={provider ? `${props.href}?provider=${encodeURIComponent(provider)}` : props.href} />;
+}
+
 function Groups({ pathname, onNavigate, idPrefix }: { pathname: string; onNavigate?: () => void; idPrefix: string }) {
   return (
     <>
@@ -130,9 +143,14 @@ function Groups({ pathname, onNavigate, idPrefix }: { pathname: string; onNaviga
                 const active = isActive(pathname, link);
                 return (
                   <li key={link.href}>
-                    <Link className={cx(styles.link, active && styles.linkActive)} href={link.href} aria-current={active ? "page" : undefined} onClick={onNavigate}>
-                      <span className={styles.linkLabel}>{link.label}</span>
-                    </Link>
+                    {link.href.startsWith("/app/provider") ? (
+                      // A provider looked up by address stays in view across Activity, Nodes and Earnings.
+                      <Suspense fallback={<NavLink href={link.href} label={link.label} active={active} onNavigate={onNavigate} />}>
+                        <ProviderNavLink href={link.href} label={link.label} active={active} onNavigate={onNavigate} />
+                      </Suspense>
+                    ) : (
+                      <NavLink href={link.href} label={link.label} active={active} onNavigate={onNavigate} />
+                    )}
                   </li>
                 );
               })}
@@ -223,6 +241,20 @@ export function AppNav() {
               <div className={styles.drawerInner}>
                 <ModeSwitch mode={mode} />
                 <Groups pathname={pathname} onNavigate={() => setOpen(false)} idPrefix="drawer" />
+                {/* On a phone the search and theme controls leave the bar for room; they live here instead. */}
+                <div className={styles.drawerTools}>
+                  <button
+                    type="button"
+                    className={styles.drawerSearch}
+                    onClick={() => {
+                      setOpen(false);
+                      openCommandBar();
+                    }}
+                  >
+                    Ask or jump to…
+                  </button>
+                  <ThemeToggle className={styles.drawerTheme} />
+                </div>
                 <Link className={styles.siteLink} href="/" onClick={() => setOpen(false)}>
                   Back to the site <span aria-hidden="true">↗</span>
                 </Link>

@@ -524,3 +524,43 @@
     height: 100%;
   }
 }
+
+/* Phones: the bar keeps brand, account and menu; search and theme move into the drawer. */
+.drawerTools {
+  display: none;
+}
+
+@media (max-width: 559.98px) {
+  .right .command,
+  .right .themeToggle {
+    display: none;
+  }
+
+  .drawerTools {
+    grid-column: 1 / -1;
+    display: flex;
+    gap: 8px;
+  }
+
+  .drawerSearch {
+    flex: 1;
+    height: 40px;
+    padding: 0 12px;
+    border: 0;
+    border-radius: var(--radius-xs);
+    box-shadow: 0 0 0 1px var(--line-strong);
+    background: var(--surface);
+    color: var(--ink-2);
+    font: inherit;
+    font-size: 14px;
+    text-align: left;
+    cursor: pointer;
+  }
+
+  .drawerTheme {
+    width: 40px;
+    height: 40px;
+    border-radius: var(--radius-xs);
+    box-shadow: 0 0 0 1px var(--line-strong);
+  }
+}

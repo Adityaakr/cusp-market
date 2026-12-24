@@ -7,7 +7,7 @@ import type { ApiUsageRow } from "@/lib/cusp/api-types";
 import { addr, microUsdc, ms, num, relTime, tokens } from "@/lib/cusp/format";
 import { useApi, useNow, useQuery } from "../api";
 import { SignInGate } from "../SignInGate";
-import { Empty, ErrorNote, MiniButton, MiniLink, PageHeader, Panel, Skeleton, SourceTag, Stat, StatGrid, StatusTag, TierTag, ui } from "../ui";
+import { cx, Empty, ErrorNote, MiniButton, MiniLink, PageHeader, Panel, Skeleton, SourceTag, Stat, StatGrid, StatusTag, TierTag, ui } from "../ui";
 import pages from "../pages.module.css";
 
 const PAGE = 50;
@@ -72,10 +72,10 @@ function ActivityBody() {
                   <tr>
                     <th>When</th>
                     <th>Model</th>
-                    <th>Provider</th>
-                    <th className={ui.num}>Tokens in / out</th>
+                    <th className={ui.hidePhone}>Provider</th>
+                    <th className={cx(ui.num, ui.hidePhone)}>Tokens in / out</th>
                     <th className={ui.num}>Cost</th>
-                    <th className={ui.num}>Speed</th>
+                    <th className={cx(ui.num, ui.hidePhone)}>Speed</th>
                     <th>Receipt</th>
                   </tr>
                 </thead>
@@ -90,10 +90,10 @@ function ActivityBody() {
                           {u.model}
                         </Link>
                       </td>
-                      <td>{u.provider ? <Link className={ui.rowLink} href={`/app/providers/${u.provider}`}><span className={ui.mono}>{addr(u.provider, 4)}</span></Link> : <span className={ui.muted}>—</span>}</td>
-                      <td className={ui.num}>{u.prompt_tokens == null ? "—" : `${tokens(u.prompt_tokens)} / ${tokens(u.completion_tokens)}`}</td>
+                      <td className={ui.hidePhone}>{u.provider ? <Link className={ui.rowLink} href={`/app/providers/${u.provider}`}><span className={ui.mono}>{addr(u.provider, 4)}</span></Link> : <span className={ui.muted}>—</span>}</td>
+                      <td className={cx(ui.num, ui.hidePhone)}>{u.prompt_tokens == null ? "—" : `${tokens(u.prompt_tokens)} / ${tokens(u.completion_tokens)}`}</td>
                       <td className={ui.num}>{u.status === "ok" ? microUsdc(u.billed_micro) : <StatusTag status="error" label={u.status} />}</td>
-                      <td className={ui.num}>
+                      <td className={cx(ui.num, ui.hidePhone)}>
                         <span className={ui.cellStack}>
                           <span>{ms(u.latency_ms)}</span>
                           <span className={ui.cellSub}>first token {ms(u.ttft_ms)}</span>

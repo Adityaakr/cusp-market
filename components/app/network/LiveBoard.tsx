@@ -88,9 +88,9 @@ export function LiveBoard({ limit = 8 }: { limit?: number }) {
                 <th>Pl.</th>
                 <th>Model and provider</th>
                 <th style={{ width: "34%" }}>First token</th>
-                <th className={ui.num}>Speed</th>
-                <th className={ui.num}>In / out per 1M</th>
-                <th>Tier</th>
+                <th className={cx(ui.num, styles.wide)}>Speed</th>
+                <th className={cx(ui.num, styles.wide)}>In / out per 1M</th>
+                <th className={styles.wide}>Tier</th>
               </tr>
             </thead>
             <tbody>
@@ -127,9 +127,9 @@ export function LiveBoard({ limit = 8 }: { limit?: number }) {
                         </span>
                       )}
                     </td>
-                    <td className={`${ui.num} ${ui.mono}`}>{tps(e.tps_p50)}</td>
-                    <td className={`${ui.num} ${ui.mono}`}>{e.pricing ? `${perM(e.pricing.prompt)} / ${perM(e.pricing.completion)}` : "—"}</td>
-                    <td>
+                    <td className={cx(ui.num, ui.mono, styles.wide)}>{tps(e.tps_p50)}</td>
+                    <td className={cx(ui.num, ui.mono, styles.wide)}>{e.pricing ? `${perM(e.pricing.prompt)} / ${perM(e.pricing.completion)}` : "—"}</td>
+                    <td className={styles.wide}>
                       <TierTag tier={e.tier} />
                     </td>
                   </tr>

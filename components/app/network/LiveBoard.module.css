@@ -82,3 +82,14 @@
     animation: none;
   }
 }
+
+/* Phones: place, model and first token fit the screen; speed, price and tier are on the model page. */
+@media (max-width: 559.98px) {
+  .wide {
+    display: none;
+  }
+
+  .lane {
+    min-width: 120px;
+  }
+}
