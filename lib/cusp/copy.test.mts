@@ -1,19 +1,44 @@
 /**
- * Copy rules for the site and the app (M1 truth pass). Marketing is about using reserved capacity, never about
- * resale gains or beating spot (SUP 1795, product doc D2); nothing claims a mainnet launch or a verified TEE; claim
- * transferability stays unstated while K7 is open. Comments are skipped: they may name the rules they follow.
+ * Copy rules for the site and the app (docs/spec.md section 1, "Wording rules"):
+ * - never claim that Solana verifies model execution: named verifiers check models off chain;
+ * - "verified" never appears without a tier (signed, metered, audited, re-executed, upstream-attested);
+ * - nothing claims mainnet or real money;
+ * - the marketing site carries no forward-market terms from CUSP v1 (auctions, claims, bonds, resale).
+ * The first and third rules scan the whole site and app. The tier and forward-market rules scan the site's own files
+ * (lane A2) for now; the app joins them once its v2 screens replace the v1 ones. Comments are skipped: they may name
+ * the rules they follow.
  */
 import assert from "node:assert/strict";
-import { readFileSync, readdirSync, statSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
 const ROOT = fileURLToPath(new URL("../..", import.meta.url));
-const SCAN = ["app", "components", "lib/site.ts", "lib/cusp/gateway.ts", "lib/cusp/trust.ts", "lib/cusp/models.ts"];
+const SCAN = ["app", "components", "lib/site.ts", "lib/cusp"];
+/** The marketing site, docs and status pages: everything outside the /app product (lane A2's files). */
+const SITE = [
+  "app/page.tsx",
+  "app/layout.tsx",
+  "app/not-found.tsx",
+  "app/contact-us",
+  "app/privacy-policy",
+  "app/terms-of-service",
+  "app/docs",
+  "app/status",
+  "components/sections",
+  "components/layout",
+  "components/ui",
+  "components/pages",
+  "components/docs",
+  "components/status",
+  "lib/site.ts",
+  "content/docs",
+];
 
 function files(path: string): string[] {
   const abs = join(ROOT, path);
+  if (!existsSync(abs)) return [];
   if (statSync(abs).isFile()) return [abs];
   return readdirSync(abs).flatMap((name) => files(join(path, name)));
 }
@@ -44,23 +69,55 @@ function codeLines(file: string): [number, string][] {
   return out;
 }
 
-const sources = SCAN.flatMap(files).filter((f) => /\.(tsx?|mts)$/.test(f) && !/\.test\.mts$/.test(f));
+const isSource = (f: string) => /\.(tsx?|mts|mdx?)$/.test(f) && !/\.test\.mts$/.test(f);
+const sources = SCAN.flatMap(files).filter(isSource);
+const siteSources = SITE.flatMap(files).filter(isSource);
 
-type Rule = { name: string; pattern: RegExp; allow?: (file: string, line: string) => boolean };
+type Rule = { name: string; pattern: RegExp; scope: string[]; allow?: (file: string, line: string) => boolean };
+
+const TIERS = /\b(?:signed|metered|audited|re-executed|upstream-attested)\b/i;
+const legal = (f: string) => f.endsWith("components/pages/legal.ts");
 
 const rules: Rule[] = [
-  { name: "below-spot pitch", pattern: /below (?:<b>)?\$?[\d.]*(?:<\/b>)? ?spot|% below|discount to spot|cheaper than spot/i },
-  { name: "resale profit", pattern: /\bprofit|resells? \d+M|resold at a|exit through resale|unused claims (?:trade|resell)|resell what/i, allow: (f) => f.endsWith("components/pages/legal.ts") },
-  { name: "mainnet launch claim", pattern: /on solana mainnet|solana mainnet"|live on mainnet|Yes\. CUSP is built for Solana mainnet/i },
-  { name: "transferable claim (K7 open)", pattern: /transferable/i, allow: (f) => f.endsWith("testimonials/data.ts") },
-  { name: "integration claim for logo-strip companies", pattern: /Works with the providers|partnered with|our partners/i },
-  { name: "verified model or TEE", pattern: /model verified|TEE verified|verified TEE|"attested"|>\s*attested\s*</i },
+  {
+    name: "claim that Solana verifies models",
+    pattern: /solana(?: itself)? (?:verif(?:ies|y)|checks?|proves?) (?:the )?(?:model|inference|execution|responses?|outputs?)|verified (?:by|on) solana|onchain model verification/i,
+    scope: sources,
+  },
+  {
+    name: "mainnet or real-money claim",
+    pattern: /on solana mainnet|solana mainnet"|live on mainnet|now on mainnet|mainnet is live|launched on mainnet|real USDC|real money (?:is|now)/i,
+    scope: sources,
+    allow: (_f, line) => /not (?:yet )?(?:on )?mainnet|nothing .*mainnet|no mainnet|before mainnet|mainnet waits|not real money|nothing you spend here is real money/i.test(line),
+  },
+  {
+    name: '"verified" without a tier',
+    pattern: /(?<![.\w-])verified\b/i,
+    scope: siteSources,
+    allow: (_f, line) => TIERS.test(line),
+  },
+  {
+    name: "verified model or TEE",
+    pattern: /model verified|TEE verified|verified TEE|"attested"|>\s*attested\s*</i,
+    scope: sources,
+  },
+  {
+    name: "forward-market term on the site",
+    pattern: /forward market|\bresal(?:e|es)\b|\bresell|sealed(?:[- ]bid| auction)|\bauction|clearing price|delivery (?:month|window)|\bbond(?:s|ed)?\b|\bpresell|\bescrow|\bslash(?:ed|ing)?\b|claim token|\bcDSF|below spot|\bprofit/i,
+    scope: siteSources,
+    allow: (f) => legal(f),
+  },
+  {
+    name: "integration claim for logo-strip companies",
+    pattern: /Works with the providers|partnered with|our partners/i,
+    scope: siteSources,
+  },
 ];
 
 for (const rule of rules) {
   test(`copy rule: no ${rule.name}`, () => {
     const hits: string[] = [];
-    for (const file of sources) {
+    for (const file of rule.scope) {
       for (const [n, line] of codeLines(file)) {
         if (rule.pattern.test(line) && !rule.allow?.(file, line)) hits.push(`${relative(ROOT, file)}:${n}: ${line.trim().slice(0, 140)}`);
       }
@@ -77,7 +134,33 @@ test("the FAQ answers the mainnet question with the truth", async () => {
   assert.match(live.answer, /audit/);
 });
 
-test("the hero leads with reserved capacity backed by a bond", async () => {
+test("the hero leads with the open marketplace", async () => {
   const src = readFileSync(join(ROOT, "components/sections/Hero.tsx"), "utf8");
-  assert.match(src, /titleLines: \["Reserved inference,", "backed by a bond"\]/);
+  assert.match(src, /eyebrow: "open inference marketplace"/);
+});
+
+test("every site page says devnet in the navigation bar", async () => {
+  const { devnetNotice } = await import("../site.ts");
+  assert.equal(devnetNotice.label, "Devnet");
+  assert.match(devnetNotice.text, /mainnet/);
+  const nav = readFileSync(join(ROOT, "components/layout/Navigation.tsx"), "utf8");
+  assert.match(nav, /devnetNotice\.label/);
+});
+
+test("each tier card states what it does not prove", async () => {
+  const { tiers } = await import("../../components/sections/testimonials/data.ts");
+  assert.ok(tiers.length >= 3);
+  for (const t of tiers) {
+    assert.match(t.tier, TIERS);
+    assert.ok(t.doesNotProve.length > 10, `${t.tier} has no "does not prove" text`);
+  }
+});
+
+test("the rules catch what they are for", () => {
+  const rule = (name: string) => rules.find((r) => r.name.startsWith(name))!;
+  assert.ok(rule("claim that Solana").pattern.test("Solana verifies the model"));
+  assert.ok(rule("mainnet").pattern.test("CUSP is live on mainnet"));
+  assert.ok(rule('"verified"').pattern.test("A verified provider"));
+  assert.ok(!rule('"verified"').pattern.test("className={styles.verified}"));
+  assert.ok(rule("forward-market").pattern.test("Win a sealed auction"));
 });
