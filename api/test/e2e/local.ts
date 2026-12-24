@@ -110,6 +110,18 @@ async function main(): Promise<void> {
     assert.match(keyRes.key, /^cusp_sk_/);
     step("sign-in and key", { credits: signin.balance.creditsMicro });
 
+    // Starter credits go to the first 3 new wallets per network per day; the 4th signs in with none.
+    const signinOnce = async () => {
+      const w = Keypair.generate();
+      const c2 = (await (await fetch(`${BASE}/v1/auth/challenge`, { method: "POST", body: JSON.stringify({ wallet: w.publicKey.toBase58() }) })).json()) as { message: string; token: string };
+      const sg = encodeBase58(ed25519.sign(new TextEncoder().encode(c2.message), w.secretKey.slice(0, 32)));
+      return (await (await fetch(`${BASE}/v1/auth/verify`, { method: "POST", body: JSON.stringify({ ...c2, signature: sg }) })).json()) as { starter: string; balance: { creditsMicro: string } };
+    };
+    const extra = [await signinOnce(), await signinOnce(), await signinOnce()];
+    assert.deepEqual(extra.map((x) => x.starter), ["granted", "granted", "limited"]);
+    assert.equal(extra[2]!.balance.creditsMicro, "0");
+    step("starter credits limited per network", extra.map((x) => x.starter));
+
     const client = new OpenAI({ apiKey: keyRes.key, baseURL: `${BASE}/v1` });
     const prompt = "Say hello to CUSP in five words. /no_think";
 
@@ -173,6 +185,15 @@ async function main(): Promise<void> {
     assert.equal(BigInt(acct.balance.creditsMicro) + billed, BigInt(STARTER));
     assert.equal(acct.balance.heldMicro, "0");
     step("records and balance", { balance: acct.balance, requests: usage.data.map((r) => r.status) });
+
+    // Leg 2: the house provider was credited its share of each checked response; the tamperer's fault was withheld.
+    const leg2 = (await (await fetch(`${BASE}/v1/node/vouchers?provider=${house.publicKey.toBase58()}`)).json()) as { ledger: { owedMicro: string; credits: number; withholds: number } };
+    const bad2 = (await (await fetch(`${BASE}/v1/node/vouchers?provider=${tamperer.publicKey.toBase58()}`)).json()) as { ledger: { owedMicro: string; withholds: number } };
+    assert.ok(BigInt(leg2.ledger.owedMicro) > 0n, JSON.stringify(leg2));
+    assert.equal(leg2.ledger.credits, 2);
+    assert.equal(bad2.ledger.owedMicro, "0");
+    assert.equal(bad2.ledger.withholds, 1);
+    step("provider earnings (leg 2)", { house: leg2.ledger, tamperer: bad2.ledger });
 
     const models = (await (await fetch(`${BASE}/v1/models`)).json()) as { data: { id: string; cusp: { endpoints: number } }[] };
     const status = (await (await fetch(`${BASE}/v1/status`)).json()) as { status: string };
