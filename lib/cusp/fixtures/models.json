@@ -32,7 +32,7 @@
       "pricing": {
         "prompt": "0.0309",
         "completion": "0.103",
-        "unit": "USDC per 1M tokens (devnet test value)"
+        "unit": "USDC per 1M tokens"
       },
       "tiers": [
         "re-executed",
@@ -80,7 +80,7 @@
       "pricing": {
         "prompt": "0.0206",
         "completion": "0.0618",
-        "unit": "USDC per 1M tokens (devnet test value)"
+        "unit": "USDC per 1M tokens"
       },
       "tiers": [
         "audited",
@@ -126,7 +126,7 @@
       "pricing": {
         "prompt": "0.0515",
         "completion": "0.206",
-        "unit": "USDC per 1M tokens (devnet test value)"
+        "unit": "USDC per 1M tokens"
       },
       "tiers": [
         "re-executed",
@@ -164,7 +164,7 @@
       "pricing": {
         "prompt": "0.0824",
         "completion": "0.309",
-        "unit": "USDC per 1M tokens (devnet test value)"
+        "unit": "USDC per 1M tokens"
       },
       "tiers": [
         "audited"

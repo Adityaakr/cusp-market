@@ -25,7 +25,7 @@
       "cached": "0.0412",
       "provider_prompt": "0.04",
       "provider_completion": "0.12",
-      "unit": "USDC per 1M tokens (devnet test value)"
+      "unit": "USDC per 1M tokens"
     },
     "ttft_p50_ms": 310,
     "tps_p50": 38,
@@ -65,7 +65,7 @@
       "cached": "0.0206",
       "provider_prompt": "0.02",
       "provider_completion": "0.06",
-      "unit": "USDC per 1M tokens (devnet test value)"
+      "unit": "USDC per 1M tokens"
     },
     "ttft_p50_ms": 240,
     "tps_p50": 61,
@@ -105,7 +105,7 @@
       "cached": "0.0618",
       "provider_prompt": "0.06",
       "provider_completion": "0.18",
-      "unit": "USDC per 1M tokens (devnet test value)"
+      "unit": "USDC per 1M tokens"
     },
     "ttft_p50_ms": 180,
     "tps_p50": 142,
@@ -145,7 +145,7 @@
       "cached": "0.0515",
       "provider_prompt": "0.05",
       "provider_completion": "0.2",
-      "unit": "USDC per 1M tokens (devnet test value)"
+      "unit": "USDC per 1M tokens"
     },
     "ttft_p50_ms": 220,
     "tps_p50": 118,
@@ -185,7 +185,7 @@
       "cached": "0.0824",
       "provider_prompt": "0.08",
       "provider_completion": "0.3",
-      "unit": "USDC per 1M tokens (devnet test value)"
+      "unit": "USDC per 1M tokens"
     },
     "ttft_p50_ms": 260,
     "tps_p50": 96,
@@ -225,7 +225,7 @@
       "cached": "0.0515",
       "provider_prompt": "0.05",
       "provider_completion": "0.15",
-      "unit": "USDC per 1M tokens (devnet test value)"
+      "unit": "USDC per 1M tokens"
     },
     "ttft_p50_ms": 240,
     "tps_p50": 88,
@@ -265,7 +265,7 @@
       "cached": "0.02575",
       "provider_prompt": "0.025",
       "provider_completion": "0.07",
-      "unit": "USDC per 1M tokens (devnet test value)"
+      "unit": "USDC per 1M tokens"
     },
     "ttft_p50_ms": 190,
     "tps_p50": 131,
@@ -305,7 +305,7 @@
       "cached": "0.0618",
       "provider_prompt": "0.06",
       "provider_completion": "0.25",
-      "unit": "USDC per 1M tokens (devnet test value)"
+      "unit": "USDC per 1M tokens"
     },
     "ttft_p50_ms": 420,
     "tps_p50": 74,
@@ -345,7 +345,7 @@
       "cached": "0.0309",
       "provider_prompt": "0.03",
       "provider_completion": "0.1",
-      "unit": "USDC per 1M tokens (devnet test value)"
+      "unit": "USDC per 1M tokens"
     },
     "ttft_p50_ms": 520,
     "tps_p50": 34,
@@ -385,7 +385,7 @@
       "cached": "0.0721",
       "provider_prompt": "0.07",
       "provider_completion": "0.26",
-      "unit": "USDC per 1M tokens (devnet test value)"
+      "unit": "USDC per 1M tokens"
     },
     "ttft_p50_ms": 300,
     "tps_p50": 90,
