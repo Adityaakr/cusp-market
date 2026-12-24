@@ -3,6 +3,7 @@
 #
 #   sh node/docker/up.sh                 # detect: NVIDIA with the container toolkit → vLLM, else Ollama on CPU
 #   sh node/docker/up.sh cpu|nvidia      # force one
+#   sh node/docker/up.sh --sglang        # on NVIDIA, SGLang instead of vLLM (compose.nvidia-sglang.yml)
 #   sh node/docker/up.sh --print         # only say what it would run
 #
 # Without a .env next to the compose files it sizes the model to the machine (same table as `cusp-node quickstart`).
@@ -11,11 +12,13 @@ set -eu
 DIR="$(cd "$(dirname "$0")" && pwd)"
 mode="auto"
 print=0
+engine=vllm
 for a in "$@"; do
   case "$a" in
     cpu | nvidia) mode="$a" ;;
+    --sglang) engine=sglang ;;
     --print) print=1 ;;
-    *) echo "usage: up.sh [cpu|nvidia] [--print]" >&2; exit 2 ;;
+    *) echo "usage: up.sh [cpu|nvidia] [--sglang] [--print]" >&2; exit 2 ;;
   esac
 done
 
@@ -41,7 +44,14 @@ if [ "$mode" = auto ]; then
 fi
 
 if [ ! -f "$DIR/.env" ]; then
-  if [ "$mode" = nvidia ]; then
+  if [ "$mode" = nvidia ] && [ "$engine" = sglang ]; then
+    v="$(vram_gib)"
+    # SGLang serves the Qwen3 8B bf16 and gpt-oss 20B builds (needs as for vLLM: 22 and 20 GiB).
+    if [ "$v" -ge 22 ]; then export SGLANG_MODEL=Qwen/Qwen3-8B SGLANG_REVISION=b968826d9c46dd6066d109eabc6255188de91218 MODEL=qwen/qwen3-8b
+    elif [ "$v" -ge 20 ]; then export SGLANG_MODEL=openai/gpt-oss-20b SGLANG_REVISION=6cee5e81ee83917806bbde320786a8fb61efebee SGLANG_TOOL_PARSER=gpt-oss SGLANG_REASONING_PARSER=gpt-oss MODEL=openai/gpt-oss-20b
+    else echo "only ${v} GiB of VRAM: too small for the SGLang builds; using Ollama" >&2; mode=cpu
+    fi
+  elif [ "$mode" = nvidia ]; then
     v="$(vram_gib)"
     # Pinned catalogue builds (node/install/src/models.ts). vLLM needs (GiB): Gemma 4 26B A4B bf16 60, Qwen3 8B bf16 22,
     # gpt-oss 20B 20.
@@ -62,6 +72,7 @@ if [ ! -f "$DIR/.env" ]; then
 fi
 
 file="$DIR/compose.$mode.yml"
+if [ "$mode" = nvidia ] && [ "$engine" = sglang ]; then file="$DIR/compose.nvidia-sglang.yml"; fi
 echo "mode: $mode  model: ${MODEL:-from .env}  compose: $file"
 if [ "$print" = 1 ]; then exit 0; fi
 exec docker compose -f "$file" up -d --build

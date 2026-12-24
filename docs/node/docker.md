@@ -80,6 +80,20 @@ docker build -f node/docker/Dockerfile -t cusp-node:local .     # from the repos
 
 No CUSP image is published to a registry yet. The compose files build it locally.
 
+## SGLang on NVIDIA
+
+`compose.nvidia-sglang.yml` runs SGLang v1.0.1 instead of vLLM, with the same pinned builds (`SGLANG_MODEL` and
+`SGLANG_REVISION`; parsers `qwen`/`qwen3` for Qwen3, `gpt-oss`/`gpt-oss` for gpt-oss). SGLang's radix cache reuses
+shared prompt prefixes, which suits the agent and multi-turn traffic the gateway keeps on one node.
+`sh node/docker/up.sh --sglang` sizes it to the GPU.
+
+## Metrics, health and stopping
+
+The image serves `/metrics` (Prometheus), `/healthz` and `/readyz` on port 8080 inside the container network.
+Publish it to scrape from the host, for example `ports: ["127.0.0.1:9464:8080"]` on the `cusp-node` service. On
+`docker compose stop` the node stops taking requests and finishes the ones in flight (`CUSP_DRAIN_SECONDS`, default
+30; the compose files allow 45 s).
+
 ## Stub engine (CI and testing)
 
 `compose.stub.yml` runs the same image against a stub engine that speaks Ollama's API and serves the pinned Qwen3 8B
