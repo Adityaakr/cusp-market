@@ -1,0 +1,152 @@
+/* The app's code panel: the site's code window language on the app's surfaces, with a timing-red edge on the left. */
+.panel {
+  min-width: 0;
+  background: var(--surface);
+  box-shadow: 0 0 0 1px var(--line-strong), inset 3px 0 0 var(--now);
+}
+
+.bar {
+  display: flex;
+  align-items: stretch;
+  justify-content: space-between;
+  min-height: 38px;
+  border-bottom: 1px solid var(--line);
+}
+
+.name {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 14px 0 17px;
+  font-family: var(--font-mono, var(--cusp-font-mono));
+  font-size: 12px;
+  color: var(--ink-2);
+}
+
+.copy {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-width: 88px;
+  padding: 0 14px;
+  border: 0;
+  border-left: 1px solid var(--line);
+  background: transparent;
+  font: inherit;
+  font-size: 13px;
+  color: var(--ink-2);
+  cursor: pointer;
+  transition: color 150ms var(--ease-finish), background-color 150ms var(--ease-finish);
+}
+
+.copy:hover {
+  color: var(--ink);
+  background: var(--hover-fill);
+}
+
+.copy[data-copied] {
+  color: var(--cusp-green-600, #1d7a4b);
+}
+
+.copy:focus-visible,
+.scroll:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: -2px;
+}
+
+.scroll {
+  overflow-x: auto;
+}
+
+.pre {
+  margin: 0;
+  padding: 12px 16px 14px 17px;
+  font-family: var(--font-mono, var(--cusp-font-mono));
+  font-size: 13px;
+  line-height: 1.7;
+  color: var(--ink);
+  tab-size: 2;
+}
+
+.pre code {
+  display: block;
+  width: max-content;
+  min-width: 100%;
+}
+
+.pre[data-wrap] code {
+  width: auto;
+}
+
+.pre[data-wrap] .text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.line {
+  display: flex;
+}
+
+.num {
+  flex: none;
+  width: 2ch;
+  margin-right: 16px;
+  text-align: right;
+  color: var(--ink-disabled);
+  user-select: none;
+  font-variant-numeric: tabular-nums;
+}
+
+.text {
+  white-space: pre;
+}
+
+.keyword {
+  font-weight: 700;
+}
+
+.string {
+  color: var(--cusp-green-600, #1d7a4b);
+}
+
+.comment {
+  color: var(--ink-2);
+  font-style: italic;
+}
+
+.number {
+  color: var(--cusp-info, #2747d9);
+}
+
+.property,
+.flag {
+  color: #8a4b00;
+}
+
+.fn {
+  color: #2747d9;
+}
+
+.var {
+  color: var(--cusp-red-700, #b4232a);
+}
+
+:global(html[data-app-theme="dark"]) .property,
+:global(html[data-app-theme="dark"]) .flag {
+  color: #e7b46a;
+}
+
+:global(html[data-app-theme="dark"]) .fn,
+:global(html[data-app-theme="dark"]) .number {
+  color: #8fa8ff;
+}
+
+:global(html[data-app-theme="dark"]) .string {
+  color: var(--cusp-lime-500, #c8f03c);
+}
+
+:global(html[data-app-theme="dark"]) .var {
+  color: #ff8a80;
+}
