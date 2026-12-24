@@ -1,6 +1,6 @@
 /**
  * Use Cases section (template section uJfWhNQQy), rebuilt for CUSP.
- * Rows 001 to 003 use the CUSP Framer project's copy (the product doc's "what each side gets").
+ * Rows 001 to 003: developers, providers and model developers (copy in story/content.ts).
  */
 import { Section } from "@/components/ui/Section";
 import { SectionHeader } from "@/components/ui/SectionHeader";

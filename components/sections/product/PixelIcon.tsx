@@ -45,11 +45,11 @@ export function PixelIcon({
 
 /** 5x5 mockup glyphs, keyed by what they stand for in the CUSP mockups. */
 export const glyphs = {
-  register: "10101/01010/10101/01010/10101",
-  bond: "11011/10001/00100/10001/11011",
-  sell: "00100/01110/11111/00100/00100",
-  escrow: "10001/01010/00100/01010/10001",
-  demo: "10101/01010/11111/01010/10101",
+  route: "10101/01010/10101/01010/10101",
+  sign: "11011/10001/00100/10001/11011",
+  pay: "00100/01110/11111/00100/00100",
+  node: "10001/01010/00100/01010/10001",
+  vault: "10101/01010/11111/01010/10101",
 } as const;
 
 export function PxGlyph({

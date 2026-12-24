@@ -1,13 +1,9 @@
 /**
  * Copy for the Client Logos, Problem And Difference, Features and Use Cases sections.
  *
- * Sources:
- * - The CUSP Framer project (A5Ly7UHgdBwJYktHJ2Xg) holds the section copy; it is reproduced here unchanged.
- * - Extra detail comes from the CUSP product doc (figures keep the source the doc gives them).
- * - The marketplace add-ons from the product brief live in the Open Marketplace section
- *   (components/sections/OpenMarketplace.tsx), the one section the template does not have.
- *
- * No customers, quotes or prices are invented here. The logo strip uses official logo
+ * Source: docs/spec.md (CUSP v2, an open marketplace for AI inference) and the design report it was written from.
+ * The layout and components are the template's; only the words changed. No customers, quotes or prices are
+ * invented here. The logo strip uses official logo
  * files for identification only; none of those organisations is a partner.
  */
 
@@ -56,35 +52,35 @@ export const clientLogos = {
 
 export const problem = {
   eyebrow: "the problem",
-  titleLines: ["Inference has no", "forward market"],
+  titleLines: ["You cannot see who", "served your request"],
   description:
-    "Buyers cannot reserve next month’s capacity with anything behind it. Providers cannot raise cash against future delivery.",
+    "Gateways pick a provider for you and never show which model answered. Providers wait to be listed, and the developers of open models see none of the spend.",
   versions: [
     {
       kind: "dropped",
-      title: "Prediction market credit",
+      title: "Closed gateways",
       points: [
-        "Needed tokenized positions on Solana, in size",
-        "Jupiter’s onchain product did $6.01M in 30 days (DefiLlama)",
-        "Parked as collateral class two",
+        "A central team decides which providers get listed",
+        "No record of which model or quantization served",
+        "Open model developers earn nothing from the traffic",
       ],
     },
     {
       kind: "dropped",
-      title: "Neocloud contract credit",
+      title: "Open networks with no checks",
       points: [
-        "Needed lenders and enforcement on hardware",
-        "A category for teams with balance sheets",
-        "Dropped for now",
+        "Anyone can join, but nothing checks what they serve",
+        "A cheaper model or quantization goes unseen",
+        "Reputation is self-reported, or missing",
       ],
     },
     {
       kind: "chosen",
-      title: "A forward market for inference",
+      title: "An open marketplace with receipts",
       points: [
-        "Needs no lender and no balance sheet",
-        "The buyer’s prepayment is the provider’s working capital",
-        "Sits where users already transact",
+        "Providers join by stake and automated admission tests",
+        "Every request carries a signed receipt naming the model",
+        "1% of spend goes to the model’s developers",
       ],
     },
   ],
@@ -102,38 +98,38 @@ export type ValueCardCopy = {
 };
 
 export const features = {
-  eyebrow: "the claim",
-  titleLines: ["One claim, from bond", "to settlement"],
+  eyebrow: "one interface",
+  titleLines: ["Choose, check and pay", "through one endpoint"],
   description:
-    "A prepaid right to a block of inference: a named model, a token quantity, a delivery month and a minimum throughput.",
+    "An OpenAI-compatible API with a provider routing object, a signed receipt on every response, and per-request USDC payments over Solana payment channels.",
   cards: [
     {
       icon: "1",
       accent: "black",
-      title: "Bonded providers",
-      text: "Providers register an endpoint and lock a USDC bond until the delivery window settles.",
-      note: "The bond pays buyers if delivery is missed.",
+      title: "Choose",
+      text: "Pick a provider for any model by price, throughput, latency or score, with fallbacks when one fails.",
+      note: "OpenRouter’s routing fields, plus a minimum tier.",
     },
     {
       icon: "3",
       accent: "green",
-      title: "Sealed auction",
-      text: "Each block sells in a sealed uniform-price auction. Buyers pay USDC into escrow.",
-      note: "Every winning bid pays the same clearing price.",
+      title: "Check",
+      text: "Each response carries a receipt signed by the provider: model weights, quantization, engine, seed and hashes.",
+      note: "Countersigned by the gateway, anchored hourly.",
     },
     {
       icon: "2",
       accent: "yellow",
-      title: "Redeem per call",
-      text: "Agents spend claims through a payment channel. Delivery receipts release escrow.",
-      note: "Signed vouchers, claimed onchain in batches.",
+      title: "Pay",
+      text: "Spend starter test credits with an API key, or sign cumulative vouchers on a Solana payment channel.",
+      note: "A failed or empty completion costs nothing.",
     },
     {
       icon: "4",
       accent: "violet",
-      title: "Refund on a miss",
-      text: "When the window closes, undelivered claims are refunded from escrow, plus a bond penalty.",
-      note: "Non-delivery costs more than delivery.",
+      title: "Rank",
+      text: "A daily score per provider and model, from canaries, token recounts, latency and throughput.",
+      note: "Wash traffic cannot raise it.",
     },
   ] satisfies ValueCardCopy[],
 } as const;
@@ -151,34 +147,34 @@ export type UseCaseCopy = {
 };
 
 export const useCases = {
-  eyebrow: "use cases",
-  titleLines: ["Built for both sides", "of the trade"],
+  eyebrow: "who it is for",
+  titleLines: ["Built for every side", "of inference"],
   descriptionLines: [
-    "Providers presell capacity, buyers reserve it ahead,",
-    "and the market gets a forward price for inference.",
+    "Developers call one endpoint, providers run a node,",
+    "and the developers of open models get paid by usage.",
   ],
   items: [
     {
       number: "001",
-      label: "For providers",
-      title: "For providers",
-      text: "Cash at sale and committed demand, with no lender. Register an endpoint, post a USDC bond and presell a block of inference: a fixed share of proceeds arrives at sale, and the rest releases from escrow as delivery receipts arrive.",
-      icon: "2",
-      accent: "violet",
-    },
-    {
-      number: "002",
-      label: "For buyers",
-      title: "For buyers",
-      text: "Reserved capacity, a throughput floor and a bond behind delivery. Each claim names a model, a token quantity, a delivery month and a minimum throughput, and a missed delivery is refunded from escrow with a penalty from the bond.",
+      label: "For developers",
+      title: "For developers",
+      text: "One OpenAI-compatible endpoint for open models. Change the base URL and keep your SDK. Route by price, speed or score, cap what you pay per token, and check the receipt on every response in your own code.",
       icon: "3",
       accent: "blue",
     },
     {
+      number: "002",
+      label: "For providers",
+      title: "For providers",
+      text: "Run cusp-node in front of vLLM, SGLang, llama.cpp or Ollama. It dials out to the gateway, so you need no domain or open port. Post a stake and your prices on chain, pass the automated admission tests, and get paid after every checked response.",
+      icon: "2",
+      accent: "violet",
+    },
+    {
       number: "003",
-      label: "For the market",
-      title: "For the market",
-      text: "A traded forward price for inference, which no scraped index provides. CUSP Curve records clearing prices by model and delivery month, built from real prepaid trades.",
+      label: "For model developers",
+      title: "For model developers",
+      text: "1% of every request on an open model accrues to that model’s vault on chain, keyed by its weights, from the first settled use. Commit a signed cusp.json to the Hugging Face repo to claim it, and set an optional royalty of up to 10%.",
       icon: "1",
       accent: "green",
     },

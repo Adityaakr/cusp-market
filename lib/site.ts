@@ -1,8 +1,7 @@
 /**
  * Site-wide CUSP copy and navigation.
- * Copy is taken from the CUSP product doc and the CUSP Framer project
- * (A5Ly7UHgdBwJYktHJ2Xg). Do not add claims, customers, metrics or quotes
- * that are not in the product doc.
+ * The product is defined in docs/spec.md (an open marketplace for AI inference, devnet only). Do not add claims,
+ * customers, metrics or quotes that the spec does not support; lib/cusp/copy.test.mts enforces the wording rules.
  */
 
 export type NavLink = { label: string; href: string };
@@ -18,59 +17,78 @@ export const sectionIds = {
   results: "results",
   examples: "examples",
   integrations: "integrations",
-  testimonials: "testimonials",
+  node: "run-a-node",
+  verification: "verification",
   pricing: "pricing",
   faq: "faq",
   finalCta: "final-cta",
 } as const;
 
+/**
+ * Base URL of the CUSP gateway (`api/`), shown in docs and code samples and read by the status page.
+ * Set NEXT_PUBLIC_CUSP_API_URL at build time once the devnet gateway has a public address; the default is the
+ * gateway's local `wrangler dev` address, so every sample also runs against `npm --prefix api run dev:stack`.
+ */
+export const apiBase = (process.env.NEXT_PUBLIC_CUSP_API_URL ?? "http://localhost:8787").replace(/\/+$/, "");
+
+export const repoUrl = "https://github.com/Adityaakr/cusp-market";
+
 export const primaryNav: NavLink[] = [
-  { label: "Mechanism", href: `/#${sectionIds.features}` },
-  { label: "Use Cases", href: `/#${sectionIds.useCases}` },
-  { label: "Examples", href: `/#${sectionIds.examples}` },
-  { label: "Fees", href: `/#${sectionIds.pricing}` },
-  { label: "Contact Us", href: "/contact-us" },
+  { label: "How it works", href: `/#${sectionIds.howItWorks}` },
+  { label: "Providers", href: `/#${sectionIds.node}` },
+  { label: "Docs", href: "/docs" },
+  { label: "Pricing", href: `/#${sectionIds.pricing}` },
+  { label: "Status", href: "/status" },
 ];
 
 /** Extra links shown only in the mobile drawer (as in the template). */
 export const drawerExtraNav: NavLink[] = [
+  { label: "Contact Us", href: "/contact-us" },
   { label: "Privacy Policy", href: "/privacy-policy" },
   { label: "Terms of Use", href: "/terms-of-service" },
 ];
 
-export const primaryCta: NavLink = { label: "Get started", href: "/contact-us" };
+export const primaryCta: NavLink = { label: "Open the app", href: "/app" };
+
+/** The honest devnet line shown in the navigation bar on every site page. */
+export const devnetNotice = {
+  label: "Devnet",
+  text: "Test tokens only. Nothing here runs on mainnet.",
+} as const;
 
 export const brand = {
   name: "CUSP",
-  tagline: "The forward market for inference on Solana",
+  tagline: "An open marketplace for AI inference",
   description:
-    "CUSP is reserved inference on Solana. Bonded providers presell capacity for a delivery month, buyers redeem it through one gateway, and a missed delivery is refunded with a penalty from the bond.",
+    "CUSP is one OpenAI-compatible endpoint in front of inference providers anyone can run. Choose a provider, check which model served each request on a signed receipt, and pay per request in USDC. Devnet only, with test tokens.",
 } as const;
 
 export const footerColumns: { label: string; links: NavLink[] }[] = [
   {
+    label: "developers",
+    links: [
+      { label: "Quickstart", href: "/docs/quickstart" },
+      { label: "Receipts", href: "/docs/receipts" },
+      { label: "Status", href: "/status" },
+      { label: "llms.txt", href: "/llms.txt" },
+    ],
+  },
+  {
+    label: "providers",
+    links: [
+      { label: "Run a node", href: "/docs/run-a-node" },
+      { label: "Claim a model", href: "/docs/claim-a-model" },
+      { label: "Pricing", href: `/#${sectionIds.pricing}` },
+      { label: "Verification", href: `/#${sectionIds.verification}` },
+    ],
+  },
+  {
     label: "resources",
     links: [
+      { label: "Source code", href: repoUrl },
+      { label: "Contact", href: "/contact-us" },
       { label: "Privacy Policy", href: "/privacy-policy" },
       { label: "Terms of Service", href: "/terms-of-service" },
-      { label: "404 page", href: "/404" },
-    ],
-  },
-  {
-    label: "navigation",
-    links: [
-      { label: "Mechanism", href: `/#${sectionIds.features}` },
-      { label: "Use Cases", href: `/#${sectionIds.useCases}` },
-      { label: "Examples", href: `/#${sectionIds.examples}` },
-      { label: "Fees", href: `/#${sectionIds.pricing}` },
-    ],
-  },
-  {
-    label: "start here",
-    links: [
-      { label: "The problem", href: `/#${sectionIds.problem}` },
-      { label: "The claim", href: `/#${sectionIds.features}` },
-      { label: "Get started", href: "/contact-us" },
     ],
   },
 ];

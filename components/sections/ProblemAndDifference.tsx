@@ -1,6 +1,6 @@
 /**
  * Problem And Difference section (template section Ek6zK8wJs), rebuilt for CUSP.
- * Header and the three version cards use the CUSP Framer project's copy.
+ * Header and cards: closed gateways and unchecked open networks, against CUSP (copy in story/content.ts).
  */
 import { CornerBrackets } from "@/components/ui/Card";
 import { Section } from "@/components/ui/Section";

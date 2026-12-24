@@ -2,8 +2,8 @@
 
 /**
  * Hero (template section YXKnmrrTt), rebuilt for CUSP.
- * Copy comes from the CUSP Framer project and matches the product doc's summary;
- * nothing here adds claims, customers or metrics.
+ * Copy follows docs/spec.md section 1 (choose, check, pay, rank); nothing here adds
+ * claims, customers or metrics, and the devnet status is stated in the navigation bar.
  *
  * Layers, bottom to top:
  *  1. scroll area: cloud image sequence + surface gradient (opacity 0.6, extends
@@ -28,12 +28,12 @@ import { HeroGrid } from "./hero/HeroGrid";
 import styles from "./hero/Hero.module.css";
 
 export const heroCopy = {
-  eyebrow: "reserved inference on Solana",
-  titleLines: ["Reserved inference,", "backed by a bond"],
+  eyebrow: "open inference marketplace",
+  titleLines: ["Any open model,", "with a receipt"],
   description:
-    "Reserve a month of open-weight model capacity at one auction price. If the provider misses delivery, you are refunded from escrow and paid a penalty from its bond.",
+    "One OpenAI-compatible endpoint in front of providers anyone can run. Choose by price, speed or reputation, see which model served each request, and pay per request in USDC.",
   primary: primaryCta,
-  secondary: { label: "How claims work", href: `/#${sectionIds.features}` },
+  secondary: { label: "Read the docs", href: "/docs" },
 } as const;
 
 export function Hero() {

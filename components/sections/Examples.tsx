@@ -1,13 +1,12 @@
 /**
  * Examples (template section spxyNbBOB): three 1120 x 335 cards that alternate
- * text and framed image. Copy: CUSP Framer project. The Score mockup shows its
- * fields without values, because the product doc gives none; the Curve mockup
- * uses the doc's illustrative worked example.
+ * text and framed image: the receipt, the score and the developer vault
+ * (docs/spec.md sections 4, 8 and 9). Mockup values are sample data.
  */
 import { Section } from "@/components/ui/Section";
 import { SectionHeader } from "@/components/ui/SectionHeader";
 import { sectionIds } from "@/lib/site";
-import { CurveMock, DemoMock, ScoreMock, mockupSize } from "./product/mockups/Mockups";
+import { ReceiptMock, ScoreMock, VaultMock, mockupSize } from "./product/mockups/Mockups";
 import { pixelTone } from "./product/PixelIcon";
 import { ScaleToFit } from "./product/ScaleToFit";
 import { SectionFrame, sectionFrameInner } from "./product/SectionFrame";
@@ -17,37 +16,37 @@ import styles from "./product/Examples.module.css";
 
 const examples = [
   {
+    icon: 1 as const,
+    iconColor: pixelTone.violet,
+    title: "Receipt v1",
+    body: "Signed by the provider’s registered key and countersigned by the gateway: model, manifest root, quantization, engine, seed, request and response hashes, tokens and cost. Check it in a few lines of your own code.",
+    tags: ["Signed", "Countersigned", "Anchored hourly"],
+    caption: "Check it in your own code",
+    image: <ReceiptMock />,
+    imageLabel:
+      "Receipt v1 for qwen/qwen3-8b: manifest root, Q4_K_M, llama.cpp; provider signature ok, request and response hashes ok, hourly anchor proof pending. Sample receipt.",
+  },
+  {
     icon: 2 as const,
     iconColor: pixelTone.blue,
     title: "CUSP Score",
-    body: "A public record per provider: share delivered, uptime, latency and spot check pass rate. A track record cannot be backdated, so logging starts before trading.",
-    tags: ["Providers", "Delivery", "Reputation"],
-    caption: "Logged before trading starts",
+    body: "One score per provider and model per day, from canaries, token recounts, latency and throughput over 14 days. The daily root is posted on chain, and anyone can publish a leaf with its proof.",
+    tags: ["Canaries", "Recounts", "Daily root"],
+    caption: "Wash traffic cannot raise it",
     image: <ScoreMock />,
     imageLabel:
-      "CUSP Score card for a provider endpoint: share delivered, uptime, latency and spot check pass rate. Logging starts before trading.",
-  },
-  {
-    icon: 1 as const,
-    iconColor: pixelTone.violet,
-    title: "CUSP Curve",
-    body: "Clearing prices by model and delivery month: what reserved inference has cost, built from real prepaid trades.",
-    tags: ["Forward price", "Clearing", "By month"],
-    caption: "Built from prepaid trades",
-    image: <CurveMock />,
-    imageLabel:
-      "CUSP Curve for one open-weight model: spot reference $0.40, auction clearing $0.30 this month and $0.31 next month, per 1M tokens. Illustrative values.",
+      "CUSP Score card for a provider endpoint: reliability, model checks, latency and throughput over 14 days with a 7-day half-life. The daily root is posted on chain.",
   },
   {
     icon: 3 as const,
     iconColor: pixelTone.green,
-    title: "Claim lifecycle",
-    body: "Five steps onchain: register and bond, auction a block, redeem through an agent, settle the window, and slash any missed delivery.",
-    tags: ["Solana", "Anchor", "USDC"],
-    caption: "One full claim lifecycle",
-    image: <DemoMock />,
+    title: "Developer vault",
+    body: "Each open model has a vault on chain, keyed by its weights. 1% of settled spend lands there every day, and the developer claims it with a signed cusp.json in the model’s Hugging Face repo.",
+    tags: ["Vault", "cusp.json", "Royalty 0–10%"],
+    caption: "Funds the next release",
+    image: <VaultMock />,
     imageLabel:
-      "Claim lifecycle checklist: register and bond, auction a block, redeem through an agent, settle the window, slash a missed delivery.",
+      "Developer vault checklist: commit a signed cusp.json, claim checked against Hugging Face, 7-day challenge window, finalize the claim, withdraw accrued USDC.",
   },
 ];
 
@@ -66,8 +65,8 @@ export function Examples() {
           }
           description={
             <>
-              A public Score per provider, a forward Curve from real trades,
-              <br className={styles.br} /> and the full claim lifecycle, onchain.
+              A receipt for every request, a score for every endpoint,
+              <br className={styles.br} /> and a vault for every open model.
             </>
           }
         />

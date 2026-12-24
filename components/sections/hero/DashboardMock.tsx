@@ -1,13 +1,11 @@
 "use client";
 
 /**
- * Coded stand-in for the template's dashboard screenshot, drawn as the CUSP app with an
- * agent at work: the prompt in the hero input (heroPrompt) runs through a sealed
- * auction, mints the claim token, and redeems through the gateway with a provider-signed
- * receipt. Names and layout follow the app's screens (Models, Market, Portfolio, Gateway,
- * Providers; claim symbols like cDSF-JAN27-1). Prices follow the product doc's worked
- * example ($0.30 clearing); every figure is illustrative and the window says so. The
- * story is reserving and using capacity, never resale (consumption-only marketing).
+ * Coded stand-in for the template's dashboard screenshot, drawn as the CUSP app's
+ * playground: the prompt in the hero input (heroPrompt) is routed to an endpoint, served
+ * by a provider node, and checked against its signed receipt in the browser. Names follow
+ * the app's screens and docs/spec.md (receipt v1 fields, tiers, score). Every figure is
+ * sample data and the window says so.
  *
  * Drawn at the template's 956x320 size and scaled:
  * - "fit": scale to the container width (tablet)
@@ -26,12 +24,12 @@ import styles from "./DashboardMock.module.css";
 const W = 956;
 const H = 320;
 
-const nav = ["Models", "Market", "Portfolio", "Gateway", "Providers"];
+const nav = ["Models", "Playground", "Usage", "Providers", "Network"];
 
 const runs = [
-  { title: "Reserve DSF · Jan", meta: "cleared $0.30", tone: styles.toneBlue, active: true },
-  { title: "Redeem via gateway", meta: "receipts signing", tone: styles.toneGreen },
-  { title: "Settle window", meta: "on Jan 31", tone: styles.toneYellow },
+  { title: "qwen/qwen3-8b · chat", meta: "routed by price × score", tone: styles.toneBlue, active: true },
+  { title: "Receipt check", meta: "in the browser", tone: styles.toneGreen },
+  { title: "Credits", meta: "1.9998 test USDC left", tone: styles.toneYellow },
 ];
 
 type Step = { text: ReactNode; state: "done" | "live" };
@@ -41,7 +39,7 @@ const steps: Step[] = [
     state: "done",
     text: (
       <>
-        Sealed bid committed: <b>500M</b> tokens at up to <b>$0.32</b> / 1M
+        Routed to <b>1 of 3</b> endpoints at tier <b>audited</b>, fallbacks on
       </>
     ),
   },
@@ -49,7 +47,7 @@ const steps: Step[] = [
     state: "done",
     text: (
       <>
-        Auction cleared at <b>$0.30</b> / 1M, one price for every winner
+        Seed <b>41872</b> assigned, request hash pinned before serving
       </>
     ),
   },
@@ -57,7 +55,7 @@ const steps: Step[] = [
     state: "done",
     text: (
       <>
-        Minted <b>500M cDSF-JAN27-1</b> to the agent’s account, $150 paid
+        Streamed <b>1,184</b> tokens from a llama.cpp node, receipt signed
       </>
     ),
   },
@@ -65,7 +63,7 @@ const steps: Step[] = [
     state: "live",
     text: (
       <>
-        Redeeming through the gateway: <b>1,184</b> tokens, receipt signed
+        Checking the receipt: signature, signer, hashes and cost
       </>
     ),
   },
@@ -100,7 +98,7 @@ function Window() {
         </span>
         <span className={styles.tab}>
           <LogoMark size={12} className={styles.tabIcon} />
-          <span className={styles.tabTitle}>CUSP · Gateway</span>
+          <span className={styles.tabTitle}>CUSP · Playground</span>
         </span>
       </div>
       <div className={styles.app}>
@@ -111,21 +109,21 @@ function Window() {
           </span>
           <span className={styles.headCenter}>
             {nav.map((item) => (
-              <span key={item} className={[styles.navItem, item === "Gateway" ? styles.navActive : ""].filter(Boolean).join(" ")}>
+              <span key={item} className={[styles.navItem, item === "Playground" ? styles.navActive : ""].filter(Boolean).join(" ")}>
                 {item}
               </span>
             ))}
           </span>
           <span className={styles.wallet}>
             <i />
-            Agent wallet
+            Devnet wallet
           </span>
         </div>
         <div className={styles.body}>
           <aside className={styles.sidebar}>
             <div className={styles.sideTop}>
-              <span className={`${styles.tag} ${styles.tagLg}`}>New run</span>
-              <span className={styles.sideCount}>illustrative</span>
+              <span className={`${styles.tag} ${styles.tagLg}`}>New chat</span>
+              <span className={styles.sideCount}>sample data</span>
             </div>
             {runs.map((run) => (
               <div key={run.title} className={[styles.row, run.active ? styles.rowActive : ""].filter(Boolean).join(" ")}>
@@ -143,7 +141,7 @@ function Window() {
               <span className={styles.bubble}>{heroPrompt}</span>
             </div>
             <div className={styles.incoming}>
-              <span className={`${styles.tag} ${styles.tagAgent}`}>agent</span>
+              <span className={`${styles.tag} ${styles.tagAgent}`}>cusp</span>
               <ol className={styles.steps}>
                 {steps.map((step, i) => (
                   <li key={i} className={step.state === "live" ? styles.stepLive : undefined}>
@@ -155,34 +153,34 @@ function Window() {
             </div>
             <div className={styles.receipt}>
               <span className={styles.receiptHead}>
-                <span>Receipt #0412</span>
-                <span className={styles.verified}>provider signed</span>
+                <span>Receipt 01JH4Q</span>
+                <span className={styles.verified}>signed · audited</span>
               </span>
               <span className={styles.receiptRow}>
                 <span>Model</span>
-                <b>DeepSeek V4.1 Flash</b>
+                <b>Qwen3 8B · Q4_K_M</b>
               </span>
               <span className={styles.receiptRow}>
-                <span>Latency</span>
-                <b>412 ms</b>
+                <span>Cost</span>
+                <b>$0.00031</b>
               </span>
               <span className={styles.receiptRow}>
-                <span>CUSP Score</span>
-                <b>96.4</b>
+                <span>Score</span>
+                <b>95.7</b>
               </span>
               <span className={styles.scoreBar}>
-                <i style={{ width: "96.4%" }} />
+                <i style={{ width: "95.7%" }} />
               </span>
             </div>
             <div className={styles.composer}>
-              <span className={`${styles.composerCell} ${styles.composerNote}`}>agent · 3 runs</span>
+              <span className={`${styles.composerCell} ${styles.composerNote}`}>openai sdk · /v1</span>
               <span className={`${styles.composerCell} ${styles.composerMid}`}>
                 <span className={styles.composerGroup}>
                   <span className={styles.squareLg}>+</span>
-                  <span className={styles.composerHint}>Ask the agent to reserve, redeem or settle</span>
+                  <span className={styles.composerHint}>Set a model, a price cap or a minimum tier</span>
                 </span>
                 <span className={styles.composerGroup}>
-                  <span className={`${styles.squareLg} ${styles.composerMono}`}>DSF</span>
+                  <span className={`${styles.squareLg} ${styles.composerMono}`}>8B</span>
                   <span className={`${styles.squareLg} ${styles.squareDark}`}>
                     <svg width="10" height="10" viewBox="0 0 10 10" fill="none" aria-hidden="true">
                       <path d="M5 8.5v-7M2 4l3-2.5L8 4" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" />

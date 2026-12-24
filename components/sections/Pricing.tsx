@@ -1,8 +1,7 @@
 /**
- * Pricing (template section ZUoUQ3yvf), rebuilt as CUSP's business model:
- * 1% on resales (seller pays), 5% on primary sales (provider pays), data feeds
- * later and unpriced. The Example view shows the product doc's worked example,
- * marked illustrative. No other prices are stated.
+ * Pricing (template section ZUoUQ3yvf), rebuilt as CUSP's price split: the provider's
+ * own price, plus the 2% CUSP fee and the 1% developer share (docs/spec.md section 3).
+ * The Example view prices the Results section's illustrative day, marked as such.
  */
 import { Section } from "@/components/ui/Section";
 import { SectionHeader } from "@/components/ui/SectionHeader";
@@ -14,7 +13,7 @@ import { PricingCards } from "./pricing/PricingCards";
 
 export function Pricing() {
   return (
-    <Section id={sectionIds.pricing} label="Fees" className={frame.section} innerClassName={frame.inner}>
+    <Section id={sectionIds.pricing} label="Pricing" className={frame.section} innerClassName={frame.inner}>
       <FrameLines />
       <div className={frame.content}>
         <SectionHeader

@@ -1,59 +1,64 @@
 /**
- * "Who is asking": three published asks for this kind of instrument, paraphrased.
- * Copy from the CUSP Framer project; sources and dates from the CUSP product doc.
- * None of these organisations is a CUSP customer or endorser, and these are not quotes.
- * Each card shows the organisation's official mark (public/logos/SOURCES.md) to attribute
- * the published ask; it does not imply a partnership.
+ * "What each label proves": the verification tiers from docs/spec.md section 6, shown in the template's
+ * testimonial row. Each card states what the tier proves and, just as prominently, what it does not prove.
+ * The other two tiers (metered, upstream-attested) are named in the header and covered in /docs/receipts.
  */
-export type Ask = {
-  date: string;
-  /** ISO date for <time>. */
-  isoDate: string;
-  text: string;
+import type { PixelIconName } from "../product/PixelIcon";
+
+export type Tier = {
+  /** The tier label exactly as the API and the app show it. */
+  tier: "signed" | "metered" | "audited" | "re-executed" | "upstream-attested";
+  appliesTo: string;
+  proves: string;
   /** Shorter wording used on tablet, where the cards are narrow. */
-  tabletText?: string;
-  org: string;
-  source: string;
-  /** Official mark of the organisation, drawn in the 40px author tile. */
-  logo: { src: string; width: number; height: number };
+  tabletProves?: string;
+  doesNotProve: string;
+  icon: PixelIconName;
+  color: string;
   /** The raised (white) card in the template's middle slot. */
   raised?: boolean;
 };
 
-export const whoIsAsking = {
-  eyebrow: "who is asking",
-  titleLines: ["Three published asks", "for this instrument"],
+export const verificationCopy = {
+  eyebrow: "verification",
+  titleLines: ["Every label says what", "it does not prove"],
   descriptionLines: [
-    "A venture fund, a research desk and the Solana Foundation have each asked for it in writing.",
-    "Paraphrased from their published work. None of them is a CUSP customer or endorser.",
+    "Named verifiers check models off chain; Solana holds the evidence roots and moves the money.",
+    "Metered and upstream-attested tiers are covered in the receipts docs.",
   ],
+  link: { label: "How receipts work", href: "/docs/receipts" },
 } as const;
 
-export const asks: Ask[] = [
+export const tiers: Tier[] = [
   {
-    date: "Oct 8, 2026",
-    isoDate: "2026-10-08",
-    text: "Asked for transferable capacity receipts and forwards that start with physical delivery, plus a verification layer.",
-    org: "Multicoin Capital",
-    source: "Shayon Sengupta, published thesis",
-    logo: { src: "/logos/multicoin-capital.svg", width: 26, height: 22 },
+    tier: "signed",
+    appliesTo: "every request",
+    proves:
+      "The provider claimed model M, with these exact weights, for this exact request and response, and cannot deny it later.",
+    tabletProves: "The provider claimed model M for this exact request and response, and cannot deny it.",
+    doesNotProve: "That M actually ran. Anyone can sign any claim.",
+    icon: 3,
+    color: "var(--color-green)",
   },
   {
-    date: "Nov 9, 2026",
-    isoDate: "2026-11-09",
-    text: "Listed an open marketplace for AI inference, with provider reputation and proof of which model served a request.",
-    tabletText: "Listed an open AI inference marketplace with payment channels, provider reputation and model proofs.",
-    org: "Solana Foundation",
-    source: "Jacob Creech, Request for Startups",
-    logo: { src: "/logos/solana-foundation.svg", width: 24, height: 21 },
+    tier: "audited",
+    appliesTo: "every listed endpoint",
+    proves:
+      "Canary prompts the provider cannot tell apart from real traffic matched M’s reference band over the last 7 days.",
+    tabletProves: "Hidden canary prompts matched M’s reference band over the last 7 days.",
+    doesNotProve: "Any single request, 8-bit quantization, or a provider that spots the canaries.",
+    icon: 1,
+    color: "var(--color-violet)",
     raised: true,
   },
   {
-    date: "Jul 13, 2026",
-    isoDate: "2026-07-13",
-    text: "Asked for an instrument that pairs a fixed term and compute denomination with transferability.",
-    org: "Galaxy Research",
-    source: "Lucas Tcheyan, published research",
-    logo: { src: "/logos/galaxy.svg", width: 22, height: 22 },
+    tier: "re-executed",
+    appliesTo: "self-hosted vLLM endpoints",
+    proves:
+      "A secret sample of about 2% of real requests, re-scored on a reference GPU, matched M’s weights under each request’s seed.",
+    tabletProves: "A secret 2% sample of real requests, re-scored on a reference GPU, matched M’s weights.",
+    doesNotProve: "Unsampled requests, fp8 against bf16, an 8-bit KV cache or speculative decoding.",
+    icon: 2,
+    color: "var(--color-blue)",
   },
 ];

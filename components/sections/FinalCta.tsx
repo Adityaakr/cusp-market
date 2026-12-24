@@ -1,8 +1,7 @@
 /**
  * Final CTA (Framer component Nl0qDHEcm, in the template's page layout).
- * Copy follows the CUSP Framer project, rewritten around reserved capacity backed by a
- * bond (consumption only, no resale or price-gain claims): the lifecycle steps match the
- * product doc. Appears: eyebrow 0s, heading and text 0.1s, buttons 0.2s.
+ * Copy: the developer and provider starting points from docs/spec.md (devnet, test tokens).
+ * Appears: eyebrow 0s, heading and text 0.1s, buttons 0.2s.
  * Rendered on the home page and at the end of every inner page.
  */
 import { Appear } from "@/components/ui/Appear";
@@ -14,12 +13,12 @@ import styles from "./final-cta/FinalCta.module.css";
 import { FrameLines } from "./market/FrameLines";
 
 export const finalCtaCopy = {
-  eyebrow: "built on solana",
-  titleLines: ["Lock in inference", "before you need it"],
+  eyebrow: "devnet beta",
+  titleLines: ["Call any open model,", "check the receipt"],
   description:
-    "Providers bond and presell a block, buyers reserve it at one clearing price and redeem through the gateway, and a missed delivery is refunded with a penalty from the bond.",
+    "Sign in with a Solana wallet for starter test credits, create a key and point your OpenAI SDK at CUSP. Or run a node and start serving.",
   primary: primaryCta,
-  secondary: { label: "How claims work", href: `/#${sectionIds.features}` },
+  secondary: { label: "Run a node", href: "/docs/run-a-node" },
 } as const;
 
 export function FinalCta() {

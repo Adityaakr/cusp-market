@@ -4,10 +4,9 @@
  * Left: a white case card (logo, title, body, note, Main Button).
  * Right: a title row with a pixel icon and toolbar, two animated stat cells, and a
  * bottom cell with a slow ticker of figure tiles.
- * Every number is the product doc's illustrative worked example (1,000M tokens cleared
- * at $0.30), labelled as such; none is a quote or a customer result. The example is
- * about using reserved capacity and what a missed delivery pays, never resale gains
- * (consumption-only marketing).
+ * Every number is an illustrative day of traffic priced with the devnet fee constants in
+ * docs/spec.md section 3 (CUSP fee 2%, developer share 1%), labelled as such; the provider
+ * prices are examples, not quotes or customer results.
  */
 import { LogoMark } from "@/components/layout/Logo";
 import { Button } from "@/components/ui/Button";
@@ -24,28 +23,28 @@ import styles from "./product/Results.module.css";
 
 const stats = [
   {
-    label: "Penalty on a miss",
-    to: 50,
+    label: "Share to providers",
+    to: 97,
     decimals: 0,
-    body: "Each undelivered token is refunded at the clearing price, and the bond pays half as much again.",
+    body: "$18.00 of the $18.54 goes to the providers that served it, as vouchers they settle whenever they like.",
   },
   {
-    label: "Advance at sale",
-    to: 30,
+    label: "Secret audit sample",
+    to: 2,
     decimals: 0,
-    body: "$90 of the $300 reaches the provider at sale. The other $210 waits in escrow for delivery.",
+    body: "On re-executed endpoints, about 2% of real requests are re-scored on a reference GPU. Providers cannot tell which.",
   },
 ];
 
 const figures = [
-  { value: "$300", label: "sale" },
-  { value: "$90", label: "advance" },
-  { value: "$210", label: "escrow" },
-  { value: "$60", label: "bond" },
-  { value: "$15", label: "CUSP fee" },
-  { value: "$285", label: "provider net" },
-  { value: "$30", label: "refund" },
-  { value: "$15", label: "penalty" },
+  { value: "$18.54", label: "buyer pays" },
+  { value: "$10", label: "input" },
+  { value: "$8", label: "output" },
+  { value: "$18", label: "providers" },
+  { value: "$0.36", label: "CUSP fee" },
+  { value: "$0.18", label: "developers" },
+  { value: "$0", label: "failed calls" },
+  { value: "1h", label: "anchor" },
 ];
 
 export function Results() {
@@ -55,11 +54,11 @@ export function Results() {
       <div className={styles.content}>
         <SectionHeader
           eyebrow="results"
-          title="One block, worked through"
+          title="One day of traffic, priced"
           description={
             <>
-              Illustrative values from the CUSP product doc, not quotes:
-              <br className={styles.br} /> 1,000M tokens of one open-weight model, one delivery month.
+              Illustrative provider prices with CUSP’s devnet fees:
+              <br className={styles.br} /> 100M input and 20M output tokens of one open-weight model.
             </>
           }
           className={styles.header}
@@ -74,14 +73,14 @@ export function Results() {
                 <span>CUSP</span>
               </p>
               <div className={styles.caseText}>
-                <h3 className="t-title-24">Buyer A’s January</h3>
+                <h3 className="t-title-24">A team’s Tuesday</h3>
                 <p className="t-body-14">
-                  Wins 600M tokens of January capacity at $0.30 per 1M, $180 paid once, and redeems them through the
-                  gateway all month at the block’s minimum throughput.
+                  Sends 100M input and 20M output tokens of Qwen3 8B through CUSP with the OpenAI SDK, routed to
+                  the cheapest endpoint at the audited tier, at $0.10 and $0.40 per 1M.
                 </p>
-                <p className="t-body-12">The price is fixed for the month. What the provider fails to deliver comes back with a penalty.</p>
+                <p className="t-body-12">Every response carries its own receipt. Failed or empty completions are not billed.</p>
                 <div className={styles.caseButton}>
-                  <Button href="/contact-us">Get started</Button>
+                  <Button href="/docs/quickstart">Quickstart</Button>
                 </div>
               </div>
             </article>
@@ -92,8 +91,8 @@ export function Results() {
               <CornerBrackets />
               <PixelIcon name={4} size={32} color={pixelTone.violet} className={styles.topIcon} />
               <div className={styles.topText}>
-                <h3 className="t-title-20">One clearing price: $0.30</h3>
-                <p className="t-body-12">Per 1M tokens, paid by every winning bid, checked with decimal precision.</p>
+                <h3 className="t-title-20">Price shown per endpoint</h3>
+                <p className="t-body-12">Provider price, plus 2% to CUSP, plus 1% to the model’s developers, plus any royalty they set.</p>
               </div>
               <div className={styles.toolbar} aria-hidden="true">
                 <PixelIcon name={2} size={16} color={pixelTone.black} />
@@ -116,12 +115,12 @@ export function Results() {
               ))}
             </div>
 
-            <div className={styles.bond}>
+            <div className={styles.devShare}>
               <CornerBrackets />
               <div className={styles.topText}>
-                <h3 className="t-title-20">Bond: 20% of proceeds</h3>
+                <h3 className="t-title-20">Developer share: 1% of spend</h3>
                 <p className="t-body-12">
-                  A $60 USDC bond. Miss 100M tokens and holders get $30 from escrow plus a $15 penalty.
+                  $0.18 accrues to the model’s vault on chain, for whoever commits its signed cusp.json.
                 </p>
               </div>
               <Ticker

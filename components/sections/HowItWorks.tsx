@@ -8,7 +8,7 @@
  * The template's scroll-sequence clouds play behind it at 60% opacity.
  * On phones the panel is not sticky (as in the template): the cards are buttons
  * that switch the image above them.
- * Copy: CUSP Framer project; values are the product doc's illustrative worked example.
+ * Copy: the request path in docs/spec.md (sections 4, 5 and 7); mockup values are sample data.
  */
 import { AnimatePresence, motion, useMotionValueEvent, useReducedMotion, useScroll } from "motion/react";
 import { useRef, useState } from "react";
@@ -18,7 +18,7 @@ import { SectionHeader } from "@/components/ui/SectionHeader";
 import { sectionIds } from "@/lib/site";
 import { CloudSequence } from "./hero/CloudSequence";
 import { FrameGrid } from "./product/FrameGrid";
-import { EscrowMock, RegisterMock, SettleMock, mockupSize } from "./product/mockups/Mockups";
+import { PayMock, RouteMock, ServeMock, mockupSize } from "./product/mockups/Mockups";
 import { ScaleToFit } from "./product/ScaleToFit";
 import { SectionFrame } from "./product/SectionFrame";
 import styles from "./product/HowItWorks.module.css";
@@ -26,27 +26,27 @@ import styles from "./product/HowItWorks.module.css";
 const steps = [
   {
     badge: "STEPS 1–2",
-    title: "Register and sell",
-    body: "A provider posts a USDC bond and lists a block. A sealed auction sets one clearing price, and buyers pay into escrow.",
-    caption: "Illustrative block: 1,000M tokens, one delivery month",
-    mock: <RegisterMock />,
-    size: mockupSize.register,
+    title: "Route the request",
+    body: "Your OpenAI SDK calls /v1/chat/completions. The gateway assigns a seed, holds the worst-case cost and picks an endpoint by price, score and your routing rules.",
+    caption: "Routed by price and score, with fallbacks",
+    mock: <RouteMock />,
+    size: mockupSize.route,
   },
   {
     badge: "STEPS 3–4",
-    title: "Advance and redeem",
-    body: "A fixed share goes to the provider at sale. Buyers’ agents spend claims per request, and each batch of delivery receipts releases escrow.",
-    caption: "Escrow releases as receipts arrive",
-    mock: <EscrowMock />,
-    size: mockupSize.escrow,
+    title: "Serve and sign",
+    body: "A provider’s node streams the answer from its own engine and signs a receipt. The gateway checks the signature, the signer and the hashes, then countersigns.",
+    caption: "Receipt signed, checked and countersigned",
+    mock: <ServeMock />,
+    size: mockupSize.serve,
   },
   {
     badge: "STEPS 5–6",
-    title: "Settle the window",
-    body: "When the window closes, undelivered claims are refunded from escrow, the bond pays a penalty and the provider's Score updates.",
-    caption: "The window closes, then settlement",
-    mock: <SettleMock />,
-    size: mockupSize.settle,
+    title: "Pay and score",
+    body: "Your credits or channel pay the actual cost. The provider gets a voucher for its share, 1% goes to the model’s developers, and audits feed the daily score.",
+    caption: "Paid per checked response",
+    mock: <PayMock />,
+    size: mockupSize.pay,
   },
 ];
 
@@ -104,11 +104,11 @@ export function HowItWorks() {
           eyebrow="how it works"
           title={
             <>
-              Six steps from bond <br className={styles.br} />
-              to settlement
+              From request to receipt <br className={styles.br} />
+              to payout
             </>
           }
-          description="Every claim is fully prepaid and physically settled: no leverage, no margin calls, no price oracle in the settlement path."
+          description="Every request takes the same path: route, serve, sign, check, pay. No person approves a provider or a payout."
         />
 
         <div className={styles.sticky}>

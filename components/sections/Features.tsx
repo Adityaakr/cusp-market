@@ -1,6 +1,6 @@
 /**
- * Features section (template section lLy4rffpl, anchor #features), rebuilt for CUSP as "the claim".
- * The header and the four claim cards use the CUSP Framer project's copy.
+ * Features section (template section lLy4rffpl, anchor #features), rebuilt for CUSP as "one interface":
+ * choose, check, pay and rank (docs/spec.md section 1). Copy lives in story/content.ts.
  */
 import { Section } from "@/components/ui/Section";
 import { SectionHeader } from "@/components/ui/SectionHeader";

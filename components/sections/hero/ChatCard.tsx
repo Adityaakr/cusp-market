@@ -1,9 +1,9 @@
 "use client";
 
 /**
- * Hero input card (template "Chat input"), relabelled for CUSP: the tabs are the
- * claim lifecycle verbs from the product doc, and the prompt types out the agent's
- * order that the dashboard below carries out. Illustrative, not interactive.
+ * Hero input card (template "Chat input"), relabelled for CUSP: the tabs are the four
+ * things CUSP gives a developer (docs/spec.md section 1), and the prompt types out the
+ * routing request that the dashboard below carries out. Illustrative, not interactive.
  * With reduced motion (or before hydration) the whole prompt shows at once.
  */
 import { useInView, useReducedMotion } from "motion/react";
@@ -13,13 +13,13 @@ import { DotGridIcon, SparkleIcon, WaveformIcon } from "@/components/ui/Icons";
 import styles from "./Hero.module.css";
 
 const tabs: { label: string; tone: BadgeTone }[] = [
-  { label: "Reserve", tone: "blue" },
-  { label: "Redeem", tone: "green" },
-  { label: "Verify", tone: "yellow" },
-  { label: "Settle", tone: "violet" },
+  { label: "Choose", tone: "blue" },
+  { label: "Check", tone: "green" },
+  { label: "Pay", tone: "yellow" },
+  { label: "Rank", tone: "violet" },
 ];
 
-export const heroPrompt = "Reserve 500M DeepSeek V4.1 Flash for Jan";
+export const heroPrompt = "Qwen3 8B on the cheapest audited node";
 
 const START_DELAY = 700; // ms, after the card has appeared
 const PER_CHAR = 38; // ms

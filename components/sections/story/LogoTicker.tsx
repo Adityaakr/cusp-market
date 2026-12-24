@@ -20,7 +20,7 @@ export function LogoTicker() {
   const style = { "--logo-gap": `${GAP}px`, "--ticker-duration": `${Math.round(listWidth / SPEED)}s` } as CSSProperties;
   return (
     <div className={styles.ticker}>
-      <ul className={styles.track} style={style} aria-label="Inference providers and Solana infrastructure CUSP works with">
+      <ul className={styles.track} style={style} aria-label="Open-weight inference providers and Solana infrastructure">
         {[0, 1].map((copy) =>
           logos.map((logo) => (
             <li key={`${copy}-${logo.name}`} className={styles.logo} aria-hidden={copy === 1 ? true : undefined}>
