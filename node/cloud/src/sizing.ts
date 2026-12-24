@@ -9,7 +9,6 @@
  *
  * Layers with a sliding window stop growing at the window, so long chats cost less on those models.
  */
-import { findModel } from "../../install/src/models";
 import { estimateCapacity } from "../../src/capacity";
 import type { Gpu } from "./gpus";
 
@@ -127,19 +126,4 @@ export function sizeFor(model: string, gpu: Gpu, gpus = 1, context = DEFAULT_CON
     ? `${weightsGiB} GiB of weights leave ${kvGiB} GiB for chats on ${have}: up to ${maxModelLen} tokens each, room for ${memoryChats} at ${typical} tokens, ${capacity} accepted at once`
     : `${weightsGiB} GiB of weights do not leave room on ${have} (${round(gpus * gpu.memoryGiB)} GiB) for even one ${Math.min(MIN_CONTEXT, wanted)}-token chat`;
   return { model, gpu, gpus, fits, weightsGiB, kvGiB, maxModelLen, memoryChats, capacity, why };
-}
-
-/** vLLM's arguments for a pinned build at this size. The all-in-one image, Helm chart and cloud-init use the same ones. */
-export function vllmArgs(s: Sizing): string[] {
-  const build = findModel(s.model)?.vllm;
-  if (!build) throw new Error(`${s.model} has no pinned vLLM build`);
-  return [
-    "--model", build.repo,
-    "--revision", build.revision,
-    "--served-model-name", build.repo,
-    "--max-model-len", String(s.maxModelLen),
-    "--gpu-memory-utilization", String(GPU_MEMORY_UTILIZATION),
-    "--tensor-parallel-size", String(s.gpus),
-    ...(build.toolParser ? ["--enable-auto-tool-choice", "--tool-call-parser", build.toolParser] : []),
-  ];
 }

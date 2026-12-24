@@ -3,7 +3,7 @@ import { test } from "node:test";
 
 import { CATALOG } from "../../install/src/models";
 import { findGpu, GPUS, LIST_PRICES } from "../src/gpus";
-import { GIB, kvBytes, memoryNeeded, SHAPES, shapeOf, sizeFor, vllmArgs, WORKING_BYTES } from "../src/sizing";
+import { GIB, kvBytes, memoryNeeded, SHAPES, shapeOf, sizeFor, WORKING_BYTES } from "../src/sizing";
 
 const gpu = (id: string) => findGpu(id)!;
 const llama8b = [{ layers: 32, kvHeads: 8, headDim: 128 }];
@@ -62,15 +62,6 @@ test("Gemma 4 26B does not fit 48 GB, fits one 80 GB card, and fits two 48 GB ca
 test("a split that vLLM cannot make, and a model without figures, are refused", () => {
   assert.throws(() => sizeFor("qwen/qwen3-8b", gpu("l4"), 3), /1, 2, 4 or 8/);
   assert.throws(() => sizeFor("nope/nope", gpu("l4")), /no memory figures/);
-});
-
-test("vLLM serves the pinned revision with the sized context", () => {
-  const a = vllmArgs(sizeFor("openai/gpt-oss-20b", gpu("rtx4090")));
-  const get = (f: string) => a[a.indexOf(f) + 1];
-  assert.equal(get("--revision"), CATALOG.find((m) => m.id === "openai/gpt-oss-20b")!.vllm!.revision);
-  assert.equal(get("--max-model-len"), "32768");
-  assert.equal(get("--tool-call-parser"), "openai");
-  assert.equal(vllmArgs(sizeFor("google/gemma-4-26b-a4b-it", gpu("h200"))).includes("--tool-call-parser"), false);
 });
 
 test("GPU names: aliases resolve, and every priced GPU is one that provider offers", () => {

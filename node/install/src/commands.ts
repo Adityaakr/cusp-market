@@ -1,10 +1,11 @@
 /**
- * The `cusp-node` subcommands this package owns: `quickstart`, `service`, `doctor` and `backup`. The node core's
- * CLI (node/src, lane N1) hands these names to `runInstallCommand`; everything else is the core's.
+ * The `cusp-node` subcommands this package owns: `quickstart`, `service`, `doctor`, `backup`, `engines`
+ * and `cloud` (node/cloud). The node core's CLI (node/src, lane N1) hands these names to `runInstallCommand`; everything else is the core's.
  */
 import { chmodSync, copyFileSync, existsSync, mkdirSync, readdirSync, statSync } from "node:fs";
 import { join, resolve } from "node:path";
 
+import { cloud } from "../../cloud/src/command";
 import { findEngines } from "./engines";
 import { describeHardware, detectHardware } from "./hardware";
 import { recommend } from "./models";
@@ -13,7 +14,7 @@ import { gatewayView, quickstartMain } from "./quickstart";
 import { installService, serviceStatus, startService, stopService, uninstallService } from "./service";
 import { fitting } from "./models";
 
-export const INSTALL_COMMANDS = ["quickstart", "service", "doctor", "backup", "engines"] as const;
+export const INSTALL_COMMANDS = ["quickstart", "service", "doctor", "backup", "engines", "cloud"] as const;
 export type InstallCommand = (typeof INSTALL_COMMANDS)[number];
 
 export const INSTALL_HELP = `  quickstart           set up an engine, init, optionally register, start, and wait until connected
@@ -21,6 +22,7 @@ export const INSTALL_HELP = `  quickstart           set up an engine, init, opti
   doctor               check this machine, engines, the service and the gateway connection
   backup [--out dir]   copy the node's keys to a folder you choose (keep it offline)
   engines [--json]     running engines and their models, and the catalogue models that fit this machine
+  cloud <up|list|down|gpus>   rent a GPU at Runpod, Vast.ai, Lambda, Modal, AWS, Google Cloud, Akash or io.net and run a node on it
 `;
 
 export function isInstallCommand(c: string | undefined): c is InstallCommand {
@@ -145,5 +147,7 @@ export async function runInstallCommand(cmd: InstallCommand, args: string[]): Pr
       return backup(args);
     case "engines":
       return engines(args);
+    case "cloud":
+      return cloud(args);
   }
 }
