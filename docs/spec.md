@@ -140,7 +140,7 @@ per node in a `ProviderConnection` Durable Object.
 | Direction | `t` | Fields |
 |---|---|---|
 | node → gw | `hello` | `v: 1`, `provider`, `signer`, `ts` (unix s), `nonce` (hex 16 B), `sig` (hex ed25519 over `"cusp.node.hello.v1\n" + provider + "\n" + signer + "\n" + ts + "\n" + nonce`), `node` (below) |
-| gw → node | `welcome` | `sessionId`, `status` (`registered` \| `probation` \| `active` \| `suspended` \| `unregistered`), `heartbeatMs`, `gateway` (gateway pubkey for countersignatures and leg-2 vouchers) |
+| gw → node | `welcome` | `sessionId`, `status` (`registered` \| `probation` \| `active` \| `suspended` \| `unregistered`), `heartbeatMs`, `gateway` (the pubkey that signs this provider's leg-2 vouchers: the router key, or the gateway key when they are one), `countersigner` (optional: the pubkey that countersigns receipts) |
 | gw → node | `req` | `id` (requestId), `body` (OpenAI chat request, `stream: true`, `stream_options.include_usage: true`, model = CUSP model id), `deadlineMs`, `offerVersion` |
 | node → gw | `chunks` | `id`, `data`: array of raw OpenAI chunk JSON strings, batched up to 50 ms or 16 chunks |
 | node → gw | `done` | `id`, `receipt` (SignedReceiptV1) |

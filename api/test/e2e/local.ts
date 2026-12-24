@@ -65,6 +65,8 @@ async function main(): Promise<void> {
   if (taken) throw new Error(`port ${PORT} is already in use; set CUSP_E2E_PORT to a free port`);
   const persist = mkdtempSync(join(tmpdir(), "cusp-api-e2e-"));
   const gatewaySeed = Keypair.generate().secretKey.slice(0, 32);
+  // A router key apart from the gateway key, as deployed: nodes must be told the key their leg-2 vouchers come from.
+  const router = Keypair.generate();
   const house = Keypair.generate();
   const houseNode = Keypair.generate();
   const verifier = Keypair.generate();
@@ -87,7 +89,7 @@ async function main(): Promise<void> {
   const mig = spawnSync("npx", ["wrangler", "d1", "migrations", "apply", "cusp-api", "--local", "--persist-to", persist], { cwd: API_DIR, encoding: "utf8", env: { ...process.env, CI: "1" } });
   if (mig.status !== 0) throw new Error(`migrations failed: ${mig.stderr || mig.stdout}`);
 
-  const vars = { STARTER_CREDIT_MICRO: STARTER, GATEWAY_KEY: hex(gatewaySeed), SESSION_SECRET: hex(Keypair.generate().secretKey.slice(0, 32)), ADMIN_TOKEN: "e2e-admin", HOUSE_PROVIDERS: JSON.stringify(houseProviders), VERIFIER_KEYS: verifier.publicKey.toBase58() };
+  const vars = { STARTER_CREDIT_MICRO: STARTER, GATEWAY_KEY: hex(gatewaySeed), ROUTER_KEY: hex(router.secretKey.slice(0, 32)), SESSION_SECRET: hex(Keypair.generate().secretKey.slice(0, 32)), ADMIN_TOKEN: "e2e-admin", HOUSE_PROVIDERS: JSON.stringify(houseProviders), VERIFIER_KEYS: verifier.publicKey.toBase58() };
   const dev: ChildProcess = spawn("npx", ["wrangler", "dev", "--local", "--port", String(PORT), "--ip", "127.0.0.1", "--persist-to", persist, ...Object.entries(vars).flatMap(([k, v]) => ["--var", `${k}:${v}`])], { cwd: API_DIR, env: { ...process.env, CI: "1" }, stdio: ["ignore", "pipe", "pipe"] });
   let devLog = "";
   dev.stdout?.on("data", (d) => (devLog += d));
@@ -107,7 +109,8 @@ async function main(): Promise<void> {
     assert.equal(w1.status, "active");
     assert.equal(w2.status, "probation");
     assert.equal(w3.status, "unregistered");
-    step("nodes connected", { house: w1.status, tamperer: w2.status, stranger: w3.status });
+    assert.equal(w1.gateway, router.publicKey.toBase58(), "welcome names the leg-2 voucher signer");
+    step("nodes connected", { house: w1.status, tamperer: w2.status, stranger: w3.status, voucherSigner: "router key" });
 
     const eps = (await (await fetch(`${BASE}/v1/models/qwen/qwen3-8b/endpoints`)).json()) as { data: { name: string; routable: boolean; reason: string | null }[] };
     const strangerEp = eps.data.find((e) => e.name.startsWith("node "));

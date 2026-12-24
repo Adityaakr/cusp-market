@@ -65,8 +65,10 @@ export interface WelcomeFrame {
   sessionId: string;
   status: ProviderStatus;
   heartbeatMs: number;
-  /** Gateway key: signs countersignatures and leg-2 vouchers. */
+  /** The key that signs this provider's leg-2 vouchers (the gateway's router key): accept vouchers only from it. */
   gateway: string;
+  /** The key that countersigns receipts, when the gateway names it (it may differ from `gateway`). */
+  countersigner?: string;
 }
 
 export interface RequestFrame {

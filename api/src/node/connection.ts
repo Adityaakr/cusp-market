@@ -405,7 +405,9 @@ export class ProviderConnection extends DurableObject<Env> {
     const sessionId = crypto.randomUUID();
     const next: Attachment = { ...a, phase: "ready", provider: h.provider, signer: h.signer, status: reg.status, name: reg.name, operator: reg.operator, node, sessionId };
     ws.serializeAttachment(next);
-    this.send(ws, { t: "welcome", sessionId, status: reg.status, heartbeatMs: HEARTBEAT_MS, gateway: publicKeyOf(hexSeed(this.env.GATEWAY_KEY)) });
+    // `gateway` is the key the node accepts leg-2 vouchers from: ROUTER_KEY when it is set apart from GATEWAY_KEY.
+    const gateway = publicKeyOf(hexSeed(this.env.ROUTER_KEY ?? this.env.GATEWAY_KEY));
+    this.send(ws, { t: "welcome", sessionId, status: reg.status, heartbeatMs: HEARTBEAT_MS, gateway, countersigner: publicKeyOf(hexSeed(this.env.GATEWAY_KEY)) });
     await this.publish({ provider: h.provider, signer: h.signer, node });
   }
 
