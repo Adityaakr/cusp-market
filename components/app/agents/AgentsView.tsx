@@ -27,7 +27,7 @@ export function AgentsView() {
         eyebrow="developer"
         title="Agents"
         tag={<SourceTag source={api.source} />}
-        description="Give an agent the CUSP API: it finds models and providers, pays from your credits, and checks the receipt on every answer. Give each agent its own key, so you can see its use and revoke it alone."
+        description="Give an agent the CUSP API: it finds models and providers, pays from your credits, and checks the receipt on every answer. Give each agent its own key, so you can revoke it alone."
         actions={<><MiniLink href="/docs/mcp">MCP docs</MiniLink><MiniLink href="/agents.md">agents.md</MiniLink></>}
       />
 
@@ -90,7 +90,7 @@ function AgentKeys() {
           <span>{k.name}</span>
           <span className={`${ui.cellSub} ${ui.mono}`}>{k.prefix}…</span>
         </span>,
-        k.last_used_at ? <span key="u" className={ui.muted}>used {relTime(k.last_used_at, now)}</span> : <StatusTag key="u" status="probation" label="never used" />,
+        k.last_used_at ? <span key="u" className={ui.muted}>used {relTime(k.last_used_at, now)}</span> : <StatusTag key="u" status="probation" label="no use recorded" />,
       ])}
     />
   );

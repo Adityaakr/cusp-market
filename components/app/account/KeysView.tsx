@@ -148,7 +148,7 @@ function KeysBody() {
                       <td>{k.name}</td>
                       <td className={ui.mono}>{k.prefix}…</td>
                       <td className={ui.muted}>{dateTime(k.created_at)}</td>
-                      <td className={ui.muted}>{k.last_used_at ? relTime(k.last_used_at, now) : "Never"}</td>
+                      <td className={ui.muted}>{k.last_used_at ? relTime(k.last_used_at, now) : "No record"}</td>
                       <td>
                         <StatusTag status={k.revoked_at ? "suspended" : "active"} label={k.revoked_at ? "revoked" : "active"} />
                       </td>
