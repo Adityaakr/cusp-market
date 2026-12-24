@@ -110,6 +110,24 @@ export function isFrontDoorRequest(h: Headers): boolean {
   return h.has(X402_PAYMENT_SIGNATURE) || (h.get("authorization") ?? "").startsWith("Payment ");
 }
 
+type ChainNow = [Awaited<ReturnType<SolanaRpc["getLatestBlockhash"]>>, number];
+const CHAIN_NOW_TTL_MS = 10_000;
+const chainNowCache = new Map<unknown, { at: number; value: Promise<ChainNow> }>();
+
+/**
+ * The latest blockhash and slot for a 402, shared for 10 s per RPC endpoint (and while a lookup is in flight), so an
+ * unauthenticated request costs no RPC call of its own. A 10 s old blockhash still leaves a payer most of its ~60 s.
+ */
+function chainNow(rpc: SolanaRpc): Promise<ChainNow> {
+  const key = (rpc as { url?: string }).url ?? rpc;
+  const hit = chainNowCache.get(key);
+  if (hit && Date.now() - hit.at < CHAIN_NOW_TTL_MS) return hit.value;
+  const value = Promise.all([rpc.getLatestBlockhash(), rpc.getSlot()]);
+  chainNowCache.set(key, { at: Date.now(), value });
+  value.catch(() => chainNowCache.delete(key));
+  return value;
+}
+
 export class FrontDoor {
   private readonly cfg: FrontDoorConfig;
   private readonly now: () => number;
@@ -174,7 +192,7 @@ export class FrontDoor {
 
   /** The 402 with every offer for a request whose worst case is `ceilingMicro`. */
   async challenge(url: string, ceilingMicro: bigint, why?: { problem?: ReturnType<typeof problem>; x402Error?: string }): Promise<Response> {
-    const [bh, slot] = await Promise.all([this.cfg.rpc.getLatestBlockhash(), this.cfg.rpc.getSlot()]);
+    const [bh, slot] = await chainNow(this.cfg.rpc);
     // One MPP challenge and one x402 offer per scheme for each accepted mint, the primary mint first.
     const mints = this.mints();
     const mpp = mints.map((m) => makeChallenge(this.cfg.challengeSecret, this.sessionTerms(m), { blockhash: bh.blockhash, slot }, this.now()));

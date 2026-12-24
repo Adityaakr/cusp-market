@@ -51,10 +51,10 @@ function account(signer: string, deposit: bigint, status = 0, closureStartedAt =
 }
 
 function setup(extraMints?: string[]) {
-  const chain = { accounts: new Map<string, Uint8Array>(), sent: 0, fail: null as Error | null, onSend: (() => undefined) as () => void };
+  const chain = { accounts: new Map<string, Uint8Array>(), sent: 0, lookups: 0, fail: null as Error | null, onSend: (() => undefined) as () => void };
   const info = (a: string) => (chain.accounts.has(a) ? { owner: PAYMENT_CHANNELS_PROGRAM, data: chain.accounts.get(a)!, lamports: 1, executable: false } : null);
   const rpc = {
-    getSlot: async () => 5000,
+    getSlot: async () => (chain.lookups++, 5000),
     getLatestBlockhash: async () => ({ blockhash, lastValidBlockHeight: 1 }),
     getAccountInfo: async (a: string) => info(a),
     getMultipleAccounts: async (as: string[]) => as.map(info),
@@ -97,6 +97,12 @@ function mpp(s: ReturnType<typeof setup>, deposit = 1_000_000n, m = mint) {
     act: (action: string, serve: Serve = serves(1n)) => send({ action, channelId: channel, authentication }, serve),
   };
 }
+
+test("unpaid 402s share one blockhash and slot lookup, so a flood of them costs no RPC calls each", async () => {
+  const s = setup();
+  for (let i = 0; i < 5; i++) assert.equal((await s.door.challenge(URL_, 1000n)).status, 402);
+  assert.equal(s.chain.lookups, 1);
+});
 
 test("MPP: a session cannot be closed under requests still being served, so they are always paid for", async () => {
   const s = setup();
