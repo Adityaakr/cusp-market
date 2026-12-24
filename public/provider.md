@@ -16,9 +16,7 @@ You must keep all of these. If a step would break one, stop and ask the owner.
 
 ## Conventions
 
-```sh
-N=~/.cusp/bin/cusp-node     # use the full path until the owner opens a new shell
-```
+`$N` below stands for `~/.cusp/bin/cusp-node`. Write the full path in every command: shell variables do not carry over between your tool calls, and `~/.cusp/bin` is not on `PATH` until the owner opens a new shell.
 
 Exit codes: `0` success. `1` failed (the message says why). `2` bad input (an option, address or path). `3` set up but CUSP cannot see the node yet. `cusp-node doctor` exits `1` when any check fails; read its `checks`.
 
@@ -43,12 +41,12 @@ On failure: see the error table. Native Windows is not supported; use WSL.
 ## Step 2. Inspect the machine (read-only)
 
 ```sh
-$N doctor --json         # {"ok":bool,"checks":[{"ok":bool,"check":"..."}]}: hardware, engines, service, node, gateway
+$N doctor --json         # {"ok":bool,"checks":[{"ok":bool,"check":"..."}]}: hardware, engines, service, node (and the gateway once a node is set up)
 $N models list --json    # [{name, source, quantization, sizeGiB, model:{id,label}|null, servable, fits, note}]
 $N engines --json        # hardware, running engines, local models, catalogue models that fit
 ```
 
-Nothing here starts an engine or loads a model. On a fresh machine `doctor` exits 1 with `"ok": false` because no engine, service or node exists yet: expected before step 4. Pick the source:
+Nothing here starts an engine or loads a model. Memory is rounded differently from command to command (GB in the summaries, MiB in `engines --json`); quote the `engines --json` hardware figure. On a fresh machine `doctor` exits 1 with `"ok": false` because no engine, service or node exists yet: expected before step 4. Pick the source:
 
 - A local model with `"servable": true` and `"fits": true`: served with no download. Prefer it.
 - A file or folder the owner names: `$N models inspect <path> --json`. Use it only if `"servable": true`.
@@ -63,7 +61,7 @@ Nothing here starts an engine or loads a model. On a fresh machine `doctor` exit
 $N quickstart --dry-run --yes --json --no-register --provider <ADDRESS> [--model-path <file> | --engine-url <url> | --model <id>]
 ```
 
-Success: exit 0, stdout is one JSON object: `planned` (commands a real run would run, in order), `model` (`{"id", "fromMachine"}`; `fromMachine: false` means a download), `engine`, `local`, `"dryRun": true`. Progress text is on stderr and describes the steps a real run would take. In `planned`, `cusp-node service install` installs the login service and starts the node.
+Success: exit 0, stdout is one JSON object: `planned` (commands a real run would run, in order), `model` (`{"id", "fromMachine"}`; `fromMachine: false` means a download), `engine`, `local`, `"dryRun": true`. Progress text is on stderr and describes the steps a real run would take; in cusp-node 0.1.3 it says `pulling …` and `is ready` for a model it would download, but a dry run downloads nothing: trust `dryRun` and `planned`. In `planned`, `cusp-node service install` installs the login service and starts the node.
 
 The download size: the `catalog` entry of `engines --json` whose `id` equals `model.id` (`downloadGiB`).
 

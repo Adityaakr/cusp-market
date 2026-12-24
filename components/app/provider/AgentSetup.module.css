@@ -129,3 +129,9 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+/* The prompt and commands wrap instead of scrolling, so the whole line shows on a phone. */
+.stack pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
