@@ -77,3 +77,54 @@ test("recommend: the larger model at 4 bits over a smaller one at 16, if it fits
   const big = recommend([c("qwen/qwen3-8b", "bf16"), c("qwen/qwen3-8b", "Q8_0")]);
   assert.equal(big.best?.quantization, "Q8_0", "bf16 8B leaves too little KV on 24 GB unified memory");
 });
+
+import { enginePreset, parallelism, specBreakEven, specSpeedup } from "../src/presets";
+
+test("presets: vLLM and SGLang get prefix caching, chunked prefill and the planned streams and context", () => {
+  const plan = planModel({ model: "qwen/qwen3-8b", arch: KNOWN_ARCH["qwen/qwen3-8b"]!, quantization: "bf16", hw: RTX4090 });
+  const v = enginePreset({ engine: "vllm", model: "qwen/qwen3-8b", repo: "Qwen/Qwen3-8B", commit: "abc123", servedName: "qwen3-8b", plan, hw: RTX4090 });
+  const cmd = v.commands[0]!;
+  for (const flag of ["--enable-prefix-caching", "--enable-chunked-prefill", `--max-num-seqs ${plan.streams}`, `--max-model-len ${plan.contextPerStream}`, "--revision abc123", "--reasoning-parser qwen3", "--tool-call-parser hermes"]) assert.ok(cmd.includes(flag), `${flag} in ${cmd}`);
+  assert.deepEqual(v.features, { continuousBatching: true, chunkedPrefill: true, prefixCaching: true, flashAttention: true });
+  assert.ok(v.speculative?.includes("--speculative-config"));
+  const s = enginePreset({ engine: "sglang", model: "qwen/qwen3-8b", repo: "Qwen/Qwen3-8B", servedName: "qwen3-8b", plan, hw: RTX4090 });
+  assert.ok(s.commands[0]!.includes("--chunked-prefill-size 8192") && s.commands[0]!.includes(`--max-running-requests ${plan.streams}`));
+});
+
+test("presets: llama.cpp splits context across slots, with flash attention and prompt-cache reuse", () => {
+  const plan = planModel({ model: "qwen/qwen3-8b", arch: KNOWN_ARCH["qwen/qwen3-8b"]!, quantization: "Q4_K_M", hw: M4_24 });
+  const l = enginePreset({ engine: "llama.cpp", model: "qwen/qwen3-8b", repo: "Qwen/Qwen3-8B-GGUF", file: "Qwen3-8B-Q4_K_M.gguf", servedName: "qwen3-8b", plan, hw: M4_24 });
+  const cmd = l.commands[0]!;
+  assert.ok(cmd.includes("-hf Qwen/Qwen3-8B-GGUF:Q4_K_M"), cmd);
+  assert.ok(cmd.includes(`-c ${plan.contextPerStream * plan.streams}`) && cmd.includes(`-np ${plan.streams}`));
+  assert.ok(cmd.includes("--flash-attn on") && cmd.includes("--cache-reuse 256") && cmd.includes("--jinja"));
+  assert.equal(l.features.chunkedPrefill, false);
+  const o = enginePreset({ engine: "ollama", model: "qwen/qwen3-8b", repo: "Qwen/Qwen3-8B-GGUF", file: "Qwen3-8B-Q4_K_M.gguf", servedName: "qwen3-8b", plan, hw: M4_24 });
+  assert.equal(o.env.OLLAMA_NUM_PARALLEL, String(plan.streams));
+  assert.equal(o.env.OLLAMA_FLASH_ATTENTION, "1");
+  assert.equal(o.env.OLLAMA_KEEP_ALIVE, "-1");
+});
+
+test("multi-GPU: replicas when the model fits one GPU; tensor parallel (NVLink) when it does not; experts in parallel", () => {
+  const four = (vramGb: number, interconnect: "nvlink" | "pcie") => ({ ramGb: 256, gpus: Array.from({ length: 4 }, () => ({ name: "g", vramGb })), unifiedMemory: false, interconnect });
+  const small = planModel({ model: "qwen/qwen3-8b", arch: KNOWN_ARCH["qwen/qwen3-8b"]!, quantization: "bf16", hw: four(80, "pcie") });
+  const r = parallelism({ plan: small, hw: four(80, "pcie") });
+  assert.deepEqual([r.replicas, r.tensorParallel], [4, 1]);
+  const v = enginePreset({ engine: "vllm", model: "qwen/qwen3-8b", repo: "Qwen/Qwen3-8B", servedName: "q", plan: small, hw: four(80, "pcie") });
+  assert.equal(v.urls.length, 4);
+  assert.match(v.commands[3]!, /^CUDA_VISIBLE_DEVICES=3 .*--port 8003/);
+  const big = { ...small, weightsGb: 20 };
+  const t = parallelism({ plan: big, hw: four(16, "nvlink"), experts: 32 });
+  assert.equal(t.tensorParallel, 2);
+  assert.equal(t.replicas, 2);
+  assert.equal(t.expertParallel, true);
+  assert.ok(parallelism({ plan: big, hw: four(16, "pcie") }).notes.some((n) => /PCIe/.test(n)));
+});
+
+test("speculative decoding: speed-up formula and break-even acceptance", () => {
+  assert.equal(specSpeedup(0, 4, 0.05), 1 / 1.2);
+  assert.ok(specSpeedup(0.8, 4, 0.05) > 2);
+  const be = specBreakEven(4, 0.05);
+  assert.ok(Math.abs(specSpeedup(be, 4, 0.05) - 1) < 0.01);
+  assert.ok(specBreakEven(4, 0.2) > be, "a costlier draft needs more acceptance");
+});
