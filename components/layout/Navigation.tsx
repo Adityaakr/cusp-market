@@ -7,7 +7,7 @@
  */
 import Link from "next/link";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
-import { useCallback, useEffect, useId, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useId, useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { CloseIcon, HamburgerIcon } from "@/components/ui/Icons";
 import { agentsCta, drawerExtraNav, primaryCta, primaryNav } from "@/lib/site";
@@ -17,6 +17,15 @@ import styles from "./Navigation.module.css";
 
 // Drawer order follows the template: the agents hub first, then section links, then legal links.
 const drawerLinks = [agentsCta, ...primaryNav, ...drawerExtraNav];
+
+/**
+ * A home-section link ("/#agents") is a plain anchor: the browser then scrolls to the section itself, smoothly on the
+ * home page (globals.css offsets it by the bar's height) and after the load from any other page. Next's client
+ * navigation reached "/" with the hash dropped and stayed at the top, so these links went nowhere.
+ */
+function NavLink({ href, ...rest }: { href: string; className: string; onClick?: () => void; children: ReactNode }) {
+  return href.startsWith("/#") ? <a href={href} {...rest} /> : <Link href={href} {...rest} />;
+}
 
 export function Navigation() {
   const [open, setOpen] = useState(false);
@@ -49,9 +58,9 @@ export function Navigation() {
         <ul className={styles.links}>
           {primaryNav.map((link) => (
             <li key={link.href + link.label}>
-              <Link className={styles.link} href={link.href}>
+              <NavLink className={styles.link} href={link.href}>
                 {link.label}
-              </Link>
+              </NavLink>
             </li>
           ))}
         </ul>
@@ -98,9 +107,9 @@ export function Navigation() {
             <ul className={styles.drawerLinks}>
               {drawerLinks.map((link) => (
                 <li key={link.href + link.label}>
-                  <Link className={styles.drawerLink} href={link.href} onClick={close}>
+                  <NavLink className={styles.drawerLink} href={link.href} onClick={close}>
                     {link.label}
-                  </Link>
+                  </NavLink>
                 </li>
               ))}
             </ul>
