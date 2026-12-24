@@ -273,3 +273,24 @@ test("a node whose engine is still loading says so, serves nothing, then announc
     await e.stop();
   }
 });
+
+test("a request that fails on a dead engine withdraws the models at once, not at the next check", async () => {
+  const g = new MockGateway({ heartbeatMs: 2000 });
+  await g.start();
+  const e = new FakeEngine();
+  await e.start();
+  const n = runNode({ config: config(g.url, e.url, provider), receiptKey: generateKey(), home: null, initialBackoffMs: 100, engineCheckMs: 60_000, loadingCheckMs: 30 });
+  try {
+    await g.waitConnected();
+    e.o.loading = true;
+    const failed = await Promise.all([1, 2].map(() => g.request({ messages: [{ role: "user", content: "x" }] })));
+    assert.ok(failed.every((r) => r.error?.retryable));
+    await until(() => g.statusFrames.some((f) => f.t === "status" && f.load?.phase === "loading" && f.models?.length === 0), 2000, "withdrawal");
+    e.o.loading = false;
+    await until(() => n.state().load?.phase === "ready", 2000, "announced again");
+  } finally {
+    await n.stop();
+    await g.stop();
+    await e.stop();
+  }
+});

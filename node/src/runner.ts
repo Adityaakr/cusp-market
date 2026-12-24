@@ -140,6 +140,12 @@ export function runNode(o: RunOptions): RunningNode {
     onEvent: (e) => {
       recordEvent(s, e);
       metrics.record(e);
+      // The engine may have just died: look now, not at the next check, so the gateway stops routing here.
+      if (!e.ok && e.code?.startsWith("engine_") && engineTimer) {
+        clearTimeout(engineTimer);
+        engineTimer = null;
+        void checkEngine();
+      }
       dirty = true;
       o.onEvent?.(e);
     },
@@ -220,6 +226,7 @@ export function runNode(o: RunOptions): RunningNode {
   let stopped = false;
   let engineTimer: ReturnType<typeof setTimeout> | null = null;
   const checkEngine = async (first = false): Promise<void> => {
+    engineTimer = null; // null while a check runs, so a burst of failures starts one check, not many
     const p = await probeEngine(config.engine.url, config.engine.kind as EngineKind, o.fetch).catch(() => null);
     if (stopped) return;
     const up = !!p && config.models.every((m) => p.models.some((x) => x.name === m.engineModel));
