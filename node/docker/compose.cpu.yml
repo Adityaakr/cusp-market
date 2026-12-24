@@ -1,0 +1,56 @@
+# CUSP node with Ollama, CPU or any machine without an NVIDIA GPU.
+#
+#   cp node/docker/.env.example node/docker/.env       # set CUSP_API and OLLAMA_MODEL
+#   docker compose -f node/docker/compose.cpu.yml up -d
+#   docker compose -f node/docker/compose.cpu.yml logs -f cusp-node
+#
+# On macOS, containers cannot use the Apple GPU: install natively instead (install.sh), which runs Ollama on Metal.
+name: cusp-node
+
+services:
+  ollama:
+    image: ollama/ollama:0.40.25
+    restart: unless-stopped
+    environment:
+      OLLAMA_KEEP_ALIVE: "24h"
+      OLLAMA_NUM_PARALLEL: "${OLLAMA_NUM_PARALLEL:-2}"
+    volumes:
+      - ollama:/root/.ollama
+    healthcheck:
+      test: ["CMD", "ollama", "list"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+
+  # One-shot: pull the model into the shared volume, then exit. Re-running is a no-op once it is there.
+  ollama-pull:
+    image: ollama/ollama:0.40.25
+    entrypoint: ["ollama", "pull", "${OLLAMA_MODEL:-hf.co/Qwen/Qwen3-8B-GGUF:Q4_K_M}"]
+    environment:
+      OLLAMA_HOST: "ollama:11434"
+    depends_on:
+      ollama:
+        condition: service_healthy
+    restart: "no"
+
+  cusp-node:
+    image: ${CUSP_NODE_IMAGE:-cusp-node:local}
+    build:
+      context: ../..
+      dockerfile: node/docker/Dockerfile
+    restart: unless-stopped
+    environment:
+      CUSP_ENGINE_URL: "http://ollama:11434"
+      CUSP_ENGINE_KIND: "ollama"
+      CUSP_API: "${CUSP_API:-}"
+    volumes:
+      - cusp-node:/data
+    depends_on:
+      ollama-pull:
+        condition: service_completed_successfully
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+
+volumes:
+  ollama:
+  cusp-node:

@@ -1,0 +1,12 @@
+# Build context is the repository root; the image needs only sdk/, node/ and the manifest code in gateway/src/registry.
+**
+!gateway/src/registry/**
+!sdk/package.json
+!sdk/package-lock.json
+!sdk/src/**
+!sdk/tsconfig.json
+!node/**
+node/**/node_modules
+node/**/dist
+node/desktop/**
+node/docker/.env
