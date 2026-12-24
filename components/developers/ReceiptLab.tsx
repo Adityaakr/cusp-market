@@ -19,7 +19,8 @@ import { apiBase } from "@/lib/site";
 import { ProofPath } from "@/components/verification/ProofPath";
 import styles from "./Developers.module.css";
 
-const EXAMPLE = "01MAMK4F7FBS3RR7CVFYRMZYQK";
+/** From a provider whose signing key is registered on Solana, so every check below has something to pass. */
+const EXAMPLE = "01MAK36WMDB4ARA4C9M0AMJNSF";
 
 type Generation = { id: string; model: string; provider: string; tier: string | null; receipt: SignedReceiptV1 | null; countersignature: Countersignature | null; anchor: AnchorProof | null };
 /** What the browser read beside the receipt: who the provider is (gateway) and what Solana holds. */

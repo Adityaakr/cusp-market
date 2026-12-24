@@ -30,7 +30,7 @@ export const faqColumns: FaqItem[][] = [
       id: "model",
       question: "What does a receipt prove?",
       answer:
-        "Each response carries a receipt signed by the provider’s registered key, naming the model’s manifest root, quantization and engine. A signature proves the claim, not that the model ran. So CUSP also sends hidden canaries to every endpoint, recounts tokens and re-executes a secret sample on self-hosted vLLM endpoints. Each tier label says what it does not prove: no tier covers every single request.",
+        "Each response carries a receipt signed by the provider’s node, naming the model’s manifest root, quantization and engine. A signature proves the claim, not that the model ran. So CUSP’s verifier also sends nodes ordinary-looking test prompts, compares the answers with the real model’s and publishes the results. Not every node has been tested yet, and re-running a sample of real requests is still to come. No check covers every single request.",
     },
     {
       id: "open",

@@ -82,7 +82,7 @@ export const developerDocs: Doc[] = [
       { p: "One row per provider endpoint: price, build, context, tier, score, first token, speed, and `routable` with the `reason` when it is not." },
       { h: "GET /v1/generation" },
       { p: "A past request by id: status, tokens, cost, the receipt and countersignature, then the anchor proof and any audit once they exist. No key, so anyone you give the id to can check it." },
-      { code: `curl -s "${v1}/generation?id=01MAMK4F7FBS3RR7CVFYRMZYQK"`, lang: "sh", title: "A real request", live: true },
+      { code: `curl -s "${v1}/generation?id=01MAK36WMDB4ARA4C9M0AMJNSF"`, lang: "sh", title: "A real request", live: true },
       { h: "GET /v1/account" },
       { p: "Credits, what is held for running requests, and what was spent. With an API key, `key` also has its rules, what it spent and what is left, so an agent can read its own limits." },
       { code: `curl -s ${v1}/account -H "Authorization: Bearer $CUSP_API_KEY"`, lang: "sh", title: "Balance", live: true },

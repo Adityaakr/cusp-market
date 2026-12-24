@@ -209,6 +209,12 @@ test("planned checks appear on /verification only as coming", () => {
   assert.ok(later.includes("None of this runs yet"));
 });
 
+test("the home FAQ claims no check that does not run yet", () => {
+  const faq = readFileSync(join(ROOT, "components/sections/faq/data.ts"), "utf8");
+  assert.doesNotMatch(faq, /canaries to every|re-executes/i);
+  assert.match(faq, /Not every node has been tested yet/);
+});
+
 test("each tier states what it does not prove", async () => {
   const { TIERS: tiers } = await import("./tiers.ts");
   assert.ok(tiers.length >= 3);
