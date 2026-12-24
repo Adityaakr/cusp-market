@@ -184,7 +184,7 @@ test("the headline and subline are the owner's, the same everywhere they appear"
   const read = (f: string) => readFileSync(join(ROOT, f), "utf8");
   const tagline = "The open market for verifiable AI inference on Solana";
   const subline = "Every answer signed by its provider and anchored on Solana.";
-  assert.match(read("components/sections/Hero.tsx"), /titleLines: \["The open market", "for verifiable AI inference on", "Solana"\]/);
+  assert.match(read("components/sections/Hero.tsx"), /titleLines: \["The open market for", "verifiable AI inference on", "Solana"\]/);
   for (const f of ["lib/site.ts", "public/llms.txt", "README.md"]) for (const s of [tagline, subline]) assert.ok(read(f).includes(s), `${f}: ${s}`);
   for (const f of ["content/docs.ts", "components/app/AppShell.tsx"]) assert.ok(read(f).includes(tagline), f);
   // "Private" is a promise nothing keeps until a confidential tier runs.

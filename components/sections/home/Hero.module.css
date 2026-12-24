@@ -375,6 +375,9 @@
   .hero {
     padding-top: calc(var(--cusp-nav-h) + 64px);
   }
+  .line {
+    display: inline;
+  }
   .actions {
     flex-direction: column;
   }
