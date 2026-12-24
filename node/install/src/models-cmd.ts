@@ -130,7 +130,7 @@ export async function modelsMain(argv: string[], d: ModelsDeps): Promise<number>
       return 1;
     }
     const code = await d.cli.attached(args);
-    if (code === 0) out(`added ${name} as ${cat.id}. Restart the node to announce it: \`cusp-node service stop && cusp-node service start\`, or stop and rerun \`cusp-node start\`.`);
+    if (code === 0) out(`added ${name} as ${cat.id}. A running node announces it without a restart (see the line above); register its price with \`cusp-node offer\`.`);
     return code;
   }
   out(MODELS_HELP);

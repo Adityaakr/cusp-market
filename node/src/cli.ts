@@ -13,6 +13,7 @@
  * (node/install/src/entry.ts) can wrap it.
  */
 import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
+import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { parseArgs, type Args } from "./args";
@@ -21,11 +22,13 @@ import { fetchCatalogue, ggufLabel, matchModels, verifyWeights, type CatalogueMo
 import { dashboardUrl, nextSteps } from "./dashboard";
 import { readConfig, secureApi, writeConfig, type NodeConfig, type ServedModel } from "./config";
 import { probeEngine } from "./engines/adapters";
+import { syncGateway, syncLine, type GatewaySync } from "./gateway-sync";
 import { DEFAULT_ENGINE_URLS, ENGINE_KINDS, type EngineKind, type EngineProbe } from "./engines/types";
 import { detectHardware, gpuClassOf, type Hardware } from "./hardware";
 import { KNOWN_ARCH, planModel, type Plan } from "./sizing";
 import { nodeHome, type NodeHome } from "./home";
 import { loadOrCreateKey, readKeyFile } from "./keys";
+import { appliedLine, applyConfig, requestRestart, superviseNode } from "./reload";
 import { runNode } from "./runner";
 import { pidAlive, readState, type RuntimeState } from "./state";
 import { NODE_VERSION } from "./version";
@@ -40,7 +43,8 @@ Usage: cusp-node <command> [options]
 
 Commands
   init        Generate keys, detect the local engine and its models, map them to CUSP models
-  start       Connect to the gateway and serve requests
+  start       Connect to the gateway and serve requests; changes to the config are taken while it runs
+  restart     Restart the running node: requests in flight finish first (a login service is restarted as one)
   status      Show connection, models, in-flight requests, today's requests and earnings
   earnings    Show leg-2 vouchers received from the gateway (--chain: compare with the channel accounts)
   settle      Settle and distribute the latest leg-2 vouchers on devnet (permissionless; you pay the fee)
@@ -110,6 +114,8 @@ settle and earnings --chain options
 `;
 
 const say = (s = ""): void => void process.stdout.write(s + "\n");
+/** For --json runs: stdout carries only the JSON. */
+const note = (s: string): void => void process.stderr.write(s + "\n");
 const fmtUsdc = (micro: string | bigint) => {
   const m = BigInt(micro);
   const neg = m < 0n;
@@ -265,45 +271,77 @@ async function cmdInit(args: Args, home: NodeHome): Promise<void> {
     createdAt: new Date().toISOString(),
   };
   writeConfig(home.config, cfg);
-  say(`\nwrote ${home.config}\nnext: cusp-node start`);
+  say(`\nwrote ${home.config}`);
+  await tellNode(home, "next: cusp-node start");
+}
+
+/** After the config changed: wait until the running node uses it, and say what happened to it. */
+async function tellNode(home: NodeHome, otherwise: string | null, out: (s: string) => void = say): Promise<void> {
+  const line = appliedLine(await applyConfig(home));
+  if (line) out(line);
+  else if (otherwise) out(otherwise);
 }
 
 async function cmdStart(args: Args, home: NodeHome): Promise<void> {
-  const cfg = readConfig(home.config);
-  if (args.get("api")) cfg.api = args.get("api")!;
-  cfg.api = secureApi(cfg.api);
+  const load = () => {
+    const config = readConfig(home.config);
+    config.api = secureApi(args.get("api") ?? config.api);
+    return { config, receiptKey: readKeyFile(config.receiptKeyPath) };
+  };
+  load();
   const prev = readState(home.state);
-  if (prev && prev.link.phase !== "stopped" && prev.pid !== process.pid && pidAlive(prev.pid)) throw new Error(`a node is already running from ${home.dir} (pid ${prev.pid})`);
-  const key = readKeyFile(cfg.receiptKeyPath);
+  if (prev && prev.link.phase !== "stopped" && prev.pid !== process.pid && pidAlive(prev.pid)) throw new Error(`a node is already running from ${home.dir} (pid ${prev.pid}); cusp-node restart restarts it`);
   const log = (s: string) => say(`${new Date().toISOString()} ${s}`);
-  log(`cusp-node ${NODE_VERSION}: ${cfg.models.map((m) => `${m.id} (${m.quantization})`).join(", ")} via ${cfg.engine.kind} at ${cfg.engine.url}, capacity ${cfg.capacity}`);
-  const node = runNode({
-    config: cfg,
-    receiptKey: key,
-    home,
-    log,
-    healthPort: args.num("health-port"),
-    onEvent: (e) => log(`${e.ok ? "served" : "failed"} ${e.id} ${e.model} ${e.ok ? `${e.promptTokens}+${e.completionTokens} tokens, ttft ${Math.round(e.ttftMs)} ms, ${Math.round(e.latencyMs)} ms` : e.code}`),
-  });
-  if (cfg.statusPort) log(`local status at http://127.0.0.1:${cfg.statusPort}/status`);
   const drainMs = Math.max(0, Number(args.get("drain-timeout") ?? 30)) * 1000;
+  const node = superviseNode({
+    home,
+    load,
+    drainMs,
+    log,
+    start: ({ config: cfg, receiptKey }, before) => {
+      log(`cusp-node ${NODE_VERSION}: ${cfg.models.map((m) => `${m.id} (${m.quantization})`).join(", ")} via ${cfg.engine.kind} at ${cfg.engine.url}, capacity ${cfg.capacity}`);
+      if (cfg.statusPort) log(`local status at http://127.0.0.1:${cfg.statusPort}/status`);
+      return runNode({
+        config: cfg,
+        receiptKey,
+        home,
+        log,
+        healthPort: args.num("health-port"),
+        ...(before ? { bootAt: Date.now(), coldStartMs: before.load?.coldStartMs ?? null } : {}),
+        onEvent: (e) => log(`${e.ok ? "served" : "failed"} ${e.id} ${e.model} ${e.ok ? `${e.promptTokens}+${e.completionTokens} tokens, ttft ${Math.round(e.ttftMs)} ms, ${Math.round(e.latencyMs)} ms` : e.code}`),
+      });
+    },
+  });
   await new Promise<void>((resolve) => {
     let signals = 0;
     const bye = (sig: string) => {
-      signals++;
-      if (signals === 1 && drainMs > 0) {
-        log(`${sig}: draining (send it again to stop at once)`);
-        void node.drain(drainMs).then(() => resolve());
-      } else {
-        log(`${sig}: stopping`);
-        void node.stop().then(resolve);
-      }
+      log(++signals === 1 && drainMs > 0 ? `${sig}: draining (send it again to stop at once)` : `${sig}: stopping`);
+      void node.shutdown().then(resolve);
     };
     process.on("SIGINT", () => bye("SIGINT"));
     process.on("SIGTERM", () => bye("SIGTERM"));
   });
   process.removeAllListeners("SIGINT");
   process.removeAllListeners("SIGTERM");
+}
+
+/** Restart in place. A node that runs as a login service is restarted by the installer's `restart` (node/install). */
+async function cmdRestart(home: NodeHome): Promise<void> {
+  const r = await requestRestart(home);
+  if (r.kind === "applied") {
+    say(appliedLine(r, "restarted")!);
+    if (r.state.version !== NODE_VERSION) say(`it still runs cusp-node ${r.state.version}: stop it (Ctrl-C, or kill ${r.pid}) and run cusp-node start for ${NODE_VERSION}`);
+    return;
+  }
+  if (r.kind === "not-running") throw new Error(`no node is running from ${home.dir}: start it with cusp-node start`);
+  if (r.kind === "too-old") throw new Error(`the running node (pid ${r.pid}) is cusp-node ${r.version}, which cannot restart itself: stop it (Ctrl-C, or kill ${r.pid}; requests in flight finish first), then run cusp-node start`);
+  throw new Error(appliedLine(r)!);
+}
+
+/** Have the gateway read the change this command just made on chain, so no one has to restart or wait. */
+async function tellGateway(cfg: NodeConfig, steps: { signature: string | null }[], seen?: (s: GatewaySync) => boolean, out: (s: string) => void = say): Promise<void> {
+  if (!steps.some((x) => x.signature)) return;
+  out(syncLine(await syncGateway(cfg, seen)));
 }
 
 async function liveState(home: NodeHome, cfg: NodeConfig | null): Promise<RuntimeState | null> {
@@ -400,11 +438,15 @@ async function cmdSettle(args: Args, home: NodeHome): Promise<void> {
   if (!existsSync(home.vouchers)) return say("no vouchers to settle yet");
   const store = new VoucherStore(home.vouchers);
   const results = await settleAll({ rpc, cluster, feePayer: readKeyFile(payerPath), store, provider: cfg.provider, distribute: !args.has("no-distribute") });
-  if (args.has("json")) return say(JSON.stringify(results, null, 2));
+  if (args.has("json")) {
+    say(JSON.stringify(results, null, 2));
+    return tellGateway(cfg, results, undefined, note);
+  }
   for (const r of results) {
     if (r.skipped) say(`  ${r.channel}: ${r.skipped}`);
     else say(`  ${r.channel}: settled ${fmtUsdc(r.settledBeforeMicro)} → ${fmtUsdc(r.settledAfterMicro)} USDC, tx ${r.signature}`);
   }
+  await tellGateway(cfg, results);
 }
 
 function fmtStep(s: import("./bench").StepResult): string {
@@ -485,13 +527,16 @@ async function cmdBench(args: Args, home: NodeHome): Promise<void> {
   }
   say(`concurrency ramp on ${m.engineModel} at ${target.url} (SLO: TTFT p95 ≤ ${slo.ttftMs} ms, worst gap p95 ≤ ${slo.gapP95Ms} ms)`);
   const r = await concurrencyRamp(target, { max: args.num("max") ?? Math.max(2, cfg.capacity * 2), slo, maxTokens: args.num("max-tokens"), onStep: (s) => !args.has("json") && say(`  ${fmtStep(s)}`) });
-  if (args.has("json")) return say(JSON.stringify(r, null, 2));
-  say(`capacity     ${r.capacity} (${r.stoppedBecause}); config says ${cfg.capacity}`);
+  const json = args.has("json");
+  if (json) say(JSON.stringify(r, null, 2));
+  else say(`capacity     ${r.capacity} (${r.stoppedBecause}); config says ${cfg.capacity}`);
   if (args.has("apply") && r.capacity !== cfg.capacity) {
     cfg.capacity = r.capacity;
     writeConfig(home.config, cfg);
-    say(`wrote capacity ${r.capacity} to ${home.config}; restart the node to advertise it`);
-  } else if (r.capacity !== cfg.capacity) say("run with --apply to advertise it");
+    if (!json) say(`wrote capacity ${r.capacity} to ${home.config}`);
+    await tellNode(home, "it is advertised when the node starts", json ? note : say);
+  } else if (json) return;
+  else if (r.capacity !== cfg.capacity) say("run with --apply to advertise it");
 }
 
 /** The RPC for program writes: devnet by default; a validator on this machine is allowed too (still never mainnet). */
@@ -548,11 +593,17 @@ async function cmdRegister(args: Args, home: NodeHome): Promise<void> {
     registerModels: args.has("register-models"),
     log: (s) => !args.has("json") && say(s),
   });
-  if (args.has("json")) return say(JSON.stringify(r, (_k, v) => (typeof v === "bigint" ? v.toString() : v), 2));
+  const signer = readKeyFile(cfg.receiptKeyPath).publicKey;
+  const inGateway = (g: GatewaySync) => g.signers.includes(signer);
+  if (args.has("json")) {
+    say(JSON.stringify(r, (_k, v) => (typeof v === "bigint" ? v.toString() : v), 2));
+    return tellGateway(cfg, r.steps, inGateway, note);
+  }
   say(`provider ${r.provider}`);
   printSteps(r.steps, cfg, "register");
   if (!r.steps.length) say("  nothing to do: already registered with this receipt key and these offers");
   if (r.view) say(`on chain: ${r.view.status}, stake ${fmtUsdc(r.view.stake)} USDC, ${r.view.receiptKeys} receipt key(s), ${r.view.offers} offer(s)`);
+  await tellGateway(cfg, r.steps, inGateway);
 }
 
 async function cmdStake(args: Args, home: NodeHome): Promise<void> {
@@ -570,10 +621,14 @@ async function cmdStake(args: Args, home: NodeHome): Promise<void> {
     action,
     amount,
   });
-  if (args.has("json")) return say(JSON.stringify(r, (_k, v) => (typeof v === "bigint" ? v.toString() : v), 2));
+  if (args.has("json")) {
+    say(JSON.stringify(r, (_k, v) => (typeof v === "bigint" ? v.toString() : v), 2));
+    return tellGateway(cfg, r.steps, undefined, note);
+  }
   printSteps(r.steps, cfg, "prices");
   const v = r.view;
   say(`stake ${fmtUsdc(v.stake)} USDC${v.unbondingAmount ? `; ${fmtUsdc(v.unbondingAmount)} unbonding until ${new Date(v.unbondingAt * 1000).toISOString()}` : ""}`);
+  await tellGateway(cfg, r.steps);
 }
 
 async function cmdOffer(args: Args, home: NodeHome): Promise<void> {
@@ -590,9 +645,15 @@ async function cmdOffer(args: Args, home: NodeHome): Promise<void> {
     only,
     close: args.has("close"),
   });
-  if (args.has("json")) return say(JSON.stringify(r, null, 2));
+  // The gateway shows a model's newest active offer: the version just written, or none after --close.
+  const inGateway = (g: GatewaySync) => !g.offers || r.offers.every((o) => (o.active ? (g.offers![o.model]?.version ?? 0) >= (o.version ?? 0) : !g.offers![o.model]));
+  if (args.has("json")) {
+    say(JSON.stringify(r, null, 2));
+    return tellGateway(cfg, r.steps, inGateway, note);
+  }
   printSteps(r.steps, cfg, "prices");
   for (const o of r.offers) say(`  ${o.model}: ${o.active === null ? "no offer" : `version ${o.version}, ${o.active ? "active" : "closed"}`}`);
+  await tellGateway(cfg, r.steps, inGateway);
 }
 
 async function cmdChecks(args: Args, home: NodeHome): Promise<void> {
@@ -634,7 +695,8 @@ async function cmdWithdraw(args: Args, home: NodeHome): Promise<void> {
 
 async function cmdLogin(args: Args, home: NodeHome): Promise<void> {
   const cfg = readConfig(home.config);
-  const path = args.get("keypair");
+  // Absolute: the node may run from another directory (a login service does).
+  const path = args.get("keypair") ? resolve(args.get("keypair")!) : undefined;
   const pub = args.get("pubkey");
   if (!path && !pub) throw new Error("login needs --keypair <Solana keypair file> (the node can then register, settle and withdraw) or --pubkey <wallet> (register and withdraw from the wallet; the node only serves)");
   const before = cfg.provider;
@@ -650,11 +712,12 @@ async function cmdLogin(args: Args, home: NodeHome): Promise<void> {
   writeConfig(home.config, cfg);
   say(`provider authority: ${cfg.provider}${path ? ` (key ${path})` : " (watch-only: this node cannot sign for it)"}`);
   say(`receipt key:        ${readKeyFile(cfg.receiptKeyPath).publicKey} (stays on this node)`);
+  await tellNode(home, null);
   if (args.has("register")) {
     say("registering on the CUSP program …");
     return cmdRegister(args, home);
   }
-  if (before !== cfg.provider) say(`changed from ${before}: register this receipt key under the new authority (cusp-node register), then restart the node`);
+  if (before !== cfg.provider) say(`changed from ${before}: register this receipt key under the new authority next (cusp-node register)`);
 }
 
 /** Aliases the installer and Docker image use: --gateway for --api, --engine <url> for --engine-url. */
@@ -677,6 +740,8 @@ async function dispatch(cmd: string | undefined, args: Args, home: NodeHome): Pr
       return cmdInit(args, home);
     case "start":
       return cmdStart(args, home);
+    case "restart":
+      return cmdRestart(home);
     case "status":
       return cmdStatus(args, home);
     case "earnings":

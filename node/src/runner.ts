@@ -41,6 +41,8 @@ export interface RunOptions {
   /** How often to fetch admission and canary results while connected; 0 disables. Default 10 minutes. */
   admissionCheckMs?: number;
   initialBackoffMs?: number;
+  /** The engine's cold start as measured before a reload in this process: a warm engine must not report a new one. */
+  coldStartMs?: number | null;
   /** Serve `/metrics`, `/healthz` and `/readyz` at this port. Default $CUSP_HEALTH_PORT, else off. */
   healthPort?: number;
 }
@@ -50,6 +52,8 @@ export interface RunningNode {
   server: RequestServer;
   vouchers: VoucherStore;
   state: () => RuntimeState;
+  /** Add to the live state and write it out now. */
+  note: (p: Partial<RuntimeState>) => void;
   /**
    * Graceful drain: withdraw every model and advertise capacity 0 so the gateway routes nothing new here, refuse
    * anything that still arrives (503 `node_draining`, retryable), wait for in-flight requests up to `timeoutMs`, then
@@ -72,7 +76,7 @@ export function runNode(o: RunOptions): RunningNode {
   const envBoot = Number(process.env.CUSP_BOOT_AT);
   const bootAt = o.bootAt ?? (envBoot > startedAt - 86_400_000 && envBoot <= startedAt ? envBoot : startedAt);
   let engineSince = bootAt;
-  let coldStartMs: number | null = null;
+  let coldStartMs: number | null = o.coldStartMs ?? null;
 
   const s: RuntimeState = {
     v: 1,
@@ -291,7 +295,7 @@ export function runNode(o: RunOptions): RunningNode {
       if (up && coldStartMs === null) {
         coldStartMs = engineSince - bootAt;
         log(`engine ready after ${(coldStartMs / 1000).toFixed(1)} s; announcing models`);
-      } else log(up ? "engine is back; announcing models again" : `engine at ${urls.join(", ")} stopped answering; withdrawing models`);
+      } else log(up ? "engine ready; announcing models" : `engine at ${urls.join(", ")} stopped answering; withdrawing models`);
       s.load = load();
       s.capacity = server.effectiveCapacity;
       dirty = true;
@@ -336,6 +340,9 @@ export function runNode(o: RunOptions): RunningNode {
     dirty = true;
     s.link.phase = "stopped";
     flush();
+    // Idle keep-alive connections would hold the ports, and a reload needs them back.
+    healthServer?.closeAllConnections?.();
+    statusServer?.closeAllConnections?.();
     await new Promise<void>((r) => (healthServer ? healthServer.close(() => r()) : r()));
     await new Promise<void>((r) => (statusServer ? statusServer.close(() => r()) : r()));
   };
@@ -359,5 +366,11 @@ export function runNode(o: RunOptions): RunningNode {
     return cut;
   };
 
-  return { link, server, vouchers, state: () => s, drain, stop };
+  const note = (p: Partial<RuntimeState>) => {
+    Object.assign(s, p);
+    dirty = true;
+    flush();
+  };
+
+  return { link, server, vouchers, state: () => s, note, drain, stop };
 }

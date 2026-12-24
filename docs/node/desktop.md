@@ -7,7 +7,7 @@ button runs a `cusp-node` subcommand, so the app and the terminal always agree.
 |---|---|
 | Connection status, today's earnings and requests, requests in flight | `cusp-node status --json`, every 5 s in the window and every 10 s in the tray |
 | Start / Stop | `cusp-node service start/stop` if the login service is installed, otherwise `cusp-node start` as the app's child process |
-| Model picker | `cusp-node engines --json`, then `cusp-node init --engine … --engine-model …` and a restart |
+| Model picker | `cusp-node engines --json`, then `cusp-node init --engine … --engine-model …`; a running node takes the new model by itself |
 | Back up node keys | A folder picker, then `cusp-node backup --out <folder>/cusp-node-backup` |
 | Start when I log in | The Tauri autostart plugin (a launch agent on macOS, an XDG autostart entry on Linux), starting hidden in the tray |
 

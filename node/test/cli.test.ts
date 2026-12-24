@@ -1,7 +1,7 @@
 /** `cusp-node init`, `start` and `status` as an operator runs them, against the mock gateway and a fake engine. */
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, statSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { after, before, test } from "node:test";
@@ -172,6 +172,88 @@ test("init --expect configures a node before its engine is up, from the pinned c
   assert.equal(existsSync(join(dir, "authority.json")), false, "the wallet key never reaches a rented machine");
   const other = await run(["init", "--home", mkdtempSync(join(tmpdir(), "cusp-node-expect-")), "--api", gw.url, "--engine", "vllm", "--engine-url", down, "--expect", "someone/other-model"]);
   assert.equal(other.status, 1);
+});
+
+test("a running node takes config changes and restarts in place: login, init --force, bench, a bad edit, restart", async () => {
+  const { generateKey } = await import("../src/keys");
+  const { configDigest } = await import("../src/reload");
+  const h = mkdtempSync(join(tmpdir(), "cusp-node-reload-"));
+  const g = new MockGateway();
+  await g.start();
+  const at = (...args: string[]) => run([...args, "--home", h]);
+  const config = () => JSON.parse(readFileSync(join(h, "config.json"), "utf8")) as NodeConfig;
+  const until = async (what: string, ok: () => boolean) => {
+    for (let i = 0; i < 100 && !ok(); i++) await new Promise((r) => setTimeout(r, 50));
+    assert.ok(ok(), what);
+  };
+  const usesFile = () => (JSON.parse(readFileSync(join(h, "state.json"), "utf8")) as { configDigest: string }).configDigest === configDigest(join(h, "config.json"));
+  assert.equal((await at("init", "--api", g.url, "--engine-url", engine.url, "--status-port", "0")).status, 0);
+  assert.equal((await at("restart")).status, 1, "nothing to restart");
+  const child = spawn(TSX, [CLI, "start", "--home", h], { stdio: ["ignore", "pipe", "pipe"] });
+  let out = "";
+  child.stdout.on("data", (d) => (out += d));
+  child.stderr.on("data", (d) => (out += d));
+  try {
+    await g.waitConnected(15_000);
+    const signer = g.hello!.signer;
+
+    // login: the command returns once the node is connected under the new authority, with the same key and process.
+    const wallet = generateKey().publicKey;
+    const l = await at("login", "--pubkey", wallet);
+    assert.equal(l.status, 0, l.stderr);
+    assert.match(l.stdout, new RegExp(`the running node \\(pid \\d+\\) took the new settings: connected as provider ${wallet}, gateway status active`));
+    assert.equal(g.hello!.provider, wallet);
+    assert.equal(g.hello!.signer, signer);
+    assert.ok((await g.request({ messages: [{ role: "user", content: "after login" }] })).check?.ok, out);
+
+    // init --force with another capacity.
+    const f = await at("init", "--force", "--provider", wallet, "--capacity", "2", "--api", g.url, "--engine-url", engine.url, "--status-port", "0");
+    assert.equal(f.status, 0, f.stderr);
+    assert.match(f.stdout, /took the new settings/);
+    assert.doesNotMatch(f.stdout, /next: cusp-node start/);
+    assert.equal(g.hello!.node.capacity, 2);
+
+    // A change the connection does not depend on needs no reconnect.
+    const hellos = g.hellos.length;
+    writeFileSync(join(h, "config.json"), JSON.stringify({ ...config(), rpc: "http://127.0.0.1:1" }));
+    await until("the node takes the new file", usesFile);
+    assert.equal(g.hellos.length, hellos);
+
+    // An edit that cannot be used is refused with the reason, and the node keeps serving.
+    const good = readFileSync(join(h, "config.json"), "utf8");
+    writeFileSync(join(h, "config.json"), "{ not json");
+    await until("the refusal is logged", () => /cannot be used/.test(out));
+    assert.match(out, /the new config cannot be used, still running on the previous one/);
+    assert.ok((await g.request({ messages: [{ role: "user", content: "still here" }] })).check?.ok);
+    writeFileSync(join(h, "config.json"), good);
+
+    // restart: a new hello from the same process, nothing else changed. Counters carry over.
+    await until("the served request is counted", () => /"requests": 2/.test(readFileSync(join(h, "state.json"), "utf8")));
+    const r = await at("restart");
+    assert.equal(r.status, 0, r.stderr);
+    assert.match(r.stdout, new RegExp(`the running node \\(pid \\d+\\) restarted: connected as provider ${wallet}`));
+    assert.equal(g.hellos.length, hellos + 1);
+    assert.match((await at("status")).stdout, /today\s+2 served/);
+    assert.match((await at("start")).stderr, /already running .*cusp-node restart/);
+    assert.equal(child.exitCode, null);
+  } finally {
+    child.kill("SIGTERM");
+    await new Promise((res) => child.on("exit", res));
+    await g.stop();
+  }
+  assert.match(out, /SIGTERM: draining/);
+});
+
+test("a node from before 0.1.4 is named with its pid instead of a silent success", async () => {
+  const { applyConfig, appliedLine } = await import("../src/reload");
+  const { nodeHome } = await import("../src/home");
+  const h = nodeHome(mkdtempSync(join(tmpdir(), "cusp-node-old-")));
+  const old = spawn(process.execPath, ["-e", "setInterval(() => {}, 1000)"], { stdio: "ignore" });
+  writeFileSync(h.state, JSON.stringify({ v: 1, pid: old.pid, version: "0.1.3", startedAt: 1, link: { phase: "connected", status: "active" } }));
+  const a = await applyConfig(h);
+  assert.deepEqual(a, { kind: "too-old", pid: old.pid, version: "0.1.3" });
+  assert.match(appliedLine(a)!, new RegExp(`pid ${old.pid}, version 0\\.1\\.3\\) still uses the old settings.*cusp-node restart`));
+  old.kill();
 });
 
 test("plan shows the memory math and an engine launch line with the efficiency features on", async () => {

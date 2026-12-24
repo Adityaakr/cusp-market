@@ -41,6 +41,10 @@ export interface RuntimeState {
   recent: ServedEvent[];
   /** Rolling serving metrics over the last requests (TTFT, gaps, decode speed, cache hits, goodput). */
   window?: WindowSummary;
+  /** sha256 of the config file this node runs on; absent before 0.1.4, which reads its config only at start. */
+  configDigest?: string | null;
+  /** The config on disk that could not be used, when the node kept its previous one. */
+  configRefused?: { digest: string | null; reason: string; at: number } | null;
   /** The engine's own load gauges, from its /metrics. */
   engineStats?: import("./engine-stats").EngineStats | null;
 }

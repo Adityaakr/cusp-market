@@ -8,7 +8,8 @@ Devnet only. Nothing here moves real money.
 
 ```
 cusp-node init     generate keys, detect the engine and its models, map them to CUSP models, estimate capacity
-cusp-node start    connect to the gateway and serve requests
+cusp-node start    connect to the gateway and serve requests; config changes are taken while it runs
+cusp-node restart  restart the running node after its requests in flight finish
 cusp-node status   connection, models, in-flight requests, today's requests and earnings
 cusp-node earnings leg-2 vouchers received from the gateway (--chain compares them with the channel accounts)
 cusp-node settle   settle and distribute the latest leg-2 vouchers on devnet

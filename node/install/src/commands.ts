@@ -12,14 +12,15 @@ import { describeHardware, detectHardware } from "./hardware";
 import { recommend } from "./models";
 import { cuspHome, gatewayFromEnv, nodeCli, readIdentity } from "./nodecli";
 import { gatewayView, quickstartMain } from "./quickstart";
+import { restartMain } from "./restart";
 import { installService, serviceStatus, startService, stopService, uninstallService } from "./service";
 import { fitting } from "./models";
 
-export const INSTALL_COMMANDS = ["quickstart", "service", "doctor", "backup", "engines", "update", "cloud", "models"] as const;
+export const INSTALL_COMMANDS = ["quickstart", "service", "doctor", "backup", "engines", "update", "cloud", "models", "restart"] as const;
 export type InstallCommand = (typeof INSTALL_COMMANDS)[number];
 
 export const INSTALL_HELP = `  quickstart           set up an engine, init, optionally register, start, and wait until connected
-  service <install|uninstall|start|stop|status>   run the node at login (launchd on macOS, systemd --user on Linux)
+  service <install|uninstall|start|stop|restart|status>   run the node at login (launchd on macOS, systemd --user on Linux)
   doctor [--json]      check this machine, engines, the service and the gateway connection
   backup [--out dir]   copy the node's keys to a folder you choose (keep it offline)
   update [--check] [--auto on|off]   install the latest release (checksum verified, service restarted with a drain)
@@ -54,13 +55,20 @@ async function service(args: string[]): Promise<number> {
     console.log(r.detail);
     return r.ok ? 0 : 1;
   }
+  if (sub === "restart") return restart(args.slice(1));
   if (sub === "status") {
     const s = await serviceStatus();
     console.log(JSON.stringify(s));
     return 0;
   }
-  console.error("usage: cusp-node service <install|uninstall|start|stop|status>");
+  console.error("usage: cusp-node service <install|uninstall|start|stop|restart|status>");
   return 2;
+}
+
+async function restart(args: string[]): Promise<number> {
+  const i = args.indexOf("--home");
+  const home = i >= 0 && args[i + 1] ? args[i + 1]! : process.env.CUSP_NODE_HOME || process.env.CUSP_HOME || cuspHome();
+  return restartMain(home, { inPlace: async () => (await import("../../src/cli")).main(["restart", "--home", home]) });
 }
 
 /** Copy every file in the node home except logs into `out`, owner-only. Returns the files copied. */
@@ -164,6 +172,8 @@ export async function runInstallCommand(cmd: InstallCommand, args: string[]): Pr
       const { updateMain } = await import("./update");
       return updateMain(args, cuspHome());
     }
+    case "restart":
+      return restart(args);
     case "cloud":
       return cloud(args);
     case "models": {

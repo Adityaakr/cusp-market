@@ -21,7 +21,8 @@ import { basename, dirname, join } from "node:path";
 
 import { NODE_VERSION } from "../../src/version";
 import { run, type Run } from "./hardware";
-import { serviceKind, serviceStatus, startService, stopService, type ServiceKind } from "./service";
+import { restartService } from "./restart";
+import { serviceKind, serviceStatus, type ServiceKind } from "./service";
 
 export const DEFAULT_REPO = "https://github.com/Adityaakr/cusp-market";
 export const UPDATE_LABEL = "network.cusp.node.update";
@@ -277,8 +278,7 @@ export async function selfUpdate(o: UpdateOptions, d: UpdateDeps): Promise<Updat
 export async function restartIfRunning(r: Run = run): Promise<string | null> {
   const st = await serviceStatus(r);
   if (!st.installed || !st.running) return null;
-  await stopService(r);
-  const ok = (await startService(r)).ok;
+  const { ok } = await restartService({ run: r });
   return ok ? `restarted the ${st.kind} service on the new version` : `stopped the ${st.kind} service but it did not start again: check \`cusp-node service status\``;
 }
 

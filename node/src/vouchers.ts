@@ -55,7 +55,10 @@ export const utcDay = (t = Date.now()) => new Date(t).toISOString().slice(0, 10)
 export class VoucherStore {
   book: VoucherBook;
 
-  constructor(private readonly path: string | null) {
+  private readonly path: string | null;
+
+  constructor(path: string | null) {
+    this.path = path;
     this.book = path && existsSync(path) ? (JSON.parse(readFileSync(path, "utf8")) as VoucherBook) : { v: 1, channels: {} };
   }
 

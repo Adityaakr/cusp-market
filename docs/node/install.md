@@ -88,7 +88,22 @@ In the interactive quickstart, "Use a model file or folder I point to" takes a p
 ## Updating
 
 Run the installer again. It replaces the binary or the source checkout and leaves `~/.cusp/node` (your keys)
-alone. Then run `cusp-node service stop` and `cusp-node service start` to restart a running service.
+alone. Then run `cusp-node restart`: requests in flight finish first, then the new version starts.
+
+## Changing the setup while the node runs
+
+A running node watches its `config.json`. `cusp-node login`, `init --force`, `models add` and `bench --apply` write that
+file, wait for the node to take it, and print what happened: requests in flight finish, then the node connects again with
+the new wallet, models or capacity. Nothing needs a manual restart. A file the node cannot use is refused: the node keeps
+serving with its old settings and the command says why.
+
+| Printed | Meaning |
+|---|---|
+| `the running node … took the new settings: connected as provider …` | Done |
+| `… could not use the new config and still runs on the previous one: …` | Fix what it names; the node keeps serving meanwhile |
+| `… still uses the old settings: it reads them only when it starts` | The node was started by 0.1.3 or older. Run the command it prints |
+
+`cusp-node restart` restarts the node by hand. When a login service runs it, launchd or systemd does the restart.
 
 ## Uninstalling
 

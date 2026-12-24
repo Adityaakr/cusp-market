@@ -3,7 +3,7 @@
  * `cusp-node start` as the operator (never root) and restart it if it exits with an error. Where neither exists (WSL
  * without systemd, a container) quickstart runs the node in the foreground instead.
  */
-import { existsSync, mkdirSync, writeFileSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync, rmSync } from "node:fs";
 import { homedir, userInfo } from "node:os";
 import { dirname, join } from "node:path";
 
@@ -233,4 +233,20 @@ export async function serviceStatus(r: Run = run, kind?: ServiceKind): Promise<{
     return { kind: k, installed: existsSync(systemdPath()), running: out?.trim() === "active" };
   }
   return { kind: k, installed: false, running: false };
+}
+
+/** The service manager's own pid for the node, when the service runs. */
+export async function servicePid(r: Run = run, kind?: ServiceKind): Promise<number | null> {
+  const k = kind ?? (await serviceKind(r));
+  const out = k === "launchd" ? await r("launchctl", ["print", `gui/${userInfo().uid}/${LAUNCHD_LABEL}`]) : k === "systemd-user" ? await r("systemctl", ["--user", "show", "-p", "MainPID", SYSTEMD_UNIT]) : null;
+  const pid = Number(/(?:^\s*pid = |MainPID=)(\d+)/m.exec(out ?? "")?.[1] ?? 0);
+  return pid > 0 ? pid : null;
+}
+
+/** Whether the installed service runs the node in `home` (one machine can hold several node directories). */
+export function serviceIsFor(home: string, kind: ServiceKind): boolean {
+  const p = kind === "launchd" ? launchdPath() : kind === "systemd-user" ? systemdPath() : null;
+  if (!p || !existsSync(p)) return false;
+  const text = readFileSync(p, "utf8");
+  return kind === "launchd" ? text.includes(`<key>CUSP_NODE_HOME</key>\n    <string>${xml(home)}</string>`) : text.includes(`Environment=${sdq(`CUSP_NODE_HOME=${home}`)}`);
 }
