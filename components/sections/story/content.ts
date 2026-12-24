@@ -36,7 +36,7 @@ const stripLogos: StripLogo[] = [
   { name: "io.net", src: "/logos/io-net.svg", width: 105, height: 15 },
   { name: "Akash Network", src: "/logos/akash.svg", width: 106, height: 22 },
   { name: "Nous Research", src: "/logos/nous-research.svg", width: 24, height: 34, text: "Nous Research" },
-  { name: "Solana", src: "/logos/solana.svg", width: 114, height: 17 },
+  { name: "Solana", src: "/logos/solana-on-light.svg", width: 114, height: 17 },
   { name: "USDC", src: "/logos/usdc.svg", width: 83, height: 24 },
   { name: "Phantom", src: "/logos/phantom.svg", width: 111, height: 22 },
   { name: "Jupiter", src: "/logos/jupiter.svg", width: 25, height: 24, text: "Jupiter" },

@@ -38,6 +38,7 @@ edited, except where noted below.
 | File | Organisation | Source |
 | --- | --- | --- |
 | solana-logomark.svg | Solana | solana.com/branding, `solanaLogoMark.svg` (byte-identical copy of solana-foundation.svg), shown unmodified beside the word Solana |
+| solana-on-light.svg | Solana | solana.com/branding, `solanaLogo.svg` with the wordmark in black, as Solana's own version for light backgrounds; the gradient mark is unmodified |
 
 ## Integrations strip ("Works with the SDKs, engines and payment rails you already use")
 

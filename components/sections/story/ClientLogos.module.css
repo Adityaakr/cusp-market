@@ -41,8 +41,8 @@
   animation: ticker var(--ticker-duration, 80s) linear infinite;
 }
 
-/* Logo Card: 45px tall like the template; official files drawn in one grey so the
-   row reads as a quiet strip, the way the template's wordmarks do. */
+/* Logo Card: 45px tall like the template. Every file is drawn in greyscale at the same ink strength, so each logo
+   reads at better than 4.5:1 on the page (the on-light Solana file has a black wordmark). */
 .logo {
   flex: none;
   display: flex;
@@ -51,7 +51,7 @@
   height: 45px;
   margin-right: var(--logo-gap, 50px);
   filter: grayscale(1);
-  opacity: 0.55;
+  opacity: 0.85;
 }
 
 .logo img {
