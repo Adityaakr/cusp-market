@@ -38,5 +38,10 @@
     "@types/react-dom": "^19.3.0",
     "typescript": "~5.9.3",
     "wrangler": "^4.173.1"
+  },
+  "overrides": {
+    "jayson": "5.1.0",
+    "toml": "5.0.1",
+    "terser": "5.51.4"
   }
 }

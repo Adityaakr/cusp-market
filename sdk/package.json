@@ -41,5 +41,9 @@
     "openai": "^5.23.2",
     "tsx": "^4.23.15",
     "typescript": "~5.9.3"
+  },
+  "overrides": {
+    "jayson": "5.1.0",
+    "toml": "5.0.1"
   }
 }
