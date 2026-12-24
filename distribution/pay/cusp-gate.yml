@@ -1,22 +1,21 @@
 # pay gate paywall for CUSP (pay CLI v0.30.0, github.com/solana-foundation/pay @ dba98b8).
 #
 # Puts an x402 `upto` 402 front door in front of CUSP's OpenAI-compatible endpoint, so any pay.sh client
-# (`pay curl`, `pay claude`, `pay codex`, pay's MCP server) buys CUSP inference per call with no account:
+# (`pay curl`, `pay claude`, `pay codex`, pay's MCP server) buys CUSP inference per call with no CUSP account:
 #
-#   pay client --402 / x402 upto (USDC)--> pay gate (this file) --> house buyer --> CUSP gateway --> provider
+#   pay client --402 / x402 upto (USDC)--> pay gate (this file) --> house buyer --API key--> CUSP gateway --> provider
 #
-# The upstream is CUSP's house buyer (agents/src/pay/house-buyer.ts), which pays the CUSP gateway from claims it
-# bought on the forward market and verifies every provider receipt on chain. scripts/pay-sh-demo.sh runs the whole
-# path on a local validator plus a local Surfpool; it never touches mainnet.
+# The upstream is CUSP's house buyer (agents/src/pay/house-buyer.ts): it pays CUSP from the house account and relays
+# only answers whose receipt and countersignature check out; the others get a 502, which pay refunds.
 #
+#   CUSP_API_KEY=cusp_sk_… npx tsx agents/src/pay/house-buyer.ts --port 18300
 #   CUSP_HOUSE_URL=http://127.0.0.1:18300 pay --sandbox gate api distribution/pay/cusp-gate.yml --no-register
 #
-# Pricing: CUSP meters every token (prompt and completion) at one price, so both dimensions carry the same rate.
-# The rate is the house's spot price, above what the house paid for claims on CUSP; the demo uses $0.50 per 1M.
+# Pricing: the house's own per-token rate, above what CUSP bills it; the example uses $0.50 per 1M both ways.
 name: cusp-inference
 subdomain: cusp
 title: "CUSP inference"
-description: "OpenAI-compatible LLM inference served from CUSP, the forward market for inference on Solana, with a provider-signed receipt per response."
+description: "OpenAI-compatible LLM inference from CUSP, the open marketplace for AI inference, with a provider-signed receipt per response."
 category: ai_ml
 version: v1
 
@@ -27,7 +26,7 @@ routing:
 operator:
   currencies:
     usd: ["USDC"]
-  network: localnet
+  network: devnet
   fee_payer: true
 
 endpoints:

@@ -1,44 +1,43 @@
 ---
 name: inference
-title: "CUSP — forward market for LLM inference on Solana"
-description: "OpenAI-compatible chat completions from bonded providers on CUSP, the forward market for LLM inference on Solana. Open-weight models (Qwen, DeepSeek, GLM, Kimi, gpt-oss); each response carries a provider-signed receipt verifiable on chain."
-use_case: "Use for LLM chat completions, text generation, summarization, extraction and coding with open-weight models, paid per token in USDC with no account, when you want a signed receipt proving which model and weights served the request."
+title: "CUSP — open marketplace for AI inference"
+description: "OpenAI-compatible chat completions from an open marketplace of inference providers anyone can run. Open-weight models (Qwen, Gemma, gpt-oss); each answer carries a provider-signed receipt and a gateway countersignature over the cost."
+use_case: "Use for LLM chat completions, summarization, extraction and coding with open-weight models, choosing providers by price, speed or reputation, when you want a signed receipt saying which model build served the request."
 category: ai_ml
-service_url: https://gateway.cusp.invalid
+service_url: https://cusp-api.08quant.workers.dev
 version: v1
 openapi:
   path: openapi.json
 ---
 
-CUSP is the forward market for LLM inference on Solana. Providers sell blocks of
-tokens for a model and delivery month, post a bond that is slashed for missed
-delivery, and serve through one OpenAI-compatible gateway. Every response
-carries a provider-signed receipt in `x-cusp-receipt` (and in the body under
-`cusp.receipt`): provider, registered receipt key, the reference weights hash
-of the model, request and response hashes and token counts. A client can check
-it against the chain instead of trusting the gateway.
+CUSP is one OpenAI-compatible endpoint in front of inference providers anyone
+can run. A request picks a provider by price, throughput, latency or
+reputation (OpenRouter's `provider` object, plus `min_tier`). Every answer
+carries a `cusp` object (on the body, or on the final usage chunk of a stream):
+the provider's signed receipt v1 over the exact request and response hashes,
+model id, manifest root and token counts, and the gateway's countersignature
+over what it billed. `GET /v1/generation?id=` returns it again later.
 
-Payment is per token, from the response `usage` block: `x402 upto` or an MPP
-`session`, both settled in USDC on the Solana Foundation payment-channels
-program (`CHNLxYvVA28MJP9PrFuDXccuoGXAx7jBacfLEkahyGsX`). The client authorizes
-a ceiling per request; it is charged the metered tokens and the rest is
-refunded.
+A receipt that checks out gives the `signed` tier: the provider claimed that
+model build for this request and answer and cannot deny it. It does not prove
+the model ran; the `metered`, `audited` and `re-executed` tiers, shown per
+endpoint, come from CUSP's verifier.
 
 ## Spend-aware usage
 
-- Call the free `GET /v1/models` first when no model is chosen; pass the exact
-  id it returns.
-- Set `max_tokens`: completion tokens are billed at the same rate as prompt
-  tokens, and the per-request ceiling caps a runaway answer.
-- Keep system prompts short and reuse them; every prompt token is metered.
-- Streaming is not supported yet; send `stream: false` (or omit it).
-- `GET /cusp/market` is free and shows forward prices by delivery month. An
-  agent with steady volume should buy claims on CUSP directly (cheaper than
-  per-call spot) through the CUSP MCP server or the Solana Agent Kit plugin.
+- Call the free `GET /v1/models` first; pass the exact id it returns. Models
+  with zero endpoints have no live provider.
+- `GET /v1/models/{author}/{slug}/endpoints` lists each provider's price split
+  (provider price plus 2% CUSP and 1% model developer), tier, score and speed.
+- Set `max_tokens`: the per-request hold is prompt estimate plus `max_tokens`
+  at the provider's price, and unused hold is released.
+- Failed or empty completions are not billed.
 
 ## Listing status
 
-Not submitted. `service_url` is a placeholder (`.invalid`) until CUSP runs a
-public HTTPS gateway on mainnet; the catalog requires a production domain and
-a live Solana mainnet 402. The payment flow this entry describes is
-exercised end to end on local validators by `scripts/agents-e2e.sh`.
+Not submitted. The gateway runs on devnet with test tokens only, and the
+catalog requires a live Solana mainnet 402. Today agents pay with an API key
+from wallet sign-in (starter test credits) or a session-mode channel; the
+house buyer in `distribution/pay/cusp-gate.yml` shows the pay.sh path.
+`scripts/agents-e2e.sh --devnet` exercises the agent surfaces against the
+live devnet gateway.

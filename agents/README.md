@@ -1,22 +1,52 @@
 # CUSP for agents
 
-How an agent finds and buys inference on CUSP. Every surface here shares one flow, `CuspBuyer` (`src/buyer.ts`):
+How an agent finds, pays for and checks inference on CUSP, the open marketplace for AI inference. Every surface here
+shares one flow, `CuspBuyer` (`src/buyer.ts`), built on `@cusp/sdk/api`:
 
-1. **Quote**: the cheapest live resale listing that covers the tokens wanted.
-2. **Buy**: `buy_resale`, priced by the quote.
-3. **Open a channel**: with a fresh session key that signs only vouchers.
-4. **Call**: through the gateway; each provider receipt is verified on chain before a voucher is signed.
-5. **Close**: request the close, then close after the dispute period.
+1. **Find**: `models()` and `endpoints(model)`: price split, quantization, tier, score and speed per provider.
+2. **Pay and call**: `chat()` through the gateway with an API key, or with a wallet that signs in for one (a signed
+   message, no transaction; starter test credits).
+3. **Check**: each answer's provider receipt and gateway countersignature are checked against the request sent and
+   the bytes received. `receiptOk` and `failedChecks` say how it went.
+4. **Look up**: `generation(requestId)` returns any past request's receipt, and later its anchor proof and audit.
+
+Spend limits are enforced before a request is sent: `maxTokensPerRequest` (default 2048) and `budgetMicro`.
 
 | Surface | File | Entry point |
 |---|---|---|
-| Solana Agent Kit plugin | `src/agent-kit/plugin.ts` | `createCuspPlugin({ gatewayUrl, maxTokensPerBuy?, maxPricePerM? })` |
-| MCP server (stdio) | `src/mcp/server.ts` | `npx tsx src/mcp/server.ts` with `CUSP_RPC`, `CUSP_GATEWAY`, optional `CUSP_WALLET` |
+| MCP server (stdio) | `src/mcp/server.ts` | `npx tsx src/mcp/server.ts` with `CUSP_API_KEY` or `CUSP_WALLET` |
+| Solana Agent Kit plugin | `src/agent-kit/plugin.ts` | `createCuspPlugin({ baseUrl?, maxTokensPerRequest?, budgetMicro? })` |
 | pay.sh upstream | `src/pay/house-buyer.ts`, `../distribution/pay/cusp-gate.yml` | `pay gate api` in front of the house buyer |
-| pay.sh demo | `src/demo/pay-sh.ts` | run by `../scripts/agents-e2e.sh` |
 
-The listing, the agent skill and the Solana MCP source entry live in `../distribution/`; `../public/llms.txt` is served
-by the site. The design, evidence and what is not done yet are in `../docs/solana-ai.md`.
+The pay.sh listing, the agent skill and the Solana MCP source entry live in `../distribution/`. `../public/llms.txt`
+is served by the site and exposed by the MCP server as `cusp://llms.txt`.
+
+The gateway runs on devnet, test tokens only: `https://cusp-api.08quant.workers.dev`.
+
+## MCP
+
+| Tool | Does | Spends |
+|---|---|---|
+| `cusp_models` | Live models, cheapest price, endpoint count, tiers | no |
+| `cusp_endpoints` | Every provider endpoint for a model | no |
+| `cusp_chat` | One chat completion with its receipt checked; takes OpenRouter's `provider` preferences | test credits |
+| `cusp_receipt` | A past request's receipt, countersignature, anchor and audit | no |
+| `cusp_account` | Credits, held and spent | no |
+
+| Variable | Meaning |
+|---|---|
+| `CUSP_API_URL` | gateway origin; default the public devnet gateway |
+| `CUSP_API_KEY` | a `cusp_sk_` key |
+| `CUSP_WALLET` | a Solana keypair file that signs in for a key when there is none; without either, only read-only tools |
+| `CUSP_MAX_TOKENS` | per-request `max_tokens` ceiling, default 2048 |
+| `CUSP_BUDGET_MICRO` | total micro-USDC this server may spend |
+| `CUSP_GATEWAY_KEY` | pin the gateway's countersigning key |
+
+```bash
+claude mcp add cusp --env CUSP_API_KEY=cusp_sk_... -- npx tsx /path/to/cusp/agents/src/mcp/server.ts
+```
+
+No key? `npx tsx sdk/examples/signin.ts` signs in with a fresh Solana key and prints one.
 
 ## Agent Kit
 
@@ -24,42 +54,21 @@ by the site. The design, evidence and what is not done yet are in `../docs/solan
 import { KeypairWallet, SolanaAgentKit, createVercelAITools } from "solana-agent-kit";
 import { createCuspPlugin } from "@cusp/agents/agent-kit";
 
-const agent = new SolanaAgentKit(new KeypairWallet(keypair, rpcUrl), rpcUrl, {})
-  .use(createCuspPlugin({ gatewayUrl: "http://127.0.0.1:18080", maxTokensPerBuy: 100_000n }));
+const agent = new SolanaAgentKit(new KeypairWallet(keypair, rpcUrl), rpcUrl, {}).use(createCuspPlugin({ maxTokensPerRequest: 512 }));
 
-// in code
-const r = await agent.methods.cuspBuyInference(agent, {
-  modelId: "cusp-stub/llama-3.1-8b-instruct",
-  tokens: "5000",
-  messages: [{ role: "user", content: "Summarize CUSP." }],
-});
-// or as LLM tools: CUSP_QUOTE_INFERENCE, CUSP_BUY_INFERENCE, CUSP_CALL_INFERENCE, CUSP_CLOSE_CHANNEL
-const tools = createVercelAITools(agent, agent.actions);
+const r = await agent.methods.cuspChat(agent, { model: "openai/gpt-oss-20b", messages: [{ role: "user", content: "Summarize CUSP." }] });
+// r.text, r.provider, r.tier, r.costMicro, r.receiptOk
+const tools = createVercelAITools(agent, agent.actions); // CUSP_LIST_MODELS, CUSP_LIST_PROVIDERS, CUSP_CHAT, CUSP_GET_RECEIPT
 ```
 
-## MCP
-
-| Variable | Meaning |
-|---|---|
-| `CUSP_RPC`, `CUSP_GATEWAY` | required |
-| `CUSP_WALLET` | keypair file that buys; without it only `cusp_models` and `cusp_quote` are offered |
-| `CUSP_SESSION_KEYS` | directory for channel session keys (mode 0600), so a restarted server can keep using its channels |
-| `CUSP_MAX_TOKENS_PER_BUY` | per-purchase cap, default 1,000,000 |
-| `CUSP_MAX_PRICE_PER_M` | price cap in micro-USDC per 1M tokens |
-| `CUSP_PROGRAM_ID` | program id override |
-
-```bash
-claude mcp add cusp --env CUSP_RPC=http://127.0.0.1:18899 --env CUSP_GATEWAY=http://127.0.0.1:18080 \
-  --env CUSP_WALLET=/path/to/agent.json -- npx tsx /path/to/cusp/agents/src/mcp/server.ts
-```
+The agent's own wallet signs the sign-in message the first time it pays. Nothing in the plugin sends a transaction.
 
 ## Test
 
 ```bash
 npm ci
 npm run typecheck
-npm test                       # offline: quotes, the plugin on a real SolanaAgentKit, MCP tools in memory
-../scripts/agents-e2e.sh       # local stack + localnet tests + pay.sh demo (needs the Solana CLI; pay CLI optional)
+npm test                          # offline: every surface against an in-process fake gateway
+../scripts/agents-e2e.sh          # the same surfaces live, against api/'s local dev stack
+../scripts/agents-e2e.sh --devnet # live, against the public devnet gateway (a throwaway wallet signs in)
 ```
-
-`test/localnet.test.ts` runs only when `CUSP_STACK_JSON` points at a running local stack's `stack.json`.

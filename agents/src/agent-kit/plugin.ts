@@ -4,203 +4,123 @@
  *   import { SolanaAgentKit, KeypairWallet } from "solana-agent-kit";
  *   import { createCuspPlugin } from "@cusp/agents/agent-kit";
  *
- *   const agent = new SolanaAgentKit(new KeypairWallet(kp, rpcUrl), rpcUrl, {})
- *     .use(createCuspPlugin({ gatewayUrl: "http://127.0.0.1:18080" }));
- *   await agent.methods.cuspBuyInference(agent, { modelId, tokens: 2_000n, messages: [...] });
+ *   const agent = new SolanaAgentKit(new KeypairWallet(kp, rpcUrl), rpcUrl, {}).use(createCuspPlugin());
+ *   const r = await agent.methods.cuspChat(agent, { model: "qwen/qwen3-8b", messages: [{ role: "user", content: "hi" }] });
  *
- * Actions (for LLM tool use through createVercelAITools / createLangchainTools / createOpenAITools or the MCP adapter):
- *   CUSP_QUOTE_INFERENCE, CUSP_BUY_INFERENCE, CUSP_CALL_INFERENCE, CUSP_CLOSE_CHANNEL.
+ * Actions (LLM tools through createVercelAITools / createLangchainTools / createOpenAITools or the MCP adapter):
+ *   CUSP_LIST_MODELS, CUSP_LIST_PROVIDERS, CUSP_CHAT, CUSP_GET_RECEIPT.
  *
- * The agent's own wallet buys claims and opens channels; each channel gets a fresh session key that only signs
- * vouchers. Nothing here moves funds except buy_resale (priced by the quote) and the channel deposit of those claims.
+ * With no API key, the agent's own wallet signs in to the gateway (a signed message, no transaction) and gets a key
+ * with starter test credits. Nothing here sends a transaction or moves the wallet's funds.
  */
-import { Connection, createCuspClient, PublicKey } from "@cusp/sdk";
 import type { Action, Plugin, SolanaAgentKit } from "solana-agent-kit";
 import { z } from "zod";
 
-import { callJson, CuspBuyer, memoryKeyStore, openJson, type SessionKeyStore } from "../buyer";
-import { quoteJson } from "../quote";
+import { CuspBuyer, type CuspBuyerOptions } from "../buyer";
 
-export interface CuspPluginOptions {
-  /** CUSP gateway origin, e.g. http://127.0.0.1:18080 on the local stack. */
-  gatewayUrl: string;
-  /** CUSP program id; defaults to the SDK's id for the cluster. */
-  programId?: string;
-  /** Hard ceiling for any purchase this plugin makes, in micro-USDC per 1M tokens. */
-  maxPricePerM?: bigint;
-  /** Hard ceiling on tokens bought per purchase. */
-  maxTokensPerBuy?: bigint;
-  sessionKeys?: SessionKeyStore;
-}
+export interface CuspPluginOptions extends Omit<CuspBuyerOptions, "wallet"> {}
 
 const message = z.object({ role: z.enum(["system", "user", "assistant"]), content: z.string() });
-const tokens = z.union([z.string().regex(/^\d+$/), z.number().int().positive()]).transform((v) => BigInt(v));
-const price = z.union([z.string().regex(/^\d+$/), z.number().int().nonnegative()]).transform((v) => BigInt(v));
-
-const quoteSchema = z.object({
-  modelId: z.string().describe("CUSP model id, e.g. cusp-stub/llama-3.1-8b-instruct"),
-  tokens: tokens.describe("tokens of inference wanted (prompt + completion)"),
-  maxPricePerM: price.optional().describe("refuse listings above this price, micro-USDC per 1M tokens"),
-  minScoreBps: z.number().int().min(0).max(10_000).optional().describe("refuse providers below this CUSP Score (bps)"),
-});
-const buySchema = quoteSchema.extend({
+const modelsSchema = z.object({});
+const providersSchema = z.object({ model: z.string().describe("CUSP model id, e.g. qwen/qwen3-8b") });
+const chatSchema = z.object({
+  model: z.string().describe("CUSP model id from CUSP_LIST_MODELS"),
   messages: z.array(message).min(1),
   maxTokens: z.number().int().positive().optional(),
   temperature: z.number().min(0).max(2).optional(),
+  sort: z.enum(["price", "throughput", "latency"]).optional().describe("how to choose the provider"),
+  only: z.array(z.string()).optional().describe("only these providers (names or authorities)"),
+  minTier: z.enum(["signed", "metered", "audited", "re-executed", "upstream-attested"]).optional(),
 });
-const callSchema = z.object({
-  model: z.string(),
-  messages: z.array(message).min(1),
-  maxTokens: z.number().int().positive().optional(),
-  temperature: z.number().min(0).max(2).optional(),
-  channel: z.string().optional().describe("pin one of the agent's channels; default: the one with most claims left"),
-});
-const closeSchema = z.object({
-  block: z.string().describe("block address of the channel to close"),
-  finalize: z.boolean().optional().describe("also close the channel if the dispute period is over"),
-});
+const receiptSchema = z.object({ requestId: z.string() });
 
-export type CuspQuoteInput = z.input<typeof quoteSchema>;
-export type CuspBuyInput = z.input<typeof buySchema>;
-export type CuspCallInput = z.input<typeof callSchema>;
-export type CuspCloseInput = z.input<typeof closeSchema>;
+export type CuspChatInput = z.input<typeof chatSchema>;
 
-export function createCuspPlugin(opts: CuspPluginOptions) {
+export function createCuspPlugin(opts: CuspPluginOptions = {}) {
   const buyers = new WeakMap<SolanaAgentKit, CuspBuyer>();
-  const keys = opts.sessionKeys ?? memoryKeyStore();
-
   const buyerOf = (agent: SolanaAgentKit): CuspBuyer => {
     let b = buyers.get(agent);
     if (!b) {
-      // Agent Kit's BaseWallet signs exactly like the SDK's CuspWallet (publicKey, signTransaction, signAllTransactions).
-      // Agent Kit opens its Connection at the default (finalized) commitment, which lags the channel the agent just
-      // opened by several seconds; CUSP reads at confirmed, like the gateway.
-      const connection = new Connection(agent.connection.rpcEndpoint, "confirmed");
-      const client = createCuspClient({ connection, wallet: agent.wallet, programId: opts.programId ? new PublicKey(opts.programId) : undefined });
-      b = new CuspBuyer({ client, gatewayUrl: opts.gatewayUrl, sessionKeys: keys });
+      const w = agent.wallet as { publicKey: { toBase58(): string }; signMessage?: (m: Uint8Array) => Promise<Uint8Array> };
+      const wallet = w.signMessage ? { publicKey: w.publicKey.toBase58(), signMessage: (m: Uint8Array) => w.signMessage!(m) } : undefined;
+      b = new CuspBuyer({ ...opts, wallet });
       buyers.set(agent, b);
     }
     return b;
   };
 
-  const limits = (input: { tokens: bigint; maxPricePerM?: bigint }) => {
-    if (opts.maxTokensPerBuy !== undefined && input.tokens > opts.maxTokensPerBuy) throw new Error(`asked for ${input.tokens} tokens; this agent may buy at most ${opts.maxTokensPerBuy} per purchase`);
-    const cap = opts.maxPricePerM;
-    const asked = input.maxPricePerM;
-    return cap === undefined ? asked : asked === undefined || asked > cap ? cap : asked;
-  };
-
-  // Each step takes already-validated input: Agent Kit's executeAction parses with the action schema before calling
-  // the handler, and the public methods below parse raw input themselves.
   const run = {
-    quote: async (agent: SolanaAgentKit, i: z.output<typeof quoteSchema>) => {
-      const r = await buyerOf(agent).quote({ ...i, maxPricePerM: limits(i) });
-      return r.ok ? { ok: true as const, quote: quoteJson(r.quote), alternatives: r.alternatives.map(quoteJson) } : { ok: false as const, reason: r.reason, alternatives: r.alternatives.map(quoteJson) };
-    },
-    buy: async (agent: SolanaAgentKit, i: z.output<typeof buySchema>) => buyerOf(agent).buyInference({ ...i, maxPricePerM: limits(i) }),
-    call: async (agent: SolanaAgentKit, i: z.output<typeof callSchema>) => callJson(await buyerOf(agent).call(i)),
-    close: async (agent: SolanaAgentKit, i: z.output<typeof closeSchema>) => buyerOf(agent).close(i.block, { finalize: i.finalize }),
+    models: (agent: SolanaAgentKit) => buyerOf(agent).models(),
+    providers: (agent: SolanaAgentKit, i: z.output<typeof providersSchema>) => buyerOf(agent).endpoints(i.model),
+    chat: (agent: SolanaAgentKit, i: z.output<typeof chatSchema>) =>
+      buyerOf(agent).chat({
+        model: i.model,
+        messages: i.messages,
+        maxTokens: i.maxTokens,
+        temperature: i.temperature,
+        provider: i.sort || i.only || i.minTier ? { sort: i.sort, only: i.only, min_tier: i.minTier } : undefined,
+      }),
+    receipt: (agent: SolanaAgentKit, i: z.output<typeof receiptSchema>) => buyerOf(agent).generation(i.requestId),
   };
 
   const methods = {
-    async cuspModels(agent: SolanaAgentKit) {
-      return buyerOf(agent).models();
-    },
-    async cuspQuote(agent: SolanaAgentKit, input: CuspQuoteInput) {
-      return run.quote(agent, quoteSchema.parse(input));
-    },
-    async cuspBuyInference(agent: SolanaAgentKit, input: CuspBuyInput) {
-      return run.buy(agent, buySchema.parse(input));
-    },
-    async cuspOpenChannel(agent: SolanaAgentKit, input: { block: string; amount: bigint | string | number }) {
-      return openJson(await buyerOf(agent).open(input.block, BigInt(input.amount)));
-    },
-    async cuspCall(agent: SolanaAgentKit, input: CuspCallInput) {
-      return run.call(agent, callSchema.parse(input));
-    },
-    async cuspClose(agent: SolanaAgentKit, input: CuspCloseInput) {
-      return run.close(agent, closeSchema.parse(input));
-    },
+    cuspModels: (agent: SolanaAgentKit) => run.models(agent),
+    cuspProviders: (agent: SolanaAgentKit, input: z.input<typeof providersSchema>) => run.providers(agent, providersSchema.parse(input)),
+    cuspChat: (agent: SolanaAgentKit, input: CuspChatInput) => run.chat(agent, chatSchema.parse(input)),
+    cuspReceipt: (agent: SolanaAgentKit, input: z.input<typeof receiptSchema>) => run.receipt(agent, receiptSchema.parse(input)),
+    cuspAccount: (agent: SolanaAgentKit) => buyerOf(agent).account(),
   };
 
   const actions: Action[] = [
     {
-      name: "CUSP_QUOTE_INFERENCE",
-      similes: ["quote inference price", "how much does inference cost on CUSP", "find cheapest inference", "price LLM tokens on Solana"],
-      description:
-        "Quote buying LLM inference on CUSP, the forward market for inference on Solana: finds the cheapest live resale listing of claims for a model that covers the requested tokens, and returns price (micro-USDC per 1M tokens), cost, provider and CUSP Score. Read-only; spends nothing.",
-      examples: [
-        [
-          {
-            input: { modelId: "cusp-stub/llama-3.1-8b-instruct", tokens: "2000" },
-            output: { status: "success", ok: true, quote: { pricePerM: "330000", qty: "2000", cost: "660", costUsd: "0.000660", providerName: "Atlas Compute" } },
-            explanation: "2,000 tokens at $0.33 per 1M cost 660 micro-USDC",
-          },
-        ],
-      ],
-      schema: quoteSchema,
-      handler: async (agent, input) => run.quote(agent, input as z.output<typeof quoteSchema>),
+      name: "CUSP_LIST_MODELS",
+      similes: ["list CUSP models", "which LLMs can I use on CUSP", "cheapest open model inference"],
+      description: "List the open-weight LLMs on CUSP, an open marketplace for AI inference, with the cheapest live price (USDC per 1M tokens), endpoint count and verification tiers. Read-only.",
+      examples: [[{ input: {}, output: { status: "success", models: [{ id: "qwen/qwen3-8b", endpoints: 2, price: { prompt: "0.0412", completion: "0.1236" } }] }, explanation: "Two providers serve Qwen3 8B" }]],
+      schema: modelsSchema,
+      handler: async (agent) => ({ status: "success", models: await run.models(agent) }),
     },
     {
-      name: "CUSP_BUY_INFERENCE",
-      similes: ["buy inference on CUSP", "pay for an LLM call with USDC", "run a prompt on CUSP", "buy LLM tokens on Solana"],
-      description:
-        "Buy inference on CUSP and run one chat completion: quote the cheapest listing, buy the claims with the agent's USDC (buy_resale), open a payment channel with a fresh session key, call the CUSP gateway (OpenAI-compatible) and verify the provider's signed receipt against the chain before signing a voucher. Spends USDC: the quoted cost. The channel stays open for more calls; close it with CUSP_CLOSE_CHANNEL.",
-      examples: [
-        [
-          {
-            input: { modelId: "cusp-stub/llama-3.1-8b-instruct", tokens: "2000", messages: [{ role: "user", content: "Summarize CUSP in one line." }], maxTokens: 128 },
-            output: { status: "success", channel: "…", call: { text: "[stub] …", receiptVerified: true, owed: "143" } },
-            explanation: "Bought 2,000 tokens of claims, opened a channel and ran one verified call that used 143 tokens",
-          },
-        ],
-      ],
-      schema: buySchema,
-      handler: async (agent, input) => run.buy(agent, input as z.output<typeof buySchema>),
+      name: "CUSP_LIST_PROVIDERS",
+      similes: ["who serves this model", "compare inference providers", "fastest provider for a model"],
+      description: "List every provider endpoint for a CUSP model with price, quantization, verification tier, reputation score, time to first token and throughput. Read-only.",
+      examples: [[{ input: { model: "qwen/qwen3-8b" }, output: { status: "success", endpoints: [{ name: "cusp-house", tier: "signed", scoreBps: 9100 }] }, explanation: "One endpoint listed" }]],
+      schema: providersSchema,
+      handler: async (agent, input) => ({ status: "success", endpoints: await run.providers(agent, input as z.output<typeof providersSchema>) }),
     },
     {
-      name: "CUSP_CALL_INFERENCE",
-      similes: ["call CUSP model", "chat with CUSP", "use my CUSP channel"],
+      name: "CUSP_CHAT",
+      similes: ["ask an open model", "run a prompt on CUSP", "chat completion with a receipt", "verifiable LLM call"],
       description:
-        "Run a chat completion on CUSP from a channel this agent already opened (no new purchase). The provider's receipt is verified on chain before the voucher for the metered tokens is signed.",
+        "Run one chat completion on CUSP and check its receipt: the provider's signature over this exact request and answer and the gateway's countersignature over the cost. Returns text, provider, model manifest, tier, cost (micro-USDC, devnet test value) and receiptOk. Spends test credits.",
       examples: [
         [
           {
-            input: { model: "cusp-stub/llama-3.1-8b-instruct", messages: [{ role: "user", content: "Another question" }] },
-            output: { status: "success", text: "[stub] …", owed: "301", receiptVerified: true },
-            explanation: "A second call on the same channel; owed is cumulative",
+            input: { model: "qwen/qwen3-8b", messages: [{ role: "user", content: "Name one prime." }], maxTokens: 64 },
+            output: { status: "success", text: "7", tier: "signed", costMicro: "12", receiptOk: true },
+            explanation: "A checked answer from the cheapest provider",
           },
         ],
       ],
-      schema: callSchema,
-      handler: async (agent, input) => run.call(agent, input as z.output<typeof callSchema>),
+      schema: chatSchema,
+      handler: async (agent, input) => ({ status: "success", ...(await run.chat(agent, input as z.output<typeof chatSchema>)) }),
     },
     {
-      name: "CUSP_CLOSE_CHANNEL",
-      similes: ["close CUSP channel", "stop paying for inference", "get unused CUSP claims back"],
-      description:
-        "Close the agent's CUSP channel on a block: hands the gateway the latest vouchers, requests the close, and with finalize closes it once the block's dispute period is over so unserved claims return to the agent's wallet.",
-      examples: [
-        [
-          {
-            input: { block: "B3wq…", finalize: false },
-            output: { status: "success", state: "close-requested", closableAt: 1797104283 },
-            explanation: "Close requested; call again with finalize after closableAt",
-          },
-        ],
-      ],
-      schema: closeSchema,
-      handler: async (agent, input) => run.close(agent, input as z.output<typeof closeSchema>),
+      name: "CUSP_GET_RECEIPT",
+      similes: ["show the receipt", "which model served my request", "check a CUSP request"],
+      description: "Fetch a past CUSP request's signed receipt and countersignature by requestId, with the anchor proof and audit once available. Read-only.",
+      examples: [[{ input: { requestId: "01JX…" }, output: { status: "success", generation: { tier: "signed" } }, explanation: "The stored receipt" }]],
+      schema: receiptSchema,
+      handler: async (agent, input) => ({ status: "success", generation: await run.receipt(agent, input as z.output<typeof receiptSchema>) }),
     },
   ];
 
-  const plugin = {
+  return {
     name: "cusp",
     methods,
     actions,
     initialize(_agent: SolanaAgentKit) {
-      // Clients are built lazily per agent, from the agent's own connection and wallet.
+      // Buyers are built lazily per agent from its wallet.
     },
   } satisfies Plugin;
-  return plugin;
 }

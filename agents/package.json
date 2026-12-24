@@ -1,7 +1,7 @@
 {
   "name": "@cusp/agents",
   "version": "0.1.0",
-  "description": "Agent distribution for CUSP: a Solana Agent Kit plugin, an MCP server and a pay.sh adapter that buy inference on CUSP.",
+  "description": "Agent distribution for CUSP, the open marketplace for AI inference: a Solana Agent Kit plugin, an MCP server and a pay.sh house buyer.",
   "license": "Apache-2.0",
   "private": true,
   "type": "module",
@@ -15,9 +15,9 @@
   "scripts": {
     "mcp": "tsx src/mcp/server.ts",
     "house-buyer": "tsx src/pay/house-buyer.ts",
-    "pay-sh-demo": "tsx src/demo/pay-sh.ts",
     "typecheck": "tsc --noEmit",
-    "test": "tsx --test test/*.test.ts"
+    "test": "tsx --test test/agents.test.ts",
+    "test:live": "tsx --test test/live.test.ts"
   },
   "dependencies": {
     "@cusp/sdk": "file:../sdk",
@@ -36,6 +36,7 @@
     "@types/node": "^22.20.8",
     "solana-agent-kit": "2.0.10",
     "tsx": "^4.23.15",
-    "typescript": "~5.9.3"
+    "typescript": "~5.9.3",
+    "@solana/web3.js": "1.99.0"
   }
 }
