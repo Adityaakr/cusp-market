@@ -52,7 +52,7 @@ const ACCOUNT: NavLink[] = [
 ];
 
 /** Pages that exist in this build; links to the rest are left out until they land. */
-const BUILT = new Set(["/app", "/app/playground", "/app/models", "/app/settings", "/app/provider", "/app/provider/nodes", "/app/provider/earnings", "/app/keys", "/app/credits", "/app/activity", "/app/leaderboard", "/app/network", "/app/status"]);
+const BUILT = new Set(["/app", "/app/playground", "/app/models", "/app/settings", "/app/provider", "/app/provider/nodes", "/app/provider/earnings", "/app/keys", "/app/credits", "/app/activity", "/app/leaderboard", "/app/network", "/app/status", "/app/agents"]);
 
 const groupsFor = (mode: Mode) =>
   [
