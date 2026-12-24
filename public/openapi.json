@@ -33,7 +33,7 @@
     },
     {
       "name": "Agents",
-      "description": "The MCP server for agents: https://cusp.fi/agents.md"
+      "description": "The MCP server for agents: https://cusp.fi/cusp-agents/developers.md"
     }
   ],
   "components": {

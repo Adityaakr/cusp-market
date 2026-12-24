@@ -1,4 +1,5 @@
-/* The /agents hub: two path cards, then each path as numbered steps over hairlines. Flat paper, square corners. */
+/* The /cusp-agents hub: two entry cards, the safety contract, then each section as a runbook over hairlines.
+   Flat paper, square corners. */
 .hub {
   display: grid;
   gap: var(--cusp-section-gap);
@@ -295,7 +296,6 @@
   display: flex;
   flex-wrap: wrap;
   gap: var(--cusp-space-3);
-  padding-left: calc(48px + var(--cusp-space-4));
 }
 
 /* ---- files ---- */
@@ -333,7 +333,161 @@
   color: var(--cusp-ink-2);
 }
 
+/* ---- entry card links ---- */
+.pathLinks {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--cusp-space-6);
+  margin-top: var(--cusp-space-3);
+}
+
+.pathLinks .pathCta {
+  margin-top: 0;
+  color: var(--cusp-ink);
+}
+
+.pathMd {
+  font-family: var(--cusp-font-mono);
+  font-size: var(--cusp-fs-caption);
+  color: var(--cusp-ink-3);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.pathMd:hover {
+  color: var(--cusp-ink);
+}
+
+/* ---- safety contract ---- */
+.contract {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 3fr);
+  gap: var(--cusp-space-8);
+  padding: var(--cusp-space-8);
+  background: var(--cusp-bg-sunken);
+}
+
+.contractHead {
+  display: grid;
+  align-content: start;
+  gap: var(--cusp-space-2);
+}
+
+.contractList {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--cusp-space-6) var(--cusp-space-8);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.contractList li {
+  display: grid;
+  gap: var(--cusp-space-1);
+  font-size: var(--cusp-fs-body-sm);
+  line-height: var(--cusp-lh-body);
+  color: var(--cusp-ink-2);
+}
+
+.contractList b {
+  font-weight: 600;
+  color: var(--cusp-ink);
+}
+
+/* ---- prompt + per-tool tabs ---- */
+.lead {
+  display: grid;
+  gap: var(--cusp-space-4);
+  min-width: 0;
+}
+
+.stack {
+  display: grid;
+  align-content: start;
+  gap: var(--cusp-space-8);
+  min-width: 0;
+}
+
+.sectionLede a {
+  color: var(--cusp-ink);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+/* ---- runbook: command, then how to know it worked ---- */
+.runbook {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border-top: 1px solid var(--cusp-line);
+}
+
+.runStep {
+  display: grid;
+  grid-template-columns: 40px minmax(0, 1fr);
+  column-gap: var(--cusp-space-3);
+  row-gap: var(--cusp-space-2);
+  padding: var(--cusp-space-5) 0;
+  border-bottom: 1px solid var(--cusp-line);
+  min-width: 0;
+}
+
+.runStep > .stepNum {
+  grid-row: span 3;
+  padding-top: 2px;
+}
+
+.runHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--cusp-space-3);
+}
+
+.runTitle {
+  font-size: var(--cusp-fs-body);
+  font-weight: 600;
+  color: var(--cusp-ink);
+}
+
+.asks {
+  font-family: var(--cusp-font-mono);
+  font-size: var(--cusp-fs-label);
+  letter-spacing: var(--cusp-tracking-label);
+  text-transform: uppercase;
+  color: var(--cusp-signal);
+}
+
+.runCmd {
+  margin: 0;
+  padding: var(--cusp-space-3) var(--cusp-space-4);
+  background: var(--cusp-bg-inverse);
+  color: var(--cusp-ink-inverse);
+  font-family: var(--cusp-font-mono);
+  font-size: var(--cusp-fs-caption);
+  line-height: 1.6;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.runCheck {
+  font-size: var(--cusp-fs-body-sm);
+  line-height: var(--cusp-lh-body);
+  color: var(--cusp-ink-2);
+}
+
+.runCheck b {
+  font-weight: 600;
+  color: var(--cusp-ink);
+}
+
 @media (max-width: 1199.98px) {
+  .contract {
+    grid-template-columns: minmax(0, 1fr);
+  }
   .split {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -357,7 +511,18 @@
   .lineLabel {
     display: none;
   }
-  .actions {
-    padding-left: 0;
+  .contract {
+    padding: var(--cusp-space-6);
   }
+  .contractList {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* Error text and commands in tables wrap; tool names (.mono) stay on one line. */
+.monoWrap {
+  font-family: var(--cusp-font-mono);
+  font-size: var(--cusp-fs-caption);
+  color: var(--cusp-ink) !important;
+  overflow-wrap: anywhere;
 }

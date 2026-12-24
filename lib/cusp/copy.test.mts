@@ -27,7 +27,7 @@ const SITE = [
   "app/terms-of-service",
   "app/docs",
   "app/status",
-  "app/agents",
+  "app/cusp-agents",
   "components/agents-hub",
   "components/sections",
   "components/layout",
@@ -40,6 +40,10 @@ const SITE = [
   // The setup guide coding agents read (served at /provider.md and as the cusp-provider Agent Skill).
   "public/provider.md",
   "public/cusp-agents/providers.md",
+  // The agents hub's own machine files.
+  "public/cusp-agents.md",
+  "public/cusp-agents/developers.md",
+  "public/skills/cusp",
   "public/skills/cusp-provider",
 ];
 

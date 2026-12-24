@@ -3,7 +3,7 @@
 How an agent finds, pays for and checks inference on CUSP, the open marketplace for AI inference. Every surface here
 shares one flow, `CuspBuyer` (`@cusp/sdk/buyer`, re-exported from `src/buyer.ts`), built on `@cusp/sdk/api`, and one
 set of MCP tools, `@cusp/sdk/mcp`, which the gateway also serves at `https://api.cusp.fi/mcp`. The public guide an
-agent follows is `../public/agents.md` (https://cusp.fi/agents.md); the hub is https://cusp.fi/agents.
+agent follows is `../public/cusp-agents/developers.md` (https://cusp.fi/cusp-agents/developers.md); the hub is https://cusp.fi/cusp-agents (machine entry https://cusp.fi/cusp-agents.md).
 
 1. **Find**: `models()` and `endpoints(model)`: price split, quantization, tier, score and speed per provider.
 2. **Pay and call**: `chat()` through the gateway with an API key, or with a wallet that signs in for one (a signed

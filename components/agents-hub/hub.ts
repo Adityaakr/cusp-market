@@ -1,26 +1,38 @@
 /**
- * Copy and snippets for the /agents hub: one place for agents, two paths (use CUSP from an agent, run a node with
- * an agent), each with one line to hand the agent and a tab per tool. The MCP server is the gateway's own endpoint
- * (`${apiBase}/mcp`, streamable HTTP), so no tool needs a clone or an install. hub.test.mts keeps these in step with
- * public/agents.md and the skill file.
+ * Copy and snippets for the /cusp-agents hub: two sections, For providers (run a node) and For developers (buy
+ * inference), each with one prompt to hand an agent, a tab per tool, steps that each end with a check, and the error
+ * table keyed by exact text. The machine entry is public/cusp-agents.md, which links public/cusp-agents/providers.md
+ * (written by the provider lane, shared through lib/cusp/agent-setup.ts) and developers.md; agents-hub.test.mts keeps these in step with those files, the skill and the MCP tool list.
  */
 import type { CodeSample } from "@/components/ui/code/CodeWindow";
+import { AGENT_PROMPT, PROVIDER_GUIDE_URL, PROVIDER_SKILL_URL } from "@/lib/cusp/agent-setup";
 import { apiBase, repoUrl } from "@/lib/site";
 
 /** The public site, as agents should fetch it (the dev server's own origin would not resolve for them). */
 export const publicSite = "https://cusp.fi";
 export const mcpUrl = `${apiBase}/mcp`;
 export const skillUrl = `${publicSite}/skills/cusp/SKILL.md`;
-export const agentsMdUrl = `${publicSite}/agents.md`;
-export const providerMdUrl = `${publicSite}/provider.md`;
+export const entryMdUrl = `${publicSite}/cusp-agents.md`;
+export const developersMdUrl = `${publicSite}/cusp-agents/developers.md`;
+export const providersMdUrl = PROVIDER_GUIDE_URL;
+export const providerSkillUrl = PROVIDER_SKILL_URL;
 
-/** The one line for each path: paste it into any agent that can read a URL. */
-export const useLine = `Read ${agentsMdUrl} and set up CUSP as my inference provider, with a spend cap of 1 USDC.`;
-export const runLine = `Read ${providerMdUrl} and set up a CUSP node on this machine.`;
+/** The one prompt for each section: paste it into any agent that can read a URL and run a command. */
+export const developersLine = `Read ${developersMdUrl} and set up CUSP as my inference provider, with a spend cap of 1 USDC.`;
+export const providersLine = AGENT_PROMPT;
+
+/** What every CUSP guide holds an agent to, on both paths. */
+export const safety: { title: string; body: string }[] = [
+  { title: "No keys, no seeds", body: "The agent never asks for, reads or prints a private key or seed phrase. Wallets are linked by address; API keys stay in the environment." },
+  { title: "You say yes first", body: "Installs, downloads, staking and the first spend wait for you. The agent shows the plan, then acts." },
+  { title: "Hard spend caps", body: "Every paid call has a max_tokens limit and a running total. Pay per request refuses any price above its cap before signing." },
+  { title: "One cluster only", body: "The guides name the one Solana cluster CUSP uses. The agent never sends a transaction anywhere else." },
+];
 
 const keyNote = "Without a key the tools list models, prices and receipts; add a cusp_sk_ key from /app/keys to chat.";
+const mcpJson = (url: string, typed: boolean) => JSON.stringify({ mcpServers: { cusp: { ...(typed ? { type: "http" } : {}), url, headers: { Authorization: "Bearer cusp_sk_..." } } } });
 
-export const useSamples: CodeSample[] = [
+export const developerSamples: CodeSample[] = [
   {
     id: "claude",
     label: "Claude Code",
@@ -45,8 +57,8 @@ export const useSamples: CodeSample[] = [
     id: "cursor",
     label: "Cursor",
     lang: "json",
-    caption: "Add to ~/.cursor/mcp.json, or the project's .cursor/mcp.json. " + keyNote,
-    code: JSON.stringify({ mcpServers: { cusp: { url: mcpUrl, headers: { Authorization: "Bearer cusp_sk_..." } } } }, null, 2),
+    caption: "One line in ~/.cursor/mcp.json, or the project's .cursor/mcp.json. " + keyNote,
+    code: mcpJson(mcpUrl, false),
   },
   {
     id: "gemini",
@@ -56,10 +68,17 @@ export const useSamples: CodeSample[] = [
     code: `gemini mcp add --transport http cusp ${mcpUrl} --header "Authorization: Bearer $CUSP_API_KEY"`,
   },
   {
+    id: "mcp",
+    label: "Any MCP client",
+    lang: "json",
+    caption: "Streamable HTTP, stateless. The same tools run locally over stdio from agents/ in the repository.",
+    code: mcpJson(mcpUrl, true),
+  },
+  {
     id: "kit",
     label: "Solana Agent Kit",
     lang: "ts",
-    caption: "From agents/ in the repository (npm install ./cusp-market/agents). Adds CUSP_LIST_MODELS, CUSP_LIST_PROVIDERS, CUSP_CHAT and CUSP_GET_RECEIPT; the agent's wallet signs in for a key.",
+    caption: "From agents/ in the repository. Adds CUSP_LIST_MODELS, CUSP_LIST_PROVIDERS, CUSP_CHAT and CUSP_GET_RECEIPT; the agent's wallet signs in for a key.",
     code: [
       `import { KeypairWallet, SolanaAgentKit } from "solana-agent-kit";`,
       `import { createCuspPlugin } from "@cusp/agents/agent-kit";`,
@@ -74,21 +93,69 @@ export const useSamples: CodeSample[] = [
       `console.log(r.text, r.tier, r.costMicro, r.receiptOk);`,
     ].join("\n"),
   },
-  {
-    id: "mcp",
-    label: "Any MCP client",
-    lang: "json",
-    caption: "Streamable HTTP, stateless. The same tools run locally over stdio from agents/ in the repository.",
-    code: JSON.stringify({ mcpServers: { cusp: { type: "http", url: mcpUrl, headers: { Authorization: "Bearer cusp_sk_..." } } } }, null, 2),
-  },
 ];
 
-export const runSamples: CodeSample[] = [
-  { id: "claude", label: "Claude Code", lang: "sh", caption: "Claude reads the guide, checks the machine and asks before it installs anything.", code: `claude "${runLine}"` },
-  { id: "codex", label: "Codex", lang: "sh", caption: "Codex runs the same guide in this terminal.", code: `codex "${runLine}"` },
-  { id: "cursor", label: "Cursor", lang: "text", caption: "Paste into Cursor's agent chat, in a terminal-enabled workspace.", code: runLine },
-  { id: "gemini", label: "Gemini CLI", lang: "sh", caption: "Starts Gemini CLI with the guide as the first prompt.", code: `gemini -i "${runLine}"` },
-  { id: "any", label: "Any agent", lang: "text", caption: "Any agent that can read a URL and run a shell command.", code: runLine },
+const startSamples = (line: string): CodeSample[] => [
+  { id: "claude", label: "Claude Code", lang: "sh", caption: "Starts Claude Code with the guide as the first prompt.", code: `claude "${line}"` },
+  { id: "codex", label: "Codex", lang: "sh", caption: "Codex runs the same guide in this terminal.", code: `codex "${line}"` },
+  { id: "cursor", label: "Cursor", lang: "text", caption: "Paste into Cursor's agent chat, in a workspace with a terminal.", code: line },
+  { id: "gemini", label: "Gemini CLI", lang: "sh", caption: "Starts Gemini CLI with the guide as the first prompt.", code: `gemini -i "${line}"` },
+  { id: "any", label: "Any agent", lang: "text", caption: "Any agent that can read a URL and run a shell command.", code: line },
+];
+
+const providerSkill = (dir: string) => `mkdir -p ${dir}/skills/cusp-provider && curl -fsSL ${providerSkillUrl} -o ${dir}/skills/cusp-provider/SKILL.md`;
+
+export const providerSamples: CodeSample[] = startSamples(providersLine).map((s) =>
+  s.id === "claude" || s.id === "codex"
+    ? { ...s, caption: `${s.caption} Or install the cusp-provider skill once and ask for a CUSP node.`, code: `${s.code}\n${providerSkill(s.id === "claude" ? "~/.claude" : "~/.codex")}` }
+    : s,
+);
+
+/** A step an agent runs: the command, and how it knows the command worked. */
+export type AgentStep = { title: string; asks?: boolean; command: string; check: string };
+
+export const providerSteps: AgentStep[] = [
+  { title: "Ask for the wallet address", command: "<ADDRESS>  # base58, 32 to 44 characters", check: "It matches ^[1-9A-HJ-NP-Za-km-z]{32,44}$. Words or a number array are a seed or key: the agent refuses them." },
+  { title: "Install cusp-node", asks: true, command: "curl -fsSL https://cusp.fi/install.sh | CUSP_NO_QUICKSTART=1 CUSP_NO_MODIFY_PATH=1 sh", check: "The installer checks the release checksum and signature, then cusp-node version prints 0.1.3 or later." },
+  { title: "Inspect the machine", command: "cusp-node doctor --json\ncusp-node models list --json\ncusp-node engines --json", check: "Read-only. A local model with servable and fits true is served with no download." },
+  { title: "Plan, changing nothing", command: "cusp-node quickstart --dry-run --yes --json --no-register --provider <ADDRESS>", check: "One JSON object: planned commands, the model and whether it comes from the machine. The owner says yes to each item." },
+  { title: "Set up and start", asks: true, command: "cusp-node quickstart --yes --json --no-register --provider <ADDRESS>", check: "Exit 0 and connected: true. status --json shows state.link.phase connected. Exit 3: set up, not seen yet." },
+  { title: "Admission checks", command: "cusp-node checks --json", check: "Each model passed. Canaries run before any stake; a failed check carries its detail." },
+  { title: "Stake, only on a yes", asks: true, command: "cusp-node register --name <name> --price-in 0.05 --price-out 0.20 --json", check: "Prints the transactions unsigned, for the owner's wallet to sign. The minimum stake is 10 USDC." },
+];
+
+export const providerPaths: { machine: string; flag: string }[] = [
+  { machine: "A model already on this machine", flag: "nothing: quickstart finds it first" },
+  { machine: "A GGUF file the owner points to", flag: "--model-path ~/models/model.gguf" },
+  { machine: "An inference server already running", flag: "--engine-url http://127.0.0.1:8000" },
+  { machine: "A specific catalogue model", flag: "--model qwen/qwen3-8b" },
+  { machine: "A rented cloud GPU, priced per hour", flag: "cusp-node cloud up ... --max-price <USD> --dry-run" },
+];
+
+export const providerRun: { does: string; command: string }[] = [
+  { does: "Connection and served models", command: "cusp-node status --json" },
+  { does: "Earnings today, total and unsettled", command: "cusp-node earnings --json" },
+  { does: "Settle the latest vouchers", command: "cusp-node settle --json" },
+  { does: "Send earnings to the owner's wallet", command: "cusp-node withdraw --to <ADDRESS> --json" },
+  { does: "Stop serving; in-flight requests drain", command: "cusp-node service stop" },
+  { does: "Remove the login service", command: "cusp-node service uninstall" },
+  { does: "Back up the node's keys before removing ~/.cusp", command: "cusp-node backup --out <folder>" },
+];
+
+export type ErrorRow = { error: string; fix: string };
+
+export const providerErrors: ErrorRow[] = [
+  { error: "--provider must be a wallet address", fix: "Ask for the public address again. Never accept a seed phrase or key." },
+  { error: "SHA256SUMS signature does not match the release key", fix: "Stop and report it. Never retry with checks off." },
+  { error: "the gateway does not see this node after", fix: "Exit 3: status --json, then ~/.cusp/node/logs/node.log." },
+  { error: "this build is not in the catalogue yet", fix: "Serve a model with servable true, or let quickstart download the catalogue build." },
+];
+
+export const developerSteps: AgentStep[] = [
+  { title: "Connect the MCP server", command: `claude mcp add --transport http cusp ${mcpUrl} --header "Authorization: Bearer $CUSP_API_KEY"`, check: "tools/list answers with cusp_models. Without a key only the tools that spend nothing are listed." },
+  { title: "Install the skill", command: `mkdir -p ~/.claude/skills/cusp && curl -fsSL ${skillUrl} -o ~/.claude/skills/cusp/SKILL.md`, check: "The file starts with name: cusp." },
+  { title: "Get a key", asks: true, command: "export CUSP_API_KEY=cusp_sk_...", check: "cusp_account answers with balance.creditsMicro. Keys come from /app/keys; daily credits are free." },
+  { title: "One checked answer", command: 'cusp_quote { model: "cusp/auto", maxTokens: 64 }\ncusp_chat  { model: "cusp/auto", maxTokens: 64, messages: [...] }', check: "receiptOk is true, tier is signed, costMicro is at most the quote." },
 ];
 
 export type Tool = { name: string; does: string; needs: "nothing" | "key" | "wallet" };
@@ -108,23 +175,49 @@ export const tools: Tool[] = [
 
 export const needsLabel: Record<Tool["needs"], string> = { nothing: "nothing", key: "API key", wallet: "wallet (stdio)" };
 
+/** The ways a developer's agent pays. */
+export const payModes: { mode: string; how: string }[] = [
+  { mode: "Credits", how: "An API key from /app/keys. The daily faucet gives 5 USDC while the account holds under 1; deposits add more." },
+  { mode: "Pay per request", how: "No key: answer the 402 with one USDC transfer, never above the cap, then check the receipt." },
+  { mode: "Sessions", how: "One payment channel for many requests. The agent's session key signs each voucher only after the receipt checks out." },
+];
+
 export const x402Sample: CodeSample = {
   id: "x402",
   label: "x402 agent",
   lang: "sh",
-  caption: "Reads the price from the 402, pays it from the wallet under the cap, then checks the receipt.",
+  caption: "Exit 0 answered and checked, 2 refused above the cap, 3 receipt failed. --json prints one object.",
   code: [
     `git clone ${repoUrl} && cd cusp-market && npm ci --prefix sdk && npm ci --prefix agents`,
-    `CUSP_WALLET=~/.config/solana/id.json npx --prefix agents tsx agents/examples/x402-agent.ts \\`,
-    `  --max-usdc 0.01 "Name three uses of a signed receipt."`,
+    `CUSP_WALLET=<keypair file> npx --prefix agents tsx agents/examples/x402-agent.ts \\`,
+    `  --max-usdc 0.01 --max-tokens 128 --json "Name three uses of a signed receipt."`,
   ].join("\n"),
 };
 
+export const developerErrors: ErrorRow[] = [
+  { error: "401 invalid_api_key", fix: "Ask the human for a new key." },
+  { error: "402 insufficient_balance", fix: "cusp_top_up: the daily faucet, a deposit, or pay per request." },
+  { error: "503 no_provider_available", fix: "Pick from error.live_models, or ask for cusp/auto." },
+  { error: "price ... is above the cap", fix: "Lower max_tokens, or ask the human to raise the cap." },
+];
+
+/** Machine-readable status, as JSON from the gateway. */
+export const statusEndpoints: { ask: string; path: string }[] = [
+  { ask: "Is CUSP up?", path: "/v1/status" },
+  { ask: "Live models and prices", path: "/v1/models" },
+  { ask: "Who serves a model", path: "/v1/models/{author}/{slug}/endpoints" },
+  { ask: "Is my node admitted and routable?", path: "/v1/node/status?signer=<receipt key>" },
+  { ask: "One answer's receipt and cost", path: "/v1/generation?id=<requestId>" },
+];
+
 /** Files written for agents, served by this site. */
 export const agentFiles: { href: string; label: string; does: string }[] = [
-  { href: "/agents.md", label: "agents.md", does: "How an agent buys inference on CUSP, end to end" },
-  { href: "/skills/cusp/SKILL.md", label: "skills/cusp/SKILL.md", does: "The same, as an agent skill" },
-  { href: "/provider.md", label: "provider.md", does: "How an agent sets up a node" },
+  { href: "/cusp-agents.md", label: "cusp-agents.md", does: "Start here: both paths, the safety contract and live status" },
+  { href: "/cusp-agents/providers.md", label: "providers.md", does: "Running a node: setup, admission, earnings, stop, errors" },
+  { href: "/cusp-agents/developers.md", label: "developers.md", does: "Buying inference: MCP, x402, sessions, credits, receipts" },
+  { href: "/skills/cusp/SKILL.md", label: "SKILL.md", does: "The developer path as an agent skill" },
+  { href: "/provider.md", label: "provider.md", does: "The full provider guide, every hardware path" },
   { href: "/llms.txt", label: "llms.txt", does: "The whole API in plain text" },
   { href: "/openapi.json", label: "openapi.json", does: "Every public endpoint, OpenAPI 3.1" },
+  { href: "/docs.md", label: "docs.md", does: "The docs as markdown; any page as /docs/<page>.md" },
 ];

@@ -7,7 +7,7 @@
  *   cusp_chat, cusp_account                                                                   with a key (or a wallet that signs in for one)
  *   cusp_chat_x402                                                                            with CUSP_WALLET: pays from the wallet, no key
  *
- * and the resource cusp://agents.md (the file the site serves at /agents.md).
+ * and the resource cusp://agents.md (the file the site serves at /cusp-agents/developers.md).
  *
  *   CUSP_API_KEY=cusp_sk_… npx tsx agents/src/mcp/server.ts
  *   CUSP_WALLET=~/.config/solana/id.json CUSP_X402_MAX_MICRO=100000 npx tsx agents/src/mcp/server.ts
@@ -37,11 +37,11 @@ export interface CuspMcpOptions {
   buyer: BuyerPort;
   /** Pays per request from a wallet (x402); see `x402PayerFromEnv`. */
   x402?: McpX402Payer;
-  /** Text of the cusp://agents.md resource; default public/agents.md from this repository. */
+  /** Text of the cusp://agents.md resource; default public/cusp-agents/developers.md from this repository. */
   agentsMd?: string;
 }
 
-const AGENTS_MD_PATH = fileURLToPath(new URL("../../../public/agents.md", import.meta.url));
+const AGENTS_MD_PATH = fileURLToPath(new URL("../../../public/cusp-agents/developers.md", import.meta.url));
 
 /** An MCP server over any MCP SDK transport (stdio, in-memory), answering with the shared core. */
 export function createCuspMcpServer(opts: CuspMcpOptions) {

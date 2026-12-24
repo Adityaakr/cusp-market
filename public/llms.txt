@@ -2,6 +2,8 @@
 
 > CUSP is a single API for open-model inference, served by an open network of providers. Pick the price, speed and reputation you need, get a signed receipt naming which model answered, and pay per request in USDC on Solana.
 
+Agents: start at https://cusp.fi/cusp-agents.md.
+
 API base: https://api.cusp.fi/v1 (standard chat-completions API; drop-in: change the base URL). OpenAPI 3.1 spec: /openapi.json. Source: https://github.com/Adityaakr/cusp-market.
 
 ## Call a model
@@ -58,7 +60,7 @@ Named verifiers run these checks off chain. Solana stores the evidence and moves
 
 ## Agents
 
-- Start here: https://cusp.fi/agents.md (set up, pay, check receipts, errors) and the skill https://cusp.fi/skills/cusp/SKILL.md. Hub: https://cusp.fi/agents.
+- Start here: https://cusp.fi/cusp-agents.md, the one entry for agents: the safety contract, both paths, live status. It links https://cusp.fi/cusp-agents/developers.md (buy inference: set up, MCP, x402, sessions, credits, receipts, errors; skill https://cusp.fi/skills/cusp/SKILL.md) and https://cusp.fi/cusp-agents/providers.md (run a node; skill https://cusp.fi/skills/cusp-provider/SKILL.md). Every docs page is markdown too: https://cusp.fi/docs.md, /docs/<page>.md. For people: https://cusp.fi/cusp-agents.
 - MCP server: `https://api.cusp.fi/mcp` (streamable HTTP, stateless; `Authorization: Bearer cusp_sk_...`, without it only the tools that spend nothing). `claude mcp add --transport http cusp https://api.cusp.fi/mcp --header "Authorization: Bearer $CUSP_API_KEY"`; Codex: `codex mcp add cusp --url https://api.cusp.fi/mcp --bearer-token-env-var CUSP_API_KEY`.
 - Tools: `cusp_models`, `cusp_endpoints`, `cusp_quote`, `cusp_verify_receipt`, `cusp_receipt`, `cusp_top_up` (no key), `cusp_chat`, `cusp_account` (key), `cusp_chat_x402` (local stdio server `agents/src/mcp/server.ts` with `CUSP_WALLET`, pays per request with x402).
 - x402 reference agent: `agents/examples/x402-agent.ts` reads the price from the 402, pays it from a wallet under `--max-usdc` and checks the receipt.
@@ -76,7 +78,7 @@ Named verifiers run these checks off chain. Solana stores the evidence and moves
 - Provider routing: /docs/routing
 - Receipts: /docs/receipts
 - Payments: /docs/payments
-- For agents: /docs/agents (hub: /agents)
+- For agents: /docs/agents (hub: /cusp-agents, entry for agents: /cusp-agents.md)
 - Run a node: /docs/run-a-node
 - Node setup for coding agents: /cusp-agents/providers.md
 - Claim a model: /docs/claim-a-model

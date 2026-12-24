@@ -40,6 +40,11 @@ const nextConfig: NextConfig = {
     return [
       { source: "/:path*", has: [{ type: "host", value: "cusp-app.08quant.workers.dev" }], destination: "https://cusp.fi/:path*", statusCode: 301 },
       { source: "/:path*", has: [{ type: "host", value: "www.cusp.fi" }], destination: "https://cusp.fi/:path*", statusCode: 301 },
+      // The agents hub moved to /cusp-agents (its machine entry is /cusp-agents.md); old links keep working.
+      { source: "/agents", destination: "/cusp-agents", permanent: true },
+      { source: "/agents.md", destination: "/cusp-agents/developers.md", permanent: true },
+      { source: "/cusp-agents/developers", destination: "/cusp-agents#developers", permanent: false },
+      { source: "/cusp-agents/providers", destination: "/cusp-agents#providers", permanent: false },
     ];
   },
   async rewrites() {
@@ -48,6 +53,9 @@ const nextConfig: NextConfig = {
         { source: "/app/models/:author((?!_$)[^/]+)/:slug([^/]+)", destination: "/app/models/_/_" },
         { source: "/app/providers/:id((?!_$)[^/]+)", destination: "/app/providers/_" },
         { source: "/app/receipts/:id((?!_$)[^/]+)", destination: "/app/receipts/_" },
+        // Docs as markdown for agents (lib/cusp/doc-markdown.ts): /docs.md and /docs/<page>.md.
+        { source: "/docs.md", destination: "/docs-md" },
+        { source: "/docs/:slug([a-z0-9-]+)\\.md", destination: "/docs-md/:slug" },
       ],
       afterFiles: [],
       fallback: [],
