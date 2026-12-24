@@ -2,7 +2,7 @@
 # CUSP provider node installer: zero to a connected node in one command.
 #
 #   curl -fsSL https://cusp-app.08quant.workers.dev/install.sh | sh
-#   curl -fsSL https://cusp-app.08quant.workers.dev/install.sh | sh -s -- --yes --gateway wss://api.example
+#   curl -fsSL https://cusp-app.08quant.workers.dev/install.sh | sh -s -- --yes --api https://api.example
 #
 # Arguments after `sh -s --` go to `cusp-node quickstart` (see `cusp-node quickstart --help`).
 #

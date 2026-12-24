@@ -1,0 +1,100 @@
+# Installing cusp-node
+
+```sh
+curl -fsSL https://cusp-app.08quant.workers.dev/install.sh | sh
+```
+
+The script is `node/install/install.sh` in this repository. Read it before you pipe it to a shell. It is plain
+POSIX `sh`.
+
+## What it does
+
+1. Detects the platform: macOS or Linux, x64 or arm64, and WSL. Native Windows shells are refused with a pointer
+   to WSL. A Rosetta shell on Apple silicon gets the native arm64 build.
+2. Installs `cusp-node` into `~/.cusp/bin`, using one of two methods:
+   - **binary** (tried first): downloads `cusp-node-<os>-<arch>` and `SHA256SUMS` from the release location and
+     checks the checksum before installing. The binary is built with `bun build --compile`, so it needs no Node.js.
+   - **source** (the fallback): uses Node.js 22+ if you have it, or downloads the official Node.js 22 build into
+     `~/.cusp/runtime/node` and checks it against nodejs.org's `SHASUMS256.txt`. Then it fetches this repository at
+     `CUSP_REF`, installs the `sdk/` and `node/` dependencies, and writes a small `cusp-node` launcher that runs
+     `node/install/bin/run.mjs`.
+3. Adds `~/.cusp/bin` to `PATH` in `~/.zshrc`, `~/.bashrc` or `~/.profile` (and fish, if you use it). The line is
+   marked `# cusp-node` and is written only once.
+4. Runs `cusp-node quickstart`. Under `curl … | sh`, stdin is the script, so quickstart reads your answers from
+   the terminal. If there is no terminal (CI, cloud-init), it takes every default.
+
+The installer never uses sudo. The one step that can is Ollama's own Linux installer. Quickstart asks before it
+runs that installer, and the installer asks for your password itself.
+
+## Options
+
+Arguments after `sh -s --` go to quickstart:
+
+```sh
+curl -fsSL https://cusp-app.08quant.workers.dev/install.sh | sh -s -- --yes --model qwen/qwen3-8b
+```
+
+| Quickstart option | Effect |
+|---|---|
+| `--yes` | Take every default without asking |
+| `--api <url>` | The gateway base URL (default: the node's built-in gateway; also `CUSP_API`) |
+| `--engine <url>` | Use the engine at this URL (Ollama, llama-server and vLLM are recognised by their own APIs) |
+| `--model <id>` | CUSP model id to serve, e.g. `qwen/qwen3-8b` (with a non-Ollama engine, maps its model to this id) |
+| `--no-ollama` | Never offer to install Ollama |
+| `--no-service` | Do not install a login service; run in the foreground |
+| `--register` / `--no-register` | Register on devnet without asking, or skip registering |
+| `--wait <secs>` | How long to wait for the gateway to see the node (default 90) |
+
+| Installer environment | Effect |
+|---|---|
+| `CUSP_INSTALL_METHOD` | `binary`, `source` or `auto` (the default: binary, then source) |
+| `CUSP_DOWNLOAD_BASE` | Where binaries and `SHA256SUMS` live |
+| `CUSP_VERSION` | Release tag (default `latest`) |
+| `CUSP_REPO`, `CUSP_REF` | Source repository and ref for the source method (default this repo, `main`) |
+| `CUSP_ROOT` | Install root (default `~/.cusp`) |
+| `CUSP_NO_QUICKSTART=1` | Install only |
+| `CUSP_NO_MODIFY_PATH=1` | Leave shell startup files alone |
+
+## Where things are
+
+| Path | What |
+|---|---|
+| `~/.cusp/bin/cusp-node` | The node |
+| `~/.cusp/node/` (`$CUSP_NODE_HOME`) | `config.json`, `receipt-key.json`, `authority.json`, `state.json`, `vouchers.json`, `logs/node.log` |
+| `~/Library/LaunchAgents/network.cusp.node.plist` | macOS login service |
+| `~/.config/systemd/user/cusp-node.service` | Linux login service (`systemctl --user status cusp-node`) |
+
+## Updating
+
+Run the installer again. It replaces the binary or the source checkout and leaves `~/.cusp/node` (your keys)
+alone. Then run `cusp-node service stop` and `cusp-node service start` to restart a running service.
+
+## Uninstalling
+
+```sh
+cusp-node service uninstall
+cusp-node backup --out ~/cusp-node-backup   # keep your keys first
+rm -r ~/.cusp
+```
+
+Then delete the `# cusp-node` line from your shell startup file. If quickstart installed Ollama, Ollama is still
+installed. Remove it the way its installer describes.
+
+## Windows
+
+Install WSL2 (`wsl --install` in PowerShell), open Ubuntu, and run the installer there. Ollama for Windows can
+serve the node from the Windows side: start it with `OLLAMA_HOST=0.0.0.0`, then run
+`cusp-node quickstart --engine http://$(hostname).local:11434` inside WSL. Alternatively, use Docker Desktop with the
+[compose files](docker.md).
+
+## Troubleshooting
+
+| Symptom | Check |
+|---|---|
+| `no prebuilt binary … building from source` | Normal until binaries are published. The source method needs about 300 MB and a minute |
+| `checksum mismatch` | The download was corrupted or tampered with. The installer stops and installs nothing |
+| Quickstart says the gateway does not see the node | `cusp-node doctor`, then `~/.cusp/node/logs/node.log`. Outbound WebSockets must be allowed |
+| `systemctl --user` errors on a server | Run `sudo loginctl enable-linger $USER` so user services run without a login |
+| WSL has no systemd | Add `[boot] systemd=true` to `/etc/wsl.conf` and restart WSL, or run `cusp-node start` in `tmux` |
+| Model too large | `cusp-node quickstart --model qwen/qwen3-8b`, the smallest pinned build (table in [README.md](README.md)) |
+| `init` says no local model maps | The engine serves a build the catalogue does not pin. Pull a pinned build, or map it with `--map` ([node/README.md](../../node/README.md)) |
