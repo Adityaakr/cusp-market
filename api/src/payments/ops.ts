@@ -14,6 +14,7 @@ import { DurableObject } from "cloudflare:workers";
 import { publicKeyOf } from "@cusp/sdk/receipt-v1";
 
 import { TREASURY_OWNER, type SplitEntry } from "./channels";
+import { sessionLocation } from "./do-backends";
 import { Leg2Operator, type Leg2Ledger } from "./leg2";
 import { doStorage, seedFromHex, type PaymentsEnv } from "./ledger";
 import { OpsCore, type OpsReport } from "./ops-core";
@@ -46,18 +47,17 @@ export interface OpsEnv extends PaymentsEnv {
   LIFECYCLE_KEY?: string;
   PC_TREASURY_OWNER?: string;
   PAYMENTS_OPS_INTERVAL_SECS?: string;
+  /** Claim a leg-1 channel once this much is unsettled (micro-USDC, default 1 USDC)… */
+  PAYMENTS_SETTLE_AT_MICRO?: string;
+  /** …or once its oldest unsettled voucher is this old (seconds, default 900). */
+  PAYMENTS_MAX_UNSETTLED_SECS?: string;
   PROVIDER_LEDGER?: unknown;
   LEDGER?: unknown;
 }
 
 export const OPS_OBJECT = "ops";
 
-/** Where a `ChannelSession` key lives: `acct:<id>` in the object named `<id>`, `chan:<c>` in the object `chan:<c>`. */
-export function sessionLocation(session: string): { name: string; account: string; session?: string } {
-  if (session.startsWith("chan:")) return { name: session, account: session.slice(5), session };
-  if (session.startsWith("acct:")) return { name: session.slice(5), account: session.slice(5) };
-  return { name: session, account: session };
-}
+export { sessionLocation };
 
 export function treasuryOwnerFor(env: Pick<OpsEnv, "PC_TREASURY_OWNER" | "PAYMENTS_CLUSTER">): string {
   return env.PC_TREASURY_OWNER ?? (env.PAYMENTS_CLUSTER === "mainnet" ? TREASURY_OWNER.mainnet : TREASURY_OWNER.devnet);
@@ -84,7 +84,12 @@ export class PaymentsOps extends DurableObject<OpsEnv> {
     let leg1: ConstructorParameters<typeof OpsCore>[1]["leg1"] = null;
     if (rpc && lifecycle && env.LEDGER) {
       const signer = keySigner(lifecycle.seed);
-      leg1 = { settler: new Settler(prefixed(store, "settler/"), { rpc, payee: signer, feePayer: signer, treasuryOwner }), source: accountVouchers(env.LEDGER as Namespace<AccountLedgerRpc>) };
+      const settleAt = env.PAYMENTS_SETTLE_AT_MICRO && /^\d+$/.test(env.PAYMENTS_SETTLE_AT_MICRO) ? BigInt(env.PAYMENTS_SETTLE_AT_MICRO) : undefined;
+      const maxAge = Number(env.PAYMENTS_MAX_UNSETTLED_SECS);
+      leg1 = {
+        settler: new Settler(prefixed(store, "settler/"), { rpc, payee: signer, feePayer: signer, treasuryOwner, settleAtMicro: settleAt, maxUnsettledAgeMs: Number.isFinite(maxAge) && maxAge > 0 ? maxAge * 1000 : undefined }),
+        source: accountVouchers(env.LEDGER as Namespace<AccountLedgerRpc>),
+      };
     }
     this.core = new OpsCore(prefixed(store, "ops/"), { leg2, leg1 });
   }
