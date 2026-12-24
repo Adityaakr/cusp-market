@@ -1,5 +1,5 @@
 /** OpenAI-shaped errors: `{ error: { message, type, code } }`. */
-export type ErrorType = "invalid_request_error" | "authentication_error" | "insufficient_balance" | "not_found_error" | "rate_limit_error" | "provider_error" | "server_error";
+export type ErrorType = "invalid_request_error" | "authentication_error" | "permission_error" | "insufficient_balance" | "not_found_error" | "rate_limit_error" | "provider_error" | "server_error";
 
 export class ApiError extends Error {
   constructor(

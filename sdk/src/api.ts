@@ -246,6 +246,20 @@ export interface Account {
   balance: Balance;
   mode: "credits" | "operator" | "session" | string;
   cluster: string;
+  /** With an API key: its spending rules, what it spent and what is left under each cap (null without that cap). */
+  key?: {
+    prefix: string;
+    name: string;
+    daily_cap_micro: string | null;
+    total_cap_micro: string | null;
+    allowed_models: string[] | null;
+    max_price: { prompt?: number; completion?: number } | null;
+    backup_model: string | null;
+    spent_today_micro: string;
+    spent_total_micro: string;
+    daily_left_micro: string | null;
+    total_left_micro: string | null;
+  };
   [extra: string]: unknown;
 }
 

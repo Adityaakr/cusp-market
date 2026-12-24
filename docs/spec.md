@@ -505,7 +505,8 @@ the authority; the mirror is for 8004 readers (`gateway/src/agent-registry/score
   messages (`hashedRequestFor`). `low`, `medium` and `high` leave thinking on; no engine-independent way caps how long a
   model thinks, so there is no thinking budget and no server default: a request that says nothing gets the model's own
   behaviour, with the model's default `max_tokens` (4,096 for Qwen3), which leaves room to answer. gpt-oss always thinks.
-- `GET /v1/models`. OpenAI shape plus `cusp` { manifestRoot, author, licence, pricing range, endpoints count, tiers }.
+- `GET /v1/models`. OpenAI shape plus `cusp` { manifestRoot, author, licence, pricing range, endpoints count, tiers, speed }.
+  `speed` is `{ ttft_p50_ms, tps_p50 }` of the live endpoint that finishes a 200-token answer first, null before one is measured.
 - `POST /v1/messages` (Anthropic) later.
 
 **Catalogue**
@@ -530,9 +531,10 @@ the authority; the mirror is for 8004 readers (`gateway/src/agent-registry/score
 **Accounts**
 - `POST /v1/auth/challenge` and `POST /v1/auth/verify`: sign-in with a Solana wallet, which returns a session token.
   Each challenge works once. `POST /v1/auth/signout` ends every session of the wallet; API keys keep working.
-- `GET|POST|DELETE /v1/keys`: API keys, shown once and stored hashed. `POST` takes an optional `daily_cap_micro`
-  (micro-USDC as a string): what that key may spend per UTC day, within the account's own cap.
-- `GET /v1/account`: credits, channel, spend and limits.
+- `GET|POST /v1/keys`, `PATCH|DELETE /v1/keys/{prefix}`: API keys, shown once and stored hashed. `POST` and `PATCH` take
+  a `name` and the key's rules ("Key rules" below). `GET` returns them with `spent_today_micro`, `spent_total_micro`,
+  `daily_left_micro` and `total_left_micro` for active keys.
+- `GET /v1/account`: credits, channel, spend and limits; with an API key also `key`: its name, prefix, rules and spend.
 - `GET /v1/credits/deposit` (no auth): where to send a top-up:
   `{ address, cluster, mints: [{ mint, name, decimals, tokenAccount }], minMicro, maxMicro }`. `address` is the
   payments vault; `tokenAccount` its associated token account for that mint.
@@ -568,6 +570,24 @@ the authority; the mirror is for 8004 readers (`gateway/src/agent-registry/score
   `distribute` (the rest of the deposit returns to the wallet), now. A channel the settler does not track gets the
   wallet's own unsigned `request_close` instead (`by: "wallet"`).
 
+**Key rules.** Limits on one API key, for an agent that spends on its own (`api/src/keys/policy.ts`). Only a wallet
+session sets them, so whoever holds the key cannot change them. In a `PATCH`, a field left out stays and null clears it;
+an edit reaches every gateway isolate within 30 seconds.
+
+| Field | Rule | Refused with |
+|---|---|---|
+| `daily_cap_micro` | the most the key spends per UTC day, micro-USDC as a string | 429 `key_spend_cap` |
+| `total_cap_micro` | the most it ever spends | 403 `key_total_cap` |
+| `allowed_models` | the catalogue ids that may answer; null for all. A request naming another is refused, and `cusp/auto` and fallbacks choose among these | 403 `model_not_allowed` (`allowed_models`) |
+| `max_price` | `{ prompt, completion }` in USDC per 1M tokens, fees included; the lower of this and the request's own applies | 403 `price_above_key_limit` (`limit`, `cheapest`) |
+| `backup_model` | the one model tried when the requested one is offline or over `max_price`, before the first token. It counts as allowed. `fallbacks: false` turns it off | |
+
+Caps count requests still running at the most they can cost, and are checked in the account's Durable Object, where
+holds are serialised, so parallel requests cannot pass them. Every refusal carries `rule`; a cap's also `cap_micro`,
+`needed_micro` and `left_micro`. Answers to a key with a cap carry `cusp-key-daily-cap-micro`, `cusp-key-daily-left-micro`,
+`cusp-key-total-cap-micro` and `cusp-key-total-left-micro`, after this request; a stream's headers leave before its cost
+is known, so they count the most it can cost.
+
 **Provider setup** (session of the provider's own wallet, 403 `not_your_provider` otherwise)
 - `POST /v1/providers/{authority}/nodes/{signer}/cosign { message }`: returns the node's `{ signature }` (section 5), or
   409 `node_offline` or `node_too_old`, 422 `node_refused`, 504 `node_timeout`.
@@ -582,7 +602,7 @@ the authority; the mirror is for 8004 readers (`gateway/src/agent-registry/score
 - `GET /v1/node/admission?provider=`: the latest admission and canary results.
 
 **Errors** use OpenAI's shape: `{ error: { message, type, code } }`. Status codes: 401 bad key, 402 insufficient
-balance (with x402 and MPP challenges when the client asked for them), 404 unknown model, 429 rate limit, 503 no
+balance (with x402 and MPP challenges when the client asked for them), 403 a key rule refused it, 404 unknown model, 429 rate limit, 503 no
 live model can take the request (`error.live_models` lists what is online).
 
 **Limits.** Every key, account and network (an IPv4 address or an IPv6 /64) gets a rate limit, and every account a

@@ -3,7 +3,8 @@
  * fallback"). Provider routing within one model is route.ts. Pure, so it is unit tested without Workers.
  *
  *   1. the models the buyer named: `model`, then `models` in order (`cusp/auto` stands for the best live model);
- *   2. unless the buyer opted out, every other live model, closest to the one asked for first.
+ *   2. unless the buyer opted out, the API key's backup model when it has one, else every other live model, closest to
+ *      the one asked for first.
  *
  * A model is only a choice while one of its live endpoints can take this very request (context, tools, JSON mode, the
  * buyer's `provider` rules). The answer always names the model that produced it; `fallback_reason` says why it is not
@@ -117,10 +118,13 @@ export interface PlanInput {
   /** Live endpoints of every model. */
   endpoints: Endpoint[];
   fees: Fees;
+  /** The models that may answer at all (an API key's allowed models). */
   catalog?: CatalogModel[];
+  /** The API key's backup model: the only fallback when set. */
+  backup?: string | null;
 }
 
-export function planModels({ asked, prep, endpoints, fees, catalog = CATALOG }: PlanInput): ModelPlan {
+export function planModels({ asked, prep, endpoints, fees, catalog = CATALOG, backup }: PlanInput): ModelPlan {
   const skipped = new Map<string, string>();
   const choices: ModelChoice[] = [];
   const seen = new Set<string>();
@@ -150,8 +154,21 @@ export function planModels({ asked, prep, endpoints, fees, catalog = CATALOG }: 
       if (c) choices.push(c);
     }
   }
-  if (asked.fallbacks) rest(named[0]);
+  if (asked.fallbacks) {
+    const spare = backup ? catalog.find((m) => m.id === backup) : undefined;
+    if (!spare) rest(named[0]);
+    else if (!seen.has(spare.id)) {
+      const c = consider(spare);
+      if (c) choices.push(c);
+    }
+  }
   return { choices, skipped };
+}
+
+/** The models to try: the first `max`, keeping the backup model in reach when more were named. */
+export function firstChoices(choices: ModelChoice[], max: number, backup?: string | null): ModelChoice[] {
+  const at = backup ? choices.findIndex((c) => c.model.id === backup) : -1;
+  return at < max ? choices.slice(0, max) : [...choices.slice(0, max - 1), choices[at]!];
 }
 
 /** Why the model asked for did not answer, in a sentence a person can read. `code` is set when its providers failed. */

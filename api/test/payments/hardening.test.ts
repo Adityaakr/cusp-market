@@ -97,6 +97,39 @@ test("an API key's own cap binds that key only", async () => {
   assert.equal(code(await core.hold("5", "2000", null, { caps: { dailyMicro: "10000", key: "k2", keyDailyMicro: null } })), "ok", "a key without a cap has the account's");
 });
 
+test("a key's total cap holds across days and under parallel requests, and counts what it cost, not the hold", async () => {
+  let now = Date.UTC(2026, 11, 24, 12);
+  const core = new ChannelSessionCore(new MemoryStorage(), { now: () => now });
+  await core.ensure("a");
+  await core.grantStarter("1000000");
+  const caps = { dailyMicro: "10000", key: "k1", keyTotalMicro: "1000" };
+  const rs = await Promise.all(["1", "2", "3"].map((id) => core.hold(id, "400", null, { caps })));
+  assert.deepEqual(rs.map(code), ["ok", "ok", "key_total_cap"]);
+  assert.deepEqual(rs[1]!.ok && rs[1]!.key, { todayMicro: "0", totalMicro: "0", heldMicro: "800" });
+  await core.capture("1", "300");
+  await core.capture("1", "300");
+  await core.release("2");
+  now += 86_400_000;
+  assert.deepEqual((await core.keySpend(["k1"])).k1, { todayMicro: "0", totalMicro: "300", heldMicro: "0", whole: false }, "a replayed capture counts once");
+  assert.equal(code(await core.hold("4", "701", null, { caps })), "key_total_cap", "a new day does not reset it");
+  assert.equal(code(await core.hold("5", "700", null, { caps })), "ok");
+  assert.equal(code(await core.hold("6", "5000", null, { caps: { dailyMicro: "10000", key: "k2" } })), "ok", "another key is not bound");
+});
+
+test("spend from before the ledger kept key totals is added once", async () => {
+  const core = new ChannelSessionCore(new MemoryStorage());
+  await core.ensure("a");
+  await core.grantStarter("1000000");
+  const caps = { key: "old", keyTotalMicro: "1000" };
+  await core.hold("1", "100", null, { caps });
+  await core.capture("1", "100");
+  // The records hold 700 from before and the 100 just billed.
+  await core.seedKeys({ old: "800" });
+  await core.seedKeys({ old: "9999" });
+  assert.deepEqual((await core.keySpend(["old"])).old, { todayMicro: "100", totalMicro: "800", heldMicro: "0", whole: true });
+  assert.equal(code(await core.hold("2", "201", null, { caps })), "key_total_cap");
+});
+
 const flush = () => new Promise((r) => setTimeout(r, 5));
 
 test("a manual settlement run during the alarm's pass joins it instead of running beside it", async () => {

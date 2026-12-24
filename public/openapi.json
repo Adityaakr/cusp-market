@@ -657,6 +657,21 @@
               "auto": {
                 "type": "boolean",
                 "description": "Set on `cusp/auto`, which picks a model per request and is billed at that model's price"
+              },
+              "speed": {
+                "type": [
+                  "object",
+                  "null"
+                ],
+                "description": "Measured medians of the live endpoint that answers fastest",
+                "properties": {
+                  "ttft_p50_ms": {
+                    "type": "number"
+                  },
+                  "tps_p50": {
+                    "type": "number"
+                  }
+                }
               }
             }
           }
@@ -933,6 +948,120 @@
             "type": "object"
           }
         }
+      },
+      "KeyRules": {
+        "type": "object",
+        "description": "Spending rules of an API key. Null, or a field left out on create, means no rule.",
+        "properties": {
+          "daily_cap_micro": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "pattern": "^[0-9]{1,12}$",
+            "description": "The most the key spends per UTC day, in micro-USDC"
+          },
+          "total_cap_micro": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "pattern": "^[0-9]{1,12}$",
+            "description": "The most the key ever spends, in micro-USDC"
+          },
+          "allowed_models": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "minItems": 1,
+            "maxItems": 64,
+            "description": "The only models that may answer"
+          },
+          "max_price": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "prompt": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "completion": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              }
+            },
+            "additionalProperties": false,
+            "description": "USDC per 1M tokens, fees included"
+          },
+          "backup_model": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Answers when the model asked for is offline or over max_price"
+          }
+        }
+      },
+      "ApiKey": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/KeyRules"
+          },
+          {
+            "type": "object",
+            "properties": {
+              "prefix": {
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              },
+              "created_at": {
+                "type": "integer"
+              },
+              "revoked_at": {
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "last_used_at": {
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "spent_today_micro": {
+                "type": "string"
+              },
+              "spent_total_micro": {
+                "type": "string"
+              },
+              "daily_left_micro": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "total_left_micro": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            }
+          }
+        ]
       }
     }
   },
@@ -969,6 +1098,32 @@
                 }
               },
               "text/event-stream": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "headers": {
+              "cusp-key-daily-cap-micro": {
+                "description": "The key's cap, when it has one: the most it spends today",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "cusp-key-daily-left-micro": {
+                "description": "What is left under that cap after this request; a stream counts the most it can cost",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "cusp-key-total-cap-micro": {
+                "description": "The key's cap, when it has one: the most it spends ever",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "cusp-key-total-left-micro": {
+                "description": "What is left under that cap after this request; a stream counts the most it can cost",
                 "schema": {
                   "type": "string"
                 }
@@ -1404,7 +1559,7 @@
         "tags": [
           "Accounts"
         ],
-        "summary": "List API keys",
+        "summary": "List API keys, with their rules and spend",
         "security": [
           {
             "session": []
@@ -1421,30 +1576,7 @@
                     "data": {
                       "type": "array",
                       "items": {
-                        "type": "object",
-                        "properties": {
-                          "prefix": {
-                            "type": "string"
-                          },
-                          "name": {
-                            "type": "string"
-                          },
-                          "created_at": {
-                            "type": "integer"
-                          },
-                          "revoked_at": {
-                            "type": [
-                              "integer",
-                              "null"
-                            ]
-                          },
-                          "last_used_at": {
-                            "type": [
-                              "integer",
-                              "null"
-                            ]
-                          }
-                        }
+                        "$ref": "#/components/schemas/ApiKey"
                       }
                     }
                   }
@@ -1478,12 +1610,19 @@
           "content": {
             "application/json": {
               "schema": {
-                "type": "object",
-                "properties": {
-                  "name": {
-                    "type": "string"
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/KeyRules"
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "name": {
+                        "type": "string"
+                      }
+                    }
                   }
-                }
+                ]
               }
             }
           }
@@ -1494,21 +1633,28 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "properties": {
-                    "key": {
-                      "type": "string"
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/KeyRules"
                     },
-                    "prefix": {
-                      "type": "string"
-                    },
-                    "name": {
-                      "type": "string"
-                    },
-                    "note": {
-                      "type": "string"
+                    {
+                      "type": "object",
+                      "properties": {
+                        "key": {
+                          "type": "string"
+                        },
+                        "prefix": {
+                          "type": "string"
+                        },
+                        "name": {
+                          "type": "string"
+                        },
+                        "note": {
+                          "type": "string"
+                        }
+                      }
                     }
-                  }
+                  ]
                 }
               }
             }
@@ -1574,6 +1720,72 @@
             }
           }
         }
+      },
+      "patch": {
+        "tags": [
+          "Accounts"
+        ],
+        "summary": "Change a key's name or rules",
+        "description": "A field left out stays; null clears it. An edit applies everywhere within 30 seconds.",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "prefix",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/KeyRules"
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "name": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The key as it is now",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiKey"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
       }
     },
     "/v1/account": {
@@ -1606,6 +1818,43 @@
                     },
                     "mode": {
                       "type": "string"
+                    },
+                    "key": {
+                      "description": "With an API key: its rules and what is left",
+                      "allOf": [
+                        {
+                          "$ref": "#/components/schemas/KeyRules"
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "prefix": {
+                              "type": "string"
+                            },
+                            "name": {
+                              "type": "string"
+                            },
+                            "spent_today_micro": {
+                              "type": "string"
+                            },
+                            "spent_total_micro": {
+                              "type": "string"
+                            },
+                            "daily_left_micro": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "total_left_micro": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            }
+                          }
+                        }
+                      ]
                     }
                   },
                   "additionalProperties": true

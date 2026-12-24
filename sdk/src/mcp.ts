@@ -136,7 +136,7 @@ export const CUSP_TOOLS: ToolSpec[] = [
     name: "cusp_chat",
     title: "Chat on CUSP",
     description:
-      "Run one chat completion on CUSP, paid from this key's credits, and check its receipt against the request sent and the answer received. If the model has no live provider the closest live one answers: model names it and fallbackReason says why (provider.allow_fallbacks: false turns that off). Returns the text, provider, model, tier, costMicro, receiptOk and failedChecks. The signed tier does not prove the model ran.",
+      "Run one chat completion on CUSP, paid from this key's credits, and check its receipt against the request sent and the answer received. If the model has no live provider the closest live one answers: model names it and fallbackReason says why (provider.allow_fallbacks: false turns that off). The key's own rules apply: a request over its cap or maximum price, or for a model it may not use, is refused with the rule named. Returns the text, provider, model, tier, costMicro, receiptOk and failedChecks. The signed tier does not prove the model ran.",
     inputSchema: chatSchema,
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
     needs: "key",
@@ -145,7 +145,7 @@ export const CUSP_TOOLS: ToolSpec[] = [
   {
     name: "cusp_account",
     title: "CUSP account",
-    description: "This key's CUSP account: credits available, held and spent (micro-USDC) and the payment mode.",
+    description: "This key's CUSP account: credits available, held and spent (micro-USDC), the payment mode, and under key the rules its owner set (caps per day and in total, allowed_models, max_price, backup_model) with what is left. Read it before spending.",
     inputSchema: { type: "object", properties: {} },
     annotations: read,
     needs: "key",

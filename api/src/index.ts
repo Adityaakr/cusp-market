@@ -37,7 +37,8 @@ import { payoutMintOf } from "./payments/ops";
 import { RpcError } from "./payments/solana";
 import { isFrontDoorRequest } from "./payments/front-door";
 import { CHANNEL_HEADER, isSessionRequest, sessionRequest } from "./payments/session-mode";
-import type { Hold, HoldResult } from "./payments/types";
+import type { Hold, HoldResult, KeySpend } from "./payments/types";
+import { catalogFor, checkModels, columnsOf, KEY_HEADERS, keyBody, keyHeaders, leftMicro, POLICY_COLUMNS, policyOf, policyView, priceError, withKeyPrice, type KeyPolicy, type PolicyRow } from "./keys/policy";
 import { anchorDeps, anchorFor, anchorReceipts, leafFile } from "./anchor/receipts";
 import { buildOpen, buildRequestClose, buildTopUp, channelConfig, ChannelRequestError, readOwnChannel } from "./account-channels";
 import { checkFeePayers, feePayerStatus, type FeeEnv } from "./fee-payers";
@@ -45,8 +46,8 @@ import type { CuspMeta, ServeInput } from "./node/connection";
 import playground from "./playground/playground.html";
 import { displayPrice, worstCase } from "./pricing";
 import { FANOUT_MIN_BLOCKS, PREFIX_TTL_MS, prefixKeys, promptText, RecentPrefixes, sessionKey, sessionKeyOf, type PrefixKey } from "./routing/prefix";
-import { askedModels, AUTO_MODEL, fallbackReason, maxOutputOf, planModels, type ModelChoice } from "./routing/models";
-import { effectiveMaxTokens, routeEndpoints } from "./routing/route";
+import { askedModels, AUTO_MODEL, fallbackReason, firstChoices, maxOutputOf, planModels, type ModelChoice } from "./routing/models";
+import { effectiveMaxTokens, routeEndpoints, type Endpoint } from "./routing/route";
 
 export { ProviderConnection } from "./node/connection";
 export { AccountLedger, ProviderLedger } from "./payments/ledger";
@@ -61,9 +62,9 @@ app.use("*", async (c, next) => {
   const origin = allowedOrigin(c.req.path, c.req.header("origin"), c.env.SIGNIN_ORIGINS);
   return cors({
     origin: () => origin,
-    allowMethods: ["GET", "HEAD", "POST", "DELETE"],
+    allowMethods: ["GET", "HEAD", "POST", "PATCH", "DELETE"],
     allowHeaders: ["authorization", "content-type", "x-cusp-auth", "x-cusp-channel", "x-cusp-session", "x-cusp-voucher", "x-payment", "payment-signature", "mcp-protocol-version"],
-    exposeHeaders: ["mcp-protocol-version", "payment-required", "payment-response", "cusp-request-id", "cusp-provider", "cusp-model", "cusp-requested-model", "cusp-fallback-reason", "cusp-manifest-root", "cusp-tier", "cusp-cost-micro"],
+    exposeHeaders: ["mcp-protocol-version", "payment-required", "payment-response", "cusp-request-id", "cusp-provider", "cusp-model", "cusp-requested-model", "cusp-fallback-reason", "cusp-manifest-root", "cusp-tier", "cusp-cost-micro", ...KEY_HEADERS],
     maxAge: 600,
   })(c, next);
 });
@@ -140,10 +141,12 @@ app.all("/mcp", (c) => serveMcp(c.req.raw, (r) => app.fetch(r, c.env, c.executio
 
 interface KeyRow {
   account: string;
-  /** The key's own daily cap, micro-USDC. */
-  cap: string | null;
+  prefix: string;
+  name: string;
+  /** Its spending rules (src/keys/policy.ts). */
+  policy: KeyPolicy;
 }
-/** Keys seen by this isolate; null for one that does not exist. A key revoked elsewhere stops working within the lifetime. */
+/** Keys seen by this isolate; null for one that does not exist. A key revoked or edited elsewhere changes within the lifetime. */
 const keyCache = new BoundedCache<KeyRow | null>(10_000);
 const KEY_CACHE_MS = 30_000;
 /** "Last used" on a key is written at most this often. */
@@ -162,26 +165,26 @@ const bearer = (c: Context<App>) => {
   return h.startsWith("Bearer ") ? h.slice(7).trim() : "";
 };
 
-async function authenticate(c: Context<App>): Promise<{ account: string; keyHash: string | null; keyCap: string | null }> {
+async function authenticate(c: Context<App>): Promise<{ account: string; keyHash: string | null; key: KeyRow | null }> {
   const token = bearer(c);
   if (!token) throw unauthorized();
   if (token.startsWith("v1.")) {
     const account = await sessionAccount(c, token);
     if (!account) throw unauthorized("session expired or invalid; sign in again");
-    return { account, keyHash: null, keyCap: null };
+    return { account, keyHash: null, key: null };
   }
   if (!looksLikeApiKey(token)) throw unauthorized();
   const hash = await sha256Hex(token);
   let row = keyCache.get(hash);
   if (row === undefined) {
-    const r = await c.env.DB.prepare("SELECT account, daily_cap_micro, last_used_at FROM api_keys WHERE hash = ? AND revoked_at IS NULL").bind(hash).first<{ account: string; daily_cap_micro: string | null; last_used_at: number | null }>();
+    const r = await c.env.DB.prepare(`SELECT account, prefix, name, last_used_at, ${POLICY_COLUMNS} FROM api_keys WHERE hash = ? AND revoked_at IS NULL`).bind(hash).first<PolicyRow & { account: string; prefix: string; name: string; last_used_at: number | null }>();
     const now = Date.now();
     if (r && (r.last_used_at ?? 0) < now - KEY_USED_MS) c.executionCtx.waitUntil(c.env.DB.prepare("UPDATE api_keys SET last_used_at = ? WHERE hash = ?").bind(now, hash).run());
-    row = r ? { account: r.account, cap: r.daily_cap_micro } : null;
+    row = r ? { account: r.account, prefix: r.prefix, name: r.name, policy: policyOf(r) } : null;
     keyCache.set(hash, row, KEY_CACHE_MS);
   }
   if (!row) throw unauthorized();
-  return { account: row.account, keyHash: hash, keyCap: row.cap };
+  return { account: row.account, keyHash: hash, key: row };
 }
 
 async function session(c: Context<App>): Promise<string> {
@@ -239,29 +242,83 @@ app.post("/v1/auth/signout", async (c) => {
 
 /* ---------- keys and account ---------- */
 
-const keySchema = z.object({
-  name: z.string().trim().max(1024).nullish(),
-  /** What this key may spend per UTC day, micro-USDC. */
-  daily_cap_micro: z.string().regex(/^[0-9]{1,12}$/, "must be micro-USDC as a string of digits").nullish(),
+/** How the ledger names a key: enough of its hash to be unique in one account. */
+const ledgerKey = (hash: string) => hash.slice(0, 16);
+
+/** What each key spent today and in total, by hash. Totals from before the ledger kept them are read from the records once. */
+async function keySpends(env: Env, account: string, hashes: string[]): Promise<Map<string, KeySpend>> {
+  if (!hashes.length) return new Map();
+  const led = ledger(env, account);
+  const ids = hashes.map(ledgerKey);
+  let spent = await led.keySpend(account, ids);
+  const partial = hashes.filter((h) => !spent[ledgerKey(h)]!.whole);
+  if (partial.length) {
+    const { results } = await env.DB.prepare(`SELECT key_hash, SUM(CAST(billed_micro AS INTEGER)) AS micro FROM requests WHERE account = ? AND key_hash IN (${partial.map(() => "?").join(", ")}) GROUP BY key_hash`)
+      .bind(account, ...partial)
+      .all<{ key_hash: string; micro: number }>();
+    await led.seedKeys(account, Object.fromEntries(partial.map((h) => [ledgerKey(h), String(results.find((r) => r.key_hash === h)?.micro ?? 0)])));
+    spent = await led.keySpend(account, ids);
+  }
+  return new Map(hashes.map((h) => [h, spent[ledgerKey(h)]!]));
+}
+
+const spendView = (p: KeyPolicy, s: KeySpend) => ({
+  spent_today_micro: s.todayMicro,
+  spent_total_micro: s.totalMicro,
+  daily_left_micro: leftMicro(p.dailyCapMicro, BigInt(s.todayMicro) + BigInt(s.heldMicro)),
+  total_left_micro: leftMicro(p.totalCapMicro, BigInt(s.totalMicro) + BigInt(s.heldMicro)),
 });
+
+type KeyListRow = PolicyRow & { hash: string; prefix: string; name: string; created_at: number; revoked_at: number | null; last_used_at: number | null };
+
+async function keyViews(env: Env, account: string, rows: KeyListRow[]) {
+  const spent = await keySpends(env, account, rows.filter((r) => !r.revoked_at).map((r) => r.hash));
+  return rows.map((r) => {
+    const policy = policyOf(r);
+    const s = spent.get(r.hash);
+    // The hash stays here: it is what the gateway looks a key up by.
+    return { prefix: r.prefix, name: r.name, created_at: r.created_at, revoked_at: r.revoked_at, last_used_at: r.last_used_at, ...policyView(policy), ...(s ? spendView(policy, s) : {}) };
+  });
+}
+
+const KEY_SELECT = `SELECT hash, prefix, name, created_at, revoked_at, last_used_at, ${POLICY_COLUMNS} FROM api_keys`;
 
 app.get("/v1/keys", async (c) => {
   const account = await session(c);
-  const { results } = await c.env.DB.prepare("SELECT prefix, name, daily_cap_micro, created_at, revoked_at, last_used_at FROM api_keys WHERE account = ? ORDER BY created_at DESC").bind(account).all();
-  return c.json({ data: results });
+  const { results } = await c.env.DB.prepare(`${KEY_SELECT} WHERE account = ? ORDER BY created_at DESC`).bind(account).all<KeyListRow>();
+  return c.json({ data: await keyViews(c.env, account, results) });
 });
 
 app.post("/v1/keys", async (c) => {
   const account = await session(c);
-  const body = await readJson(c.req.raw, keySchema);
+  const body = await readJson(c.req.raw, keyBody);
   const name = body.name?.slice(0, 64) || "default";
-  const cap = body.daily_cap_micro ?? null;
   const count = await c.env.DB.prepare("SELECT COUNT(*) AS n FROM api_keys WHERE account = ? AND revoked_at IS NULL").bind(account).first<{ n: number }>();
   if ((count?.n ?? 0) >= 20) throw badRequest("too_many_keys", "revoke a key before creating more than 20");
   const key = newApiKey();
   const prefix = key.slice(0, 14);
-  await c.env.DB.prepare("INSERT INTO api_keys (hash, account, name, prefix, daily_cap_micro, created_at) VALUES (?, ?, ?, ?, ?, ?)").bind(await sha256Hex(key), account, name, prefix, cap, Date.now()).run();
-  return c.json({ key, prefix, name, daily_cap_micro: cap, note: "Shown once. Store it now." }, 201);
+  const hash = await sha256Hex(key);
+  const row: PolicyRow = { daily_cap_micro: null, total_cap_micro: null, allowed_models: null, max_price: null, backup_model: null, ...columnsOf(body) };
+  await c.env.DB.prepare(`INSERT INTO api_keys (hash, account, name, prefix, created_at, ${POLICY_COLUMNS}) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+    .bind(hash, account, name, prefix, Date.now(), row.daily_cap_micro, row.total_cap_micro, row.allowed_models, row.max_price, row.backup_model)
+    .run();
+  // A new key has no earlier spend to look up.
+  c.executionCtx.waitUntil(ledger(c.env, account).seedKeys(account, { [ledgerKey(hash)]: "0" }));
+  return c.json({ key, prefix, name, ...policyView(policyOf(row)), note: "Shown once. Store it now." }, 201);
+});
+
+/** Change a key's name or rules. A field left out stays; null clears it. Other isolates follow within KEY_CACHE_MS. */
+app.patch("/v1/keys/:prefix", async (c) => {
+  const account = await session(c);
+  const body = await readJson(c.req.raw, keyBody);
+  const set: [string, string | null][] = [...(body.name ? [["name", body.name.slice(0, 64)] as [string, string]] : []), ...(Object.entries(columnsOf(body)) as [string, string | null][])];
+  if (!set.length) throw badRequest("invalid_body", "nothing to change: send name, daily_cap_micro, total_cap_micro, allowed_models, max_price or backup_model");
+  const r = await c.env.DB.prepare(`UPDATE api_keys SET ${set.map(([k]) => `${k} = ?`).join(", ")} WHERE account = ? AND prefix = ? AND revoked_at IS NULL`).bind(...set.map(([, v]) => v), account, c.req.param("prefix")).run();
+  keyCache.clear();
+  if (!r.meta.changes) throw notFound("key_not_found", "no active key with that prefix");
+  const row = await c.env.DB.prepare(`${KEY_SELECT} WHERE account = ? AND prefix = ? AND revoked_at IS NULL`).bind(account, c.req.param("prefix")).first<KeyListRow>();
+  if (!row) throw notFound("key_not_found", "no active key with that prefix");
+  return c.json((await keyViews(c.env, account, [row]))[0]);
 });
 
 app.delete("/v1/keys/:prefix", async (c) => {
@@ -356,8 +413,11 @@ app.post("/v1/credits/faucet", async (c) => {
 });
 
 app.get("/v1/account", async (c) => {
-  const { account } = await authenticate(c);
-  return c.json({ account, balance: await ledger(c.env, account).view(account), mode: "credits", cluster: c.env.CLUSTER ?? "devnet" });
+  const { account, keyHash, key } = await authenticate(c);
+  const spent = keyHash && key ? (await keySpends(c.env, account, [keyHash])).get(keyHash)! : null;
+  // With an API key, its own rules and what is left under them, so an agent can see its limits.
+  const own = key && spent ? { key: { prefix: key.prefix, name: key.name, ...policyView(key.policy), ...spendView(key.policy, spent) } } : {};
+  return c.json({ account, balance: await ledger(c.env, account).view(account), mode: "credits", cluster: c.env.CLUSTER ?? "devnet", ...own });
 });
 
 app.get("/v1/account/usage", async (c) => {
@@ -474,6 +534,13 @@ app.post("/v1/account/channel/close", (c) =>
 
 /* ---------- catalogue ---------- */
 
+/** The measured speed of the live endpoint that finishes a 200-token answer first; null while none has been measured. */
+function fastest(eps: Endpoint[]): { ttft_p50_ms: number; tps_p50: number } | null {
+  const timed = eps.flatMap((e) => (e.ttftP50Ms !== null && e.tpsP50 ? [{ ttft_p50_ms: e.ttftP50Ms, tps_p50: e.tpsP50 }] : []));
+  const ms = (x: (typeof timed)[number]) => x.ttft_p50_ms + 200_000 / x.tps_p50;
+  return timed.length ? timed.reduce((a, b) => (ms(b) < ms(a) ? b : a)) : null;
+}
+
 app.get("/v1/models", async (c) => {
   const rows = await allEndpoints(c.env.DB);
   const now = Date.now();
@@ -497,6 +564,7 @@ app.get("/v1/models", async (c) => {
         manifests: m.manifests.map((x) => ({ root: x.root, repo: x.repo, commit: x.commit, file: x.file ?? null, quantization: x.quantization, base: x.base ?? null })),
         endpoints: eps.length,
         pricing: { prompt: min(shown.map((s) => s.prompt)) === null ? null : micro(min(shown.map((s) => s.prompt))!), completion: min(shown.map((s) => s.completion)) === null ? null : micro(min(shown.map((s) => s.completion))!), unit: "USDC per 1M tokens" },
+        speed: fastest(eps),
         tiers: [...new Set(eps.map((e) => e.tier))],
         supports: m.supports,
       },
@@ -688,24 +756,33 @@ app.post("/v1/chat/completions", async (c) => {
   // Which models may answer, in order: the ones named, then (unless opted out) the closest live ones (routing/models.ts).
   const want = askedModels(raw);
   const requested = want.asked[0]!;
-  const base = prepareChat(raw, findModel(requested) ?? CATALOG[0]!, randomU32(), maxOutputOf(want.asked));
+  // The API key's own rules: which models may answer, the most it pays, and its backup (keys/policy.ts).
+  const policy = auth?.key?.policy ?? null;
+  checkModels(policy, want);
+  const asSent = prepareChat(raw, findModel(requested) ?? CATALOG[0]!, randomU32(), maxOutputOf(want.asked));
+  const base = policy?.maxPrice ? { ...asSent, prefs: withKeyPrice(asSent.prefs, policy.maxPrice) } : asSent;
   if (mode === "door" && base.clientStream) throw badRequest("stream_unavailable", "pay-per-request answers are not streamed: send stream: false, or use an API key or a session channel to stream");
   // Who the request is for: prefix/session affinity is scoped to it.
   const scope = auth?.account ?? channel ?? `door:${clientIp(c)}`;
   const f = feesOf(c.env);
   const endpoints = (await liveEndpoints(c.env.DB)).map(toEndpoint);
-  const plan = planModels({ asked: want, prep: base, endpoints, fees: f });
-  const liveModels = CATALOG.filter((m) => endpoints.some((e) => e.model === m.id)).map((m) => m.id);
+  const usable = catalogFor(policy);
+  const planWith = (prep: typeof base) => planModels({ asked: want, prep, endpoints, fees: f, catalog: usable, backup: policy?.backupModel });
+  const plan = planWith(base);
+  const liveModels = usable.filter((m) => endpoints.some((e) => e.model === m.id)).map((m) => m.id);
   // Demand the capacity plan should answer, whether or not another model takes the request.
   if (requested !== AUTO_MODEL && plan.skipped.get(requested) === "no live provider") c.executionCtx.waitUntil(recordShed(c.env.DB, requested));
   if (!plan.choices.length) {
+    // When only the key's price limit is in the way, say so: retrying would not help.
+    const pricier = policy?.maxPrice ? planWith(asSent).choices : [];
+    if (pricier.length) throw priceError(policy!.maxPrice!, pricier, f);
     const eta = requested !== AUTO_MODEL && !endpoints.some((e) => e.model === requested) ? await loadingEta(c.env.DB, requested) : null;
     const why = want.asked.flatMap((id) => plan.skipped.get(id) ?? []).join("; ");
     const wait = eta ? `; one is loading it and should be ready in about ${eta} s` : "";
-    const next = !liveModels.length ? "No model has a live provider at the moment; try again in a minute." : `Live now: ${liveModels.join(", ")}.${want.fallbacks ? " None of them fits this request's context, tools, max_tokens or provider rules." : " This request turned model fallback off; remove fallbacks: false (or provider.allow_fallbacks: false) to let one of them answer."}`;
+    const next = !liveModels.length ? `No model${policy?.allowedModels ? " this API key allows" : ""} has a live provider at the moment; try again in a minute.` : `Live now: ${liveModels.join(", ")}.${want.fallbacks ? " None of them fits this request's context, tools, max_tokens or provider rules." : " This request turned model fallback off; remove fallbacks: false (or provider.allow_fallbacks: false) to let one of them answer."}`;
     throw noProvider(`no provider can serve ${want.asked.join(", ")} right now${why ? ` (${why})` : ""}${wait}. ${next}`, { live_models: liveModels, ...(eta ? { retry_after_s: eta } : {}) });
   }
-  const choices = plan.choices.slice(0, MAX_MODELS_TRIED);
+  const choices = firstChoices(plan.choices, MAX_MODELS_TRIED, policy?.backupModel);
   const created = Math.floor(Date.now() / 1000);
 
   /** One model's providers in routing order, and the most any of them could cost: what is held while it is tried. */
@@ -810,7 +887,13 @@ app.post("/v1/chat/completions", async (c) => {
         throw refuse(held, m);
       }
       const res = await dispatch(m, { requestId, ...who, hold: held.hold }, i < choices.length - 1);
-      if (res) return res;
+      if (res) {
+        const usage = policy && held.key ? keyHeaders(policy, held.key, held.hold.amountMicro, res.ok ? res.headers.get("cusp-cost-micro") : "0") : {};
+        if (!Object.keys(usage).length) return res;
+        const out = new Response(res.body, res);
+        for (const [k, v] of Object.entries(usage)) out.headers.set(k, v);
+        return out;
+      }
       await release(held.hold);
     }
     return nobodyAnswered();
@@ -851,14 +934,17 @@ app.post("/v1/chat/completions", async (c) => {
     );
   }
 
-  const { account, keyHash, keyCap } = auth!;
+  const { account, keyHash } = auth!;
   const led = ledger(c.env, account);
   return serve(
-    (requestId, worst) => led.hold(account, requestId, worst.toString(), { caps: { dailyMicro: c.env.DAILY_SPEND_CAP_MICRO ?? "1000000", ...(keyHash ? { key: keyHash.slice(0, 16), keyDailyMicro: keyCap } : {}) } }),
+    (requestId, worst) => led.hold(account, requestId, worst.toString(), { caps: { dailyMicro: c.env.DAILY_SPEND_CAP_MICRO ?? "1000000", ...(keyHash ? { key: ledgerKey(keyHash), keyDailyMicro: policy?.dailyCapMicro, keyTotalMicro: policy?.totalCapMicro } : {}) } }),
     (h) => led.release(h),
     { account, keyHash },
     (h, m) => {
-      if (h.code === "daily_cap" || h.code === "key_cap") return new ApiError(429, "rate_limit_error", h.code === "key_cap" ? "key_spend_cap" : "daily_spend_cap", `${h.reason}; the cap resets at 00:00 UTC`);
+      const left = { needed_micro: h.neededMicro, left_micro: h.availableMicro };
+      if (h.code === "key_total_cap") return new ApiError(403, "permission_error", "key_total_cap", `${h.reason}. This cap does not reset; the key's owner can raise it on https://cusp.fi/app/keys`, { rule: "total_cap_micro", cap_micro: policy?.totalCapMicro, ...left });
+      if (h.code === "key_cap") return new ApiError(429, "rate_limit_error", "key_spend_cap", `${h.reason}; the cap resets at 00:00 UTC`, { rule: "daily_cap_micro", cap_micro: policy?.dailyCapMicro, ...left });
+      if (h.code === "daily_cap") return new ApiError(429, "rate_limit_error", "daily_spend_cap", `${h.reason}; the cap resets at 00:00 UTC`, left);
       return paymentRequired(`this request may cost up to ${micro(m.worst)} USDC${onModel(m)}; ${micro(h.availableMicro)} is available. Add credits: claim daily credits on https://cusp.fi/app/credits (POST /v1/credits/faucet with your wallet session), or pay per request with no key (x402)`, { needed_micro: h.neededMicro, available_micro: h.availableMicro, top_up: "https://cusp.fi/app/credits", faucet: "/v1/credits/faucet" });
     },
   );

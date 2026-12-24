@@ -20,7 +20,7 @@ import type { Ed25519Seed } from "@cusp/sdk/receipt-v1";
 
 import { formatUsdc, MICRO_PER_USDC } from "./money";
 import { Mutex, type PaymentStorage, useNonceIn } from "./storage";
-import type { BalanceView, Capture, ChannelVoucher, Hold, HoldResult, PaymentMode, QuoteResult, SpendCaps } from "./types";
+import type { BalanceView, Capture, ChannelVoucher, Hold, HoldResult, PaymentMode, QuoteResult, KeySpend, SpendCaps } from "./types";
 import { checkChannelVoucher, signChannelVoucher } from "./voucher";
 
 export type ChannelKind = "operator" | "session";
@@ -104,6 +104,12 @@ interface StoredHold {
   key?: string;
 }
 
+/** What one API key was billed over its life. `whole` is false until spend from before this record existed is added. */
+interface StoredKeyTotal {
+  total: string;
+  whole: boolean;
+}
+
 /** What was billed in one UTC day. */
 interface StoredDay {
   day: string;
@@ -129,6 +135,7 @@ const NONCE = "nonce:";
 const HOLD = "hold:";
 const CAP = "cap:";
 const DAY = "day";
+const KEY_TOTAL = "keytotal:";
 
 export class ChannelSessionCore {
   private readonly lock = new Mutex();
@@ -296,7 +303,10 @@ export class ChannelSessionCore {
 
       await this.dropExpired();
       const holds = await this.liveHolds();
-      const capped = opts.caps ? this.overCap(await this.today(), holds, amount, opts.caps) : null;
+      const day = opts.caps ? await this.today() : null;
+      const keyId = opts.caps?.key;
+      const keyTotal = keyId ? big((await this.keyTotal(keyId)).total) : 0n;
+      const capped = opts.caps ? this.overCap(day!, keyTotal, holds, amount, opts.caps) : null;
       if (capped) return refuse(capped.code, capped.reason, capped.left);
       const credits = this.creditsAvailable(s, holds);
       const extra = { ...(opts.flat ? { flat: true } : {}), ...(opts.caps?.key ? { key: opts.caps.key } : {}) };
@@ -325,7 +335,8 @@ export class ChannelSessionCore {
         return refuse("payment_required", noFundsReason(credits, amount), credits);
       }
       await this.storage.put(HOLD + requestId, rec);
-      return { ok: true, hold: this.toHold(s, requestId, rec) };
+      const key = keyId ? { todayMicro: day!.keys[keyId] ?? "0", totalMicro: keyTotal.toString(), heldMicro: (heldBy(holds, keyId) + amount).toString() } : undefined;
+      return { ok: true, hold: this.toHold(s, requestId, rec), ...(key ? { key } : {}) };
     });
   }
 
@@ -361,10 +372,15 @@ export class ChannelSessionCore {
       const rec: StoredCapture = { mode: h.mode, billed: billed.toString(), channel: h.channel, cumulative: cumulative?.toString() ?? null, capped: actual > limit, voucher };
       const day = await this.today();
       day.total = (big(day.total) + billed).toString();
-      if (h.key) day.keys[h.key] = (big(day.keys[h.key] ?? "0") + billed).toString();
+      const keyTotals: Record<string, StoredKeyTotal> = {};
+      if (h.key) {
+        day.keys[h.key] = (big(day.keys[h.key] ?? "0") + billed).toString();
+        const t = await this.keyTotal(h.key);
+        keyTotals[KEY_TOTAL + h.key] = { ...t, total: (big(t.total) + billed).toString() };
+      }
       // The charge and its capture record are written as one, so a crash can never leave a charge that a retry repeats.
       // A hold left behind by a crash just expires.
-      await this.storage.putAll({ [STATE]: s, [CAP + requestId]: rec, [DAY]: day });
+      await this.storage.putAll({ [STATE]: s, [CAP + requestId]: rec, [DAY]: day, ...keyTotals });
       await this.storage.delete(HOLD + requestId);
       return fromStoredCapture(requestId, rec, false);
     });
@@ -397,7 +413,40 @@ export class ChannelSessionCore {
     });
   }
 
+  /** What each key spent today and over its life. `whole: false` means spend from before the record is missing: see `seedKeys`. */
+  keySpend(keys: string[]): Promise<Record<string, KeySpend & { whole: boolean }>> {
+    return this.lock.run(async () => {
+      const day = await this.today();
+      const holds = await this.liveHolds();
+      const out: Record<string, KeySpend & { whole: boolean }> = {};
+      for (const k of keys) {
+        const t = await this.keyTotal(k);
+        out[k] = { todayMicro: day.keys[k] ?? "0", totalMicro: t.total, heldMicro: heldBy(holds, k).toString(), whole: t.whole };
+      }
+      return out;
+    });
+  }
+
+  /**
+   * Complete the life totals of keys that were used before the ledger kept them, from the request records. The records
+   * include what this ledger already counted, so the larger of the two is the total; a second call changes nothing.
+   */
+  seedKeys(totals: Record<string, string>): Promise<void> {
+    return this.lock.run(async () => {
+      const out: Record<string, StoredKeyTotal> = {};
+      for (const [k, recorded] of Object.entries(totals)) {
+        const t = await this.keyTotal(k);
+        if (!t.whole) out[KEY_TOTAL + k] = { total: big(recorded) > big(t.total) ? recorded : t.total, whole: true };
+      }
+      if (Object.keys(out).length) await this.storage.putAll(out);
+    });
+  }
+
   // ---------------------------------------------------------------- internals
+
+  private async keyTotal(key: string): Promise<StoredKeyTotal> {
+    return (await this.storage.get<StoredKeyTotal>(KEY_TOTAL + key)) ?? { total: "0", whole: false };
+  }
 
   private async dropExpired(): Promise<number> {
     let n = 0;
@@ -411,17 +460,18 @@ export class ChannelSessionCore {
     return d?.day === day ? d : { day, total: "0", keys: {} };
   }
 
-  private overCap(d: StoredDay, holds: StoredHold[], amount: bigint, caps: SpendCaps): { code: "daily_cap" | "key_cap"; reason: string; left: bigint } | null {
-    const check = (code: "daily_cap" | "key_cap", who: string, cap: string, spent: bigint, held: bigint) => {
+  private overCap(d: StoredDay, keyTotal: bigint, holds: StoredHold[], amount: bigint, caps: SpendCaps): { code: "daily_cap" | "key_cap" | "key_total_cap"; reason: string; left: bigint } | null {
+    const check = (code: "daily_cap" | "key_cap" | "key_total_cap", who: string, kind: "daily" | "total", cap: string, spent: bigint, held: bigint) => {
       const left = big(cap) - spent - held;
       if (amount <= left) return null;
-      return { code, left: left > 0n ? left : 0n, reason: `${who} has used ${formatUsdc(spent)} of its ${formatUsdc(big(cap))} test USDC daily cap${held > 0n ? ` with ${formatUsdc(held)} more in flight` : ""}; this request may cost up to ${formatUsdc(amount)}` };
+      return { code, left: left > 0n ? left : 0n, reason: `${who} has used ${formatUsdc(spent)} of its ${formatUsdc(big(cap))} USDC ${kind} cap${held > 0n ? ` with ${formatUsdc(held)} more in flight` : ""}; this request may cost up to ${formatUsdc(amount)}` };
     };
     const sum = (hs: StoredHold[]) => hs.reduce((n, h) => n + big(h.amount), 0n);
     const { key } = caps;
     return (
-      (caps.dailyMicro ? check("daily_cap", "this account", caps.dailyMicro, big(d.total), sum(holds)) : null) ??
-      (key && caps.keyDailyMicro ? check("key_cap", "this API key", caps.keyDailyMicro, big(d.keys[key] ?? "0"), sum(holds.filter((h) => h.key === key))) : null)
+      (caps.dailyMicro ? check("daily_cap", "this account", "daily", caps.dailyMicro, big(d.total), sum(holds)) : null) ??
+      (key && caps.keyTotalMicro ? check("key_total_cap", "this API key", "total", caps.keyTotalMicro, keyTotal, heldBy(holds, key)) : null) ??
+      (key && caps.keyDailyMicro ? check("key_cap", "this API key", "daily", caps.keyDailyMicro, big(d.keys[key] ?? "0"), heldBy(holds, key)) : null)
     );
   }
 
@@ -506,6 +556,8 @@ export class ChannelSessionCore {
     return { requestId, account: s.accountId, mode: h.mode, amountMicro: h.amount, session: s.session, channel: h.channel };
   }
 }
+
+const heldBy = (holds: StoredHold[], key: string) => holds.filter((h) => h.key === key).reduce((n, h) => n + big(h.amount), 0n);
 
 function fromStoredCapture(requestId: string, c: StoredCapture, replay: boolean): CaptureResult {
   return { ok: true, requestId, mode: c.mode, billedMicro: c.billed, channel: c.channel, cumulativeMicro: c.cumulative, capped: c.capped, replay, voucher: c.voucher };

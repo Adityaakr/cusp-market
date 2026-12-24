@@ -50,19 +50,28 @@ export interface Hold {
   channel?: string | null;
 }
 
-export type HoldCode = "payment_required" | "invalid_voucher" | "channel_closing" | "request_done" | "unknown_channel" | "channel_refused" | "daily_cap" | "key_cap";
+export type HoldCode = "payment_required" | "invalid_voucher" | "channel_closing" | "request_done" | "unknown_channel" | "channel_refused" | "daily_cap" | "key_cap" | "key_total_cap";
 
-/** Limits on what may be billed in one UTC day, counting requests still in flight. Micro-USDC as decimal strings. */
+/** What one API key has spent, with what its requests in flight may still cost. Micro-USDC as decimal strings. */
+export interface KeySpend {
+  todayMicro: string;
+  totalMicro: string;
+  heldMicro: string;
+}
+
+/** Limits on what may be billed, counting requests still in flight. Micro-USDC as decimal strings. */
 export interface SpendCaps {
-  /** For the whole account. */
+  /** For the whole account, per UTC day. */
   dailyMicro?: string;
-  /** The API key paying, and its own limit when the owner set one. */
+  /** The API key paying, and its own limits (per UTC day, and over its life) when the owner set them. */
   key?: string;
   keyDailyMicro?: string | null;
+  keyTotalMicro?: string | null;
 }
 
 export type HoldResult =
-  | { ok: true; hold: Hold }
+  /** `key`: the paying key's spend with this hold counted, when the caps named a key. */
+  | { ok: true; hold: Hold; key?: KeySpend }
   | { ok: false; availableMicro: string; neededMicro: string; code?: HoldCode; reason?: string };
 
 export interface Capture {

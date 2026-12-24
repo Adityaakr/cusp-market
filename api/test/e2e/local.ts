@@ -163,6 +163,20 @@ async function main(): Promise<void> {
     assert.equal(cappedKey.daily_cap_micro, "1");
     const over = await authed(cappedKey.key, "/v1/chat/completions", { method: "POST", body: JSON.stringify({ model: "qwen/qwen3-8b", max_tokens: 100, messages: [{ role: "user", content: "hi" }] }) });
     assert.deepEqual([over.status, ((await over.json()) as { error: { code: string } }).error.code], [429, "key_spend_cap"]);
+    // Key rules: what the key may not do is refused by name, before any node is asked; an edit applies at once here.
+    const refusedBy = async (key: string, model: string) => {
+      const r = await authed(key, "/v1/chat/completions", { method: "POST", body: JSON.stringify({ model, max_tokens: 100, messages: [{ role: "user", content: "hi" }] }) });
+      return [r.status, ((await r.json()) as { error?: { code: string } }).error?.code ?? null];
+    };
+    const edit = async (prefix: string, body: unknown) => authed(s1, `/v1/keys/${prefix}`, { method: "PATCH", body: JSON.stringify(body) });
+    const ruled = (await (await authed(s1, "/v1/keys", { method: "POST", body: JSON.stringify({ name: "ruled", total_cap_micro: "1", allowed_models: ["qwen/qwen3-8b"], max_price: { completion: 0.01 } }) })).json()) as { key: string; prefix: string };
+    assert.deepEqual(await refusedBy(ruled.key, "google/gemma-4-26b-a4b-it"), [403, "model_not_allowed"]);
+    assert.deepEqual(await refusedBy(ruled.key, "qwen/qwen3-8b"), [403, "price_above_key_limit"]);
+    assert.equal((await edit(ruled.prefix, { max_price: null })).status, 200);
+    assert.deepEqual(await refusedBy(ruled.key, "qwen/qwen3-8b"), [403, "key_total_cap"]);
+    assert.equal((await edit(ruled.prefix, { allowed_models: ["nope/nope"] })).status, 400);
+    assert.equal((await edit("cusp_sk_nobody", { name: "x" })).status, 404);
+    assert.equal((await authed(ruled.key, `/v1/keys/${ruled.prefix}`, { method: "PATCH", body: JSON.stringify({ total_cap_micro: null }) })).status, 401, "a key cannot change its own rules");
     const keyRows = async () => ((await (await authed(s1, "/v1/keys")).json()) as { data: { name: string; last_used_at: number | null }[] }).data;
     let used = (await keyRows()).find((k) => k.name === "capped")!.last_used_at;
     for (let i = 0; i < 20 && !used; i++) (await new Promise((r) => setTimeout(r, 100)), (used = (await keyRows()).find((k) => k.name === "capped")!.last_used_at));
@@ -446,6 +460,31 @@ async function main(): Promise<void> {
     const autoRow = ((await (await fetch(`${BASE}/v1/models`)).json()) as { data: { id: string; cusp: { endpoints: number } }[] }).data.at(-1);
     assert.deepEqual([autoRow?.id, autoRow?.cusp.endpoints], ["cusp/auto", 2]);
     step("model fallback, models, cusp/auto and opt-out", { fallback: fell.cusp.fallback_reason, answeredBy: fell.cusp.model, auto: auto.cusp?.model });
+
+    // Key rules on a paid request: gpt-oss has no live node, so the key's backup answers; the headers and the account
+    // route say what is left of its caps.
+    const s2 = await signIn();
+    const roomy = (await (await authed(s2, `/v1/keys/${ruled.prefix}`, { method: "PATCH", body: JSON.stringify({ total_cap_micro: "500000", daily_cap_micro: "200000", allowed_models: ["openai/gpt-oss-20b"], backup_model: "qwen/qwen3-8b" }) })).json()) as { total_cap_micro: string; allowed_models: string[]; spent_total_micro: string };
+    assert.deepEqual([roomy.total_cap_micro, roomy.allowed_models, roomy.spent_total_micro], ["500000", ["openai/gpt-oss-20b"], "0"]);
+    const askRuled = (over: Record<string, unknown> = {}) => authed(ruled.key, "/v1/chat/completions", { method: "POST", body: JSON.stringify({ model: "openai/gpt-oss-20b", max_tokens: 16, provider: { only: ["cusp-house"] }, messages: [{ role: "user", content: "hi" }], ...over }) });
+    const paid = await askRuled();
+    const paidBody = (await paid.json()) as Fell;
+    assert.deepEqual([paid.status, paidBody.cusp?.model], [200, "qwen/qwen3-8b"], JSON.stringify(paidBody));
+    const cost = BigInt(paidBody.cusp.costMicro);
+    assert.ok(cost > 0n);
+    assert.equal(paid.headers.get("cusp-key-total-left-micro"), String(500_000n - cost));
+    assert.equal(paid.headers.get("cusp-key-daily-left-micro"), String(200_000n - cost));
+    const flowing = await askRuled({ stream: true });
+    const reserved = BigInt(flowing.headers.get("cusp-key-total-left-micro")!);
+    assert.ok(reserved < 500_000n - cost, "a stream's headers count the most it can cost");
+    assert.match(await flowing.text(), /\[DONE\]/);
+    const ruledKey = async () => ((await (await authed(ruled.key, "/v1/account")).json()) as { key: { prefix: string; spent_total_micro: string; total_left_micro: string; backup_model: string } }).key;
+    let mine = await ruledKey();
+    for (let i = 0; i < 20 && BigInt(mine.total_left_micro) + BigInt(mine.spent_total_micro) !== 500_000n; i++) (await new Promise((r) => setTimeout(r, 100)), (mine = await ruledKey()));
+    assert.deepEqual([mine.prefix, mine.backup_model, BigInt(mine.total_left_micro) + BigInt(mine.spent_total_micro)], [ruled.prefix, "qwen/qwen3-8b", 500_000n]);
+    assert.ok(BigInt(mine.spent_total_micro) > cost && BigInt(mine.total_left_micro) > reserved);
+    assert.equal((await askRuled({ fallbacks: false })).status, 503, "a request can opt out of the backup");
+    step("key rules: refusals, backup model, caps in headers and account", { cost: String(cost), left: mine.total_left_micro });
 
     // Router: two equal nodes for one model. Requests sharing a long prompt prefix, or a session key, follow the node
     // that served the first one (prefix-cache affinity and stickiness, docs/spec.md section 10).
