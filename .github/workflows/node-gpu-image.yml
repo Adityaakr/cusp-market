@@ -1,0 +1,60 @@
+# Publishes the GPU image (node/cloud/docker: vLLM and cusp-node) as ghcr.io/<owner>/cusp-node:<version>-cuda.
+# Started by hand only. It tests the image with a stub engine first; no GPU is involved.
+name: node-gpu-image
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: node-gpu-image
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      packages: write
+    services:
+      # Holds the node image between the two builds.
+      registry:
+        image: registry:2
+        ports: ["127.0.0.1:5000:5000"]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: for d in sdk node; do npm ci --no-audit --no-fund --prefix "$d"; done
+      - name: Build the node image
+        run: |
+          docker build -f node/docker/Dockerfile -t localhost:5000/cusp-node:ci .
+          docker push -q localhost:5000/cusp-node:ci
+      - name: Test the GPU image with a stub engine
+        run: npm run --prefix node/cloud test:image
+        env:
+          CUSP_NODE_IMAGE: localhost:5000/cusp-node:ci
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          OWNER: ${{ github.repository_owner }}
+        run: |
+          set -euo pipefail
+          version="$(node -p 'require("./node/package.json").version')"
+          image="ghcr.io/$(printf '%s' "$OWNER" | tr '[:upper:]' '[:lower:]')/cusp-node:$version-cuda"
+          printf '%s' "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          # A published version never changes; raise the version in node/package.json instead.
+          if docker buildx imagetools inspect "$image" >/dev/null 2>&1; then echo "::error::$image is already published"; exit 1; fi
+          docker buildx create --use --driver docker-container --driver-opt network=host
+          docker buildx build --platform linux/amd64 --provenance=false --push \
+            --build-arg CUSP_NODE_IMAGE=localhost:5000/cusp-node:ci \
+            --label org.opencontainers.image.version="$version" --label org.opencontainers.image.revision="$GITHUB_SHA" \
+            --metadata-file "$RUNNER_TEMP/image.json" -t "$image" node/cloud/docker
+          echo "$image@$(node -p "require('$RUNNER_TEMP/image.json')['containerimage.digest']")" | tee -a "$GITHUB_STEP_SUMMARY"

@@ -4,17 +4,18 @@
 #   docker build -f node/docker/Dockerfile -t cusp-node:local .                                    # the node, first
 #   docker build --platform linux/amd64 -f node/cloud/docker/Dockerfile -t cusp-gpu-node node/cloud/docker
 #
-# The vLLM tag is the one node/docker/compose.nvidia.yml pins. The image adds about 100 MB to vLLM's own.
+# The vLLM version is the one node/docker/compose.nvidia.yml pins. The image adds about 100 MB to vLLM's own.
 
 ARG CUSP_NODE_IMAGE=cusp-node:local
-ARG ENGINE_IMAGE=vllm/vllm-openai:v0.35.0
+ARG ENGINE_IMAGE=vllm/vllm-openai:v0.35.0@sha256:626d4b152473e627bf5e90e91e4e37a654e9e3701c27926e89acec55a6cc3c56
 
 FROM ${CUSP_NODE_IMAGE} AS node
 
 FROM ${ENGINE_IMAGE}
-COPY --from=node /usr/local/bin/cusp-node /usr/local/bin/cusp-node
-COPY --from=node /usr/bin/tini /usr/local/bin/tini
-COPY cusp-gpu-node.sh /usr/local/bin/cusp-gpu-node
+# --link: these layers do not depend on the 10 GB below them, so publishing never has to unpack it.
+COPY --link --from=node /usr/local/bin/cusp-node /usr/local/bin/cusp-node
+COPY --link --from=node /usr/bin/tini /usr/local/bin/tini
+COPY --link cusp-gpu-node.sh /usr/local/bin/cusp-gpu-node
 ENV CUSP_DATA=/data CUSP_HEALTH_PORT=8080
 VOLUME ["/data"]
 EXPOSE 8080

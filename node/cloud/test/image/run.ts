@@ -6,7 +6,7 @@
  */
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
-import { createServer } from "node:net";
+import { connect, createServer } from "node:net";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
@@ -26,6 +26,23 @@ async function until(what: string, f: () => boolean | Promise<boolean>, ms = 25_
     if (Date.now() > end) throw new Error(`timed out: ${what}`);
     await sleep(100);
   }
+}
+
+/**
+ * The mock gateway listens on this computer's loopback address. Docker Desktop and colima route host.docker.internal
+ * there; on Linux it is the bridge address, so a relay passes connections on.
+ */
+async function fromContainer(url: string): Promise<{ url: string; close: () => void }> {
+  if (process.platform !== "linux") return { url: url.replace("127.0.0.1", "host.docker.internal"), close: () => undefined };
+  const target = Number(new URL(url).port);
+  const relay = createServer((a) => {
+    const b = connect(target, "127.0.0.1");
+    a.on("error", () => b.destroy());
+    b.on("error", () => a.destroy());
+    a.pipe(b).pipe(a);
+  });
+  await new Promise<void>((r) => relay.listen(0, "0.0.0.0", () => r()));
+  return { url: `http://host.docker.internal:${(relay.address() as { port: number }).port}`, close: () => relay.close() };
 }
 
 const BASE = process.env.CUSP_NODE_IMAGE ?? "cusp-node:local";
@@ -52,11 +69,12 @@ const logs = async (name: string) => {
 async function serving(): Promise<void> {
   const gw = new MockGateway({ heartbeatMs: 2000 });
   await gw.start();
+  const link = await fromContainer(gw.url);
   const key = generateKey();
   const provider = generateKey().publicKey;
   const port = await freePort();
   const name = await start(
-    { CUSP_API: gw.url.replace("127.0.0.1", "host.docker.internal"), CUSP_PROVIDER: provider, CUSP_RECEIPT_KEY: JSON.stringify([...key.secretKey]), VLLM_MODEL: build.repo, VLLM_REVISION: build.revision, VLLM_MAX_MODEL_LEN: "24576", CUSP_CAPACITY: "6", STUB_LOAD_MS: "4000", STUB_TOKEN_MS: "40" },
+    { CUSP_API: link.url, CUSP_PROVIDER: provider, CUSP_RECEIPT_KEY: JSON.stringify([...key.secretKey]), VLLM_MODEL: build.repo, VLLM_REVISION: build.revision, VLLM_MAX_MODEL_LEN: "24576", CUSP_CAPACITY: "6", STUB_LOAD_MS: "4000", STUB_TOKEN_MS: "40" },
     ["-p", `127.0.0.1:${port}:8080`],
   );
   const phase = () => gw.statusFrames.flatMap((f) => (f.t === "status" && f.load ? [f.load.phase] : [])).at(-1) ?? gw.hello?.node.load?.phase;
@@ -112,6 +130,7 @@ async function serving(): Promise<void> {
     console.error(await logs(name));
     throw e;
   } finally {
+    link.close();
     await gw.stop();
   }
 }
@@ -119,17 +138,19 @@ async function serving(): Promise<void> {
 async function refusals(): Promise<void> {
   const gw = new MockGateway();
   await gw.start();
+  const link = await fromContainer(gw.url);
   try {
     const bad = await start({ VLLM_MODEL: build.repo, VLLM_REVISION: build.revision });
     assert.equal(await exitCode(bad), 64);
     assert.match(await logs(bad), /set CUSP_PROVIDER/);
     console.log("✓ a missing provider is refused with the reason");
 
-    const broken = await start({ CUSP_API: gw.url.replace("127.0.0.1", "host.docker.internal"), CUSP_PROVIDER: generateKey().publicKey, VLLM_MODEL: build.repo, VLLM_REVISION: build.revision, STUB_EXIT: "1", CUSP_MAX_CRASHES: "3" });
+    const broken = await start({ CUSP_API: link.url, CUSP_PROVIDER: generateKey().publicKey, VLLM_MODEL: build.repo, VLLM_REVISION: build.revision, STUB_EXIT: "1", CUSP_MAX_CRASHES: "3" });
     assert.equal(await exitCode(broken), 1);
     assert.match(await logs(broken), /crashed 3 times in a row .*does not fit this GPU/);
     console.log("✓ an engine that cannot start ends the container with advice instead of looping");
   } finally {
+    link.close();
     await gw.stop();
   }
 }
