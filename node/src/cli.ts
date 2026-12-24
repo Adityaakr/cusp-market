@@ -5,8 +5,15 @@
  *   cusp-node start    connect to the gateway and serve requests (Ctrl-C to stop)
  *   cusp-node status   connection, models, in-flight requests, today's requests and earnings
  *   cusp-node earnings leg-2 vouchers received from the gateway
+ *   cusp-node settle   settle and distribute them on devnet; withdraw moves the test USDC to another wallet
+ *   cusp-node checks   admission and canary results, with what to fix
+ *   cusp-node login    use an existing Solana wallet as the provider authority
+ *
+ * `main(argv)` resolves with an exit code and never calls process.exit, so the installer's single-file binary
+ * (node/install/src/entry.ts) can wrap it.
  */
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, realpathSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 
 import { parseArgs, type Args } from "./args";
 import { estimateCapacity } from "./capacity";
@@ -22,7 +29,7 @@ import { pidAlive, readState, type RuntimeState } from "./state";
 import { NODE_VERSION } from "./version";
 import { VoucherStore } from "./vouchers";
 
-export const DEFAULT_API = process.env.CUSP_API || "https://cusp-api.08quant.workers.dev";
+export const DEFAULT_API = process.env.CUSP_API || process.env.CUSP_GATEWAY_URL || "https://cusp-api.08quant.workers.dev";
 export const DEFAULT_STATUS_PORT = 7470;
 
 const HELP = `cusp-node ${NODE_VERSION}: run a CUSP provider node (devnet)
@@ -35,16 +42,19 @@ Commands
   status      Show connection, models, in-flight requests, today's requests and earnings
   earnings    Show leg-2 vouchers received from the gateway (--chain: compare with the channel accounts)
   settle      Settle and distribute the latest leg-2 vouchers on devnet (permissionless; you pay the fee)
+  withdraw    Send test USDC from the provider authority to another wallet (--to PUBKEY [--amount 1.5])
+  checks      Admission and canary results from the verifier, with what to fix
+  login       Use an existing Solana wallet as the provider authority (--keypair PATH, or --pubkey PUBKEY)
   version     Print the version
 
 Common options
-  --home DIR          Node directory (default ~/.cusp/node, or $CUSP_NODE_HOME)
-  --json              Machine-readable output (status, earnings)
+  --home DIR          Node directory (default ~/.cusp/node, or $CUSP_NODE_HOME / $CUSP_HOME)
+  --api URL           Gateway base URL (default ${DEFAULT_API}, or $CUSP_API); --gateway is the same
+  --json              Machine-readable output (status, earnings, settle, withdraw, checks)
 
 init options
-  --api URL           Gateway base URL (default ${DEFAULT_API}, or $CUSP_API)
   --engine-url URL    Engine base URL (default: probe Ollama :11434, llama.cpp :8080, vLLM :8000, SGLang :30000, LM Studio :1234)
-  --engine KIND       ${ENGINE_KINDS.join(" | ")}
+  --engine KIND|URL   ${ENGINE_KINDS.join(" | ")}, or the engine URL
   --provider PUBKEY   Provider authority (your wallet); default: generate authority.json in the node directory
   --authority PATH    Use this Solana keypair file as the provider authority
   --map A=B           Map engine model A to CUSP model B (B = <id>, <id>@<manifestRoot>, or hf:<repo>[:<file>]); repeatable
@@ -54,11 +64,16 @@ init options
   --catalogue FILE    Read the model catalogue from a file instead of <api>/v1/models
   --force             Overwrite an existing config (keys are always kept)
 
+start options
+  --drain-timeout S   On SIGINT/SIGTERM, stop taking requests and wait this long for in-flight ones (default 30);
+                      a second signal stops at once
+
 settle and earnings --chain options
   --rpc URL           Solana RPC (default: config rpc, $CUSP_RPC, or the public devnet endpoint)
   --cluster NAME      devnet (default) | localnet-mainnet-binary (a local validator running the mainnet program build)
   --fee-payer PATH    Keypair that pays the fee (default: the provider authority from init)
   --no-distribute     Settle only; distribute later
+  --mint PUBKEY       withdraw: token mint (default: the gateway's leg-2 mint, else devnet USDC)
 `;
 
 const say = (s = ""): void => void process.stdout.write(s + "\n");
@@ -179,14 +194,24 @@ async function cmdStart(args: Args, home: NodeHome): Promise<void> {
     onEvent: (e) => log(`${e.ok ? "served" : "failed"} ${e.id} ${e.model} ${e.ok ? `${e.promptTokens}+${e.completionTokens} tokens, ttft ${Math.round(e.ttftMs)} ms, ${Math.round(e.latencyMs)} ms` : e.code}`),
   });
   if (cfg.statusPort) log(`local status at http://127.0.0.1:${cfg.statusPort}/status`);
+  const drainMs = Math.max(0, Number(args.get("drain-timeout") ?? 30)) * 1000;
   await new Promise<void>((resolve) => {
+    let signals = 0;
     const bye = (sig: string) => {
-      log(`${sig}: stopping`);
-      void node.stop().then(resolve);
+      signals++;
+      if (signals === 1 && drainMs > 0) {
+        log(`${sig}: draining (send it again to stop at once)`);
+        void node.drain(drainMs).then(() => resolve());
+      } else {
+        log(`${sig}: stopping`);
+        void node.stop().then(resolve);
+      }
     };
-    process.once("SIGINT", () => bye("SIGINT"));
-    process.once("SIGTERM", () => bye("SIGTERM"));
+    process.on("SIGINT", () => bye("SIGINT"));
+    process.on("SIGTERM", () => bye("SIGTERM"));
   });
+  process.removeAllListeners("SIGINT");
+  process.removeAllListeners("SIGTERM");
 }
 
 async function liveState(home: NodeHome, cfg: NodeConfig | null): Promise<RuntimeState | null> {
@@ -209,7 +234,7 @@ async function cmdStatus(args: Args, home: NodeHome): Promise<void> {
   if (!cfg) return say(`not set up: run \`cusp-node init\` (looked in ${home.dir})`);
   const running = !!s && s.link.phase !== "stopped";
   say(`node         ${running ? `running (pid ${s!.pid})` : "not running"}`);
-  say(`gateway      ${cfg.api}${s ? `: ${s.link.phase}${s.link.status ? `, provider status ${s.link.status}` : ""}` : ""}`);
+  say(`gateway      ${cfg.api}${s ? `: ${s.draining && running ? "draining" : s.link.phase}${s.link.status ? `, provider status ${s.link.status}` : ""}` : ""}`);
   if (s?.link.lastClose && s.link.phase !== "connected") say(`last close   ${s.link.lastClose.code} ${s.link.lastClose.reason}`);
   say(`provider     ${cfg.provider}`);
   say(`receipt key  ${s?.signer ?? readKeyFile(cfg.receiptKeyPath).publicKey}`);
@@ -218,6 +243,7 @@ async function cmdStatus(args: Args, home: NodeHome): Promise<void> {
   if (s) {
     say(`in flight    ${running ? s.inflight : 0} of ${s.capacity}`);
     say(`today        ${s.today.requests} served, ${s.today.failed} failed, ${s.today.promptTokens + s.today.completionTokens} tokens, earned ${fmtUsdc(s.today.earnedMicro)} test USDC`);
+    for (const a of s.admission ?? []) say(`admission    ${a.model}: ${a.passed ? "passed" : `FAILED ${a.failed.join(", ")}`} (${new Date(a.at).toISOString()})${a.passed ? "" : "; see cusp-node checks"}`);
     say(`all time     ${s.total.requests} served, earned ${fmtUsdc(s.total.earnedMicro)} test USDC (${fmtUsdc(s.total.unsettledMicro)} not yet settled)`);
   }
 }
@@ -262,10 +288,76 @@ async function cmdSettle(args: Args, home: NodeHome): Promise<void> {
   }
 }
 
-export async function main(argv = process.argv.slice(2)): Promise<void> {
-  const args = parseArgs(argv, ["json", "force", "verify-weights", "help", "yes", "chain", "no-distribute"]);
-  const cmd = args._[0];
-  const home = nodeHome(args.get("home") ?? undefined);
+async function cmdChecks(args: Args, home: NodeHome): Promise<void> {
+  const cfg = readConfig(home.config);
+  const { pullAdmission, hintFor } = await import("./admission");
+  const reports = await pullAdmission(cfg.api, cfg.provider, readKeyFile(cfg.receiptKeyPath));
+  if (args.has("json")) return say(JSON.stringify(reports, null, 2));
+  if (!reports.length) return say(`no admission results yet. The verifier runs admission once the node is connected and its models are listed (provider ${cfg.provider}); unregistered providers get canaries only.`);
+  for (const r of reports) {
+    say(`${r.passed ? "PASS" : "FAIL"}  ${r.model} (manifest ${r.manifestRoot.slice(0, 12)}…), ${new Date(r.at).toISOString()}`);
+    for (const c of r.checks) {
+      say(`  ${c.ok ? "ok  " : "FAIL"}  ${c.name}${c.detail ? `: ${c.detail}` : ""}`);
+      const h = c.ok ? null : hintFor(c);
+      if (h) say(`        fix: ${h}`);
+    }
+  }
+}
+
+async function cmdWithdraw(args: Args, home: NodeHome): Promise<void> {
+  const cfg = readConfig(home.config);
+  const to = args.get("to");
+  if (!to) throw new Error("withdraw needs --to <wallet pubkey>");
+  if (!cfg.authorityKeyPath) throw new Error("this node does not hold the provider authority key; withdraw from the wallet itself, or run `cusp-node login --keypair <file>`");
+  const { withdraw, parseAmount, DEVNET_USDC } = await import("./withdraw");
+  const { DEVNET_RPC, TREASURY_OWNERS } = await import("./settle");
+  const cluster = (args.get("cluster") ?? "devnet") as keyof typeof TREASURY_OWNERS;
+  if (!(cluster in TREASURY_OWNERS)) throw new Error(`--cluster must be one of ${Object.keys(TREASURY_OWNERS).join(", ")}`);
+  let mint = args.get("mint");
+  if (!mint) {
+    const { pullLeg2Facts } = await import("./voucher-pull");
+    mint = (await pullLeg2Facts(cfg.api, cfg.provider, readKeyFile(cfg.receiptKeyPath)).catch(() => null))?.mint ?? DEVNET_USDC;
+  }
+  const amountArg = args.get("amount");
+  const r = await withdraw({ rpc: args.get("rpc") ?? cfg.rpc ?? process.env.CUSP_RPC ?? DEVNET_RPC, cluster, authority: readKeyFile(cfg.authorityKeyPath), to, mint, amount: amountArg && amountArg !== "all" ? parseAmount(amountArg) : null });
+  if (args.has("json")) return say(JSON.stringify(r, null, 2));
+  if (!r.signature) return say(`nothing to withdraw: ${r.from} holds 0 of ${r.mint}`);
+  say(`sent ${fmtUsdc(r.amountMicro)} test USDC from ${r.from} to ${r.to}, tx ${r.signature}`);
+}
+
+async function cmdLogin(args: Args, home: NodeHome): Promise<void> {
+  const cfg = readConfig(home.config);
+  const path = args.get("keypair");
+  const pub = args.get("pubkey");
+  if (!path && !pub) throw new Error("login needs --keypair <Solana keypair file> (the node can then register, settle and withdraw) or --pubkey <wallet> (register and withdraw from the wallet; the node only serves)");
+  const before = cfg.provider;
+  if (path) {
+    const k = readKeyFile(path);
+    cfg.provider = k.publicKey;
+    cfg.authorityKeyPath = path;
+  } else {
+    const { PublicKey } = await import("@solana/web3.js");
+    cfg.provider = new PublicKey(pub!).toBase58();
+    cfg.authorityKeyPath = null;
+  }
+  writeConfig(home.config, cfg);
+  say(`provider authority: ${cfg.provider}${path ? ` (key ${path})` : " (watch-only: this node cannot sign for it)"}`);
+  say(`receipt key:        ${readKeyFile(cfg.receiptKeyPath).publicKey} (stays on this node)`);
+  if (before !== cfg.provider) say(`changed from ${before}: register this receipt key under the new authority (cusp-node register), then restart the node`);
+}
+
+/** Aliases the installer and Docker image use: --gateway for --api, --engine <url> for --engine-url. */
+function normalize(args: Args): Args {
+  if (!args.get("api") && args.get("gateway")) args.set("api", args.get("gateway")!);
+  const engine = args.get("engine");
+  if (engine && /^https?:\/\//.test(engine) && !args.get("engine-url")) {
+    args.set("engine-url", engine);
+    args.delete("engine");
+  }
+  return args;
+}
+
+async function dispatch(cmd: string | undefined, args: Args, home: NodeHome): Promise<void> {
   switch (cmd) {
     case "init":
       return cmdInit(args, home);
@@ -277,11 +369,20 @@ export async function main(argv = process.argv.slice(2)): Promise<void> {
       return cmdEarnings(args, home);
     case "settle":
       return cmdSettle(args, home);
+    case "withdraw":
+      return cmdWithdraw(args, home);
+    case "checks":
+    case "admission":
+      return cmdChecks(args, home);
+    case "login":
+      return cmdLogin(args, home);
     case "version":
     case "--version":
       return say(NODE_VERSION);
     case undefined:
     case "help":
+    case "--help":
+    case "-h":
       return say(HELP);
     default:
       if (args.has("help")) return say(HELP);
@@ -289,13 +390,35 @@ export async function main(argv = process.argv.slice(2)): Promise<void> {
   }
 }
 
-const isMain = (() => {
-  const a = process.argv[1] ?? "";
-  return a.endsWith("cli.ts") || a.endsWith("cusp-node.mjs") || a.endsWith("cusp-node");
-})();
-if (isMain) {
-  main().catch((e) => {
-    process.stderr.write(`cusp-node: ${(e as Error).message}\n`);
-    process.exit(1);
-  });
+/**
+ * Run one command. Resolves with 0, rejects on failure; never calls process.exit (node/install/src/entry.ts wraps it
+ * and maps a rejection to exit code 1).
+ */
+export async function main(argv = process.argv.slice(2)): Promise<number> {
+  const args = normalize(parseArgs(argv, ["json", "force", "verify-weights", "help", "yes", "chain", "no-distribute"]));
+  const home = nodeHome(args.get("home") || process.env.CUSP_NODE_HOME || process.env.CUSP_HOME || undefined);
+  await dispatch(args._[0], args, home);
+  return 0;
 }
+
+/** Like `main`, but never rejects: errors are printed and the exit code returned. */
+export async function run(argv = process.argv.slice(2)): Promise<number> {
+  try {
+    return await main(argv);
+  } catch (e) {
+    process.stderr.write(`cusp-node: ${e instanceof Error ? e.message : String(e)}\n`);
+    return 1;
+  }
+}
+
+/** True only when this file itself is the program (tsx src/cli.ts, or the esbuild bundle), never when imported. */
+function isEntry(): boolean {
+  try {
+    const self = fileURLToPath(import.meta.url);
+    if (!/(^|[\\/])(cli\.ts|cusp-node\.mjs)$/.test(self) || !process.argv[1]) return false;
+    return realpathSync(process.argv[1]) === realpathSync(self);
+  } catch {
+    return false;
+  }
+}
+if (isEntry()) void run().then((code) => process.exit(code));

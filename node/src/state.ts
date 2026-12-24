@@ -1,4 +1,5 @@
 /** Live node status, kept in memory, served on the local status port and written to state.json for `cusp-node status`. */
+import type { AdmissionSummary } from "./admission";
 import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 
 import type { ProviderStatus } from "@cusp/sdk/node-protocol";
@@ -26,6 +27,10 @@ export interface RuntimeState {
   engine: { kind: string; url: string; version: string | null };
   link: { phase: LinkState["phase"]; status: ProviderStatus | null; sessionId: string | null; gateway: string | null; connectedAt: number | null; connects: number; lastClose: LinkState["lastClose"]; nextAttemptAt: number | null };
   inflight: number;
+  /** True while a graceful drain waits for in-flight requests. */
+  draining?: boolean;
+  /** Latest admission result per model, from `GET /v1/node/admission`; null until the gateway serves it. */
+  admission?: AdmissionSummary[] | null;
   capacity: number;
   models: { id: string; manifestRoot: string; quantization: string; engineModel: string }[];
   today: Counters & { day: string; earnedMicro: string };

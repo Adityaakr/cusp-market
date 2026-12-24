@@ -6,10 +6,12 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const bundled = join(root, "dist", "cusp-node.mjs");
+let mod;
 if (existsSync(bundled)) {
-  await import(pathToFileURL(bundled).href);
+  mod = await import(pathToFileURL(bundled).href);
 } else {
   const { register } = await import("tsx/esm/api");
   register();
-  await import(pathToFileURL(join(root, "src", "cli.ts")).href);
+  mod = await import(pathToFileURL(join(root, "src", "cli.ts")).href);
 }
+process.exit(await mod.run(process.argv.slice(2)));

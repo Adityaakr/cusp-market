@@ -74,6 +74,8 @@ export class MockGateway {
   /** What `GET /v1/node/vouchers` answers, and who asked. */
   storedVoucher: VoucherFrame | null = null;
   voucherPulls: { provider: string; ok: boolean }[] = [];
+  /** What `GET /v1/node/admission` answers (the verifier's admission reports), or null for 404. */
+  storedAdmission: unknown[] | null = null;
   port = 0;
   private connectedWaiters: (() => void)[] = [];
 
@@ -95,6 +97,16 @@ export class MockGateway {
 
   async start(port = this.o.port ?? this.port ?? 0): Promise<void> {
     const http = createServer((req, res) => {
+      if (req.url?.startsWith("/v1/node/admission")) {
+        const u = new URL(req.url, "http://x");
+        const provider = u.searchParams.get("provider") ?? "";
+        const m = /^v1 signer=(\S+) ts=(\d+) nonce=([0-9a-f]+) sig=([0-9a-f]+)$/.exec(String(req.headers["x-cusp-auth"] ?? ""));
+        const ok = !!m && this.hellos.some((h) => h.signer === m[1] && h.provider === provider) && verifyDetached(m[1]!, requestAuthMessage({ method: "GET", path: u.pathname, owner: provider, channel: null, body: "", ts: Number(m[2]), nonce: m[3]! }), m[4]!);
+        if (!ok) return void res.writeHead(401).end();
+        if (!this.storedAdmission) return void res.writeHead(404).end();
+        res.writeHead(200, { "content-type": "application/json" });
+        return void res.end(JSON.stringify({ provider, reports: this.storedAdmission }));
+      }
       if (req.url?.startsWith("/v1/node/vouchers")) {
         const u = new URL(req.url, "http://x");
         const provider = u.searchParams.get("provider") ?? "";

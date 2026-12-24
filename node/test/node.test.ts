@@ -212,3 +212,31 @@ test("in-flight requests are aborted when the link drops", async () => {
   await until(() => engine.requests.at(-1)!.aborted, 3000, "engine abort after link drop");
   await gw.waitConnected(10_000);
 });
+
+test("graceful drain: models withdrawn, new requests refused, in-flight ones finish", async () => {
+  const g = new MockGateway({ heartbeatMs: 2000 });
+  await g.start();
+  const e = new FakeEngine({ delayMs: 15 });
+  await e.start();
+  const n = runNode({ config: config(g.url, e.url, provider), receiptKey: generateKey(), home: null, initialBackoffMs: 100, engineCheckMs: 0 });
+  try {
+    await g.waitConnected();
+    const words = Array.from({ length: 40 }, (_, i) => `d${i}`).join(" ");
+    const inflight = g.request({ messages: [{ role: "user", content: words }], max_tokens: 60 });
+    await until(() => e.requests.length > 0 && e.requests.at(-1)!.chunksSent > 2, 3000, "streaming");
+    const statuses = g.statusFrames.length;
+    const drained = n.drain(10_000);
+    await until(() => g.statusFrames.slice(statuses).some((f) => f.t === "status" && f.capacity === 0 && Array.isArray(f.models) && f.models.length === 0), 2000, "withdrawal status frame");
+    const refused = await g.request({ messages: [{ role: "user", content: "late" }] });
+    assert.equal(refused.error?.code, "node_draining");
+    assert.equal(refused.error?.retryable, true);
+    const done = await inflight;
+    assert.ok(done.check?.ok, "the in-flight request completed with a valid receipt");
+    assert.equal(await drained, 0, "nothing was cut off");
+    assert.equal(n.state().link.phase, "stopped");
+  } finally {
+    await n.stop();
+    await g.stop();
+    await e.stop();
+  }
+});

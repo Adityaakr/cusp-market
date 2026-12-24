@@ -3,6 +3,7 @@ import type { Server } from "node:http";
 
 import { makeHello, type NodeInfo, type NodeToGatewayFrame } from "@cusp/sdk/node-protocol";
 
+import { pullAdmission, summarize } from "./admission";
 import { announcedModels, connectUrl, type NodeConfig } from "./config";
 import { probeEngine } from "./engines/adapters";
 import type { EngineKind, Fetch } from "./engines/types";
@@ -26,6 +27,8 @@ export interface RunOptions {
   onEvent?: (e: ServedEvent) => void;
   /** How often to check that the engine still answers; 0 disables. */
   engineCheckMs?: number;
+  /** How often to fetch admission and canary results while connected; 0 disables. Default 10 minutes. */
+  admissionCheckMs?: number;
   initialBackoffMs?: number;
 }
 
@@ -34,6 +37,12 @@ export interface RunningNode {
   server: RequestServer;
   vouchers: VoucherStore;
   state: () => RuntimeState;
+  /**
+   * Graceful drain: withdraw every model and advertise capacity 0 so the gateway routes nothing new here, refuse
+   * anything that still arrives (503 `node_draining`, retryable), wait for in-flight requests up to `timeoutMs`, then
+   * stop. Resolves with the number of requests cut off at the deadline.
+   */
+  drain: (timeoutMs?: number) => Promise<number>;
   stop: () => Promise<void>;
 }
 
@@ -90,7 +99,7 @@ export function runNode(o: RunOptions): RunningNode {
     const go = () => {
       statusTimer = null;
       lastStatusSent = Date.now();
-      const f: NodeToGatewayFrame = { t: "status", inflight: server.count, capacity: config.capacity, ...(withModels ? { models: info().models } : {}) };
+      const f: NodeToGatewayFrame = { t: "status", inflight: server.count, capacity: server.draining ? 0 : config.capacity, ...(withModels ? { models: server.draining ? [] : info().models } : {}) };
       link.send(f);
     };
     if (withModels) return go();
@@ -114,6 +123,21 @@ export function runNode(o: RunOptions): RunningNode {
     },
   });
 
+  let admissionNoted = "";
+  const refreshAdmission = () => {
+    pullAdmission(config.api, config.provider, receiptKey, o.fetch)
+      .then((reports) => {
+        s.admission = summarize(reports);
+        dirty = true;
+        const note = s.admission.map((a) => `${a.model} ${a.passed ? "passed" : `failed (${a.failed.join(", ")})`}`).join("; ");
+        if (note && note !== admissionNoted) log(`admission: ${note}. Details: cusp-node checks`);
+        admissionNoted = note;
+      })
+      .catch(() => undefined);
+  };
+  const admissionEvery = o.admissionCheckMs ?? 600_000;
+  const admissionTimer = admissionEvery ? setInterval(() => link.state.phase === "connected" && refreshAdmission(), admissionEvery) : null;
+
   const link: GatewayLink = new GatewayLink({
     url: connectUrl(config.api, receiptKey.publicKey),
     hello: () => makeHello(receiptKey, config.provider, info()),
@@ -130,6 +154,7 @@ export function runNode(o: RunOptions): RunningNode {
       if (ls.phase === "connected" && was !== "connected") {
         log(`connected to ${config.api} as ${receiptKey.publicKey} (provider ${config.provider}); gateway says ${ls.welcome?.status}`);
         if (ls.welcome?.status === "unregistered") log("this provider is not registered on chain yet: the gateway routes it canaries only. Run `cusp-node register` when ready.");
+        refreshAdmission();
         // Catch up on a voucher sent while this node was offline.
         const gateway = ls.welcome?.gateway ?? null;
         pullVoucher(config.api, config.provider, receiptKey, o.fetch)
@@ -189,21 +214,35 @@ export function runNode(o: RunOptions): RunningNode {
 
   link.start();
 
-  return {
-    link,
-    server,
-    vouchers,
-    state: () => s,
-    stop: async () => {
-      link.stop();
-      server.cancelAll();
-      clearInterval(stateTimer);
-      if (engineTimer) clearInterval(engineTimer);
-      if (statusTimer) clearTimeout(statusTimer);
-      dirty = true;
-      s.link.phase = "stopped";
-      flush();
-      await new Promise<void>((r) => (statusServer ? statusServer.close(() => r()) : r()));
-    },
+  const stop = async () => {
+    link.stop();
+    server.cancelAll();
+    clearInterval(stateTimer);
+    if (engineTimer) clearInterval(engineTimer);
+    if (admissionTimer) clearInterval(admissionTimer);
+    if (statusTimer) clearTimeout(statusTimer);
+    dirty = true;
+    s.link.phase = "stopped";
+    flush();
+    await new Promise<void>((r) => (statusServer ? statusServer.close(() => r()) : r()));
   };
+
+  const drain = async (timeoutMs = 30_000): Promise<number> => {
+    if (!server.draining) {
+      server.draining = true;
+      s.draining = true;
+      dirty = true;
+      flush();
+      sendStatus(true);
+      log(`draining: no new requests; waiting up to ${Math.round(timeoutMs / 1000)} s for ${server.count} in flight`);
+    }
+    const until = Date.now() + timeoutMs;
+    while (server.count > 0 && Date.now() < until) await new Promise((r) => setTimeout(r, 50));
+    const cut = server.count;
+    if (cut) log(`drain deadline: cutting off ${cut} request(s)`);
+    await stop();
+    return cut;
+  };
+
+  return { link, server, vouchers, state: () => s, drain, stop };
 }

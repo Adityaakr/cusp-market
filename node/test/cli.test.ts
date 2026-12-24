@@ -82,6 +82,12 @@ test("init refuses when nothing maps, and explains --map", async () => {
 });
 
 test("start connects and serves; status reports it; SIGTERM stops cleanly", async () => {
+  gw.storedAdmission = [
+    { kind: "admission", id: "a1", at: Date.now(), provider: "x", signer: null, model: "qwen/qwen3-8b", manifestRoot: QWEN8B_Q4, passed: false, checks: [
+      { name: "streaming answer and receipt", ok: true, detail: "receipt verifies against the relayed bytes" },
+      { name: "canary band", ok: false, detail: "3/12 inside the reference band (p honest = 1.00e-5)" },
+    ] },
+  ];
   const child = spawn(TSX, [CLI, "start", "--home", home], { stdio: ["ignore", "pipe", "pipe"] });
   let out = "";
   child.stdout.on("data", (d) => (out += d));
@@ -95,12 +101,57 @@ test("start connects and serves; status reports it; SIGTERM stops cleanly", asyn
   assert.match(s.stdout, /node\s+running/);
   assert.match(s.stdout, /gateway\s+http:\/\/127\.0\.0\.1:\d+: connected, provider status active/);
   assert.match(s.stdout, /today\s+1 served/);
+  assert.match(s.stdout, /admission\s+qwen\/qwen3-8b: FAILED canary band/);
   const j = JSON.parse((await cli("status", "--json")).stdout) as { state: { today: { requests: number } } };
   assert.equal(j.state.today.requests, 1);
+  const c = await cli("checks");
+  assert.equal(c.status, 0, c.stderr);
+  assert.match(c.stdout, /^FAIL {2}qwen\/qwen3-8b/m);
+  assert.match(c.stdout, /ok {4}streaming answer and receipt/);
+  assert.match(c.stdout, /FAIL {2}canary band: 3\/12 inside the reference band/);
+  assert.match(c.stdout, /fix: answers drift from the reference/);
   child.kill("SIGTERM");
   const code = await new Promise<number | null>((res) => child.on("exit", res));
   assert.equal(code, 0, out);
-  assert.match(out, /SIGTERM: stopping/);
+  assert.match(out, /SIGTERM: draining/);
   assert.match((await cli("status")).stdout, /node\s+not running/);
   assert.ok(existsSync(join(home, "state.json")));
+});
+
+test("exit codes and the installer's aliases (--gateway, --engine <url>, $CUSP_HOME)", async () => {
+  const bad = await cli("no-such-command");
+  assert.equal(bad.status, 1);
+  assert.match(bad.stderr, /unknown command no-such-command/);
+  const h2 = mkdtempSync(join(tmpdir(), "cusp-node-alias-"));
+  const r = await new Promise<{ status: number | null; stderr: string }>((resolve) => {
+    const c = spawn(TSX, [CLI, "init", "--gateway", gw.url, "--engine", engine.url, "--status-port", "0"], { stdio: ["ignore", "pipe", "pipe"], env: { ...process.env, CUSP_HOME: h2, CUSP_NODE_HOME: "" } });
+    let stderr = "";
+    c.stderr.on("data", (d) => (stderr += d));
+    c.on("exit", (status) => resolve({ status, stderr }));
+  });
+  assert.equal(r.status, 0, r.stderr);
+  const cfg = JSON.parse(readFileSync(join(h2, "config.json"), "utf8")) as NodeConfig;
+  assert.equal(cfg.api, gw.url);
+  assert.equal(cfg.engine.url, engine.url);
+});
+
+test("login switches the provider authority to an existing wallet and keeps the receipt key", async () => {
+  const { generateKey, writeKeyFile } = await import("../src/keys");
+  const wallet = generateKey();
+  const path = join(mkdtempSync(join(tmpdir(), "cusp-node-wallet-")), "id.json");
+  writeKeyFile(path, wallet);
+  const before = JSON.parse(readFileSync(join(home, "config.json"), "utf8")) as NodeConfig;
+  const r = await cli("login", "--keypair", path);
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stdout, /register this receipt key under the new authority/);
+  const after = JSON.parse(readFileSync(join(home, "config.json"), "utf8")) as NodeConfig;
+  assert.equal(after.provider, wallet.publicKey);
+  assert.equal(after.authorityKeyPath, path);
+  assert.equal(after.receiptKeyPath, before.receiptKeyPath);
+  const w = await cli("login", "--pubkey", generateKey().publicKey);
+  assert.equal(w.status, 0, w.stderr);
+  assert.match(w.stdout, /watch-only/);
+  const wd = await cli("withdraw", "--to", wallet.publicKey);
+  assert.equal(wd.status, 1);
+  assert.match(wd.stderr, /does not hold the provider authority key/);
 });

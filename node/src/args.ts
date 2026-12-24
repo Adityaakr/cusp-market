@@ -5,6 +5,8 @@ export interface Args {
   all(name: string): string[];
   has(name: string): boolean;
   num(name: string): number | undefined;
+  set(name: string, value: string): void;
+  delete(name: string): void;
 }
 
 export function parseArgs(argv: string[], booleans: string[] = []): Args {
@@ -33,6 +35,8 @@ export function parseArgs(argv: string[], booleans: string[] = []): Args {
     get: (n) => kv.get(n)?.at(-1),
     all: (n) => kv.get(n) ?? [],
     has: (n) => kv.has(n) && kv.get(n)!.at(-1) !== "false",
+    set: (n, v) => void kv.set(n, [v]),
+    delete: (n) => void kv.delete(n),
     num: (n) => {
       const v = kv.get(n)?.at(-1);
       if (v === undefined) return undefined;

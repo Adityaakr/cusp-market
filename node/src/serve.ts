@@ -40,6 +40,8 @@ interface Inflight {
 
 export class RequestServer {
   private inflight = new Map<string, Inflight>();
+  /** Set by a graceful drain: new requests are refused (retryable), in-flight ones finish. */
+  draining = false;
 
   constructor(private readonly o: RequestServerOptions) {}
 
@@ -71,6 +73,10 @@ export class RequestServer {
     const model = this.o.config.models.find((m) => m.id === f.body.model);
     if (!model) {
       fail(404, "model_not_served", `this node does not serve ${String(f.body.model)}`, true);
+      return Promise.resolve();
+    }
+    if (this.draining) {
+      fail(503, "node_draining", "the node is shutting down", true);
       return Promise.resolve();
     }
     if (this.inflight.size >= Math.max(1, this.o.config.capacity)) {
