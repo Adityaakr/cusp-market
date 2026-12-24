@@ -27,8 +27,9 @@ import {
 } from "@/lib/cusp/hardware";
 import styles from "./NodeSetup.module.css";
 
-const INSTALL_URL =
-  "https://raw.githubusercontent.com/Adityaakr/cusp-market/main/node/install/install.sh";
+/** Served by the site from node/install/install.sh (scripts/sync-install.mjs); the source is linked for reading. */
+const INSTALL_URL = "https://cusp-app.08quant.workers.dev/install.sh";
+const INSTALL_SOURCE = "https://github.com/Adityaakr/cusp-market/blob/main/node/install/install.sh";
 const HASH = "#node-setup";
 const REGISTER =
   "cusp-node register --name <your name> --price-in 0.05 --price-out 0.20";
@@ -541,7 +542,7 @@ export function NodeSetup() {
                       Read the{" "}
                       <a
                         className={styles.link}
-                        href={INSTALL_URL}
+                        href={INSTALL_SOURCE}
                         target="_blank"
                         rel="noreferrer"
                       >

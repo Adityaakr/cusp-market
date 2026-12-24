@@ -355,7 +355,7 @@ const r = await agent.methods.cuspChat(agent, { model: "openai/gpt-oss-20b", mes
       },
       { h: "Quick install" },
       {
-        code: "curl -fsSL https://raw.githubusercontent.com/Adityaakr/cusp-market/main/node/install/install.sh | sh",
+        code: "curl -fsSL https://cusp-app.08quant.workers.dev/install.sh | sh",
         lang: "sh",
         title: "macOS, Linux, or Windows through WSL",
       },
