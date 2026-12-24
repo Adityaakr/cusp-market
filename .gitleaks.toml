@@ -1,0 +1,46 @@
+# Secret scanning for the whole git history and the working tree (.github/workflows/secrets.yml, .pre-commit-config.yaml).
+#   gitleaks git .   and   gitleaks dir .
+# Allowlist entries name one public value or one place each. Add an entry only for a value that is public by design.
+title = "CUSP"
+
+[extend]
+useDefault = true
+
+# A Solana CLI keypair file is a JSON array of 64 bytes, which the default rules do not know.
+[[rules]]
+id = "solana-keypair-bytes"
+description = "Solana keypair or ed25519 secret as a JSON byte array"
+regex = '''\[\s*(?:(?:25[0-5]|2[0-4]\d|1?\d?\d)\s*,\s*){63}(?:25[0-5]|2[0-4]\d|1?\d?\d)\s*,?\s*\]'''
+
+# The gateway and verifier take their seeds as hex in these variables.
+[[rules]]
+id = "cusp-secret-assignment"
+description = "CUSP seed, session secret or admin token with a value"
+regex = '''(?i)\b(?:GATEWAY_KEY|SESSION_SECRET|RELEASE_KEY_SEED|VERIFIER_KEY|ATTESTOR_KEY|OPERATOR_KEY)\b["']?\s*[:=]\s*["']?([0-9a-f]{64}|[1-9A-HJ-NP-Za-km-z]{80,90})\b'''
+secretGroup = 1
+
+[[allowlists]]
+description = "Public keys and hashes in config and measurement files (never secret keys)"
+condition = "AND"
+targetRules = ["generic-api-key"]
+regexTarget = "match"
+regexes = [
+  '''VERIFIER_KEYS"''',
+  '''mintAuth"''',
+  '''feePayerKey"''',
+  '''gateway_key"''',
+  '''tokenizerManifestRoot"''',
+]
+paths = [
+  '''^api/wrangler\.jsonc$''',
+  '''^docs/measurements/.*\.json$''',
+  '''^lib/cusp/fixtures/meta\.json$''',
+]
+
+[[allowlists]]
+description = "Conversation ids used by the e2e affinity test"
+condition = "AND"
+targetRules = ["generic-api-key"]
+regexTarget = "match"
+regexes = ['''prompt_cache_key: "''']
+paths = ['''^api/test/e2e/local\.ts$''']

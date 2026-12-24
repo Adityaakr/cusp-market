@@ -1,0 +1,14 @@
+# Optional local hooks: `pipx install pre-commit && pre-commit install`. CI runs the same secret scan.
+repos:
+  - repo: https://github.com/gitleaks/gitleaks
+    rev: v8.30.1
+    hooks:
+      - id: gitleaks
+  - repo: local
+    hooks:
+      - id: no-key-files
+        name: no keypair, .dev.vars or .env files
+        language: fail
+        entry: Key and env files must stay out of the repository (protocol/keys/README.md)
+        files: '(-keypair\.json|(^|/)id\.json|(^|/)\.dev\.vars(\..+)?|(^|/)\.env(\..+)?|\.pem|\.p12|\.pfx)$'
+        exclude: '\.example$'
