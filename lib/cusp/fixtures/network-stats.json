@@ -10,7 +10,7 @@
   "live": {
     "providers": 5,
     "nodes": 5,
-    "endpoints": 9
+    "endpoints": 10
   },
   "house_providers": 2
 }

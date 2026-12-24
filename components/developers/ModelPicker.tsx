@@ -4,7 +4,7 @@
  *  its id, price, context and providers. */
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import type { ApiModel } from "@/lib/cusp/api-types";
-import { perM } from "@/lib/cusp/format";
+import { perM, speedWords } from "@/lib/cusp/format";
 import styles from "./ModelPicker.module.css";
 
 const cx = (...names: (string | false | undefined)[]) => names.filter(Boolean).join(" ");
@@ -23,7 +23,7 @@ export function ModelPicker({ models, value, onChange }: { models: ApiModel[] | 
 
   const list = useMemo(() => {
     const s = q.trim().toLowerCase();
-    const all = [...(models ?? [])].sort((a, b) => Number(b.cusp.endpoints > 0) - Number(a.cusp.endpoints > 0));
+    const all = [...(models ?? [])].sort((a, b) => Number(b.cusp.endpoints > 0) - Number(a.cusp.endpoints > 0) || Number(!!a.cusp.community) - Number(!!b.cusp.community));
     return s ? all.filter((m) => `${m.name} ${m.id} ${m.owned_by}`.toLowerCase().includes(s)) : all;
   }, [models, q]);
 
@@ -78,7 +78,7 @@ export function ModelPicker({ models, value, onChange }: { models: ApiModel[] | 
                   <span className={styles.pickerItemPrice}>{m.cusp.auto ? "price of the model picked" : m.cusp.endpoints ? `${perM(m.cusp.pricing.prompt)} / ${perM(m.cusp.pricing.completion)}` : "offline"}</span>
                 </span>
                 <span className={styles.pickerItemSub}>
-                  {m.id}<span className={styles.rule} aria-hidden="true" />{ctxLabel(m.context_length)} context, {m.cusp.endpoints} {m.cusp.endpoints === 1 ? "provider" : "providers"}
+                  {m.id}<span className={styles.rule} aria-hidden="true" />{ctxLabel(m.context_length)} context, {m.cusp.community ? `published by ${m.cusp.creator?.handle ?? m.owned_by}${m.cusp.speed ? `, ${speedWords(m.cusp.speed)}` : ""}` : `${m.cusp.endpoints} ${m.cusp.endpoints === 1 ? "provider" : "providers"}`}
                 </span>
               </li>
             ))}

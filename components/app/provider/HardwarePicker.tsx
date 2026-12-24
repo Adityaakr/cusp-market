@@ -309,7 +309,7 @@ export function HardwarePicker({ then = [], wallet }: { then?: SetupStep[]; wall
     const label = way === "apple" ? "macOS · Terminal" : way === "nvidia" ? "Linux with the NVIDIA driver · shell" : "Linux or macOS · shell";
     const note =
       way === "apple"
-        ? "Installs into ~/.cusp with no sudo. Quickstart serves a model already on this Mac when the catalogue lists its build; otherwise it offers to install Ollama and pull the model that fits."
+        ? "Installs into ~/.cusp with no sudo. Quickstart serves a model already on this Mac, a catalogue build as itself and any other under your own name, or installs Ollama and pulls one that fits."
         : way === "nvidia"
           ? "With an NVIDIA GPU, quickstart picks vLLM, the engine that can reach the re-executed tier."
           : "Runs the model on Ollama. CPU-only nodes are slow, so they score low on throughput and get fewer requests.";

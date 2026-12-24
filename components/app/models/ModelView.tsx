@@ -2,17 +2,18 @@
 
 /**
  * One model: its pinned builds, and every provider serving it with the price split (provider, CUSP fee, model
- * developer share, royalty), quantization, context, tier and its coverage, score, uptime, TTFT and throughput.
+ * developer share, royalty), quantization, context, tier and its coverage, score, uptime, TTFT and throughput. A
+ * community model shows its file instead: who published it, its fingerprint and how fast it ran on their machine.
  */
 import Link from "next/link";
 import { useState } from "react";
 import { priceSplit } from "@/lib/cusp/api";
-import type { ApiEndpoint } from "@/lib/cusp/api-types";
+import type { ApiEndpoint, ApiModel } from "@/lib/cusp/api-types";
 import { BUILD_API_URL } from "@/lib/cusp/config";
-import { addr, contextLen, hexShort, ms, pct, perM, plainDescription, score, tps } from "@/lib/cusp/format";
-import { useApi, useQuery } from "../api";
+import { addr, contextLen, dateTime, gigabytes, hexShort, ms, pct, perM, plainDescription, score, speedWords, tps } from "@/lib/cusp/format";
+import { useApi, useCopy, useQuery } from "../api";
 import { Snippets } from "../overview/Snippets";
-import { Empty, ErrorNote, KV, MiniLink, PageHeader, Panel, Segmented, Skeleton, SourceTag, StatusTag, TierTag, cx, ui } from "../ui";
+import { CodeBlock, Empty, ErrorNote, KV, MiniLink, PageHeader, Panel, Segmented, Skeleton, SourceTag, StatusTag, TierTag, cx, ui } from "../ui";
 import pages from "../pages.module.css";
 import { useRouteId } from "../useRouteId";
 import styles from "./Models.module.css";
@@ -117,9 +118,13 @@ export function ModelView() {
             </div>
           ) : rows.length === 0 ? (
             <div style={{ padding: 16 }}>
-              <Empty title={show === "routable" ? "No routable endpoint right now" : "No provider serves this model yet"} action={<MiniLink href="/app/provider">Serve it yourself</MiniLink>}>
-                Requests for this model are refused until a provider with a valid offer connects. Anyone with the hardware can run a node and serve it.
-              </Empty>
+              {model?.cusp.community ? (
+                <Empty title="Its provider is offline">Only the provider that published this model serves it, and no other model stands in for it. Requests for it are refused until its node is back.</Empty>
+              ) : (
+                <Empty title={show === "routable" ? "No routable endpoint right now" : "No provider serves this model yet"} action={<MiniLink href="/app/provider">Serve it yourself</MiniLink>}>
+                  Requests for this model are refused until a provider with a valid offer connects. Anyone with the hardware can run a node and serve it.
+                </Empty>
+              )}
             </div>
           ) : (
             <div className={ui.tableWrap}>
@@ -201,6 +206,9 @@ export function ModelView() {
             <Panel title="Call it" subtitle="The same request works with the SDKs and agents you already use.">
               <Snippets input={{ baseUrl: api.baseUrl ?? BUILD_API_URL, model: model.id }} kinds={["ts", "curl", "py", "ai"]} />
             </Panel>
+            {model.cusp.community ? (
+              <ModelFile m={model} />
+            ) : (
             <Panel title="Pinned builds" subtitle="A provider must serve one of these exact file sets. The receipt names which.">
               <div className={pages.stack}>
                 <KV
@@ -223,9 +231,39 @@ export function ModelView() {
                 ))}
               </div>
             </Panel>
+            )}
           </div>
         </section>
       ) : null}
     </>
+  );
+}
+
+/** What a community model is, as its provider states it, and how a buyer with the file can compare. */
+function ModelFile({ m }: { m: ApiModel }) {
+  const copy = useCopy();
+  const { creator, fingerprint, file, base, measured, speed } = m.cusp;
+  return (
+    <Panel title="The file" subtitle="Stated by the provider that serves it. CUSP does not check that this file is what ran.">
+      <div className={pages.stack}>
+        <KV
+          rows={[
+            ["Published by", <Link key="p" className={ui.linkish} href={`/app/providers/${creator?.provider}`}>{creator?.handle}</Link>],
+            ["Made from", base && /^[\w-][\w.-]*\/[\w-][\w.-]*$/.test(base) ? <a key="b" className={ui.linkish} href={`https://huggingface.co/${base}`} target="_blank" rel="noreferrer nofollow">{base}</a> : (base ?? "not stated")],
+            ["Build", [m.cusp.quantization, m.cusp.format?.toUpperCase(), m.cusp.architecture].filter(Boolean).join(", ")],
+            ["File", file ?? "not stated"],
+            ["Size", gigabytes(m.cusp.size_bytes)],
+            ["Context", contextLen(m.context_length)],
+            ["Supports", [m.cusp.supports.tools && "tools", m.cusp.supports.json && "JSON", m.cusp.supports.reasoning && "reasoning"].filter(Boolean).join(", ") || "text"],
+            ["Speed", `${speedWords(speed)}${speed ? (speed.source === "live" ? ", from recent requests" : ", measured on its machine") : ""}`],
+            ...(measured ? ([["Measured", `${measured.memory_mib ? `${gigabytes(measured.memory_mib * 1024 ** 2)} of memory, ` : ""}${dateTime(measured.at)}`]] as [string, string][]) : []),
+          ]}
+        />
+        <div className={styles.fingerprint}>
+          <p>Every receipt for this model carries this fingerprint, the sha256 of its weights. If you have the file, compare:</p>
+          <CodeBlock code={`${fingerprint}\n\nshasum -a 256 ${file && /^[\w.-]+$/.test(file) ? file : "<the file>"}`} label="fingerprint" onCopy={() => copy(fingerprint ?? "", "Fingerprint copied")} />
+        </div>
+      </div>
+    </Panel>
   );
 }

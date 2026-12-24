@@ -68,7 +68,12 @@ weights you really loaded. Quickstart picks the largest launch model that fits, 
 
 "Served at launch" models are the ones CUSP's own house nodes serve from day one, so buyers already ask for them.
 The installer's table is `node/install/src/models.ts`, and a test keeps it in step with the gateway catalogue.
-A model outside the catalogue still connects, but it is unlisted and gets canaries only.
+
+**Any other model.** A chat model outside the catalogue is served under your own name:
+`cusp-node models publish <file, or its name in Ollama or LM Studio> --as <handle>/<model>`. The node takes the sha256
+of the weights as its fingerprint, loads the model, times a real answer and serves it, however slowly it runs. Buyers
+ask for it by its full id, and every receipt carries the fingerprint, which you state and CUSP does not check
+([spec section 10](../spec.md)).
 
 **Engines.** Any of Ollama, llama.cpp (`llama-server`), vLLM, SGLang, LM Studio, MLX, or another server with the
 standard chat-completions API. On NVIDIA Linux, vLLM is the engine that can reach the `re-executed` tier (below).
@@ -175,6 +180,7 @@ gateway over TLS and to your engine. To keep it that way:
 |---|---|
 | `cusp-node quickstart` | The guided setup above (`--yes` takes every default) |
 | `cusp-node init` | Create keys, detect the engine, map models to pinned manifests ([node/README.md](../../node/README.md)) |
+| `cusp-node models list\|inspect\|add\|publish\|unpublish` | Models on this machine; serve a catalogue build, or any other under your own name |
 | `cusp-node start` | Connect to the gateway and serve; local status on `127.0.0.1:7470` |
 | `cusp-node status` | Connection, models, requests in flight, today's requests and earnings (`--json`) |
 | `cusp-node earnings` | Leg-2 vouchers received |

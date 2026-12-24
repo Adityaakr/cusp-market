@@ -8,6 +8,8 @@ import type { ApiAdmission, ApiOnboarding, OnboardingNode } from "./api-types";
 export const MIN_STAKE_MICRO = 10_000_000n;
 /** SOL to register: rent for the provider, stake, receipt key and offer accounts, and the fees. */
 export const REGISTER_LAMPORTS = 10_000_000n;
+/** Rent for the on-chain entry of a community model that has no price yet. */
+export const COMMUNITY_LAMPORTS = 5_000_000n;
 /** SOL a registered provider keeps for fees (repricing, settling). */
 export const FEE_LAMPORTS = 1_000_000n;
 
@@ -29,10 +31,12 @@ export interface Balances {
 /**
  * Where a registered provider stands with admission, from its status on chain: the verifier moves it to probation when
  * its models pass, and to active when probation ends. Null when there is no on-chain status (house providers).
+ * `communityOnly`: it serves nothing but models of its own, which have no reference answers and so no admission.
  */
-export function standing(chainStatus: string | null | undefined): { status: string; label: string; detail: string } | null {
+export function standing(chainStatus: string | null | undefined, communityOnly = false): { status: string; label: string; detail: string } | null {
   switch (chainStatus) {
     case "registered":
+      if (communityOnly) return { status: "registered", label: "registered", detail: "Nothing to pass: models published under the provider's own name get no canaries, and their tier stays signed." };
       return { status: "registered", label: "awaiting admission", detail: "Admission has not passed yet. The checks run on their own while the node is online." };
     case "probation":
       return { status: "probation", label: "admission passed", detail: "Admission passed. On probation until 7 days, 1,000 requests and 5 different buyers; then full traffic." };
@@ -72,7 +76,7 @@ export function nextSteps(o: ApiOnboarding, node: OnboardingNode | null, linked:
 
   if (!node) add("node", "todo", "No node has connected for this wallet yet.");
   else if (!node.connected) add("node", "todo", "Your node is offline. Start it on your machine.");
-  else if (!accepted.length) add("node", "blocked", node.models[0]?.reason ? `Connected, but it serves nothing CUSP can route: ${node.models[0].reason}.` : "Connected, but it serves no model from the catalogue.");
+  else if (!accepted.length) add("node", "blocked", node.models[0]?.reason ? `Connected, but it serves nothing CUSP can route: ${node.models[0].reason}. You can publish any model that runs on this machine under your own name.` : "Connected, but it serves no model yet. Publish any model that runs on this machine under your own name.");
   else if (accepted.every((m) => m.phase === "loading")) add("node", "waiting", "Connected. The engine is still loading the model.");
   else add("node", "done", `Online, serving ${accepted.map((m) => m.id).join(", ")}.`);
 
@@ -80,7 +84,7 @@ export function nextSteps(o: ApiOnboarding, node: OnboardingNode | null, linked:
   if (linked || chain) add("wallet", "done", linked ? "The connected wallet is this provider." : "A wallet registered this provider.");
   else add("wallet", "todo", "The wallet this node announces is not connected here.");
 
-  const needSol = chain ? FEE_LAMPORTS : REGISTER_LAMPORTS;
+  const needSol = (chain ? FEE_LAMPORTS : REGISTER_LAMPORTS) + COMMUNITY_LAMPORTS * BigInt(unpricedModels(o, node).filter((m) => m.community).length);
   const holds = Object.values(balances?.micro ?? {}).reduce((a, b) => (a > b ? a : b), 0n);
   const sol = !!balances && balances.lamports >= needSol;
   const usdc = stake >= MIN_STAKE_MICRO || holds >= MIN_STAKE_MICRO - stake;
@@ -98,10 +102,13 @@ export function nextSteps(o: ApiOnboarding, node: OnboardingNode | null, linked:
   else if (!funded) add("register", "blocked", "Fund the wallet first.");
   else add("register", "todo", lacks.provider ? "Not registered yet, so no buyer's request reaches this node." : lacks.key ? "This provider is registered, but not with this node's key." : lacks.stake ? "The stake is below the 10 USDC minimum." : `No price for ${lacks.prices.map((m) => m.id).join(", ")}, so it gets no requests.`);
 
-  const reports = accepted.map((m) => latestReport(admission, m, node?.signer ?? null));
+  // Canaries compare answers with a catalogue build, so a community model gets none.
+  const checked = accepted.filter((m) => !m.community);
+  const reports = checked.map((m) => latestReport(admission, m, node?.signer ?? null));
   const failed = reports.filter((r) => r && !r.passed);
   if (failed.length) add("admission", "todo", `${failed.map((r) => r!.model).join(", ")} did not pass. Fix what is listed; the checks run again on their own, within an hour at first.`);
-  else if (accepted.length && (chain?.status === "active" || reports.every((r) => r?.passed))) add("admission", "done", chain?.status === "active" ? "Admitted, with full traffic." : chain?.status === "probation" ? "Admission passed. On probation now." : "Every model passed its canaries.");
+  else if (accepted.length && !checked.length) add("admission", "done", "Nothing to pass: a model published under your own name gets no canaries.");
+  else if (checked.length && (chain?.status === "active" || reports.every((r) => r?.passed))) add("admission", "done", chain?.status === "active" ? "Admitted, with full traffic." : chain?.status === "probation" ? "Admission passed. On probation now." : "Every model passed its canaries.");
   else if (!node?.connected) add("admission", "blocked", "The canaries run while the node is online.");
   else add("admission", "waiting", "Canaries run on their own while the node is online.");
   return out;

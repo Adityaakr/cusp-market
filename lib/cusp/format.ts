@@ -64,6 +64,17 @@ export function tps(v: number | null | undefined): string {
   return v == null ? "—" : `${int.format(v)} tok/s`;
 }
 
+/** A community model's speed in words and numbers: "Slow: ~4.2 tokens/s". */
+export function speedWords(s: { tps_p50: number; label?: string } | null | undefined): string {
+  if (!s) return "Not measured";
+  const n = `~${s.tps_p50 < 10 ? dec1.format(s.tps_p50) : int.format(s.tps_p50)} tokens/s`;
+  return s.label ? `${s.label}: ${n}` : n;
+}
+
+export function gigabytes(bytes: number | null | undefined): string {
+  return bytes == null ? "not stated" : bytes < 1e8 ? `${dec1.format(bytes / 1e6)} MB` : `${dec1.format(bytes / 1e9)} GB`;
+}
+
 export function contextLen(n: number | null | undefined): string {
   if (n == null) return "—";
   return n >= 1024 ? `${int.format(Math.round(n / 1024))}K` : int.format(n);

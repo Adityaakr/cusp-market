@@ -1,13 +1,13 @@
 "use client";
 
-/** The model catalogue, with the cheapest live price and the measured first token and speed per model, and what each verification tier proves. */
+/** The model catalogue, with the cheapest live price and the measured first token and speed per model, the models providers publish themselves, and what each verification tier proves. */
 import Link from "next/link";
 import { useMemo, useState } from "react";
-import type { Tier } from "@/lib/cusp/api-types";
-import { contextLen, ms, perM, tps } from "@/lib/cusp/format";
+import type { ApiModel, Tier } from "@/lib/cusp/api-types";
+import { addr, contextLen, hexShort, ms, perM, speedWords, tps } from "@/lib/cusp/format";
 import { TIERS, sortTiers } from "@/lib/cusp/tiers";
-import { useQuery } from "../api";
-import { Empty, ErrorNote, Input, PageHeader, Panel, Segmented, Skeleton, SourceTag, TierTag, ui } from "../ui";
+import { useCopy, useQuery } from "../api";
+import { CodeBlock, Empty, ErrorNote, Input, PageHeader, Panel, Segmented, Skeleton, SourceTag, TierTag, ui } from "../ui";
 import pages from "../pages.module.css";
 import styles from "./Models.module.css";
 
@@ -16,7 +16,7 @@ type Filter = "all" | "live";
 export function ModelsView() {
   const models = useQuery((a) => a.models(), []);
   // First token and speed are per endpoint; show the fastest live one of each model.
-  const live = (models.data ?? []).filter((m) => !m.cusp.auto && m.cusp.endpoints > 0).map((m) => m.id);
+  const live = (models.data ?? []).filter((m) => !m.cusp.auto && !m.cusp.community && m.cusp.endpoints > 0).map((m) => m.id);
   const speeds = useQuery(
     async (a) => {
       const lists = await Promise.all(live.map((id) => a.endpoints(id).catch(() => null)));
@@ -33,10 +33,11 @@ export function ModelsView() {
   );
   const [q, setQ] = useState("");
   const [filter, setFilter] = useState<Filter>("all");
-  const rows = useMemo(() => {
+  const found = useMemo(() => {
     const needle = q.trim().toLowerCase();
     return (models.data ?? []).filter((m) => !m.cusp.auto && (filter === "all" || m.cusp.endpoints > 0) && (!needle || `${m.id} ${m.name} ${m.owned_by}`.toLowerCase().includes(needle))).sort((a, b) => Number(b.cusp.endpoints > 0) - Number(a.cusp.endpoints > 0));
   }, [models.data, q, filter]);
+  const rows = found.filter((m) => !m.cusp.community);
 
   return (
     <>
@@ -130,8 +131,89 @@ export function ModelsView() {
         </Panel>
       </section>
 
+      {models.data ? <Community rows={found.filter((m) => m.cusp.community)} any={models.data.some((m) => m.cusp.community)} /> : null}
+
       <TiersExplainer />
     </>
+  );
+}
+
+/** Models providers publish from their own machines, under their own names (docs/spec.md section 10). */
+function Community({ rows, any }: { rows: ApiModel[]; any: boolean }) {
+  const copy = useCopy();
+  return (
+    <section className={pages.section} id="community">
+      <Panel
+        flush
+        title="Community models"
+        subtitle="Published by providers from their own machines, and served by them alone. Each provider says what its model is. The fingerprint is the sha256 of the file, and every receipt carries it. Ask for one by its full id."
+      >
+        {rows.length ? (
+          <div className={ui.tableWrap}>
+            <table className={ui.table}>
+              <thead>
+                <tr>
+                  <th>Model</th>
+                  <th>Published by</th>
+                  <th>Speed</th>
+                  <th className={ui.num}>Context</th>
+                  <th className={ui.num}>In / out per 1M</th>
+                  <th>Fingerprint</th>
+                  <th>Status</th>
+                </tr>
+              </thead>
+              <tbody>
+                {rows.map((m) => (
+                  <tr key={m.id}>
+                    <td>
+                      <Link className={ui.rowLink} href={`/app/models/${m.id}`}>
+                        <span className={ui.cellStack}>
+                          <span>{m.name}</span>
+                          <span className={ui.cellSub}>{m.id}</span>
+                        </span>
+                      </Link>
+                    </td>
+                    <td>
+                      <Link className={ui.rowLink} href={`/app/providers/${m.cusp.creator?.provider}`}>
+                        <span className={ui.cellStack}>
+                          <span>{m.cusp.creator?.handle}</span>
+                          <span className={ui.cellSub}>{addr(m.cusp.creator?.provider, 4)}</span>
+                        </span>
+                      </Link>
+                    </td>
+                    <td>
+                      <span className={ui.cellStack}>
+                        <span>{speedWords(m.cusp.speed)}</span>
+                        {m.cusp.speed ? <span className={ui.cellSub}>{m.cusp.speed.source === "live" ? "from recent requests" : "measured on its machine"}</span> : null}
+                      </span>
+                    </td>
+                    <td className={ui.num}>{contextLen(m.context_length)}</td>
+                    <td className={ui.num}>{m.cusp.pricing.prompt ? `${perM(m.cusp.pricing.prompt)} / ${perM(m.cusp.pricing.completion)}` : "No price yet"}</td>
+                    <td className={ui.mono} title={m.cusp.fingerprint}>
+                      {hexShort(m.cusp.fingerprint)}
+                    </td>
+                    <td className={m.cusp.endpoints ? undefined : ui.muted}>{m.cusp.endpoints ? "Online" : "Offline"}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        ) : any ? (
+          <div style={{ padding: 16 }}>
+            <Empty title="No community model matches" />
+          </div>
+        ) : null}
+        <div className={styles.publish}>
+          <p>
+            <b>{any ? "Publish yours." : "Be the first to publish one."}</b> Any chat model that runs on your computer can be served, however slowly: name its file, or its name in Ollama or LM Studio.
+          </p>
+          <CodeBlock code="cusp-node models publish ~/models/my-model.gguf" label="shell" onCopy={(c) => copy(c, "Command copied")} />
+          <Link className={ui.linkish} href="/app/provider">
+            Set up a node first
+          </Link>
+        </div>
+      </Panel>
+    </section>
   );
 }
 

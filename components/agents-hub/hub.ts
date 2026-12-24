@@ -127,6 +127,7 @@ export const providerSteps: AgentStep[] = [
 export const providerPaths: { machine: string; flag: string }[] = [
   { machine: "A model already on this machine", flag: "nothing: quickstart finds it first" },
   { machine: "A GGUF file the owner points to", flag: "--model-path ~/models/model.gguf" },
+  { machine: "A model outside the catalogue, on a node", flag: "cusp-node models publish <file or name> --as <handle>/<model>" },
   { machine: "An inference server already running", flag: "--engine-url http://127.0.0.1:8000" },
   { machine: "A specific catalogue model", flag: "--model qwen/qwen3-8b" },
   { machine: "A rented cloud GPU, priced per hour", flag: "cusp-node cloud up ... --max-price <USD> --dry-run" },
@@ -148,7 +149,7 @@ export const providerErrors: ErrorRow[] = [
   { error: "--provider must be a wallet address", fix: "Ask for the public address again. Never accept a seed phrase or key." },
   { error: "SHA256SUMS signature does not match the release key", fix: "Stop and report it. Never retry with checks off." },
   { error: "the gateway does not see this node after", fix: "Exit 3: status --json, then ~/.cusp/node/logs/node.log." },
-  { error: "this build is not in the catalogue yet", fix: "Serve a model with servable true, or let quickstart download the catalogue build." },
+  { error: "it does not run on this machine", fix: "The engine could not load or answer with that file. Try the smaller quantization the message names." },
 ];
 
 export const developerSteps: AgentStep[] = [

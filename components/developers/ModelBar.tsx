@@ -18,6 +18,7 @@ const NOTE = { switch: "Thinks before it answers. This code turns that off.", al
 const speedText = (m: ApiModel): string | null => {
   const s = m.cusp.speed;
   if (!s || m.cusp.auto) return null;
+  if (s.ttft_p50_ms == null) return `${Math.round(s.tps_p50)} tokens a second`;
   const first = s.ttft_p50_ms >= 1000 ? `${(s.ttft_p50_ms / 1000).toFixed(1)} s` : `${Math.round(s.ttft_p50_ms)} ms`;
   return `${first} to first token, ${Math.round(s.tps_p50)} tokens a second`;
 };

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { LIVE_FALLBACK_MODEL, isLive, pickLiveModel } from "./live-model.ts";
+import { LIVE_FALLBACK_MODEL, isLive, liveModels, pickLiveModel, spareModels } from "./live-model.ts";
 
 const m = (id: string, endpoints: number) => ({ id, cusp: { endpoints } }) as never;
 
@@ -31,4 +31,12 @@ test("among live models that answer at once, the fastest by its measured first t
   assert.equal(pickLiveModel([slow, fast, r("c/thinks", true, { ttft_p50_ms: 100, tps_p50: 200 })]), "b/fast");
   assert.equal(pickLiveModel([r("d/unmeasured", false, null, 9), slow]), "a/slow", "a measured model before an unmeasured one");
   assert.equal(pickLiveModel([r("a/first", false, { ttft_p50_ms: 100, tps_p50: 50 }), r("b/second", false, { ttft_p50_ms: 1500, tps_p50: 200 })]), "b/second", "2.5 s to a 200-token answer beats 4.1 s");
+});
+
+test("a community model can be picked, but is never an example or a stand-in", () => {
+  const mine = { id: "ada/tiny-27b", cusp: { endpoints: 1, community: true, speed: { ttft_p50_ms: null, tps_p50: 500 }, supports: { tools: false, json: false, reasoning: false } } } as never;
+  assert.equal(pickLiveModel([mine]), LIVE_FALLBACK_MODEL);
+  assert.equal(pickLiveModel([mine, m("openai/gpt-oss-20b", 1)]), "openai/gpt-oss-20b");
+  assert.equal(liveModels([mine]).length, 1);
+  assert.equal(spareModels([mine]).length, 0);
 });

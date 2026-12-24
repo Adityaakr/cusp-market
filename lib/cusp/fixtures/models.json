@@ -175,5 +175,59 @@
         "reasoning": false
       }
     }
+  },
+  {
+    "id": "northbeam/tiny-poet-12b",
+    "object": "model",
+    "created": 0,
+    "owned_by": "northbeam",
+    "name": "Tiny Poet 12B",
+    "description": "Published by northbeam from its own machine.",
+    "context_length": 16384,
+    "cusp": {
+      "licence": "not stated",
+      "hf_repo": null,
+      "manifests": [],
+      "endpoints": 1,
+      "pricing": {
+        "prompt": "0.0206",
+        "completion": "0.0618",
+        "unit": "USDC per 1M tokens"
+      },
+      "speed": {
+        "ttft_p50_ms": 2900,
+        "tps_p50": 4.2,
+        "label": "Slow",
+        "source": "measured"
+      },
+      "tiers": [
+        "signed"
+      ],
+      "supports": {
+        "tools": false,
+        "json": true,
+        "reasoning": false
+      },
+      "community": true,
+      "creator": {
+        "handle": "northbeam",
+        "provider": "4S4G8c6SLPnWDYAG1ivbVsfSLHeVAcochwBdAfipjZPK",
+        "name": "Northbeam GPU (sample)"
+      },
+      "fingerprint": "a02ca997a3f67bdfb7341333e8defc80bee5e68cf14827ac52af288a50cd2a4f",
+      "base": null,
+      "architecture": "llama",
+      "format": "gguf",
+      "file": "tiny-poet-12b.Q4_K_M.gguf",
+      "size_bytes": 7300000000,
+      "quantization": "Q4_K_M",
+      "measured": {
+        "tps": 4.2,
+        "ttft_ms": 2900,
+        "memory_mib": 8400,
+        "at": 1797768000000
+      },
+      "published_at": 1797768000000
+    }
   }
 ]

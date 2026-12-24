@@ -23,7 +23,7 @@ const ways: { title: string; need: string; body: ReactNode; mark: ReactNode }[] 
     ),
     mark: <CloudMark className={styles.icon} />,
   },
-  { title: "A model you already run", need: "Nothing to download", body: "vLLM, SGLang, llama.cpp, Ollama, LM Studio or MLX. cusp-node sits in front and maps the model to the catalogue.", mark: <EngineMark className={styles.icon} /> },
+  { title: "A model you already run", need: "Nothing to download", body: "vLLM, SGLang, llama.cpp, Ollama, LM Studio or MLX. cusp-node sits in front. A catalogue build is served as itself, any other model under your own name.", mark: <EngineMark className={styles.icon} /> },
 ];
 
 export function Hardware() {

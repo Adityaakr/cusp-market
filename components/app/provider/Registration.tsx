@@ -190,6 +190,15 @@ function PriceFields({ legend, price, onChange, disabled }: { legend: string; pr
   );
 }
 
+/** The offers, with the first ones for a community model's file also creating its entry on chain. */
+async function withEntries(connection: ReturnType<typeof useConnection>["connection"], offers: OfferSpec[], community: ReadonlySet<string>): Promise<{ offers: OfferSpec[]; unknown: string | null }> {
+  const found = await connection.getMultipleAccountsInfo(offers.map((x) => new PublicKey(modelEntry(x.manifestRoot))));
+  return {
+    offers: offers.map((x, i) => (!found[i] && community.has(x.model) ? { ...x, newModel: true } : x)),
+    unknown: offers.find((x, i) => !found[i] && !community.has(x.model))?.model ?? null,
+  };
+}
+
 /** Whatever this provider still lacks for this node, in one form: registration, key, stake, prices. */
 export function RegisterForm({ o, node, balances, mine, onChange }: { o: ApiOnboarding; node: OnboardingNode; balances: Balances; mine: boolean; onChange: (rows: TxRow[]) => void }) {
   const copy = useCopy();
@@ -228,14 +237,18 @@ export function RegisterForm({ o, node, balances, mine, onChange }: { o: ApiOnbo
     const l = me && missing(now, me);
     return !!l && !l.key && !l.stake && !l.prices.length;
   };
-  let plan: ProviderTx[] = [];
-  try {
-    plan = new ProviderTxBuilder(provider).plan({
+  const community = new Set(lacks.prices.filter((m) => m.community).map((m) => m.id));
+  const planFor = (list: OfferSpec[]) =>
+    new ProviderTxBuilder(provider).plan({
       register: lacks.provider ? { name: name.trim(), stake: amount ?? MIN_STAKE_MICRO, mint } : null,
       receiptKey: lacks.key ? node.signer : null,
       addStake: !lacks.provider && lacks.stake && amount ? { amount, mint } : null,
-      offers,
+      offers: list,
     });
+  let plan: ProviderTx[] = [];
+  try {
+    // Shown as if every community model were new; what is sent leaves out the entries that exist.
+    plan = planFor(offers.map((x) => (community.has(x.model) ? { ...x, newModel: true } : x)));
   } catch {
     /* half-typed values; the problem line says which */
   }
@@ -245,20 +258,20 @@ export function RegisterForm({ o, node, balances, mine, onChange }: { o: ApiOnbo
     if (!publicKey || !session || problem) return;
     setNote(null);
     // Two things worth knowing before the wallet opens: already registered, and a model the program does not know.
+    let ready: ProviderTx[];
     try {
-      const at = [providerAccount(provider), ...offers.map((x) => modelEntry(x.manifestRoot))];
-      const found = await connection.getMultipleAccountsInfo(at.map((a) => new PublicKey(a)));
-      if (lacks.provider && found[0]) {
+      if (lacks.provider && (await connection.getAccountInfo(new PublicKey(providerAccount(provider))))) {
         setNote("Already registered: this wallet is a provider on chain. Updating this page.");
         await txs.run([], () => true);
         return;
       }
-      const unknown = found.slice(1).findIndex((a) => !a);
-      if (unknown >= 0) return setNote(`The program has no entry for this build of ${offers[unknown]!.model} yet. Serve another build, or ask CUSP to add it.`);
+      const entries = await withEntries(connection, offers, community);
+      if (entries.unknown) return setNote(`The program has no entry for this build of ${entries.unknown} yet. Serve another build, or publish it under your own name with cusp-node models publish.`);
+      ready = planFor(entries.offers);
     } catch (e) {
       return setNote(onboardingMessage(e));
     }
-    await txs.send(plan, describe, settled);
+    await txs.send(ready, describe, settled);
   }
 
   const first = priceOf(lacks.prices[0]?.id ?? "");

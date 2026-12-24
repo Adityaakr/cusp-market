@@ -13,7 +13,7 @@ import { CodeWindow } from "@/components/ui/code/CodeWindow";
 import type { ApiModel, KeyRules } from "@/lib/cusp/api-types";
 import { perM } from "@/lib/cusp/format";
 import { NO_RULES, outcome, readDraft, rulesHref, type Outcome, type RulesDraft } from "@/lib/cusp/key-rules";
-import { liveModels, pickLiveModel } from "@/lib/cusp/live-model";
+import { liveModels, pickLiveModel, spareModels } from "@/lib/cusp/live-model";
 import { rulesSamples } from "./rules-output";
 import styles from "./RulesBuilder.module.css";
 
@@ -23,7 +23,7 @@ const TOKENS = { in: 1000, out: 500 };
 /** Where the builder starts: the fastest live model, with the next one behind it. */
 function startFrom(models: ApiModel[] | null): RulesDraft {
   const first = pickLiveModel(models);
-  const backup = liveModels(models).length > 1 ? pickLiveModel(models, { except: first }) : "";
+  const backup = spareModels(models).length > 1 ? pickLiveModel(models, { except: first }) : "";
   return { ...NO_RULES, daily: "0.50", total: "5", allowed: [first], backup };
 }
 

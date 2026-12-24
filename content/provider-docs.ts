@@ -29,7 +29,7 @@ export const providerDocs: Doc[] = [
       { h: "1. Install" },
       { code: "curl -fsSL https://cusp.fi/install.sh | sh", lang: "sh", title: "macOS, Linux, or Windows through WSL" },
       {
-        p: "This installs into `~/.cusp` with no sudo, then runs `cusp-node quickstart`. Quickstart looks for a model you already have and serves it if the catalogue lists that build. Otherwise it offers to install an engine and download the largest model that fits. Then it connects and waits until CUSP sees the node.",
+        p: "This installs into `~/.cusp` with no sudo, then runs `cusp-node quickstart`. Quickstart looks for a model you already have. A build the catalogue lists is served as it is, and any other chat model can be published under your own name. With no model on the machine, it offers to install an engine and download the largest one that fits. Then it connects and waits until CUSP sees the node.",
       },
       {
         table: {
@@ -85,14 +85,33 @@ cusp-node start`,
           ],
         },
       },
-      { p: "A model that matches nothing is not announced. A different quantization is a different build, so a Q3 file never passes as Q4." },
+      { p: "A model that matches nothing is not announced by `init`. A different quantization is a different build, so a Q3 file never passes as Q4. Publish such a model under your own name instead." },
+      { h: "Publish any model you run" },
+      { p: "A model does not have to be in the catalogue. If it runs on your machine, even slowly, you can serve it under your own name, as `<your handle>/<model>`." },
+      {
+        code: `cusp-node models list
+cusp-node models publish ~/models/my-model.gguf --as <handle>/<model>`,
+        lang: "sh",
+        title: "A file, or a model's name in Ollama or LM Studio",
+      },
+      { p: "This takes the sha256 of the weights as the model's fingerprint, loads the model, times a real answer and adds the model to your node. If it cannot run here, you get the engine's reason and a smaller quantization to try. The node then takes one request at a time, so the machine stays usable. Set its price with `cusp-node offer`, or in [the app](/app/provider)." },
+      {
+        ul: [
+          "Buyers ask for it by its full id. `cusp/auto` never picks it, and no other model answers in its place.",
+          "It is listed under Community models with your handle, your price and its measured speed. Slow models get a longer time limit.",
+          "Every receipt carries the fingerprint. You state what the file is; CUSP does not check it.",
+          "A request that fails is not charged, and earns nothing.",
+          "The first price for a file also creates its entry on chain, which costs a little SOL in rent.",
+          "`cusp-node models unpublish <handle>/<model>` takes it off again.",
+        ],
+      },
       { h: "Troubleshooting" },
       {
         table: {
           head: ["What you see", "What to do"],
           rows: [
             ["`init` finds no engine", "Start the engine first, or point at it: `--engine <kind> --engine-url http://127.0.0.1:<port>`"],
-            ["A model is not announced", "It matched no catalogue build. Map it with `--map <engine-model>=<cusp-id>`"],
+            ["A model is not announced", "It matched no catalogue build. Publish it under your own name with `cusp-node models publish <name>`, or map it with `--map <engine-model>=<cusp-id>` if it is one"],
             ["The console says there is no provider at your address", "The node is connected under another address. Run `cusp-node login --pubkey <address>`: a running node moves to it within seconds. Before 0.1.4, update first with `cusp-node update`"],
             ["The node never connects", "Run `cusp-node status`. It needs outbound HTTPS (port 443) and nothing inbound"],
             ["Connected, but no paid traffic", "Register with an offer for each model, then check admission. After that, price and score decide your share"],
@@ -131,7 +150,7 @@ cusp-node offer --model qwen/qwen3-8b --close`,
           "The node answers as many requests at once as it says it can.",
         ],
       },
-      { p: "A failed check says what to fix. Admission runs again when the node reconnects." },
+      { p: "A failed check says what to fix. Admission runs again when the node reconnects. A model you publish under your own name has no reference to compare with, so it gets no canary prompts and its tier stays `signed`." },
       { h: "Probation" },
       { p: "New providers get paid traffic at half score. Probation ends after 7 days, 1,000 requests and 5 different buyers." },
       { h: "What decides your traffic" },

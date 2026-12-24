@@ -9,7 +9,7 @@ import Link from "next/link";
 import { useMemo, type ReactNode } from "react";
 import type { ApiProviderActivity, ApiProviderDetail } from "@/lib/cusp/api-types";
 import { standing } from "@/lib/cusp/onboarding";
-import { addr, dateTime, day, microUsdc, ms, num, perM, relTime, score, tps } from "@/lib/cusp/format";
+import { addr, dateTime, day, hexShort, microUsdc, ms, num, perM, relTime, score, speedWords, tps } from "@/lib/cusp/format";
 import { Updated, useCopy, useNow, useQuery } from "../api";
 import { CheckList, CodeBlock, Empty, ErrorNote, MiniLink, PageHeader, Panel, Skeleton, SourceTag, Stat, StatGrid, StatusTag, TierTag, cx, ui } from "../ui";
 import { ConnectNode } from "./ConnectNode";
@@ -304,6 +304,7 @@ function NodesBody({ ctx }: { ctx: ProviderCtx }) {
       </section>
 
       <PricesPanel ctx={ctx} />
+      <PublishedPanel ctx={ctx} />
 
       <section className={pages.section} id="admission">
         <Panel title="Admission and canary checks" subtitle={place?.detail ?? "The verifier's latest report per model. A failed check says what to fix."} actions={place ? <StatusTag status={place.status} label={place.label} /> : <SourceTag source={checks.source} />}>
@@ -354,6 +355,61 @@ function NodesBody({ ctx }: { ctx: ProviderCtx }) {
         </Panel>
       </section>
     </>
+  );
+}
+
+/** Models this provider publishes under its own name, as buyers see them. */
+function PublishedPanel({ ctx }: { ctx: ProviderCtx }) {
+  const models = useQuery((a) => a.models(), [], { refreshMs: BACKSTOP_MS });
+  const copy = useCopy();
+  if (!models.data || models.source !== ctx.detail.source) return null;
+  const rows = models.data.filter((m) => m.cusp.community && m.cusp.creator?.provider === ctx.authority);
+  if (!rows.length && !ctx.mine) return null;
+  return (
+    <section className={pages.section} id="published">
+      <Panel title={ctx.mine ? "Models you publish" : "Models it publishes"} subtitle="Served under the provider's own name, outside the catalogue. Buyers ask for them by their full id." flush={rows.length > 0}>
+        {rows.length ? (
+          <div className={ui.tableWrap}>
+            <table className={ui.table}>
+              <thead>
+                <tr>
+                  <th>Model</th>
+                  <th>Build</th>
+                  <th>Speed</th>
+                  <th>Fingerprint</th>
+                  <th>Status</th>
+                </tr>
+              </thead>
+              <tbody>
+                {rows.map((m) => (
+                  <tr key={m.id}>
+                    <td>
+                      <Link className={ui.rowLink} href={`/app/models/${m.id}`}>
+                        <span className={ui.cellStack}>
+                          <span>{m.name}</span>
+                          <span className={ui.cellSub}>{m.id}</span>
+                        </span>
+                      </Link>
+                    </td>
+                    <td className={ui.mono}>{m.cusp.quantization}</td>
+                    <td>{speedWords(m.cusp.speed)}</td>
+                    <td className={ui.mono} title={m.cusp.fingerprint}>
+                      {hexShort(m.cusp.fingerprint)}
+                    </td>
+                    <td className={m.cusp.endpoints ? undefined : ui.muted}>{m.cusp.endpoints ? "Online" : "Offline"}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        ) : (
+          <div className={pages.stack}>
+            <p className={pages.fine}>Any chat model that runs on your machine can be served, however slowly. This hashes the file, loads it, times a real answer and adds it to your node.</p>
+            <CodeBlock code={"cusp-node models list             # what is on this machine\ncusp-node models publish <name>   # or the path of a model file"} label="shell" onCopy={(c) => copy(c, "Commands copied")} />
+          </div>
+        )}
+      </Panel>
+    </section>
   );
 }
 

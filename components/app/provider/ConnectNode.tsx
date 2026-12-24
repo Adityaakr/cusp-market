@@ -95,6 +95,8 @@ export function ConnectNode({ reason }: { reason: "no-wallet" | "not-registered"
                     <>
                       <p>init maps your engine&apos;s models to the catalogue; start connects. Admission checks run on first connect.</p>
                       <CodeBlock code={"cusp-node init\ncusp-node start\ncusp-node checks   # admission results and what to fix"} label="shell" onCopy={(c) => copy(c, "Commands copied")} />
+                      <p>Your model is not in the catalogue? Serve it under your own name, however slowly it runs. This loads it, times a real answer and adds it to your node.</p>
+                      <CodeBlock code="cusp-node models publish <file, or its name in Ollama or LM Studio>" label="shell" onCopy={(c) => copy(c, "Command copied")} />
                     </>
                   ),
                 },

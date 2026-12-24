@@ -22,6 +22,7 @@ export function walletTransaction(wallet: PublicKey, t: ProviderTx, blockhash: s
 export function describeTx(t: ProviderTx, o: { stake?: bigint | null; coin?: string } = {}): { title: string; does: string } {
   const stake = o.stake ? `${microUsdc(o.stake, { unit: false })} ${o.coin ?? "USDC"}` : "your stake";
   const models = t.models.join(", ");
+  const lists = t.instructions.some((i) => hexOfBytes(i.data.subarray(0, 8)) === PROVIDER_INSTRUCTIONS.register_model);
   switch (t.kind) {
     case "register":
       return { title: "Register and stake", does: `Creates your provider record, moves ${stake} from your wallet into your stake${t.receiptKey ? ", and lets this node sign answers for you" : ""}.` };
@@ -30,7 +31,9 @@ export function describeTx(t: ProviderTx, o: { stake?: bigint | null; coin?: str
     case "add_stake":
       return { title: "Add stake", does: `Moves ${stake} from your wallet into your stake.` };
     case "offers":
-      return { title: "Post prices", does: `Publishes your prices for ${models}. Moves no USDC.` };
+      return lists
+        ? { title: "List the model and post prices", does: `Puts ${models} on chain under your name, with the fingerprint of the file, and publishes your prices. Moves no USDC.` }
+        : { title: "Post prices", does: `Publishes your prices for ${models}. Moves no USDC.` };
     case "close_offer":
       return { title: "Close the offer", does: `Takes ${models} off the market, so it gets no more requests. Moves no USDC.` };
   }

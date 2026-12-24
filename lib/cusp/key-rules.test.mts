@@ -53,3 +53,11 @@ test("a link carries the rules to the keys page, and a tampered one carries noth
   assert.equal(rulesFromHash("#other"), null);
   assert.deepEqual(rulesFromHash(`#rules=${encodeURIComponent(JSON.stringify({ daily_cap_micro: 5, allowed_models: ["<b>", QWEN8], max_price: { prompt: "x" }, backup_model: {} }))}`), { ...NO_RULES, allowed: [QWEN8] });
 });
+
+test("a community model: nothing stands in for it, and it stands in for nothing", () => {
+  const mine = (endpoints: number) => ({ id: "ada/tiny-27b", cusp: { endpoints, community: true, pricing: { prompt: "0.01", completion: "0.02" } } }) as never;
+  assert.deepEqual(outcome(rules({}), "ada/tiny-27b", [...live, mine(1)]), { kind: "answers" });
+  assert.deepEqual(outcome(rules({ backup: GEMMA }), "ada/tiny-27b", [...live, mine(0)]), { kind: "refused", code: "no_provider_available" });
+  assert.deepEqual(outcome(rules({}), QWEN8, [m(QWEN8, 0, null, null), mine(1)]), { kind: "refused", code: "no_provider_available" });
+  assert.deepEqual(outcome(rules({ allowed: [QWEN8] }), "ada/tiny-27b", [...live, mine(1)]), { kind: "refused", code: "model_not_allowed" });
+});

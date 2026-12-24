@@ -1221,6 +1221,46 @@
         "ttft_p90_ms": 361,
         "tier_coverage": "155 canaries in 7 days, all inside the band",
         "tier_checked_at": 1798016400000
+      },
+      {
+        "provider": "4S4G8c6SLPnWDYAG1ivbVsfSLHeVAcochwBdAfipjZPK",
+        "node": "6Mv96nvrppUJ9yFjUUrAeBc11qTmgtnUFsyW8J5L8tJn",
+        "name": "Northbeam GPU (sample)",
+        "operator": "independent",
+        "model": "northbeam/tiny-poet-12b",
+        "manifest_root": "a02ca997a3f67bdfb7341333e8defc80bee5e68cf14827ac52af288a50cd2a4f",
+        "quantization": "Q4_K_M",
+        "context_length": 16384,
+        "max_output": 4096,
+        "supports": {
+          "tools": false,
+          "json": true,
+          "reasoning": false
+        },
+        "status": "active",
+        "routable": true,
+        "reason": null,
+        "tier": "signed",
+        "score_bps": 7000,
+        "pricing": {
+          "prompt": "0.0206",
+          "completion": "0.0618",
+          "cached": "0.0206",
+          "provider_prompt": "0.02",
+          "provider_completion": "0.06",
+          "unit": "USDC per 1M tokens"
+        },
+        "ttft_p50_ms": 2900,
+        "tps_p50": 4.2,
+        "capacity": 1,
+        "engine": "sglang",
+        "gpu_class": "rtx-4090-24gb",
+        "connected": true,
+        "last_seen": 1798027160000,
+        "uptime_7d": 0.991,
+        "ttft_p90_ms": 5510,
+        "tier_coverage": null,
+        "tier_checked_at": 1798016400000
       }
     ],
     "last_24h": {

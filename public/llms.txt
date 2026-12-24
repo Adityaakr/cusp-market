@@ -73,8 +73,8 @@ Every live endpoint is at `signed` today; read `tier` on the endpoint or the ans
 
 ## Serve or claim
 
-- Run a node: `curl -fsSL https://cusp.fi/install.sh | sh` installs `cusp-node` into ~/.cusp and runs `cusp-node quickstart`, which serves a model already on the machine when the catalogue lists its build. Source: https://github.com/Adityaakr/cusp-market/tree/main/node. One outbound WebSocket, no open port.
-- Set up a node as a coding agent: follow https://cusp.fi/agents/providers.md (the same text at https://cusp.fi/provider.md, and as an Agent Skill at https://cusp.fi/skills/cusp-provider/SKILL.md). The wallet is linked by address only; ask the owner before any download, cloud spend or stake. For scripts: `cusp-node quickstart --yes --json --provider <address>` (`--dry-run` changes nothing), `cusp-node models list --json`, `cusp-node doctor --json`.
+- Run a node: `curl -fsSL https://cusp.fi/install.sh | sh` installs `cusp-node` into ~/.cusp and runs `cusp-node quickstart`, which serves a model already on the machine: a catalogue build as itself, any other chat model under your own name. Source: https://github.com/Adityaakr/cusp-market/tree/main/node. One outbound WebSocket, no open port.
+- Set up a node as a coding agent: follow https://cusp.fi/agents/providers.md (the same text at https://cusp.fi/provider.md, and as an Agent Skill at https://cusp.fi/skills/cusp-provider/SKILL.md). The wallet is linked by address only; ask the owner before any download, cloud spend or stake. For scripts: `cusp-node quickstart --yes --json --provider <address>` (`--dry-run` changes nothing), `cusp-node models list --json`, `cusp-node models publish <file or name> --as <handle>/<model> --yes --json`, `cusp-node doctor --json`.
 - Claim a model: commit `cusp.json` (`{ "schema": "cusp.claim/1", "payout", "royalty_bps" }`) to the model's Hugging Face repo to receive its 1% developer share.
 
 ## Docs

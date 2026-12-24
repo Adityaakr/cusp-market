@@ -2,7 +2,7 @@
 
 You are a coding agent. A person (the owner) wants their machine, or a GPU they rent, to serve open models on CUSP and earn the price they post per request. This guide takes you from nothing to a connected, checked node. Every command is non-interactive; most print one JSON object with `--json`. Each step says what to run, what success looks like, how to verify it, and what to do on failure.
 
-Guide for cusp-node 0.1.4 or later. Also served at https://cusp.fi/provider.md and as an Agent Skill at https://cusp.fi/skills/cusp-provider/SKILL.md.
+Guide for cusp-node 0.1.5 or later. Also served at https://cusp.fi/provider.md and as an Agent Skill at https://cusp.fi/skills/cusp-provider/SKILL.md.
 
 ## Safety contract
 
@@ -34,7 +34,7 @@ curl -fsSL https://cusp.fi/install.sh | CUSP_NO_QUICKSTART=1 CUSP_NO_MODIFY_PATH
 $N version
 ```
 
-Success: exit 0, the installer prints `checksum and signature verified`, and `version` prints 0.1.4 or later. It installs into `~/.cusp` only (no sudo). `CUSP_NO_MODIFY_PATH=1` leaves the owner's shell startup files alone, so the installer warns that `~/.cusp/bin` is not on `PATH`: expected, keep using `$N`. Without it, the installer adds one marked line (`# cusp-node`) to the shell startup file.
+Success: exit 0, the installer prints `checksum and signature verified`, and `version` prints 0.1.5 or later (an older node: `$N update`). It installs into `~/.cusp` only (no sudo). `CUSP_NO_MODIFY_PATH=1` leaves the owner's shell startup files alone, so the installer warns that `~/.cusp/bin` is not on `PATH`: expected, keep using `$N`. Without it, the installer adds one marked line (`# cusp-node`) to the shell startup file.
 
 On failure: see the error table. Native Windows is not supported; use WSL.
 
@@ -42,18 +42,19 @@ On failure: see the error table. Native Windows is not supported; use WSL.
 
 ```sh
 $N doctor --json         # {"ok":bool,"checks":[{"ok":bool,"check":"..."}]}: hardware, engines, service, node (and the gateway once a node is set up)
-$N models list --json    # [{name, source, quantization, sizeGiB, model:{id,label}|null, servable, fits, note}]
+$N models list --json    # [{name, source, quantization, sizeGiB, model:{id,label}|null, servable, publishable, fits, note}]
 $N engines --json        # hardware, running engines, local models, catalogue models that fit
 ```
 
 Nothing here starts an engine or loads a model. Memory is rounded differently from command to command (GB in the summaries, MiB in `engines --json`); quote the `engines --json` hardware figure. On a fresh machine `doctor` exits 1 with `"ok": false` because no engine, service or node exists yet: expected before step 4. Pick the source:
 
 - A local model with `"servable": true` and `"fits": true`: served with no download. Prefer it.
-- A file or folder the owner names: `$N models inspect <path> --json`. Use it only if `"servable": true`.
+- A file or folder the owner names: `$N models inspect <path> --json`.
+- A local model with `"publishable": true`: not a catalogue build, but it can be served under the owner's own name, however slowly (step 4b).
 - A running server: pass its URL as `--engine-url`.
 - Otherwise quickstart downloads the catalogue build that fits (it tells you the size in step 3).
 
-`"servable": false` means that build or quantization is not in the catalogue yet; the `note` says why. Do not try to serve it.
+`"servable": false` with `"publishable": false` means it cannot be served (an embedding model, for example); the `note` says why.
 
 ## Step 3. Plan (dry run, changes nothing)
 
@@ -82,6 +83,19 @@ $N status --json    # state.link.phase is "connected"; state.models lists the se
 ```
 
 Exit 3: the node is set up but not seen yet. Wait 30 seconds and run `status --json` again; if it is still not connected, read `~/.cusp/node/logs/node.log` and use the error table.
+
+## Step 4b. Publish a model outside the catalogue (optional)
+
+Any chat model that runs on the machine can be served under the owner's own name. Ask the owner for the name (`<handle>/<model>`, lowercase) and tell them the model will be public under it, and that Ollama keeps its own copy of a file (as large as the file).
+
+```sh
+$N models publish <file, or its name in Ollama or LM Studio> --as <handle>/<model> --dry-run
+$N models publish <the same> --as <handle>/<model> --yes --json
+```
+
+Success: exit 0 and one JSON object with `id`, `fingerprint` (sha256 of the weights) and the measured speed. It hashes the file, loads the model and times a real answer, so a large model takes minutes. The node then takes one request at a time. With no node set up yet, use `$N quickstart ... --model-path <file> --as <handle>/<model>` in steps 3 and 4 instead.
+
+Exit 1 with `it does not run on this machine`: report the reason and the smaller quantization it suggests. `/v1/models` lists the model as a community model. Buyers use it once it has a price (step 6). It gets no canary prompts, so step 5 has nothing to show for it. To take it off: `$N models unpublish <handle>/<model>`.
 
 ## Step 5. Admission checks
 
@@ -145,9 +159,10 @@ Match the text the command printed.
 | `is not a GGUF file` / `has no config.json and no .gguf file` | Not a model | Ask for a `.gguf` file or a model folder |
 | `holds N GGUF files; point at one of them` | Folder with several files | Pick one with the owner, pass its full path |
 | `is part N of a split GGUF` | Not the first part | Pass the `-00001-of-` file |
-| `this quantization is not in the catalogue yet` / `this build is not in the catalogue yet` | Build not listed | Use a servable model or let quickstart download the catalogue build |
+| `it does not run on this machine` / `it cannot run here` | The engine could not load the file or answer with it | Try the smaller quantization the message names |
+| `is neither a file nor a model found on this machine` | Wrong path or name | `models list --json`, then use a `name` or `path` from it |
 | `Ollama does not list` | The model vanished from Ollama | Run `ollama list`, then rerun step 3 |
-| `no local model maps to a CUSP model` | The engine serves nothing listed | Use `--model <id>` or a servable local model |
+| `no local model maps to a CUSP model` | The engine serves nothing listed | Publish it (step 4b), or use `--model <id>` |
 | `the gateway does not see this node after` | Exit 3 | `status --json`, then `~/.cusp/node/logs/node.log`; check outbound HTTPS is allowed |
 | `checks` shows a failed canary or token-count check | Wrong model or chat template | Serve the catalogue build (`--model <id>`) |
 | The login service did not install | No launchd or systemd user session | `nohup $N start >> ~/.cusp/node/logs/node.log 2>&1 &` |
@@ -172,12 +187,13 @@ Removing `~/.cusp` deletes this node's receipt key: ask the owner first, and hav
 | `--model-path <file>`, `--engine-url <url>`, `--model <id>` | Choose the source (env `CUSP_MODEL_PATH`, `CUSP_ENGINE_URL`) |
 | `CUSP_PROVIDER=<A>` | Same as `--provider` |
 | `models list --json`, `models inspect <path> --json` | What is on the machine; what a file is |
-| `models add <path>` | Serve another GGUF file from a running node |
+| `models add <path>` | Serve another GGUF file of a catalogue build from a running node |
+| `models publish <path or name> --as <handle>/<model>`, `models unpublish <id>` | Serve any other model under the owner's own name; take it off |
 | `doctor --json`, `status --json`, `checks --json` | Health, connection, admission |
 | `restart` | Restart the node: in-flight requests finish first, exit 0 once it is connected again |
 | `service stop`, `service start`, `service uninstall` | The login service |
 | `<command> --help` | What a command does and its options; runs nothing |
 
-A running node takes changes by itself: `login --pubkey`, `init --force`, `models add`, `register`, `offer` and `stake` print whether the node applied them, restarted, or what to run. A registration the owner signs elsewhere reaches a connected node without a restart.
+A running node takes changes by itself: `login --pubkey`, `init --force`, `models add`, `models publish`, `register`, `offer` and `stake` print whether the node applied them, restarted, or what to run. A registration the owner signs elsewhere reaches a connected node without a restart.
 
 Run a node, for people: https://cusp.fi/docs/run-a-node. All of CUSP for agents: https://cusp.fi/llms.txt

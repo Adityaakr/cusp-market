@@ -239,7 +239,27 @@ function endpointOf(o: OfferDef): ApiEndpoint {
   };
 }
 
-const endpoints = OFFERS.map(endpointOf);
+/** One model a provider publishes from its own machine (docs/spec.md section 10). */
+const COMMUNITY = { id: "northbeam/tiny-poet-12b", provider: "northbeam", fingerprint: hex("weights:northbeam/tiny-poet-12b"), quantization: "Q4_K_M", context: 16_384, priceIn: 20_000, priceOut: 60_000, tps: 4.2, ttft: 2_900 };
+const communityEndpoint: ApiEndpoint = {
+  ...endpointOf(OFFERS.find((o) => o.provider === COMMUNITY.provider)!),
+  model: COMMUNITY.id,
+  manifest_root: COMMUNITY.fingerprint,
+  quantization: COMMUNITY.quantization,
+  context_length: COMMUNITY.context,
+  max_output: 4096,
+  supports: { tools: false, json: true, reasoning: false },
+  tier: "signed",
+  score_bps: 7_000,
+  pricing: { prompt: micro(shown(COMMUNITY.priceIn)), completion: micro(shown(COMMUNITY.priceOut)), cached: micro(shown(COMMUNITY.priceIn)), provider_prompt: micro(COMMUNITY.priceIn), provider_completion: micro(COMMUNITY.priceOut), unit: "USDC per 1M tokens" },
+  ttft_p50_ms: COMMUNITY.ttft,
+  tps_p50: COMMUNITY.tps,
+  ttft_p90_ms: Math.round(COMMUNITY.ttft * 1.9),
+  capacity: 1,
+  tier_coverage: null,
+};
+
+const endpoints = [...OFFERS.map(endpointOf), communityEndpoint];
 
 const TIER_RANK: Record<Tier, number> = { signed: 1, metered: 2, audited: 3, "re-executed": 4, "upstream-attested": 3 };
 
@@ -264,6 +284,37 @@ const models: ApiModel[] = CATALOG.map((m) => {
       supports: m.supports,
     },
   };
+});
+
+models.push({
+  id: COMMUNITY.id,
+  object: "model",
+  created: 0,
+  owned_by: "northbeam",
+  name: "Tiny Poet 12B",
+  description: "Published by northbeam from its own machine.",
+  context_length: COMMUNITY.context,
+  cusp: {
+    licence: "not stated",
+    hf_repo: null,
+    manifests: [],
+    endpoints: 1,
+    pricing: { prompt: communityEndpoint.pricing!.prompt, completion: communityEndpoint.pricing!.completion, unit: "USDC per 1M tokens" },
+    speed: { ttft_p50_ms: COMMUNITY.ttft, tps_p50: COMMUNITY.tps, label: "Slow", source: "measured" },
+    tiers: ["signed"],
+    supports: communityEndpoint.supports,
+    community: true,
+    creator: { handle: "northbeam", provider: authority("northbeam"), name: P("northbeam").name },
+    fingerprint: COMMUNITY.fingerprint,
+    base: null,
+    architecture: "llama",
+    format: "gguf",
+    file: "tiny-poet-12b.Q4_K_M.gguf",
+    size_bytes: 7_300_000_000,
+    quantization: COMMUNITY.quantization,
+    measured: { tps: COMMUNITY.tps, ttft_ms: COMMUNITY.ttft, memory_mib: 8_400, at: NOW - 3 * DAY },
+    published_at: NOW - 3 * DAY,
+  },
 });
 
 /* ---------- receipts ---------- */

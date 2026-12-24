@@ -97,6 +97,7 @@ export const termsOfService: LegalDoc = {
         "Use our content without permission.",
       ],
     },
+    { p: "If you run a node, you choose which models it serves. You may not use it to serve or produce content that is illegal." },
     { h: "4. Payments and Refunds" },
     { p: "[Payment, refund and settlement terms, to be written by counsel.]" },
     { h: "5. Intellectual Property" },

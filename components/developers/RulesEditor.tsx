@@ -82,7 +82,7 @@ export function RulesEditor({ draft, errors, models, onChange }: { draft: RulesD
         <span className={styles.selectWrap}>
           <select id={backupId} aria-label="Backup model" className={styles.select} value={draft.backup} onChange={(e) => set({ backup: e.target.value })}>
             <option value="">{draft.allowed.length ? "The closest allowed model" : "The closest live model"}</option>
-            {ids.map((id) => (
+            {ids.filter((id) => id === draft.backup || !byId.get(id)?.cusp.community).map((id) => (
               <option key={id} value={id}>{`${byId.get(id)?.name ?? id}: ${priceOf(id)}`}</option>
             ))}
           </select>

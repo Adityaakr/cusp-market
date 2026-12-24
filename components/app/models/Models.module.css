@@ -11,6 +11,25 @@
   flex-wrap: wrap;
 }
 
+.publish {
+  display: grid;
+  gap: 10px;
+  padding: 16px 20px 20px;
+  border-top: 1px solid var(--line);
+  font-size: var(--fs-app-small);
+  line-height: 1.5;
+  color: var(--ink-2);
+}
+
+.publish b {
+  color: var(--ink);
+  font-weight: 500;
+}
+
+.publish a {
+  justify-self: start;
+}
+
 .tierGrid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
@@ -63,6 +82,19 @@
 }
 
 /* ---------- model page ---------- */
+.fingerprint {
+  display: grid;
+  gap: 8px;
+  font-size: var(--fs-app-small);
+  line-height: 1.5;
+  color: var(--ink-2);
+}
+
+.fingerprint pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
 .split {
   display: flex;
   height: 8px;

@@ -46,7 +46,8 @@
     "nodes": 1,
     "models": [
       "qwen/qwen3-8b",
-      "qwen/qwen3-4b"
+      "qwen/qwen3-4b",
+      "northbeam/tiny-poet-12b"
     ],
     "connected": true,
     "score_bps": 9104

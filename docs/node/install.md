@@ -39,8 +39,9 @@ curl -fsSL https://cusp.fi/install.sh | sh -s -- --yes --model qwen/qwen3-8b
 | `--yes` | Take every default without asking |
 | `--api <url>` | The gateway base URL (default: the node's built-in gateway; also `CUSP_API`) |
 | `--engine-url <url>` | Use the running engine at this URL: vLLM, Ollama, llama.cpp, SGLang, LM Studio or any server with the standard chat-completions API (also `--engine`, `CUSP_ENGINE_URL`) |
-| `--model-path <path>` | Serve this GGUF file: its header is read, and a build the catalogue lists is imported into Ollama with no download. A model folder (MLX or Hugging Face format) is checked and told how to serve. `~` is expanded (also `CUSP_MODEL_PATH`) |
+| `--model-path <path>` | Serve this GGUF file: its header is read, and it is imported into Ollama with no download: a build the catalogue lists as itself, any other under your own name (`--as`). A model folder (MLX or Hugging Face format) is checked and told how to serve. `~` is expanded (also `CUSP_MODEL_PATH`) |
 | `--model <id>` | CUSP model id to serve, e.g. `qwen/qwen3-8b` (with a non-Ollama engine, maps its model to this id) |
+| `--as <handle>/<model>` | The name to publish a model outside the catalogue under |
 | `--provider <address>` | Link your wallet by address, so its key never touches this machine (also `CUSP_PROVIDER`) |
 | `--no-ollama` | Never offer to install Ollama |
 | `--no-service` | Do not install a login service; run in the foreground |
@@ -55,13 +56,14 @@ Before it offers a download, quickstart looks for models you already have: Ollam
 not running), LM Studio, GGUF files in the Hugging Face cache and `~/models`, MLX models, and the engines running on
 the usual ports. It only reads lists, folders and file headers: nothing is started or loaded. Each model is matched
 to the catalogue by family and size and keeps the quantization it really has. A model whose quantization is one of
-the catalogue's builds is offered first, with no download. Others are listed as not in the catalogue yet. A model
-served this way still passes admission before buyers' traffic reaches it.
+the catalogue's builds is offered first, with no download. Any other chat model can be published under your own
+name. A catalogue model served this way still passes admission before buyers' traffic reaches it.
 
 ```sh
 cusp-node models list                      # what is on this machine, servable or not
 cusp-node models inspect ~/models/x.gguf   # format, family, size and quantization from the file header
-cusp-node models add ~/models/x.gguf       # serve it from this node (imports it into the node's Ollama)
+cusp-node models add ~/models/x.gguf       # serve a catalogue build from this node (imports it into the node's Ollama)
+cusp-node models publish ~/models/y.gguf --as <handle>/<model>   # serve any other model under your own name
 ```
 
 In the interactive quickstart, "Use a model file or folder I point to" takes a path or the URL of a running server.
@@ -133,7 +135,7 @@ serve the node from the Windows side: start it with `OLLAMA_HOST=0.0.0.0`, then 
 | `systemctl --user` errors on a server | Run `sudo loginctl enable-linger $USER` so user services run without a login |
 | WSL has no systemd | Add `[boot] systemd=true` to `/etc/wsl.conf` and restart WSL, or run `cusp-node start` in `tmux` |
 | Model too large | `cusp-node quickstart --model qwen/qwen3-8b`, the smallest pinned build (table in [README.md](README.md)) |
-| `init` says no local model maps | The engine serves a build the catalogue does not pin. Pull a pinned build, or map it with `--map` ([node/README.md](../../node/README.md)) |
+| `init` says no local model maps | The engine serves a build the catalogue does not pin. Publish it under your own name with `cusp-node models publish`, pull a pinned build, or map it with `--map` ([node/README.md](../../node/README.md)) |
 
 ## Updating
 

@@ -213,6 +213,11 @@ If the model has no live provider, the closest live model answers (same family, 
 `model` and the receipt name the model that ran; `cusp.requested_model` and `cusp.fallback_reason` say what was asked
 and why. Tell the human. To forbid it: `"fallbacks": false`, or your own order with `"models": [...]`.
 
+Community models (`cusp.community: true` in `GET /v1/models`) are published by providers from their own machines, as
+`<handle>/<model>`. They answer only when asked for by that id: `cusp/auto` and fallbacks never pick one, and nothing
+stands in for one that is offline (`no_provider_available`, no charge). `cusp.speed` says how fast it is; many are slow, so
+stream or allow minutes. `cusp.fingerprint`, the sha256 of the weights as the provider states it, is in every receipt.
+
 ## 7. Live status (machine-readable)
 
 | Check | Request |

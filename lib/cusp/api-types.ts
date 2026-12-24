@@ -5,6 +5,7 @@
  * Fields marked "not served yet" are in the spec but not in the gateway today. The app reads them from sample data
  * and labels them so (lib/cusp/api.ts).
  */
+import type { SpeedLabel } from "@cusp/sdk/community";
 import type { Countersignature, SignedReceiptV1 } from "@cusp/sdk/receipt-v1";
 
 export type { Countersignature, ReceiptV1, SignedReceiptV1 } from "@cusp/sdk/receipt-v1";
@@ -50,9 +51,23 @@ export interface ApiModel {
     /** Lowest shown price across live endpoints, USDC per 1M tokens; null with no live endpoint. */
     pricing: { prompt: string | null; completion: string | null; unit: string };
     /** Measured medians of the live endpoint that answers fastest; null before one is measured, absent on an older gateway. */
-    speed?: { ttft_p50_ms: number; tps_p50: number } | null;
+    speed?: { ttft_p50_ms: number | null; tps_p50: number; label?: SpeedLabel; source?: "measured" | "live" } | null;
     tiers: Tier[];
     supports: Supports;
+    /** A model a provider publishes from its own machine (docs/spec.md section 10); the fields below come with it. */
+    community?: boolean;
+    creator?: { handle: string; provider: string; name: string };
+    /** sha256 of the weights file as the provider states it; receipts carry it as their manifest root. */
+    fingerprint?: string;
+    base?: string | null;
+    architecture?: string | null;
+    format?: string;
+    file?: string | null;
+    size_bytes?: number | null;
+    quantization?: string;
+    /** What the provider's node measured when it published the model. */
+    measured?: { tps: number; ttft_ms: number | null; memory_mib: number | null; at: number } | null;
+    published_at?: number;
   };
 }
 
@@ -571,7 +586,7 @@ export interface OnboardingNode {
   /** The node can sign its own registration when the dashboard asks. */
   cosign: boolean;
   registered: boolean;
-  models: { id: string; manifest_root: string; accepted: boolean; quantization: string; context_length: number; max_output: number; supports: Supports; routable: boolean; reason: string | null; phase: string }[];
+  models: { id: string; manifest_root: string; accepted: boolean; /** Published under the provider's own name; absent on an older gateway. */ community?: boolean; quantization: string; context_length: number; max_output: number; supports: Supports; routable: boolean; reason: string | null; phase: string }[];
 }
 
 /** `GET /v1/providers/{provider}/onboarding`: what the dashboard's next steps are computed from. */

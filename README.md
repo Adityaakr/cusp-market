@@ -109,8 +109,9 @@ cusp-node register --name <your name> --price-in 0.05 --price-out 0.20       # 1
 ```
 
 The installer works on macOS, on Linux, and on Windows through WSL. It installs into `~/.cusp` with no sudo.
-`quickstart` detects your hardware, offers to install Ollama, pulls the largest catalogue model that fits, and waits
-until the gateway sees the node. The prices above are examples, in USDC per 1M tokens. With a wallet linked by
+`quickstart` detects your hardware and the models you already have, or offers to install Ollama and pull the largest
+catalogue model that fits, and waits until the gateway sees the node. Any other chat model you run can join under your
+own name, however slow: `cusp-node models publish <file or name>`. The prices above are examples, in USDC per 1M tokens. With a wallet linked by
 address, `register` prints transactions for your wallet to sign. For Docker, run `sh node/docker/up.sh`. For a rented
 GPU, one container runs vLLM and the node together (`node/cloud/`). See the
 [Run a node guide](https://cusp.fi/docs/run-a-node).

@@ -20,7 +20,7 @@ export const providerFaq: { q: string; a: string }[] = [
   { q: "Can I try it before I stake?", a: "Yes. A node can connect without registering, and the canary prompts run on it, so you see results first. Buyers’ traffic starts after you register, post a price and pass admission." },
   { q: "Do I have to keep my computer on?", a: "Only while you want to earn. Stop the node and it finishes the requests it has, then takes no more. Reliability is part of your score, so a node that drops out mid-answer gets less traffic than one that stops cleanly." },
   { q: "Does CUSP ever hold my wallet’s key?", a: "No. You link your wallet by its public address. The node makes its own receipt key, which signs receipts and stays on your machine." },
-  { q: "Can I serve any model?", a: "Any model in the catalogue, in the exact build it lists. A different quantization counts as a different build, so buyers always know what they get. `cusp-node models list` shows which of your local models qualify." },
+  { q: "Can I serve any model?", a: "Any chat model that runs on your machine, however slowly. A build the catalogue lists is served under the catalogue’s name. Anything else you publish under your own name with `cusp-node models publish`; buyers ask for it by that name, and every receipt carries the fingerprint of your file." },
   { q: "Can I see buyers’ prompts?", a: "Your engine has to read a prompt to answer it, so treat every request as private and keep no logs of it." },
 ];
 
@@ -47,7 +47,7 @@ export function ProvidersPage() {
         <EarningsCalc />
       </Section>
 
-      <Section id="need" title="What you need" lede="A machine that fits one catalogue model, an internet connection, and 10 USDC to stake when you are ready for buyers.">
+      <Section id="need" title="What you need" lede="A machine that runs a model, an internet connection, and 10 USDC to stake when you are ready for buyers.">
         <Hardware />
         <FitMatrix />
         <p className={styles.small}>

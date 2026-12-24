@@ -31,7 +31,7 @@ const BALANCE_MS = 15_000;
 const STATE_WORD: Record<StepState, string> = { done: "Done", todo: "To do", waiting: "In progress", blocked: "Blocked" };
 
 const COPY: Record<Step["id"], { title: string; why: string }> = {
-  node: { title: "Connect your node", why: "Requests go only to nodes that are online. Yours dials out, so you open no ports." },
+  node: { title: "Connect your node", why: "Requests go only to nodes that are online. Yours dials out, so you open no ports. It can serve a catalogue model, or any other model that runs on your machine, under your own name." },
   wallet: { title: "Link your wallet", why: "The wallet your node announces holds the stake and receives what you earn, so it should be one you control." },
   fund: { title: "Fund the wallet", why: "SOL pays the network fees. 10 USDC is the stake that backs your answers, and you can unstake it later." },
   register: { title: "Register and post prices", why: "Buyers' requests go only to registered providers with a price for the model." },
@@ -170,7 +170,7 @@ export function NextSteps({ ctx }: { ctx: ProviderCtx }) {
 function NodeHelp({ node }: { node: OnboardingNode | null }) {
   const copy = useCopy();
   if (node?.connected && node.models.some((m) => m.accepted)) return null;
-  return <CodeBlock code={node?.connected ? "cusp-node init    # match your engine's models to the catalogue" : "cusp-node start"} label="shell" onCopy={(c) => copy(c, "Command copied")} />;
+  return <CodeBlock code={node?.connected ? "cusp-node models list             # what is on this machine\ncusp-node models publish <name>   # serve one under your own name" : "cusp-node start"} label="shell" onCopy={(c) => copy(c, "Command copied")} />;
 }
 
 /** Shown when the page is about a wallet other than the connected one: connect it, or point the node at this one. */

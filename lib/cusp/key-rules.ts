@@ -4,7 +4,7 @@
  * request under those rules, from the live catalogue; the gateway decides for real, request by request.
  */
 import type { ApiModel, KeyRules } from "./api-types";
-import { liveModels } from "./live-model";
+import { liveModels, spareModels } from "./live-model";
 
 /** What a person types. Empty means no rule. Money is USDC; prices are USDC per 1M tokens, fees included. */
 export interface RulesDraft {
@@ -123,7 +123,9 @@ export function outcome(r: KeyRules, asked: string, models: readonly Row[]): Out
   const mine = live.find((m) => m.id === asked);
   if (mine && within(mine, max)) return { kind: "answers" };
   const why = mine ? "price" : "offline";
-  const spare = backup ? live.filter((m) => m.id === backup) : live.filter((m) => m.id !== asked);
+  // Nothing stands in for a community model, and a community model stands in for nothing.
+  const alone = models.find((m) => m.id === asked)?.cusp.community;
+  const spare = alone ? [] : spareModels(live).filter((m) => (backup ? m.id === backup : m.id !== asked));
   const fits = spare.filter((m) => within(m, max));
   // With no backup set the gateway picks the closest model, so only a single candidate can be named here.
   if (fits.length) return { kind: "falls_back", to: fits.length === 1 ? fits[0]!.id : null, why };

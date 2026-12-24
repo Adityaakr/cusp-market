@@ -26,6 +26,8 @@ test("the app's web3.js carries the plan unchanged, the wallet first and the nod
 test("each transaction says what it moves", () => {
   assert.match(describeTx(plan[0]!, { stake: 10_000_000n, coin: "CUSP USDC" }).does, /moves 10(\.00)? CUSP USDC from your wallet into your stake, and lets this node sign/);
   assert.match(describeTx(plan[1]!).does, /prices for qwen\/qwen3-8b\. Moves no USDC/);
+  const fresh = new ProviderTxBuilder(WALLET).plan({ offers: [{ ...offer, model: "ada/tiny-27b", newModel: true }] })[0]!;
+  assert.match(describeTx(fresh).does, /Puts ada\/tiny-27b on chain under your name, with the fingerprint of the file, and publishes your prices/);
   assert.match(describeTx(new ProviderTxBuilder(WALLET).closeOfferTx("m", "12".repeat(32))).does, /off the market/);
 });
 
