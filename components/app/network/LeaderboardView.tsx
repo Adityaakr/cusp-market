@@ -10,6 +10,10 @@ import pages from "../pages.module.css";
 
 type Filter = "all" | "online";
 
+/** Every provider starts here; until the verifier's checks move it, the provider has no scored history. */
+const START_BPS = 5000;
+const scored = (p: { score_bps: number }) => p.score_bps !== START_BPS;
+
 export function LeaderboardView() {
   const providers = useQuery((a) => a.providers(), [], { refreshMs: 30_000 });
   const [q, setQ] = useState("");
@@ -20,8 +24,9 @@ export function LeaderboardView() {
     return [...(providers.data ?? [])]
       .filter((p) => (filter === "online" ? p.connected : true))
       .filter((p) => !s || `${p.name} ${p.provider} ${p.models.join(" ")}`.toLowerCase().includes(s))
-      .sort((a, b) => Number(b.connected) - Number(a.connected) || b.score_bps - a.score_bps);
+      .sort((a, b) => Number(scored(b)) - Number(scored(a)) || Number(b.connected) - Number(a.connected) || b.score_bps - a.score_bps);
   }, [providers.data, q, filter]);
+  const top = rows.find(scored);
 
   return (
     <>
@@ -82,14 +87,16 @@ export function LeaderboardView() {
                   {rows.map((p, i) => (
                     <tr key={p.provider}>
                       <td>
-                        <span className={cx(ui.place, i === 0 && p.connected && ui.placeFirst)}>{i + 1}</span>
+                        <span className={cx(ui.place, p === top && p.connected && ui.placeFirst)}>{i + 1}</span>
                       </td>
                       <td>
                         <Link className={ui.rowLink} href={`/app/providers/${p.provider}`}>
                           <span className={ui.cellStack}>
                             <span>{p.name}</span>
                             <span className={ui.cellSub}>
-                              <span className={ui.mono}>{addr(p.provider, 4)}</span> · {p.operator === "cusp" ? "run by CUSP" : "independent"}
+                              <span className={ui.mono}>{addr(p.provider, 4)}</span>
+                              <span className={ui.vrule} aria-hidden="true" />
+                              {p.operator === "cusp" ? "run by CUSP" : "independent"}
                             </span>
                           </span>
                         </Link>
@@ -100,12 +107,19 @@ export function LeaderboardView() {
                       <td className={ui.muted}>{p.models.length ? p.models.join(", ") : "—"}</td>
                       <td className={ui.num}>{p.nodes}</td>
                       <td>
-                        <span style={{ display: "grid", gridTemplateColumns: "48px minmax(0, 1fr)", gap: 10, alignItems: "center" }}>
-                          <span className={ui.mono}>{(p.score_bps / 100).toFixed(2)}</span>
-                          <Meter value={p.score_bps} max={10_000} label={`Score ${score(p.score_bps)} of 100`} />
-                        </span>
+                        {scored(p) ? (
+                          <span style={{ display: "grid", gridTemplateColumns: "48px minmax(0, 1fr)", gap: 10, alignItems: "center" }}>
+                            <span className={ui.mono}>{(p.score_bps / 100).toFixed(2)}</span>
+                            <Meter value={p.score_bps} max={10_000} label={`Score ${score(p.score_bps)} of 100`} />
+                          </span>
+                        ) : (
+                          <span className={ui.cellStack}>
+                            <span>New</span>
+                            <span className={ui.cellSub}>building history</span>
+                          </span>
+                        )}
                       </td>
-                      <td className={`${ui.num} ${ui.mono}`}>{i === 0 ? "leader" : rows[0].score_bps === p.score_bps ? "tie" : `−${((rows[0].score_bps - p.score_bps) / 100).toFixed(2)}`}</td>
+                      <td className={`${ui.num} ${ui.mono}`}>{!scored(p) || !top ? "—" : p === top ? "leader" : top.score_bps === p.score_bps ? "tie" : `−${((top.score_bps - p.score_bps) / 100).toFixed(2)}`}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -114,7 +128,7 @@ export function LeaderboardView() {
           )}
         </Panel>
         <p className={pages.fine} style={{ marginTop: 12 }}>
-          Scores are out of 100. Every provider starts at 50; the verifier's scoring moves it from there.
+          Scores are out of 100. Every provider starts at 50 and the verifier's checks move it from there; until they do, the provider shows as New and ranks after scored providers.
         </p>
       </section>
     </>
