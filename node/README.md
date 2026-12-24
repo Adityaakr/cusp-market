@@ -13,6 +13,8 @@ cusp-node status   connection, models, in-flight requests, today's requests and 
 cusp-node earnings leg-2 vouchers received from the gateway (--chain compares them with the channel accounts)
 cusp-node settle   settle and distribute the latest leg-2 vouchers on devnet
 cusp-node withdraw send the test USDC from the provider authority to your own wallet
+cusp-node register register on the CUSP program (devnet): stake, this node's receipt key, an offer per model
+cusp-node offer    re-price (a new offer version) or close offers
 cusp-node checks   admission and canary results from the verifier, with what to fix
 cusp-node login    use an existing Solana wallet as the provider authority
 cusp-node plan     the memory math for this machine and the engine launch line, efficiency features on
@@ -197,6 +199,35 @@ On the first SIGINT or SIGTERM, `start` drains:
 
 A second signal stops at once. systemd's `TimeoutStopSec` and Docker's `--stop-timeout` should exceed the drain
 timeout.
+
+## On chain: `register` and `offer`
+
+```
+cusp-node register --stake 10 --price-in 0.10 --price-out 0.30 --price-cached 0.05
+cusp-node offer --price-in 0.12 --price-out 0.35          # a new offer version for every served model
+cusp-node offer --model qwen/qwen3-8b --close
+```
+
+`register` sends only what is missing, using the program v2 client in `sdk/src/program`:
+
+1. `register_provider` with the stake. On devnet the stake is the program's test USDC, at least the minimum stake.
+2. `add_receipt_key` for this node's key, which the authority and the receipt key both sign.
+3. `upsert_offer` for every served model. An offer records:
+   - prices per 1M input, output and cached tokens;
+   - context length and max output;
+   - the quantization tier of the build;
+   - capability flags (streaming, tools, JSON, reasoning).
+
+Running `register` again only refreshes the offers.
+
+A served build the program does not know is refused. `--register-models` registers it first, from its pinned
+Hugging Face manifest, which must hash to the catalogue's root.
+
+If the node holds only a `login --pubkey` wallet, both commands print base64 transactions, already signed by the
+receipt key where needed, for the wallet to sign. Both check that the RPC is devnet before sending anything.
+
+`test/live/register-devnet.ts` is the devnet proof. It funds a throwaway authority, sets up a node against a fake
+engine mapped to the program's test model entry, registers and re-prices through the CLI, and reads the accounts back.
 
 ## Admission and canaries: `checks`
 
