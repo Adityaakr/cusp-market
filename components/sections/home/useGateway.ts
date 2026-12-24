@@ -34,9 +34,9 @@ export type LiveModel = { id: string; name: string; licence: string; context: nu
 export type Traffic = { window: "1h" | "24h" | "7d"; label: string; n: number; ok: number };
 
 /**
- * Time to first token for the ruler and the stat tiles. From the traffic window when the gateway reports one (the
- * last hour's figure is an average), otherwise the median of the online endpoints' own medians over their recent
- * requests. Null when there is no measurement at all.
+ * Time to first token for the ruler and the stat tiles: a median (the window's own when the gateway reports one,
+ * otherwise the median of the online endpoints' medians over their recent requests); the window's average only when
+ * no median exists. Null when there is no measurement at all.
  */
 export type FirstToken = { ms: number; kind: "average" | "median"; label: string; short: string };
 
@@ -160,18 +160,18 @@ async function load(): Promise<Live> {
   const hit = windows.find((x) => (x.raw?.requests ?? 0) > 0);
   const traffic: Traffic | null = hit ? { window: hit.w, label: hit.label, n: hit.raw!.requests ?? 0, ok: hit.raw!.ok ?? 0 } : null;
 
+  // The ruler and tiles show a median: each online node's median over its recent requests, then the median across
+  // nodes (one value per node; a node serving two models reports the same median for both). An average is used only
+  // when no node has a median yet, and is labelled as one: a few slow requests skew it.
   let firstToken: FirstToken | null = null;
+  const perNode = new Map<string, number>();
+  for (const e of endpoints) if (e.connected && e.ttftMs !== null) perNode.set(e.node || e.provider, e.ttftMs);
+  const m = median([...perNode.values()]);
   const p50 = hit?.raw?.ttft_p50_ms;
   const avg = hit?.raw?.ttft_ms;
   if (hit && p50) firstToken = { ms: Math.round(p50), kind: "median", label: hit.label, short: hit.w };
+  else if (m !== null) firstToken = { ms: Math.round(m), kind: "median", label: "recent requests", short: "recent" };
   else if (hit && avg) firstToken = { ms: Math.round(avg), kind: "average", label: hit.label, short: hit.w };
-  else {
-    // One value per node: a node serving two models reports the same median for both.
-    const perNode = new Map<string, number>();
-    for (const e of endpoints) if (e.connected && e.ttftMs !== null) perNode.set(e.node || e.provider, e.ttftMs);
-    const m = median([...perNode.values()]);
-    if (m !== null) firstToken = { ms: Math.round(m), kind: "median", label: "online endpoints, recent requests", short: "recent" };
-  }
 
   return { state: "ready", status: status.status, lastHour, traffic, firstToken, models: rows, endpoints };
 }
