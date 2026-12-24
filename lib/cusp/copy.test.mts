@@ -27,6 +27,8 @@ const SITE = [
   "app/terms-of-service",
   "app/docs",
   "app/status",
+  "app/agents",
+  "components/agents-hub",
   "components/sections",
   "components/layout",
   "components/ui",

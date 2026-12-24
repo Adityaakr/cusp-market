@@ -374,26 +374,32 @@ x-cusp-auth:    v1 signer=<session key> ts=<unix s> nonce=<hex> sig=<hex>`,
       },
       { h: "MCP server and Agent Kit plugin" },
       {
-        p: "Both run from `agents/` in the repository against this API. They list models, compare endpoints, chat with the receipt and countersignature checked, and look up past receipts. They pay from credits with an API key, or with a wallet that signs in for one (a signed message, no transaction). Spend limits apply before each request: `CUSP_MAX_TOKENS` (default 2048) and `CUSP_BUDGET_MICRO`.",
+        p: "The gateway serves an MCP server at `https://api.cusp.fi/mcp` (streamable HTTP, nothing to install). It lists models, compares endpoints, prices a request before it is sent, chats with the receipt and countersignature checked, re-checks past receipts and says how to add credits. It pays from the credits of the key in its `Authorization` header; without one it offers only the tools that spend nothing. The setup for each tool is on [the agents page](/agents), and an agent can follow [/agents.md](/agents.md) on its own.",
       },
       {
-        code: `git clone https://github.com/Adityaakr/cusp-market && cd cusp-market
-npm ci --prefix sdk && npm ci --prefix agents
-claude mcp add cusp --env CUSP_API_KEY=cusp_sk_... -- npx tsx "$PWD/agents/src/mcp/server.ts"`,
+        code: `claude mcp add --transport http cusp https://api.cusp.fi/mcp --header "Authorization: Bearer $CUSP_API_KEY"
+codex mcp add cusp --url https://api.cusp.fi/mcp --bearer-token-env-var CUSP_API_KEY`,
         lang: "sh",
-        title: "MCP server, for Claude Code (any MCP client takes the same command)",
+        title: "MCP server, for Claude Code and Codex (any MCP client: the same URL and header)",
       },
       {
         table: {
-          head: ["MCP tool", "Does", "Spends"],
+          head: ["MCP tool", "Does", "Needs"],
           rows: [
-            ["`cusp_models`", "Live models, cheapest price, endpoint count, tiers", "No"],
-            ["`cusp_endpoints`", "Every provider endpoint for a model", "No"],
-            ["`cusp_chat`", "One chat completion with its receipt checked; takes the `provider` preferences", "Credits"],
-            ["`cusp_receipt`", "A past request's receipt, countersignature, anchor and audit", "No"],
-            ["`cusp_account`", "Credits, held and spent", "No"],
+            ["`cusp_models`", "Live models, cheapest price, endpoint count, tiers", "Nothing"],
+            ["`cusp_endpoints`", "Every provider endpoint for a model", "Nothing"],
+            ["`cusp_quote`", "The most a request can cost, and every way to pay it", "Nothing"],
+            ["`cusp_verify_receipt`", "Checks a receipt's signature and countersignature", "Nothing"],
+            ["`cusp_receipt`", "A past request's receipt, countersignature, anchor and audit", "Nothing"],
+            ["`cusp_top_up`", "The faucet, the deposit address and paying per request", "Nothing"],
+            ["`cusp_chat`", "One chat completion with its receipt checked; takes the `provider` preferences", "API key"],
+            ["`cusp_account`", "Credits, held and spent", "API key"],
+            ["`cusp_chat_x402`", "One chat paid per request from a wallet, no key", "Local server with a wallet"],
           ],
         },
+      },
+      {
+        p: "The same tools run locally over stdio from `agents/` in the repository (`npx tsx agents/src/mcp/server.ts`). Locally they can hold a wallet: with `CUSP_WALLET` set, `cusp_chat_x402` pays each request with x402, never above `CUSP_X402_MAX_MICRO`. Spend limits apply before each request: `CUSP_MAX_TOKENS` (default 2048) and `CUSP_BUDGET_MICRO`.",
       },
       {
         code: `import { createCuspPlugin } from "@cusp/agents/agent-kit";
@@ -404,8 +410,7 @@ const r = await agent.methods.cuspChat(agent, { model: "google/gemma-4-26b-a4b-i
         lang: "ts",
         title: "Solana Agent Kit plugin: actions CUSP_LIST_MODELS, CUSP_LIST_PROVIDERS, CUSP_CHAT, CUSP_GET_RECEIPT",
       },
-      { p: "Without a key or wallet the MCP server starts read-only, with the three tools that do not spend." },
-      { note: "x402 (exact and batch settlement) and MPP sessions pay inside the HTTP request itself, with no key: call `POST /v1/chat/completions` without one and pay the 402 in CUSP USDC or Circle USDC." },
+      { note: "x402 (exact and batch settlement) and MPP sessions pay inside the HTTP request itself, with no key: call `POST /v1/chat/completions` without one and pay the 402 in CUSP USDC or Circle USDC. The reference agent `agents/examples/x402-agent.ts` does it with a spend cap and checks the receipt." },
     ],
   },
   {

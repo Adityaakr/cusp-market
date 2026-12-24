@@ -58,7 +58,10 @@ Named verifiers run these checks off chain. Solana stores the evidence and moves
 
 ## Agents
 
-- MCP server (stdio), in `agents/src/mcp/server.ts`: tools `cusp_models`, `cusp_endpoints`, `cusp_chat`, `cusp_receipt`, `cusp_account`. Set `CUSP_API_KEY` (or `CUSP_WALLET`, a keypair file that signs in for a key); without either it is read-only. `claude mcp add cusp --env CUSP_API_KEY=cusp_sk_... -- npx tsx <repo>/agents/src/mcp/server.ts`
+- Start here: https://cusp.fi/agents.md (set up, pay, check receipts, errors) and the skill https://cusp.fi/skills/cusp/SKILL.md. Hub: https://cusp.fi/agents.
+- MCP server: `https://api.cusp.fi/mcp` (streamable HTTP, stateless; `Authorization: Bearer cusp_sk_...`, without it only the tools that spend nothing). `claude mcp add --transport http cusp https://api.cusp.fi/mcp --header "Authorization: Bearer $CUSP_API_KEY"`; Codex: `codex mcp add cusp --url https://api.cusp.fi/mcp --bearer-token-env-var CUSP_API_KEY`.
+- Tools: `cusp_models`, `cusp_endpoints`, `cusp_quote`, `cusp_verify_receipt`, `cusp_receipt`, `cusp_top_up` (no key), `cusp_chat`, `cusp_account` (key), `cusp_chat_x402` (local stdio server `agents/src/mcp/server.ts` with `CUSP_WALLET`, pays per request with x402).
+- x402 reference agent: `agents/examples/x402-agent.ts` reads the price from the 402, pays it from a wallet under `--max-usdc` and checks the receipt.
 - Solana Agent Kit plugin: `createCuspPlugin()` from `agents/src/agent-kit/plugin.ts`, actions `CUSP_LIST_MODELS`, `CUSP_LIST_PROVIDERS`, `CUSP_CHAT`, `CUSP_GET_RECEIPT`. Sign-in is a signed message; the plugin sends no transaction.
 
 ## Serve or claim
@@ -72,6 +75,6 @@ Named verifiers run these checks off chain. Solana stores the evidence and moves
 - Provider routing: /docs/routing
 - Receipts: /docs/receipts
 - Payments: /docs/payments
-- For agents: /docs/agents
+- For agents: /docs/agents (hub: /agents)
 - Run a node: /docs/run-a-node
 - Claim a model: /docs/claim-a-model

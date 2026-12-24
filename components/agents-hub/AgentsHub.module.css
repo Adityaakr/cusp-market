@@ -1,0 +1,363 @@
+/* The /agents hub: two path cards, then each path as numbered steps over hairlines. Flat paper, square corners. */
+.hub {
+  display: grid;
+  gap: var(--cusp-section-gap);
+  min-width: 0;
+}
+
+/* ---- path chooser ---- */
+.paths {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--cusp-space-4);
+}
+
+.path {
+  display: grid;
+  align-content: start;
+  gap: var(--cusp-space-3);
+  min-width: 0;
+  padding: var(--cusp-space-8);
+  background: var(--cusp-bg-raised);
+  box-shadow: var(--cusp-elev-1);
+  color: var(--cusp-ink);
+  transition: box-shadow var(--cusp-dur-fast) var(--cusp-ease-out);
+}
+
+.path:hover {
+  box-shadow: var(--cusp-elev-1-hover);
+}
+
+.path:focus-visible {
+  outline: 2px solid var(--cusp-focus);
+  outline-offset: 2px;
+}
+
+.pathIndex,
+.kicker,
+.lineLabel,
+.stepNum {
+  font-family: var(--cusp-font-mono);
+  font-size: var(--cusp-fs-label);
+  letter-spacing: var(--cusp-tracking-label);
+  text-transform: uppercase;
+  color: var(--cusp-ink-3);
+}
+
+.pathTitle {
+  font-family: var(--cusp-font-display);
+  font-weight: var(--cusp-display-weight);
+  font-size: var(--cusp-fs-display-sm);
+  line-height: var(--cusp-lh-display);
+  letter-spacing: var(--cusp-tracking-display);
+}
+
+.pathBody {
+  max-width: 46ch;
+  font-size: var(--cusp-fs-body);
+  line-height: var(--cusp-lh-body);
+  color: var(--cusp-ink-2);
+}
+
+.pathCta {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--cusp-space-2);
+  margin-top: var(--cusp-space-3);
+  font-size: var(--cusp-fs-body-sm);
+  font-weight: 500;
+}
+
+/* ---- sections ---- */
+.section {
+  display: grid;
+  gap: var(--cusp-space-10);
+  min-width: 0;
+  padding-top: var(--cusp-space-12);
+  border-top: 1px solid var(--cusp-line);
+  scroll-margin-top: calc(var(--cusp-nav-h) + var(--cusp-space-6));
+}
+
+.sectionHead {
+  display: grid;
+  gap: var(--cusp-space-3);
+  max-width: var(--cusp-prose);
+}
+
+.sectionTitle {
+  font-family: var(--cusp-font-display);
+  font-weight: var(--cusp-display-weight);
+  font-size: var(--cusp-fs-display-md);
+  line-height: var(--cusp-lh-display);
+  letter-spacing: var(--cusp-tracking-display);
+  text-wrap: balance;
+}
+
+.sectionLede {
+  font-size: var(--cusp-fs-body-lg);
+  line-height: var(--cusp-lh-body);
+  color: var(--cusp-ink-2);
+  text-wrap: pretty;
+}
+
+.sectionLede code,
+.stepText code,
+.facts code {
+  font-family: var(--cusp-font-mono);
+  font-size: 0.88em;
+  overflow-wrap: anywhere;
+}
+
+/* ---- steps ---- */
+.steps {
+  display: grid;
+  gap: var(--cusp-space-8);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.step {
+  display: grid;
+  grid-template-columns: 48px minmax(0, 1fr);
+  gap: var(--cusp-space-4);
+  min-width: 0;
+}
+
+.stepNum {
+  padding-top: 5px;
+  color: var(--cusp-signal);
+}
+
+.stepBody {
+  display: grid;
+  gap: var(--cusp-space-4);
+  min-width: 0;
+}
+
+.stepTitle {
+  font-size: var(--cusp-fs-heading-md);
+  font-weight: 600;
+  line-height: var(--cusp-lh-heading);
+  letter-spacing: var(--cusp-tracking-heading);
+}
+
+.stepText {
+  max-width: var(--cusp-measure);
+  font-size: var(--cusp-fs-body);
+  line-height: var(--cusp-lh-body);
+  color: var(--cusp-ink-2);
+}
+
+.stepText a {
+  color: var(--cusp-ink);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+/* ---- the one line ---- */
+.line {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--cusp-space-4);
+  min-width: 0;
+  padding: var(--cusp-space-3) var(--cusp-space-3) var(--cusp-space-3) var(--cusp-space-5);
+  background: var(--cusp-n-0);
+  box-shadow: var(--cusp-elev-1);
+}
+
+.lineText {
+  min-width: 0;
+  font-family: var(--cusp-font-mono);
+  font-size: var(--cusp-fs-body-sm);
+  line-height: 1.5;
+  color: var(--cusp-ink);
+  overflow-wrap: anywhere;
+}
+
+.lineCopy {
+  height: var(--cusp-control-h-sm);
+  padding: 0 var(--cusp-space-4);
+  border: 0;
+  background: var(--cusp-bg-inverse);
+  color: var(--cusp-ink-inverse);
+  font: inherit;
+  font-size: var(--cusp-fs-caption);
+  font-weight: 500;
+  cursor: pointer;
+  transition: opacity var(--cusp-dur-fast) var(--cusp-ease-out);
+}
+
+.lineCopy:hover {
+  opacity: 0.88;
+}
+
+.lineCopy:focus-visible {
+  outline: 2px solid var(--cusp-focus);
+  outline-offset: 2px;
+}
+
+.lineCopy[data-copied] {
+  background: var(--cusp-ok);
+}
+
+/* ---- tools and x402 ---- */
+.split {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+  gap: var(--cusp-space-8);
+  min-width: 0;
+}
+
+.block {
+  display: grid;
+  align-content: start;
+  gap: var(--cusp-space-4);
+  min-width: 0;
+}
+
+.blockTitle {
+  font-size: var(--cusp-fs-heading-md);
+  font-weight: 600;
+  letter-spacing: var(--cusp-tracking-heading);
+}
+
+.tableWrap {
+  min-width: 0;
+  overflow-x: auto;
+  background: var(--cusp-bg-raised);
+  box-shadow: var(--cusp-elev-1);
+}
+
+.table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--cusp-fs-body-sm);
+}
+
+.table th {
+  padding: var(--cusp-space-3) var(--cusp-space-4);
+  background: var(--cusp-bg-sunken);
+  font-family: var(--cusp-font-mono);
+  font-size: var(--cusp-fs-label);
+  font-weight: 400;
+  letter-spacing: var(--cusp-tracking-label);
+  text-align: left;
+  text-transform: uppercase;
+  color: var(--cusp-ink-3);
+}
+
+.table td {
+  padding: var(--cusp-space-3) var(--cusp-space-4);
+  border-top: 1px solid var(--cusp-line);
+  line-height: 1.45;
+  color: var(--cusp-ink-2);
+  vertical-align: top;
+}
+
+.mono {
+  font-family: var(--cusp-font-mono);
+  font-size: var(--cusp-fs-caption);
+  white-space: nowrap;
+  color: var(--cusp-ink) !important;
+}
+
+.needs {
+  white-space: nowrap;
+}
+
+.needs[data-needs="key"] {
+  color: var(--cusp-ink) !important;
+}
+
+.needs[data-needs="wallet"] {
+  color: var(--cusp-signal) !important;
+}
+
+.facts {
+  display: grid;
+  gap: var(--cusp-space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--cusp-fs-body-sm);
+  line-height: var(--cusp-lh-body);
+  color: var(--cusp-ink-2);
+}
+
+.facts b {
+  color: var(--cusp-ink);
+  font-weight: 600;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--cusp-space-3);
+  padding-left: calc(48px + var(--cusp-space-4));
+}
+
+/* ---- files ---- */
+.files {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr));
+  gap: var(--cusp-space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.file {
+  display: grid;
+  gap: var(--cusp-space-1);
+  height: 100%;
+  padding: var(--cusp-space-5);
+  background: var(--cusp-bg-raised);
+  box-shadow: var(--cusp-elev-1);
+  transition: box-shadow var(--cusp-dur-fast) var(--cusp-ease-out);
+}
+
+.file:hover {
+  box-shadow: var(--cusp-elev-1-hover);
+}
+
+.fileName {
+  font-family: var(--cusp-font-mono);
+  font-size: var(--cusp-fs-body-sm);
+  color: var(--cusp-ink);
+}
+
+.fileDoes {
+  font-size: var(--cusp-fs-body-sm);
+  color: var(--cusp-ink-2);
+}
+
+@media (max-width: 1199.98px) {
+  .split {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 809.98px) {
+  .paths {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .path {
+    padding: var(--cusp-space-6);
+  }
+  .step {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--cusp-space-2);
+  }
+  .line {
+    grid-template-columns: minmax(0, 1fr) auto;
+    padding-left: var(--cusp-space-4);
+  }
+  .lineLabel {
+    display: none;
+  }
+  .actions {
+    padding-left: 0;
+  }
+}
