@@ -76,6 +76,21 @@ export function runAttached(cmd: string, args: string[]): Promise<number> {
   });
 }
 
+/** `ollama create <name>` from a local GGUF file: Ollama copies it into its store; nothing is downloaded or loaded. */
+export async function ollamaCreate(name: string, ggufPath: string): Promise<boolean> {
+  const { mkdtempSync, rmSync, writeFileSync } = await import("node:fs");
+  const { tmpdir } = await import("node:os");
+  const { join } = await import("node:path");
+  const dir = mkdtempSync(join(tmpdir(), "cusp-modelfile-"));
+  const file = join(dir, "Modelfile");
+  writeFileSync(file, `FROM ${ggufPath}\n`);
+  try {
+    return (await runAttached("ollama", ["create", name, "-f", file])) === 0;
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
 export async function ollamaUp(fetchFn: Fetch = fetch, url = OLLAMA_URL): Promise<string | null> {
   try {
     const r = await fetchFn(`${url}/api/version`, { signal: AbortSignal.timeout(1_500) });

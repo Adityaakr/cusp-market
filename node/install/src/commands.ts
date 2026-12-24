@@ -7,6 +7,7 @@ import { join, resolve } from "node:path";
 
 import { cloud } from "../../cloud/src/command";
 import { findEngines } from "./engines";
+import { detectLocalModels } from "./local-models";
 import { describeHardware, detectHardware } from "./hardware";
 import { recommend } from "./models";
 import { cuspHome, gatewayFromEnv, nodeCli, readIdentity } from "./nodecli";
@@ -14,15 +15,18 @@ import { gatewayView, quickstartMain } from "./quickstart";
 import { installService, serviceStatus, startService, stopService, uninstallService } from "./service";
 import { fitting } from "./models";
 
-export const INSTALL_COMMANDS = ["quickstart", "service", "doctor", "backup", "engines", "update", "cloud"] as const;
+export const INSTALL_COMMANDS = ["quickstart", "service", "doctor", "backup", "engines", "update", "cloud", "models"] as const;
 export type InstallCommand = (typeof INSTALL_COMMANDS)[number];
 
 export const INSTALL_HELP = `  quickstart           set up an engine, init, optionally register, start, and wait until connected
   service <install|uninstall|start|stop|status>   run the node at login (launchd on macOS, systemd --user on Linux)
-  doctor               check this machine, engines, the service and the gateway connection
+  doctor [--json]      check this machine, engines, the service and the gateway connection
   backup [--out dir]   copy the node's keys to a folder you choose (keep it offline)
   update [--check] [--auto on|off]   install the latest release (checksum verified, service restarted with a drain)
-  engines [--json]     running engines and their models, and the catalogue models that fit this machine
+  engines [--json]     running engines, models already on this machine (servable or not), and the catalogue
+                       models that fit; read-only: nothing is started or loaded
+  models <list|inspect|add>   models already on this machine, a GGUF file or model folder checked, or one added
+                       to this node (imported into its Ollama, no download)
   cloud <up|list|down|gpus>   rent a GPU at Runpod, Vast.ai, Lambda, Modal, AWS, Google Cloud, Akash or io.net and run a node on it
 `;
 
@@ -91,11 +95,14 @@ async function backup(args: string[]): Promise<number> {
   }
 }
 
-async function doctor(): Promise<number> {
+async function doctor(args: string[] = []): Promise<number> {
   let bad = 0;
+  const json = args.includes("--json");
+  const checks: { ok: boolean; check: string }[] = [];
   const line = (ok: boolean, s: string) => {
     if (!ok) bad++;
-    console.log(`${ok ? "ok  " : "FAIL"}  ${s}`);
+    checks.push({ ok, check: s });
+    if (!json) console.log(`${ok ? "ok  " : "FAIL"}  ${s}`);
   };
   const hw = await detectHardware();
   line(true, describeHardware(hw));
@@ -112,6 +119,7 @@ async function doctor(): Promise<number> {
     const v = await gatewayView(fetch, gw, id.signer);
     line(!!v?.connected, v ? `gateway ${gw}: connected=${v.connected} status=${v.status}` : `gateway ${gw} unreachable`);
   }
+  if (json) console.log(JSON.stringify({ ok: bad === 0, checks }));
   return bad ? 1 : 0;
 }
 
@@ -120,9 +128,11 @@ async function engines(args: string[]): Promise<number> {
   const hw = await detectHardware();
   const found = await findEngines();
   const rec = recommend(hw);
+  const local = await detectLocalModels({ engines: found, hardware: hw });
   const view = {
     hardware: { summary: describeHardware(hw), gpuClass: hw.gpuClass, modelMemoryMiB: hw.modelMemoryMiB },
     engines: found,
+    local,
     recommended: rec ? { id: rec.model.id, engine: rec.engine, pull: rec.model.ollama?.pull ?? null, why: rec.why } : null,
     catalog: fitting(hw).map((m) => ({ id: m.id, label: m.label, pull: m.ollama!.pull, downloadGiB: m.ollama!.downloadGiB, launch: m.launch })),
   };
@@ -131,6 +141,8 @@ async function engines(args: string[]): Promise<number> {
     console.log(view.hardware.summary);
     for (const e of found) console.log(`${e.engine} at ${e.url}: ${e.models.join(", ") || "no models"}`);
     if (!found.length) console.log("no engine running on the default ports");
+    if (local.length) console.log("already on this machine:");
+    for (const m of local) console.log(`  ${m.servable ? "ready" : "no   "}  ${m.name}: ${m.note}`);
     if (rec) console.log(`recommended: ${rec.model.id} (${rec.why})`);
   }
   return 0;
@@ -143,7 +155,7 @@ export async function runInstallCommand(cmd: InstallCommand, args: string[]): Pr
     case "service":
       return service(args);
     case "doctor":
-      return doctor();
+      return doctor(args);
     case "backup":
       return backup(args);
     case "engines":
@@ -154,5 +166,10 @@ export async function runInstallCommand(cmd: InstallCommand, args: string[]): Pr
     }
     case "cloud":
       return cloud(args);
+    case "models": {
+      const { modelsMain } = await import("./models-cmd");
+      const { ollamaCreate } = await import("./ollama");
+      return modelsMain(args, { home: cuspHome(), cli: nodeCli(), create: ollamaCreate });
+    }
   }
 }

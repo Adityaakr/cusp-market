@@ -38,12 +38,33 @@ curl -fsSL https://cusp.fi/install.sh | sh -s -- --yes --model qwen/qwen3-8b
 |---|---|
 | `--yes` | Take every default without asking |
 | `--api <url>` | The gateway base URL (default: the node's built-in gateway; also `CUSP_API`) |
-| `--engine <url>` | Use the engine at this URL (Ollama, llama-server and vLLM are recognised by their own APIs) |
+| `--engine-url <url>` | Use the running engine at this URL: vLLM, Ollama, llama.cpp, SGLang, LM Studio or any server with the standard chat-completions API (also `--engine`, `CUSP_ENGINE_URL`) |
+| `--model-path <path>` | Serve this GGUF file: its header is read, and a build the catalogue lists is imported into Ollama with no download. A model folder (MLX or Hugging Face format) is checked and told how to serve. `~` is expanded (also `CUSP_MODEL_PATH`) |
 | `--model <id>` | CUSP model id to serve, e.g. `qwen/qwen3-8b` (with a non-Ollama engine, maps its model to this id) |
+| `--provider <address>` | Link your wallet by address, so its key never touches this machine (also `CUSP_PROVIDER`) |
 | `--no-ollama` | Never offer to install Ollama |
 | `--no-service` | Do not install a login service; run in the foreground |
-| `--register` / `--no-register` | Register on devnet without asking, or skip registering |
+| `--register` / `--no-register` | Register (stake) without asking, or skip registering. Without either, `--yes` skips it |
 | `--wait <secs>` | How long to wait for the gateway to see the node (default 90) |
+| `--dry-run` | Change nothing: detect, choose, and list the commands a real run would run |
+| `--json` | Print the result as one JSON object on stdout; progress goes to stderr |
+
+### Models already on this machine
+
+Before it offers a download, quickstart looks for models you already have: Ollama's list (or its folder when it is
+not running), LM Studio, GGUF files in the Hugging Face cache and `~/models`, MLX models, and the engines running on
+the usual ports. It only reads lists, folders and file headers: nothing is started or loaded. Each model is matched
+to the catalogue by family and size and keeps the quantization it really has. A model whose quantization is one of
+the catalogue's builds is offered first, with no download. Others are listed as not in the catalogue yet. A model
+served this way still passes admission before buyers' traffic reaches it.
+
+```sh
+cusp-node models list                      # what is on this machine, servable or not
+cusp-node models inspect ~/models/x.gguf   # format, family, size and quantization from the file header
+cusp-node models add ~/models/x.gguf       # serve it from this node (imports it into the node's Ollama)
+```
+
+In the interactive quickstart, "Use a model file or folder I point to" takes a path or the URL of a running server.
 
 | Installer environment | Effect |
 |---|---|

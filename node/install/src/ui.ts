@@ -30,11 +30,13 @@ function openTty(): { input: Readable; output: Writable } | null {
   }
 }
 
-export function terminalUi(opts: { yes?: boolean } = {}): Ui {
-  const tty = opts.yes ? null : process.stdin.isTTY ? { input: process.stdin, output: process.stdout } : openTty();
-  const colors = !!process.stdout.isTTY && !process.env.NO_COLOR;
+/** `stderr`: progress goes to stderr, so stdout carries only a machine-readable result (--json). */
+export function terminalUi(opts: { yes?: boolean; stderr?: boolean } = {}): Ui {
+  const stream = opts.stderr ? process.stderr : process.stdout;
+  const tty = opts.yes ? null : process.stdin.isTTY ? { input: process.stdin, output: stream } : openTty();
+  const colors = !!stream.isTTY && !process.env.NO_COLOR;
   const rl = tty ? createInterface({ input: tty.input, output: tty.output, terminal: true }) : null;
-  const out = (s: string) => process.stdout.write(s + "\n");
+  const out = (s: string) => stream.write(s + "\n");
 
   const ui: Ui = {
     interactive: !!rl,

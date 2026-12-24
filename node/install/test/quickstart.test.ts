@@ -3,6 +3,8 @@ import { test } from "node:test";
 
 import type { Fetch, FoundEngine } from "../src/engines";
 import type { Hardware } from "../src/hardware";
+import { detectLocalModels } from "../src/local-models";
+import { CATALOG } from "../src/models";
 import type { NodeCli, NodeIdentity } from "../src/nodecli";
 import { engineKind, httpBase, parseQuickstartArgs, quickstart, type QuickstartDeps, type QuickstartOptions } from "../src/quickstart";
 import { scriptedUi } from "../src/ui";
@@ -55,6 +57,8 @@ function deps(log: string[][], over: Partial<QuickstartDeps> = {}): QuickstartDe
     detect: async () => mac,
     engines: async () => [],
     service: { kind: async () => "launchd", install: async () => ({ ok: true, detail: "launchd agent loaded" }) },
+    // Only the engines' own lists: no real home directory, no network.
+    local: (hw: Hardware, e: FoundEngine[]) => detectLocalModels({ fetch: async () => { throw new Error("offline"); }, engines: e, hardware: hw, home: "/nonexistent-cusp-test-home", env: {} }),
     ...over,
   } as QuickstartDeps & { ui: ReturnType<typeof scriptedUi> };
 }
@@ -104,7 +108,57 @@ test("a running llama-server is reused, and --model maps its model to the CUSP i
   const d = deps(log, { engines: async () => [llama] });
   const r = await quickstart(base({ model: "qwen/qwen3-8b" }), d);
   assert.equal(r.code, 0, d.ui.lines.join("\n"));
-  assert.deepEqual(log[0], ["init", "--engine-url", "http://127.0.0.1:8080", "--engine", "llama.cpp", "--map", "Qwen3-8B-Q4_K_M.gguf=qwen/qwen3-8b"]);
+  // Already on this machine with the catalogue's quantization: mapped to that exact build.
+  assert.deepEqual(log[0], ["init", "--engine-url", "http://127.0.0.1:8080", "--engine", "llama.cpp", "--map", `Qwen3-8B-Q4_K_M.gguf=qwen/qwen3-8b@${QWEN8_ROOT}`]);
+  assert.deepEqual(r.model, { id: "qwen/qwen3-8b", fromMachine: true });
+});
+
+const QWEN8_ROOT = CATALOG.find((m) => m.id === "qwen/qwen3-8b")!.ollama!.manifestRoot;
+
+test("a model already in Ollama under a library tag is offered first and served without a download, mapped to the same-quant build", async () => {
+  const log: string[][] = [];
+  const d = deps(log, {
+    engines: async () => [{ engine: "ollama", url: "http://127.0.0.1:11434", version: "0.40.25", models: ["qwen3:8b", "llama3:8b"] }],
+    local: async (hw, e) => detectLocalModels({ hardware: hw, engines: e, home: "/nonexistent-cusp-test-home", env: {}, fetch: async (url) => (url.endsWith("/api/tags") ? new Response(JSON.stringify({ models: [{ name: "qwen3:8b", size: 5_200_000_000, details: { quantization_level: "Q4_K_M" } }, { name: "llama3:8b", details: { quantization_level: "Q4_K_M" } }] })) : Promise.reject(new Error(url))) }),
+    ollama: { installed: async () => true, install: async () => assert.fail("no install"), start: async () => assert.fail("already running"), pull: async () => assert.fail("no download") },
+  });
+  const r = await quickstart(base({ provider: SIGNER }), d);
+  assert.equal(r.code, 0, d.ui.lines.join("\n"));
+  assert.ok(d.ui.lines.some((l) => /ready\s+qwen3:8b/.test(l)));
+  assert.ok(d.ui.lines.some((l) => /no\s+llama3:8b: not in the catalogue yet/.test(l)));
+  assert.deepEqual(log[0], ["init", "--engine-url", "http://127.0.0.1:11434", "--engine", "ollama", "--provider", SIGNER, "--map", `qwen3:8b=qwen/qwen3-8b@${QWEN8_ROOT}`]);
+  assert.deepEqual([r.engine?.model, r.model?.fromMachine, r.local?.length], ["qwen3:8b", true, 2]);
+});
+
+test("a local model of a quantization the catalogue does not list is shown but never offered; quickstart downloads the pinned build instead", async () => {
+  const log: string[][] = [];
+  const pulls: string[] = [];
+  const d = deps(log, {
+    engines: async () => [{ engine: "ollama", url: "http://127.0.0.1:11434", version: "0.40.25", models: ["qwen3:8b-q8_0"] }],
+    ollama: { installed: async () => true, install: async () => assert.fail(), start: async () => true, pull: async (n) => void pulls.push(n) },
+  });
+  const r = await quickstart(base(), d);
+  assert.equal(r.code, 0, d.ui.lines.join("\n"));
+  assert.ok(d.ui.lines.some((l) => /no\s+qwen3:8b-q8_0: Qwen3 8B Q8_0: .*not in the catalogue yet/.test(l)));
+  assert.deepEqual(pulls, [QWEN8]);
+  assert.deepEqual(r.model, { id: "qwen/qwen3-8b", fromMachine: false });
+});
+
+test("--dry-run changes nothing: no install, pull, init, register, service or start; it lists what a real run would do", async () => {
+  const log: string[][] = [];
+  const d = deps(log, {
+    cli: fakeCli(log, { hasRegister: true }),
+    ollama: { installed: async () => false, install: async () => assert.fail("dry run installed"), start: async () => assert.fail("dry run started"), pull: async () => assert.fail("dry run pulled") },
+    service: { kind: async () => "launchd", install: async () => assert.fail("dry run installed a service") },
+    foreground: async () => assert.fail("dry run started the node"),
+  });
+  const r = await quickstart(base({ dryRun: true, provider: SIGNER }), d);
+  assert.equal(r.code, 0, d.ui.lines.join("\n"));
+  assert.deepEqual(log.filter((a) => a[0] !== "help"), [], "the node CLI is never run");
+  assert.deepEqual(r.planned, ["install Ollama", "start Ollama", `ollama pull ${QWEN8}`, `cusp-node init --engine-url http://127.0.0.1:11434 --engine ollama --provider ${SIGNER}`, "cusp-node service install"]);
+  assert.ok(d.ui.lines.some((l) => l.includes("staking runs only with --register")));
+  const withRegister = await quickstart(base({ dryRun: true, register: true }), deps([], { ollama: { installed: async () => true, install: async () => assert.fail(), start: async () => assert.fail(), pull: async () => assert.fail() } }));
+  assert.ok(withRegister.planned?.includes("cusp-node register"));
 });
 
 test("register runs when the build has it and --register is given; --no-service runs start in the foreground", async () => {
@@ -164,6 +218,11 @@ test("argument parsing, engine kinds and gateway URL forms", () => {
   assert.deepEqual(parseQuickstartArgs(["--help"], {}), { help: true });
   assert.throws(() => parseQuickstartArgs(["--bogus"], {}), /unknown option/);
   assert.throws(() => parseQuickstartArgs(["--model"], {}), /needs a value/);
+  const agent = parseQuickstartArgs(["--yes", "--dry-run", "--json", "--provider", SIGNER, "--no-register"], {}) as QuickstartOptions;
+  assert.deepEqual([agent.dryRun, agent.json, agent.provider, agent.register], [true, true, SIGNER, false]);
+  assert.equal((parseQuickstartArgs([], { CUSP_PROVIDER: SIGNER }) as QuickstartOptions).provider, SIGNER);
+  assert.throws(() => parseQuickstartArgs(["--provider", "abandon abandon abandon"], {}), /wallet address .* never a key or seed/);
+  assert.throws(() => parseQuickstartArgs(["--provider", "[12,34,56]"], {}), /wallet address/);
   assert.equal(engineKind("openai"), "openai-compatible");
   assert.equal(httpBase("wss://api.example/v1/node/connect?signer=x"), "https://api.example");
   assert.equal(httpBase("ws://127.0.0.1:8787/"), "http://127.0.0.1:8787");
@@ -189,4 +248,48 @@ test("an engine that already serves a pinned build is used even when this machin
   const r = await quickstart(base({ engine: "http://gpu-box:11434" }), d);
   assert.equal(r.code, 0, d.ui.lines.join("\n"));
   assert.deepEqual(log[0], ["init", "--engine-url", "http://gpu-box:11434", "--engine", "ollama"]);
+});
+
+test("--model-path <gguf>: inspected from its header, imported into Ollama (no download) and mapped to the same-quant build", async () => {
+  const { gguf } = await import("./gguf-fixture");
+  const { mkdtempSync, writeFileSync, rmSync } = await import("node:fs");
+  const { tmpdir } = await import("node:os");
+  const { join } = await import("node:path");
+  const dir = mkdtempSync(join(tmpdir(), "cusp-qs-path-"));
+  try {
+    const file = join(dir, "downloaded-somewhere.gguf");
+    writeFileSync(file, gguf({ "general.basename": "Qwen3", "general.size_label": "8B", "general.file_type": 15 }));
+    const log: string[][] = [];
+    const created: [string, string][] = [];
+    const d = deps(log, {
+      engines: async () => [{ engine: "ollama", url: "http://127.0.0.1:11434", version: "0.40.25", models: [] }],
+      ollama: { installed: async () => true, install: async () => assert.fail(), start: async () => assert.fail(), pull: async () => assert.fail("no download"), create: async (n, p) => (created.push([n, p]), true) },
+    });
+    const r = await quickstart(base({ modelPath: file }), d);
+    assert.equal(r.code, 0, d.ui.lines.join("\n"));
+    assert.deepEqual(created, [["cusp-qwen3-8b-q4_k_m", file]]);
+    assert.deepEqual(log[0], ["init", "--engine-url", "http://127.0.0.1:11434", "--engine", "ollama", "--map", `cusp-qwen3-8b-q4_k_m=qwen/qwen3-8b@${QWEN8_ROOT}`]);
+    const bad = deps([]);
+    assert.equal((await quickstart(base({ modelPath: join(dir, "missing.gguf") }), bad)).code, 2);
+    assert.ok(bad.ui.lines.some((l) => l.includes("does not exist")));
+    writeFileSync(join(dir, "q8.gguf"), gguf({ "general.basename": "Qwen3", "general.size_label": "8B", "general.file_type": 7 }));
+    const q8 = deps([], { ollama: { installed: async () => true, install: async () => assert.fail(), start: async () => assert.fail(), pull: async () => assert.fail(), create: async () => assert.fail("never imports an unlisted build") } });
+    assert.equal((await quickstart(base({ modelPath: join(dir, "q8.gguf") }), q8)).code, 1);
+    assert.ok(q8.ui.lines.some((l) => /Q8_0.*not in the catalogue yet/.test(l)));
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("interactive: 'Use a model file or folder I point to' takes a path or a server URL", async () => {
+  const log: string[][] = [];
+  // Choice 2 of [download, point to], then a URL: the engine there is identified and used.
+  const ui = scriptedUi(["2", "http://127.0.0.1:18000/v1"]);
+  const d = deps(log, { ui, identify: async (u) => ({ engine: "vllm", url: u, version: "0.11.0", models: ["Qwen/Qwen3-8B"] }) });
+  const r = await quickstart(base({ yes: false }), d);
+  assert.equal(r.code, 0, ui.lines.join("\n"));
+  assert.deepEqual(log[0]!.slice(0, 5), ["init", "--engine-url", "http://127.0.0.1:18000", "--engine", "vllm"]);
+  assert.throws(() => parseQuickstartArgs(["--model-path", "a.gguf", "--engine-url", "http://x"], {}), /two different sources/);
+  assert.equal((parseQuickstartArgs([], { CUSP_MODEL_PATH: "~/m.gguf" }) as QuickstartOptions).modelPath, "~/m.gguf");
+  assert.equal((parseQuickstartArgs([], { CUSP_ENGINE_URL: "http://h:8000" }) as QuickstartOptions).engine, "http://h:8000");
 });
