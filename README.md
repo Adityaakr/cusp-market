@@ -200,8 +200,8 @@ packages you touch, and never commit a key: keypair files stay out of the reposi
 
 ## Security
 
-Please do not report a vulnerability in a public issue. A security policy (`SECURITY.md`) with a private reporting
-channel is being written. Until it lands, open an issue asking for a private contact, without details.
+Please do not report a vulnerability in a public issue: [`SECURITY.md`](SECURITY.md) says how to report one privately,
+what is in scope and which versions get fixes.
 
 ## Licence
 
