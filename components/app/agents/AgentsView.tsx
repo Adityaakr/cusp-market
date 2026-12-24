@@ -1,11 +1,12 @@
 "use client";
 
 /**
- * Agents: connect an agent to CUSP in three steps (Claude Code, any MCP client, Solana Agent Kit, or plain Python),
- * with its own key and the limits its CUSP client enforces, then see the tools it gets and when each agent key was used.
+ * Agents: connect an agent to CUSP (the hosted MCP server, Solana Agent Kit, or plain code) with its own key and caps,
+ * then see the tools it gets and when each agent key was used.
  */
 import { useState } from "react";
 import type { ApiNewKey } from "@/lib/cusp/api-types";
+import { needsLabel, tools } from "@/components/agents-hub/hub";
 import { relTime } from "@/lib/cusp/format";
 import { pickLiveModel } from "@/lib/cusp/live-model";
 import { useApi, useNow, useQuery } from "../api";
@@ -13,14 +14,6 @@ import { SignInGate } from "../SignInGate";
 import { Empty, ErrorNote, KV, MiniLink, PageHeader, Panel, Skeleton, SourceTag, StatusTag, ui } from "../ui";
 import pages from "../pages.module.css";
 import { ConnectAgent } from "./ConnectAgent";
-
-const TOOLS: [string, string, string][] = [
-  ["cusp_models", "Live models with the cheapest price, endpoint count and tiers", "no"],
-  ["cusp_endpoints", "Every provider endpoint for a model: price, tier, score, speed", "no"],
-  ["cusp_chat", "One chat completion, its receipt checked against what was sent and received", "credits"],
-  ["cusp_receipt", "A past request's receipt, countersignature, anchor and audit", "no"],
-  ["cusp_account", "Credits available, held and spent", "no"],
-];
 
 export function AgentsView() {
   const { api } = useApi();
@@ -34,34 +27,37 @@ export function AgentsView() {
         eyebrow="developer"
         title="Agents"
         tag={<SourceTag source={api.source} />}
-        description="Give an agent the CUSP API: it finds models and providers, pays from your credits, and checks the receipt on every answer. Each agent gets its own key and its own spending limits."
-        actions={<MiniLink href="/llms.txt">llms.txt</MiniLink>}
+        description="Give an agent the CUSP API: it finds models and providers, pays from your credits, and checks the receipt on every answer. Give each agent its own key, so you can see its use and revoke it alone."
+        actions={<><MiniLink href="/docs/mcp">MCP docs</MiniLink><MiniLink href="/agents.md">agents.md</MiniLink></>}
       />
 
       <section className={pages.section}>
-        <Panel title="Connect an agent" subtitle="Three steps. Your key and limits are filled into every snippet as you set them.">
+        <Panel title="Connect an agent" subtitle="Pick your agent. Your key and caps are filled in as you set them.">
           <ConnectAgent model={liveModel} agentKey={key} onKey={setKey} />
         </Panel>
       </section>
 
       <section className={pages.section}>
         <div className={pages.twoColWide}>
-          <Panel title="Tools the agent gets" subtitle="Through the MCP server. Agent Kit exposes the same as CUSP_LIST_MODELS, CUSP_LIST_PROVIDERS, CUSP_CHAT and CUSP_GET_RECEIPT." flush>
+          <Panel title="Tools the agent gets" subtitle="Over MCP. Agent Kit has four of them as actions: list models, list providers, chat, get receipt." flush>
             <div className={ui.tableWrap}>
               <table className={ui.table}>
                 <thead>
                   <tr>
-                    <th>Tool</th>
-                    <th>Does</th>
-                    <th>Spends</th>
+                    <th>Tool and what it does</th>
+                    <th>Needs</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {TOOLS.map(([name, does, spends]) => (
-                    <tr key={name}>
-                      <td className={ui.mono}>{name}</td>
-                      <td className={ui.muted} style={{ whiteSpace: "normal" }}>{does}</td>
-                      <td>{spends}</td>
+                  {tools.map((t) => (
+                    <tr key={t.name}>
+                      <td style={{ whiteSpace: "normal" }}>
+                        <span className={ui.cellStack}>
+                          <span className={ui.mono}>{t.name}</span>
+                          <span className={ui.cellSub}>{t.does}</span>
+                        </span>
+                      </td>
+                      <td className={t.needs === "nothing" ? ui.muted : undefined}>{needsLabel[t.needs]}</td>
                     </tr>
                   ))}
                 </tbody>

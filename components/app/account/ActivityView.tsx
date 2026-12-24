@@ -38,6 +38,16 @@ function ActivityBody() {
   const spent = ok.reduce((s, r) => s + Number(r.billed_micro), 0);
   const toks = ok.reduce((s, r) => s + (r.prompt_tokens ?? 0) + (r.completion_tokens ?? 0), 0);
 
+  const byModel = useMemo(() => {
+    const sums = new Map<string, { n: number; toks: number; micro: number }>();
+    for (const r of rows) {
+      if (r.status !== "ok") continue;
+      const s = sums.get(r.model) ?? { n: 0, toks: 0, micro: 0 };
+      sums.set(r.model, { n: s.n + 1, toks: s.toks + (r.prompt_tokens ?? 0) + (r.completion_tokens ?? 0), micro: s.micro + Number(r.billed_micro) });
+    }
+    return [...sums].sort((a, b) => b[1].micro - a[1].micro);
+  }, [rows]);
+
   return (
     <>
       <section className={pages.section}>
@@ -47,6 +57,34 @@ function ActivityBody() {
           <Stat label="Spent" value={usage.data ? microUsdc(spent) : null} />
         </StatGrid>
       </section>
+      {byModel.length > 1 ? (
+        <section className={pages.section}>
+          <Panel title="By model" subtitle="The answered requests shown below, highest spend first." flush>
+            <div className={ui.tableWrap}>
+              <table className={ui.table}>
+                <thead>
+                  <tr>
+                    <th>Model</th>
+                    <th className={ui.num}>Requests</th>
+                    <th className={ui.num}>Tokens</th>
+                    <th className={ui.num}>Spent</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {byModel.map(([model, s]) => (
+                    <tr key={model}>
+                      <td>{model}</td>
+                      <td className={ui.num}>{num(s.n)}</td>
+                      <td className={ui.num}>{tokens(s.toks)}</td>
+                      <td className={ui.num}>{microUsdc(s.micro)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </Panel>
+        </section>
+      ) : null}
       <section className={pages.section}>
         <Panel title="Requests" flush>
           {usage.error ? (

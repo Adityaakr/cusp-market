@@ -15,17 +15,6 @@
   font-weight: 500;
 }
 
-.facts {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  margin: 0;
-  padding-left: 18px;
-  font-size: var(--fs-app-small);
-  line-height: 1.5;
-  color: var(--ink-2);
-}
-
 .para {
   font-size: var(--fs-app-small);
   line-height: 1.55;

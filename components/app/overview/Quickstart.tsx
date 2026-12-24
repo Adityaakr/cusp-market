@@ -11,11 +11,12 @@ import type { ApiNewKey } from "@/lib/cusp/api-types";
 import { BUILD_API_URL } from "@/lib/cusp/config";
 import { canClaim } from "@/lib/cusp/credits";
 import { microUsdc } from "@/lib/cusp/format";
-import { curl } from "@/lib/cusp/snippets";
 import { ClaimCredits } from "../account/ClaimCredits";
 import { useAction, useApi, useCopy, useQuery } from "../api";
 import { ActionButton, MiniButton, MiniLink, cx } from "../ui";
 import { useWalletModal } from "../wallet/WalletButton";
+import { CodePanel } from "../agents/CodePanel";
+import { Snippets } from "./Snippets";
 import styles from "./Overview.module.css";
 
 export function Quickstart({ model }: { model: string }) {
@@ -39,7 +40,6 @@ export function Quickstart({ model }: { model: string }) {
   const funded = signedIn && !!balance && (!canClaim(balance) || called);
   const done = [signedIn, funded, hasKey, called];
   const active = live ? done.findIndex((d) => !d) : -1;
-  const code = curl({ baseUrl: base, model, prompt: "Say hello in five words." }).replace("$CUSP_API_KEY", created?.key ?? "$CUSP_API_KEY");
 
   async function createKey() {
     const k = await run("key", () => api.createKey(session!.token, "quickstart"), "Key created. Copy it now: it is not shown again.");
@@ -74,10 +74,7 @@ export function Quickstart({ model }: { model: string }) {
       <Step n={3} title="Create an API key" done={done[2]!} active={active === 2}>
         <p>{hasKey ? "You have an active key. Manage keys on the API keys page." : "Your apps and agents send it as the Bearer token. It is shown once, so copy it when it appears."}</p>
         {created ? (
-          <div className={styles.secret}>
-            <code>{created.key}</code>
-            <MiniButton onClick={() => copy(created.key, "Key copied")}>Copy</MiniButton>
-          </div>
+          <CodePanel kind="terminal" label="Copy it now: it is shown once" lang="sh" code={`export CUSP_API_KEY=${created.key}`} secret={created.key} />
         ) : null}
         <div className={styles.stepActions}>
           {signedIn && !hasKey ? (
@@ -90,13 +87,13 @@ export function Quickstart({ model }: { model: string }) {
       </Step>
 
       <Step n={4} title="Make your first call" done={done[3]!} active={active === 3} last>
-        <p>{called ? "Your requests and their receipts are in Activity." : "Point the SDK or agent you already use at this base URL, or paste the command below in a terminal."}</p>
+        <p>{called ? "Your requests and their receipts are in Activity." : "Point the SDK or agent you already use at this base URL, or run one of these with your key in CUSP_API_KEY."}</p>
         <div className={styles.secret}>
           <code>{base}/v1</code>
           <MiniButton onClick={() => copy(`${base}/v1`, "Base URL copied")}>Copy URL</MiniButton>
         </div>
+        {called ? null : <Snippets input={{ baseUrl: base, model, prompt: "Say hello in five words." }} />}
         <div className={styles.stepActions}>
-          <MiniButton onClick={() => copy(code, "Command copied")}>Copy curl command</MiniButton>
           <MiniLink href="/app/playground">Or try the playground</MiniLink>
           {called ? <MiniLink href="/app/activity">See activity</MiniLink> : null}
         </div>

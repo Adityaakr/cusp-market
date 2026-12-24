@@ -166,7 +166,7 @@ function CreditsBody() {
       <section className={pages.section}>
         <Panel title="For agents: pay per request" subtitle="No credits needed: an agent can pay each request from its own wallet.">
           <div className={pages.stack}>
-            <p className={styles.para}>Open a payment session from your wallet: deposit once into a payment channel, and each request is paid by a voucher your key signs after it checks the receipt. There is no transaction per request, and closing the channel returns what is left.</p>
+            <p className={styles.para}>For one request, send it with no key: the answer is a price, and one USDC transfer pays it. For many, open a payment session from your wallet: deposit once into a payment channel, and each request is paid by a voucher your key signs after it checks the receipt. There is no transaction per request, and closing the channel returns what is left.</p>
             {b?.channel ? (
               <KV
                 rows={[
@@ -178,7 +178,8 @@ function CreditsBody() {
               />
             ) : null}
             <div className={styles.claimRow}>
-              <MiniLink href="/docs/payments">How payment sessions work</MiniLink>
+              <MiniLink href="/docs/x402">Pay one request</MiniLink>
+              <MiniLink href="/docs/sessions">Payment sessions</MiniLink>
               <MiniLink href="/app/agents">Set up an agent</MiniLink>
             </div>
           </div>

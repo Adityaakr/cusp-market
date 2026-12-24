@@ -2,9 +2,9 @@
 
 /**
  * A code panel for the app: a ruled bar with a file or terminal label and its icon, highlighted lines with numbers,
- * and a copy button that says Copied. `secret` is shown masked unless revealed, and is always copied in full.
+ * and a copy button that says Copied. `tabs` replaces the label (CodeTabs.tsx) and `note` is one line above the code. `secret` is shown masked unless revealed, and is always copied in full.
  */
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { highlightLine } from "@/components/ui/code/highlight";
 import styles from "./CodePanel.module.css";
 
@@ -35,16 +35,17 @@ function Icon({ kind }: { kind: PanelKind }) {
   );
 }
 
-export function CodePanel({ kind, label, lang, code, secret, reveal = false, wrap = false }: { kind: PanelKind; label: string; lang: string; code: string; secret?: string | null; reveal?: boolean; wrap?: boolean }) {
-  const [copied, setCopied] = useState(false);
+export function CodePanel({ kind, label, lang, code, secret, reveal = false, wrap = false, note, tabs, panelId, labelledBy }: { kind: PanelKind; label: string; lang: string; code: string; secret?: string | null; reveal?: boolean; wrap?: boolean; note?: string; tabs?: ReactNode; panelId?: string; labelledBy?: string }) {
+  const [done, setDone] = useState<string | null>(null);
+  const copied = done === code;
   const shown = secret && !reveal ? code.split(secret).join(maskSecret(secret)) : code;
   const lines = shown.replace(/\n$/, "").split("\n");
 
   async function copy() {
     try {
       await navigator.clipboard.writeText(code);
-      setCopied(true);
-      window.setTimeout(() => setCopied(false), 1600);
+      setDone(code);
+      window.setTimeout(() => setDone(null), 1600);
     } catch {
       /* clipboard refused: the text stays selectable */
     }
@@ -53,11 +54,13 @@ export function CodePanel({ kind, label, lang, code, secret, reveal = false, wra
   return (
     <div className={styles.panel}>
       <div className={styles.bar}>
-        <span className={styles.name}>
-          <Icon kind={kind} />
-          {label}
-        </span>
-        <button type="button" className={styles.copy} onClick={() => void copy()} data-copied={copied || undefined} aria-live="polite">
+        {tabs ?? (
+          <span className={styles.name}>
+            <Icon kind={kind} />
+            {label}
+          </span>
+        )}
+        <button type="button" className={styles.copy} onClick={() => void copy()} data-copied={copied || undefined} aria-label={copied ? "Copied" : `Copy ${label}`}>
           {copied ? (
             <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
               <path d="M3 8.5l3 3 7-7" stroke="currentColor" strokeWidth="1.6" />
@@ -68,10 +71,11 @@ export function CodePanel({ kind, label, lang, code, secret, reveal = false, wra
               <path d="M10.5 3H2.5v8" stroke="currentColor" strokeWidth="1.3" />
             </svg>
           )}
-          {copied ? "Copied" : "Copy"}
+          <span aria-live="polite">{copied ? "Copied" : "Copy"}</span>
         </button>
       </div>
-      <div className={styles.scroll} tabIndex={0}>
+      {note ? <p className={styles.note}>{note}</p> : null}
+      <div className={styles.scroll} tabIndex={0} id={panelId} role={tabs ? "tabpanel" : "region"} aria-labelledby={labelledBy} aria-label={labelledBy ? undefined : `${label} code`}>
         <pre className={styles.pre} data-wrap={wrap || undefined}>
           <code>
             {lines.map((line, i) => (

@@ -1,10 +1,10 @@
 "use client";
 
-/** The model catalogue, with the cheapest live price per model, and what each verification tier proves. */
+/** The model catalogue, with the cheapest live price and the measured first token and speed per model, and what each verification tier proves. */
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import type { Tier } from "@/lib/cusp/api-types";
-import { contextLen, perM } from "@/lib/cusp/format";
+import { contextLen, ms, perM, tps } from "@/lib/cusp/format";
 import { TIERS, sortTiers } from "@/lib/cusp/tiers";
 import { useQuery } from "../api";
 import { Empty, ErrorNote, Input, PageHeader, Panel, Segmented, Skeleton, SourceTag, TierTag, ui } from "../ui";
@@ -15,11 +15,27 @@ type Filter = "all" | "live";
 
 export function ModelsView() {
   const models = useQuery((a) => a.models(), []);
+  // First token and speed are per endpoint; show the fastest live one of each model.
+  const live = (models.data ?? []).filter((m) => !m.cusp.auto && m.cusp.endpoints > 0).map((m) => m.id);
+  const speeds = useQuery(
+    async (a) => {
+      const lists = await Promise.all(live.map((id) => a.endpoints(id).catch(() => null)));
+      const out: Record<string, { ttft: number | null; tps: number | null }> = {};
+      live.forEach((id, i) => {
+        const up = (lists[i]?.data.data ?? []).filter((e) => e.connected);
+        const best = up.filter((e) => e.ttft_p50_ms !== null).sort((x, y) => x.ttft_p50_ms! - y.ttft_p50_ms!)[0] ?? up[0];
+        out[id] = { ttft: best?.ttft_p50_ms ?? null, tps: best?.tps_p50 ?? null };
+      });
+      return { data: out, source: a.source };
+    },
+    [live.join()],
+    { enabled: live.length > 0 },
+  );
   const [q, setQ] = useState("");
   const [filter, setFilter] = useState<Filter>("all");
   const rows = useMemo(() => {
     const needle = q.trim().toLowerCase();
-    return (models.data ?? []).filter((m) => !m.cusp.auto && (filter === "all" || m.cusp.endpoints > 0) && (!needle || `${m.id} ${m.name} ${m.owned_by}`.toLowerCase().includes(needle)));
+    return (models.data ?? []).filter((m) => !m.cusp.auto && (filter === "all" || m.cusp.endpoints > 0) && (!needle || `${m.id} ${m.name} ${m.owned_by}`.toLowerCase().includes(needle))).sort((a, b) => Number(b.cusp.endpoints > 0) - Number(a.cusp.endpoints > 0));
   }, [models.data, q, filter]);
 
   return (
@@ -28,7 +44,7 @@ export function ModelsView() {
         eyebrow="network"
         title="Models"
         tag={<SourceTag source={models.source} />}
-        description="Open-weight models with every build pinned to a Hugging Face commit. Prices are the lowest live offer, including CUSP's fee and the model developer's share."
+        description="Open-weight models with every build pinned to a Hugging Face commit. Prices are the lowest live offer, including CUSP's fee and the model developer's share. First token and speed are medians over recent requests to the fastest live endpoint."
       />
 
       <section className={pages.section}>
@@ -74,6 +90,8 @@ export function ModelsView() {
                     <th className={ui.num}>Context</th>
                     <th className={ui.num}>Input / 1M</th>
                     <th className={ui.num}>Output / 1M</th>
+                    <th className={ui.num}>First token</th>
+                    <th className={ui.num}>Speed</th>
                     <th className={ui.num}>Endpoints</th>
                     <th>Tiers</th>
                   </tr>
@@ -93,6 +111,8 @@ export function ModelsView() {
                       <td className={ui.num}>{contextLen(m.context_length)}</td>
                       <td className={ui.num}>{perM(m.cusp.pricing.prompt)}</td>
                       <td className={ui.num}>{perM(m.cusp.pricing.completion)}</td>
+                      <td className={ui.num}>{ms(speeds.data?.[m.id]?.ttft)}</td>
+                      <td className={ui.num}>{tps(speeds.data?.[m.id]?.tps)}</td>
                       <td className={ui.num}>{m.cusp.endpoints || <span className={ui.muted}>none live</span>}</td>
                       <td>
                         <span className={styles.tiers}>

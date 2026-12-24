@@ -5,10 +5,10 @@
   min-width: 0;
 }
 
-/* Tool switch: a segmented control with an icon per agent; the active tool is ink with the timing-red finish. */
+/* Tool switch: a segmented control with a tab per agent; the active one is ink. */
 .tools {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(118px, 1fr));
   border: 1px solid var(--line-strong);
   background: var(--surface-sunken);
 }
@@ -45,7 +45,6 @@
 .tool[aria-selected="true"] {
   background: var(--cusp-n-950, #111110);
   color: #fff;
-  box-shadow: inset -4px 0 0 var(--now);
 }
 
 :global(html[data-app-theme="dark"]) .tool[aria-selected="true"] {
@@ -155,6 +154,13 @@
   color: var(--ink-2);
 }
 
+.limits {
+  flex: 1 1 260px;
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: var(--ink-2);
+}
+
 /* Steps: a numbered rule down the left, the number set like a place. */
 .steps {
   display: grid;
@@ -244,13 +250,13 @@
 
 @media (max-width: 640px) {
   .tools {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    display: flex;
+    overflow-x: auto;
+    scrollbar-width: none;
   }
-  .tool:nth-child(2) {
-    border-right: 0;
-  }
-  .tool:nth-child(-n + 2) {
-    border-bottom: 1px solid var(--line);
+  .tool {
+    flex: none;
+    padding: 0 14px;
   }
   .step {
     grid-template-columns: 30px minmax(0, 1fr);
