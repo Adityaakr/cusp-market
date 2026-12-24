@@ -95,7 +95,7 @@ variable "public_ip" {
 }
 
 variable "auto_update" {
-  description = "Check the image tag daily and restart on a new build after draining. A version tag never changes, so set image to the moving tag, ghcr.io/adityaakr/cusp-node:cuda."
+  description = "Check the image tag daily and restart on a new build after draining. A version tag never changes, so this needs a moving tag in image; see the README."
   type        = bool
   default     = false
 }

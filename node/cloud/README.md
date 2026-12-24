@@ -107,7 +107,8 @@ and in the machine's user data, so keep the state private and encrypted, and lim
 
 - **Updates:** a version tag never changes, so by default a node stays on the version you chose. To follow new versions,
   set `image = "ghcr.io/adityaakr/cusp-node:cuda"` and `auto_update = true`: the machine checks that tag once a day,
-  drains, and restarts on the new build. That trusts every future release, so leave it off if you want to review them.
+  drains, and restarts on the new build. **The `cuda` tag is not published yet**; until it is, use version tags, or a
+  moving tag of your own build. Following a moving tag trusts every future release, so leave it off if you want to review them.
 - **Logs:** `docker_log_options` takes any Docker logging driver. The AWS variable's description has a CloudWatch example.
 
 ## Kubernetes
@@ -139,8 +140,7 @@ Docker logging driver. On AWS, Google Cloud and Lambda the first boot writes to 
 
 ## The image
 
-`ghcr.io/adityaakr/cusp-node:<version>-cuda` is vLLM 0.35.0 with `cusp-node` added, for `linux/amd64`. The tag `cuda`
-follows the newest version. The image is 10 GB to download and 34 GB unpacked, so a first start takes a while, and a
+`ghcr.io/adityaakr/cusp-node:<version>-cuda` is vLLM 0.35.0 with `cusp-node` added, for `linux/amd64`. The image is 10 GB to download and 34 GB unpacked, so a first start takes a while, and a
 Kubernetes node needs about 45 GB free for it.
 
 vLLM's image needs a host driver that supports CUDA 13.2. The launchers filter hosts for it, and on datacenter GPUs with
