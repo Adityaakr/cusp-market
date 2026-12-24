@@ -1,5 +1,5 @@
 /**
- * FAQ copy, three per column as in the template. Answers follow docs/spec.md and make no mainnet or real-money
+ * FAQ copy, four per column (the template has three; the layout takes any count). Answers follow docs/spec.md and make no mainnet or real-money
  * claim (lib/cusp/copy.test.mts).
  */
 export type FaqItem = { id: string; question: string; answer: string; defaultOpen?: boolean };
@@ -28,29 +28,41 @@ export const faqColumns: FaqItem[][] = [
     },
     {
       id: "model",
-      question: "How do I know which model served me?",
+      question: "What does a receipt prove?",
       answer:
-        "Each response carries a receipt signed by the provider’s registered key, naming the model’s manifest root, quantization and engine. A signature proves the claim, not that the model ran, so CUSP also runs hidden canaries on every endpoint and re-executes a secret sample on self-hosted vLLM endpoints. Every tier label says what it does not prove.",
+        "Each response carries a receipt signed by the provider’s registered key, naming the model’s manifest root, quantization and engine. A signature proves the claim, not that the model ran. So CUSP also sends hidden canaries to every endpoint, recounts tokens and re-executes a secret sample on self-hosted vLLM endpoints. Each tier label says what it does not prove: no tier covers every single request.",
+    },
+    {
+      id: "open",
+      question: "Why an open marketplace?",
+      answer:
+        "Closed gateways pick their providers and do not show who served you. On CUSP anyone can serve after automated admission tests, prices are public on chain, and every answer names its provider. The gateway, node, verifier, Solana program and this site are open source under Apache-2.0, so anyone can read how routing and payouts work.",
     },
   ],
   [
     {
       id: "provider",
-      question: "How does a provider join?",
+      question: "How do providers join and get paid?",
       answer:
-        "Run cusp-node in front of your engine, post a stake and your prices on chain, and pass the automated admission tests. No person approves a listing. New providers start on probation, with a spend cap, until they have a track record.",
+        "Run cusp-node in front of your engine, post a 10 USDC stake and your prices on chain, and pass the admission tests. No person approves a listing. After every response that passes the checks, the gateway signs your next payment voucher for usage times your price, and you settle it on chain whenever you like.",
     },
     {
-      id: "open-source",
-      question: "Is CUSP open source?",
+      id: "developers",
+      question: "How are model developers paid?",
       answer:
-        "Yes. The gateway, the provider node, the verifier, the Solana program and this site are Apache-2.0 on GitHub. Anyone can read how routing, receipts and payouts work, or run their own gateway.",
+        "1% of every request served on a model goes to that model’s developer vault on Solana, paid on top of the provider’s price. The developer claims it by committing a cusp.json file to the model’s Hugging Face repo, and may add a royalty of up to 10%.",
+    },
+    {
+      id: "cost",
+      question: "What does a request cost?",
+      answer:
+        "The provider’s own price per token, plus 2% for CUSP and 1% for the model developer. New accounts start with credits. A failed or empty completion costs nothing, and CUSP holds only the worst case of a request until its receipt arrives.",
     },
     {
       id: "solana",
-      question: "What does Solana do here?",
+      question: "Why Solana?",
       answer:
-        "Solana holds provider identity, stake, prices, evidence roots and scores, and moves the money through the Solana Foundation’s payment channels program. It does not check what a model computed: named verifiers do that off chain and post their results as roots.",
+        "Payments per request need fees far below a cent and settlement in seconds. Solana holds provider identity, stake, prices, evidence roots and scores, and moves USDC through the Solana Foundation’s audited payment channels program. It does not check what a model computed: named verifiers do that off chain and post their results as roots.",
     },
   ],
 ];
