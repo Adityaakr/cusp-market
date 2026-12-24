@@ -81,6 +81,8 @@ export interface ChannelView {
   /** The highest signed cumulative: what the buyer signed (session) or what CUSP signed (operator). */
   voucherMicro: string;
   availableMicro: string;
+  /** The channel's on-chain payer, when CUSP recorded it at attach. */
+  payer?: string;
 }
 
 export interface BalanceView {

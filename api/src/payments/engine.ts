@@ -74,11 +74,11 @@ export class CuspPaymentEngine implements PaymentEngine {
     return s.quote(worstCaseMicro.toString(), account.session?.voucher ?? null);
   }
 
-  async hold(account: AccountRef, requestId: string, worstCaseMicro: bigint): Promise<HoldResult> {
+  async hold(account: AccountRef, requestId: string, worstCaseMicro: bigint, opts: { flat?: boolean } = {}): Promise<HoldResult> {
     if (!requestId) throw new PaymentError("bad_request", "requestId is required");
     const s = await this.open(account);
     if ("refused" in s) return { ok: false, availableMicro: "0", neededMicro: worstCaseMicro.toString(), code: s.refused.code, reason: s.refused.reason };
-    return s.hold(requestId, worstCaseMicro.toString(), account.session?.voucher ?? null, account.session?.flat ? { flat: true } : {});
+    return s.hold(requestId, worstCaseMicro.toString(), account.session?.voucher ?? null, opts.flat || account.session?.flat ? { flat: true } : {});
   }
 
   async capture(hold: Hold, actualMicro: bigint, receipt: SignedReceiptV1): Promise<Capture> {

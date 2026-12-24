@@ -54,6 +54,8 @@ export interface ChannelInfo {
    * extends at most this much for the request in flight.
    */
   creditMicro?: string;
+  /** The channel's on-chain payer (MPP sessions check the bearer proof against it). */
+  payer?: string;
 }
 
 interface StoredChannel {
@@ -74,6 +76,7 @@ interface StoredChannel {
   claimable: ChannelVoucher | null;
   /** Session credit (see ChannelInfo.creditMicro). */
   credit: string;
+  payer?: string;
 }
 
 interface StoredState {
@@ -89,7 +92,7 @@ interface StoredState {
 
 interface StoredHold {
   amount: string;
-  /** Fixed-price hold (x402 `batch-settlement`, MPP client mode): a served request bills the whole amount. */
+  /** Fixed-price hold (x402 `exact` and `batch-settlement`): a served request bills the whole amount. */
   flat?: boolean;
   source: "credits" | "channel";
   mode: PaymentMode;
@@ -188,7 +191,7 @@ export class ChannelSessionCore {
         if (cur && cur.status === "open" && (await this.liveHolds()).some((h) => h.source === "channel")) {
           return { ok: false, reason: "the current channel still has requests in flight" };
         }
-        s.channel = { address: info.address, kind: info.kind, signer: info.signer, deposit: deposit.toString(), settled: settled.toString(), status: info.status ?? "open", spent: settled.toString(), best: null, claimable: null, credit: info.creditMicro ?? "0" };
+        s.channel = { address: info.address, kind: info.kind, signer: info.signer, deposit: deposit.toString(), settled: settled.toString(), status: info.status ?? "open", spent: settled.toString(), best: null, claimable: null, credit: info.creditMicro ?? "0", ...(info.payer ? { payer: info.payer } : {}) };
       }
       await this.storage.put(STATE, s);
       return { ok: true };
@@ -256,7 +259,7 @@ export class ChannelSessionCore {
       const credits = this.creditsAvailable(s, holds);
       let rec: StoredHold;
       if (credits >= amount && credits > 0n) {
-        rec = { amount: amountMicro, source: "credits", mode: "credits", channel: null, createdAt: this.now() };
+        rec = { amount: amountMicro, source: "credits", mode: "credits", channel: null, createdAt: this.now(), ...(opts.flat ? { flat: true } : {}) };
       } else if (s.channel) {
         const ch = s.channel;
         if (voucher && ch.kind === "session") {
@@ -373,6 +376,7 @@ export class ChannelSessionCore {
             settledMicro: ch.settled,
             voucherMicro: ch.best ? ch.best.cumulative : "0",
             availableMicro: this.channelAvailable(ch, holds, ch.best).toString(),
+            ...(ch.payer ? { payer: ch.payer } : {}),
           }
         : null,
     };
