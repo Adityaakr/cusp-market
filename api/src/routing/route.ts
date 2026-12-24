@@ -110,13 +110,11 @@ export function routeEndpoints(all: Endpoint[], prefs: ProviderPrefs | undefined
   };
   const match = (e: Endpoint, names: string[]) => names.some((n) => n === e.provider || n.toLowerCase() === e.name.toLowerCase());
 
+  const busy: Endpoint[] = [];
   const live = all.filter((e) => {
     if (e.status === "suspended" || e.status === "unregistered") return drop("not routable");
     if (e.nodeState === "loading") return drop("loading");
     if (e.nodeState === "draining") return drop("draining");
-    if (e.inflight >= e.capacity) return drop("at capacity");
-    // A nearly full KV cache would queue or preempt a new request: count the node as busy.
-    if (e.kvUsage !== undefined && e.kvUsage !== null && e.kvUsage >= KV_FULL) return drop("at capacity");
     if (p.only?.length && !match(e, p.only)) return drop("not in only");
     if (p.ignore?.length && match(e, p.ignore)) return drop("ignored");
     if (p.quantizations?.length && !p.quantizations.includes(e.quantization)) return drop("quantization");
@@ -129,8 +127,17 @@ export function routeEndpoints(all: Endpoint[], prefs: ProviderPrefs | undefined
     const shown = displayPrice(e.price, fees);
     if (p.max_price?.prompt !== undefined && usdPerM(shown.prompt) > p.max_price.prompt) return drop("max price");
     if (p.max_price?.completion !== undefined && usdPerM(shown.completion) > p.max_price.completion) return drop("max price");
+    // Busy: every slot in use, or a nearly full KV cache that would queue or preempt a new request. The directory's
+    // figures are up to a couple of seconds old, so a busy node stays a last resort (below).
+    if (e.inflight >= e.capacity || (e.kvUsage !== undefined && e.kvUsage !== null && e.kvUsage >= KV_FULL)) {
+      busy.push(e);
+      return drop("at capacity");
+    }
     return true;
   });
+  // Nothing free: try the busy nodes, least loaded first. A slot may have opened since they last reported; the node's
+  // object answers a retryable "node_busy" when it has not.
+  if (!live.length && busy.length) live.push(...[...busy].sort((a, b) => a.inflight / Math.max(1, a.capacity) - b.inflight / Math.max(1, b.capacity)));
 
   const depth = (e: Endpoint) => hints.cachedDepth?.get(e.signer) ?? 0;
   const promptTokens = needs.promptTokens ?? Math.max(0, needs.contextNeeded - needs.maxTokens);

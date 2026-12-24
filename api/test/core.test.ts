@@ -77,7 +77,8 @@ test("routing filters by preferences and needs", () => {
   assert.equal(routeEndpoints(eps, { allow_fallbacks: false, sort: "price" }, needs, fees).endpoints.length, 1);
   const r = routeEndpoints(eps, {}, { ...needs, contextNeeded: 40_000 }, fees);
   assert.equal(r.endpoints.length, 0);
-  assert.equal(r.dropped.context, 3);
+  // The full node (D) cannot fit the context either: "at capacity" counts only nodes that could otherwise serve.
+  assert.equal(r.dropped.context, 4);
 });
 
 test("default order favours cheap, high-score endpoints but keeps others", () => {

@@ -639,6 +639,9 @@ export class ProviderConnection extends DurableObject<Env> {
     if (!this.pending.has(p.input.requestId)) return;
     this.pending.delete(p.input.requestId);
     clearTimeout(p.timer);
+    // A full node just freed a slot: tell the router now, not at the next throttled write, or the next request
+    // would read it as still full.
+    if (this.pending.size + 1 >= Math.max(1, this.link()?.node.capacity ?? 1)) this.schedulePerfWrite(true);
     try {
       await this.settle(p, receipt, error);
     } catch (e) {
@@ -831,13 +834,20 @@ export class ProviderConnection extends DurableObject<Env> {
     if (stall !== null) this.perf.stallP95Ms = ewma(this.perf.stallP95Ms, stall);
   }
 
-  /** Write inflight and the moving averages to the directory, at most once per PERF_WRITE_MS, trailing writes kept. */
   /** The node's last engine stats (StatusFrame.stats): waiting requests and KV cache use. */
   private engineStats: { waiting: number; kvUsage: number | null } | null = null;
 
-  private schedulePerfWrite(): void {
-    if (this.perf.timer) return;
-    const wait = Math.max(0, this.perf.lastWrite + PERF_WRITE_MS - Date.now());
+  /**
+   * Write inflight and the moving averages to the directory, at most once per PERF_WRITE_MS, trailing writes kept.
+   * `urgent` writes at once: a full node that freed a slot.
+   */
+  private schedulePerfWrite(urgent = false): void {
+    if (this.perf.timer) {
+      if (!urgent) return;
+      clearTimeout(this.perf.timer);
+      this.perf.timer = null;
+    }
+    const wait = urgent ? 0 : Math.max(0, this.perf.lastWrite + PERF_WRITE_MS - Date.now());
     this.perf.timer = setTimeout(() => {
       this.perf.timer = null;
       this.perf.lastWrite = Date.now();

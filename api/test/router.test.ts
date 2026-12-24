@@ -150,3 +150,15 @@ test("routing: engine stats: a full KV cache counts as busy, a deeper engine que
   assert.ok(r.endpoints.findIndex((e) => e.signer === "i") < r.endpoints.findIndex((e) => e.signer === "q"), r.endpoints.map((e) => e.signer).join());
   assert.ok(r.endpoints.some((e) => e.signer === "u"), "unknown KV use is not treated as full");
 });
+
+test("routing: busy nodes are a last resort, least loaded first, when nothing is free", () => {
+  const prompt = { tools: false, json: false, maxTokens: 256, contextNeeded: 2256, promptTokens: 2000 };
+  const fullA = ep({ provider: "A", signer: "a", capacity: 4, inflight: 4 });
+  const fullB = ep({ provider: "B", signer: "b", capacity: 4, inflight: 5 });
+  const r = routeEndpoints([fullB, fullA], undefined, prompt, fees);
+  assert.equal(r.dropped["at capacity"], 2);
+  assert.deepEqual(r.endpoints.map((e) => e.signer).sort(), ["a", "b"], "a node read as full may have freed a slot since its last report");
+  const free = ep({ provider: "C", signer: "c", capacity: 4, inflight: 1 });
+  const s = routeEndpoints([fullA, free], undefined, prompt, fees);
+  assert.deepEqual(s.endpoints.map((e) => e.signer), ["c"], "a free node is always preferred");
+});
