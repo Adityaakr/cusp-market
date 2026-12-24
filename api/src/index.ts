@@ -23,7 +23,7 @@ import { ApiError, badRequest, errorResponse, noProvider, notFound, paymentRequi
 import { allowedOrigin, API_CSP, bearerIs, BoundedCache, clientNetwork, playgroundPage, readBody, readJson, SECURITY_HEADERS } from "./http";
 import { randomU32, ulid } from "./ids";
 import { registerVerifierRoutes } from "./verifier/routes";
-import { registerNetworkRoutes } from "./network";
+import { registerNetworkRoutes, ttftMedian } from "./network";
 import { DAY_MS, faucetConfig, faucetDecision } from "./faucet";
 import { syncRegistry } from "./chain/registry";
 import { doorConfigured, frontDoor, paymentEngine } from "./payments/gateway";
@@ -817,13 +817,47 @@ app.get("/v1/node/vouchers", (c) => {
 
 /* ---------- network and status ---------- */
 
+/**
+ * Network figures, one definition each, for the home page, the app's Overview and Network pages:
+ * - a request is a row in `requests`; "served" means it answered (status ok); tokens served are its prompt plus
+ *   completion tokens;
+ * - online means connected and seen within STALE_MS, as /v1/providers and each endpoint's `connected` say;
+ * - providers registered on chain are the synced `chain_providers` rows not exiting; house providers are configured;
+ * - the first-token median is over answered requests in the last 24 hours, or all time when that window is empty.
+ */
 app.get("/v1/network/stats", async (c) => {
-  const day = Date.now() - 86_400_000;
-  const [req, eps] = await Promise.all([
-    c.env.DB.prepare("SELECT COUNT(*) AS requests, SUM(CASE WHEN status = 'ok' THEN 1 ELSE 0 END) AS ok, SUM(prompt_tokens) AS prompt_tokens, SUM(completion_tokens) AS completion_tokens, SUM(CAST(billed_micro AS INTEGER)) AS billed_micro, COUNT(DISTINCT account) AS accounts FROM requests WHERE created_at > ?").bind(day).first(),
-    c.env.DB.prepare("SELECT COUNT(DISTINCT provider) AS providers, COUNT(DISTINCT signer) AS nodes, COUNT(*) AS endpoints FROM endpoints WHERE connected = 1 AND last_seen > ?").bind(Date.now() - STALE_MS).first(),
+  const db = c.env.DB;
+  const now = Date.now();
+  const day = now - 86_400_000;
+  const totals = (since: number | null) =>
+    db
+      .prepare(
+        `SELECT COUNT(*) AS requests, COALESCE(SUM(CASE WHEN status = 'ok' THEN 1 ELSE 0 END), 0) AS ok, SUM(prompt_tokens) AS prompt_tokens, SUM(completion_tokens) AS completion_tokens, COALESCE(SUM(CASE WHEN status = 'ok' THEN COALESCE(prompt_tokens, 0) + COALESCE(completion_tokens, 0) ELSE 0 END), 0) AS tokens_served, SUM(CAST(billed_micro AS INTEGER)) AS billed_micro, COUNT(DISTINCT account) AS accounts, MIN(created_at) AS since FROM requests${since === null ? "" : " WHERE created_at > ?"}`,
+      )
+      .bind(...(since === null ? [] : [since]))
+      .first<Record<string, number | null>>();
+  const [req, all, live, chain, day50] = await Promise.all([
+    totals(day),
+    totals(null),
+    db.prepare("SELECT provider, signer, model FROM endpoints WHERE connected = 1 AND last_seen > ?").bind(now - STALE_MS).all<{ provider: string; signer: string; model: string }>().then((r) => r.results),
+    db.prepare("SELECT COUNT(*) AS n FROM chain_providers WHERE status != 'exiting'").first<{ n: number }>().catch(() => null),
+    ttftMedian(db, day),
   ]);
-  return c.json({ last_24h: req, live: eps, house_providers: houseProviders(c.env).length });
+  const ttft = day50.n ? { ...day50, window: "24h" as const } : { ...(await ttftMedian(db, null)), window: "all" as const };
+  const { since: _since, ...last24 } = req ?? {};
+  return c.json(
+    {
+      last_24h: last24,
+      all_time: all,
+      live: { providers: new Set(live.map((e) => e.provider)).size, nodes: new Set(live.map((e) => e.signer)).size, endpoints: live.length, models: new Set(live.map((e) => e.model)).size },
+      providers: { registered_on_chain: chain?.n ?? null, house: houseProviders(c.env).length },
+      models_listed: CATALOG.length,
+      ttft,
+      house_providers: houseProviders(c.env).length,
+    },
+    200,
+    { "cache-control": "public, max-age=30" },
+  );
 });
 
 /** Warm nodes each model needs, for operators' autoscalers. Advisory and network-wide (spec section 5, "Warm capacity"). */
@@ -846,7 +880,10 @@ app.get("/v1/status", async (c) => {
     db = "down";
   }
   const live = await c.env.DB.prepare("SELECT model, COUNT(*) AS endpoints FROM endpoints WHERE connected = 1 AND routable = 1 AND last_seen > ? GROUP BY model").bind(Date.now() - STALE_MS).all<{ model: string; endpoints: number }>();
-  const recent = await c.env.DB.prepare("SELECT COUNT(*) AS n, SUM(CASE WHEN status = 'ok' THEN 1 ELSE 0 END) AS ok, AVG(ttft_ms) AS ttft_ms FROM requests WHERE created_at > ?").bind(Date.now() - 3_600_000).first<{ n: number; ok: number; ttft_ms: number | null }>();
+  const hourAgo = Date.now() - 3_600_000;
+  const recent = await c.env.DB.prepare("SELECT COUNT(*) AS n, SUM(CASE WHEN status = 'ok' THEN 1 ELSE 0 END) AS ok, AVG(ttft_ms) AS ttft_ms FROM requests WHERE created_at > ?").bind(hourAgo).first<{ n: number; ok: number; ttft_ms: number | null }>();
+  // ttft_ms is the hour's average (kept for older clients); ttft_p50_ms is the median of answered requests.
+  const p50 = await ttftMedian(c.env.DB, hourAgo);
   const models = CATALOG.map((m) => ({ model: m.id, endpoints: live.results.find((r) => r.model === m.id)?.endpoints ?? 0 }));
   // Anchoring is live while a receipts root has been posted on chain within the last three hours.
   const anchored = await c.env.DB.prepare("SELECT MAX(posted_at) AS at FROM anchors WHERE kind = 'receipts' AND signature IS NOT NULL").first<{ at: number | null }>();
@@ -856,7 +893,7 @@ app.get("/v1/status", async (c) => {
     status: db === "ok" && models.some((m) => m.endpoints > 0) ? "operational" : db === "ok" ? "degraded" : "down",
     components: { api: "ok", directory: db, payments: doorConfigured(c.env) ? "credits, pay per request, sessions" : "credits", anchoring, fee_payers: await feePayerStatus(c.env.DB) },
     models,
-    last_hour: recent,
+    last_hour: recent ? { ...recent, ttft_p50_ms: p50.p50_ms } : recent,
     checked_in_ms: Date.now() - t0,
   });
 });

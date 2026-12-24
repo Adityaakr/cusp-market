@@ -1,6 +1,6 @@
 "use client";
 
-/** The last hour on a millisecond ruler: the finish line sits at the live median time to first token. */
+/** The last hour on a millisecond ruler: the finish line sits at the live median time to first token (an older gateway's average, labelled). */
 import { num } from "@/lib/cusp/format";
 import { useQuery } from "../api";
 import { Skeleton, TimingRuler } from "../ui";
@@ -10,14 +10,17 @@ export function LastHourRuler() {
   const lh = st.data?.last_hour;
   if (st.error) return null;
   if (!st.data) return <Skeleton h={74} />;
-  if (!lh?.ttft_ms) {
+  const p50 = lh?.ttft_p50_ms ?? null;
+  const at = p50 ?? lh?.ttft_ms ?? null;
+  const word = p50 != null ? "median" : "average";
+  if (!lh || !at) {
     return <p style={{ fontFamily: "var(--font-mono)", fontSize: 12, color: "var(--ink-3)" }}>The gateway has not reported timings in the last hour.</p>;
   }
   return (
     <TimingRuler
-      label="Median time to first token, last hour"
-      marks={[{ at: lh.ttft_ms, label: "first token p50", finish: true }]}
-      caption={`Last hour${st.source === "sample" ? " (sample data)" : " on the live network"}: ${num(lh.n)} ${lh.n === 1 ? "request" : "requests"}, ${num(lh.ok)} answered, median first token ${Math.round(lh.ttft_ms)} ms.`}
+      label={`${p50 != null ? "Median" : "Average"} time to first token, last hour`}
+      marks={[{ at, label: p50 != null ? "first token p50" : "first token avg.", finish: true }]}
+      caption={`Last hour${st.source === "sample" ? " (sample data)" : " on the live network"}: ${num(lh.n)} ${lh.n === 1 ? "request" : "requests"}, ${num(lh.ok)} answered, ${word} first token ${Math.round(at)} ms.`}
     />
   );
 }

@@ -39,13 +39,16 @@ export function NetworkCards() {
   const sample = stats.source === "sample";
   const missing = sample ? "—" : null;
   const hint = (reported: boolean, text: string) => (sample ? "Live figures only; this app is on sample data" : reported ? text : "Not reported by the gateway yet");
-  const served = live && live.last_24h.prompt_tokens != null && live.last_24h.completion_tokens != null ? live.last_24h.prompt_tokens + live.last_24h.completion_tokens : null;
+  // The home page's figures, one definition each (GET /v1/network/stats): requests served are answered requests,
+  // tokens served their prompt plus completion tokens, and online is connected and seen in the last 12 minutes.
+  const all = live?.all_time;
+  const chain = live?.providers?.registered_on_chain;
 
   return (
     <StatGrid cols={4}>
-      <Stat label="Tokens served, 24h" value={stats.error ? "—" : (missing ?? (live ? (served == null ? "—" : tokens(served)) : null))} hint={stats.error ? stats.error.message : hint(served != null, live ? `${tokens(live.last_24h.prompt_tokens)} in, ${tokens(live.last_24h.completion_tokens)} out` : "")} />
-      <Stat label="Requests, 24h" value={stats.error ? "—" : (missing ?? (live ? num(live.last_24h.requests) : null))} hint={hint(live?.last_24h.requests != null, live ? `${num(live.last_24h.ok)} answered, ${plural(live.last_24h.accounts, "account")}` : "")} />
-      <Stat label="Active providers" value={stats.error ? "—" : (missing ?? (live ? num(live.live.providers) : null))} hint={hint(live?.live.providers != null, live ? `${plural(live.live.nodes, "node")} connected, ${plural(live.live.endpoints, "endpoint")}` : "")} />
+      <Stat label="Requests served, all time" value={stats.error ? "—" : (missing ?? (live ? (all?.ok == null ? "—" : num(all.ok)) : null))} hint={stats.error ? stats.error.message : hint(all?.ok != null, live ? `${num(live.last_24h.ok)} in the last 24 hours` : "")} />
+      <Stat label="Tokens served, all time" value={stats.error ? "—" : (missing ?? (live ? (all?.tokens_served == null ? "—" : tokens(all.tokens_served)) : null))} hint={hint(all?.tokens_served != null, live && live.last_24h.tokens_served != null ? `${tokens(live.last_24h.tokens_served)} in the last 24 hours` : "")} />
+      <Stat label="Providers online now" value={stats.error ? "—" : (missing ?? (live ? num(live.live.providers) : null))} hint={hint(live?.live.providers != null, live ? `${chain == null ? "" : `${num(chain)} registered on chain, `}${plural(live.live.endpoints, "endpoint")} online` : "")} />
       <Stat
         label="Node software"
         value={release === undefined ? null : release && release !== "error" ? release.tag : "v0.1.0"}

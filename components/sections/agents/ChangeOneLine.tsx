@@ -9,7 +9,7 @@
  */
 import { Button } from "@/components/ui/Button";
 import { CodeWindow } from "@/components/ui/code/CodeWindow";
-import { useGateway } from "@/components/sections/home/useGateway";
+import { compact, useGateway } from "@/components/sections/home/useGateway";
 import { apiBase } from "@/lib/site";
 import { exampleModel, snippets } from "./snippets";
 import styles from "./ChangeOneLine.module.css";
@@ -48,11 +48,12 @@ export function ChangeOneLine() {
   const stats = [
     { label: "Models live", unit: "", value: ready ? String(live.models.filter((m) => m.endpoints > 0).length) : pending },
     {
-      label: `${live.firstToken?.kind === "average" ? "Avg." : "Median"} first token, ${live.firstToken?.short ?? "1h"}`,
+      label: `Median first token, ${live.firstToken?.short ?? "24h"}`,
       value: ready && live.firstToken ? String(live.firstToken.ms) : pending,
       unit: "ms",
     },
-    { label: `Signed receipts, ${live.traffic?.window ?? "7d"}`, unit: "", value: ready && live.traffic ? live.traffic.ok.toLocaleString("en-US") : pending },
+    // Every answered request carries a signed receipt: the same count as the home page's "requests served, all time".
+    { label: "Signed receipts, all time", unit: "", value: ready && live.network ? compact(live.network.requestsServed) : pending },
   ];
 
   const rows: { k: string; v: string; live?: boolean }[] = [

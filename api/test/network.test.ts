@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { settlementRows, splitMargin } from "../src/network";
+import { DatabaseSync } from "node:sqlite";
+
+import { settlementRows, splitMargin, ttftMedian } from "../src/network";
 import type { OpsReport } from "../src/payments/ops-core";
 
 test("a PaymentsOps pass becomes ledger rows: only sent transactions, with their amounts", () => {
@@ -41,4 +43,39 @@ test("the margin above the providers' share splits into CUSP's fee and the devel
   assert.deepEqual(splitMargin(999n, { feeBps: 200, devShareBps: 100, royaltyBps: 0 }), { fees: 666n, dev: 333n });
   assert.deepEqual(splitMargin(0n, { feeBps: 200, devShareBps: 100, royaltyBps: 0 }), { fees: 0n, dev: 0n });
   assert.deepEqual(splitMargin(10n, { feeBps: 0, devShareBps: 0, royaltyBps: 0 }), { fees: 0n, dev: 0n });
+});
+
+/** Just enough of D1 over an in-memory SQLite database for read queries. */
+function sqliteD1(rows: { status: string; ttft_ms: number | null; created_at: number }[]): D1Database {
+  const db = new DatabaseSync(":memory:");
+  db.exec("CREATE TABLE requests (status TEXT NOT NULL, ttft_ms INTEGER, created_at INTEGER NOT NULL)");
+  const ins = db.prepare("INSERT INTO requests (status, ttft_ms, created_at) VALUES (?, ?, ?)");
+  for (const r of rows) ins.run(r.status, r.ttft_ms, r.created_at);
+  const prepare = (sql: string) => {
+    let args: (string | number | null)[] = [];
+    const stmt = {
+      bind: (...a: (string | number | null)[]) => ((args = a), stmt),
+      first: async () => db.prepare(sql).get(...args) ?? null,
+      all: async () => ({ results: db.prepare(sql).all(...args) }),
+    };
+    return stmt;
+  };
+  return { prepare } as unknown as D1Database;
+}
+
+test("the first-token median reads answered requests only, in the window asked for", async () => {
+  const day = 86_400_000;
+  const now = 10 * day;
+  const db = sqliteD1([
+    { status: "ok", ttft_ms: 300, created_at: now - 1000 },
+    { status: "ok", ttft_ms: 500, created_at: now - 2000 },
+    { status: "ok", ttft_ms: 400, created_at: now - 3000 },
+    { status: "error", ttft_ms: 9000, created_at: now - 4000 },
+    { status: "ok", ttft_ms: null, created_at: now - 5000 },
+    { status: "ok", ttft_ms: 2000, created_at: now - 3 * day },
+  ]);
+  assert.deepEqual(await ttftMedian(db, now - day), { p50_ms: 400, n: 3 });
+  // All time adds the older request: four values, so the two middle ones are averaged.
+  assert.deepEqual(await ttftMedian(db, null), { p50_ms: 450, n: 4 });
+  assert.deepEqual(await ttftMedian(db, now), { p50_ms: null, n: 0 });
 });

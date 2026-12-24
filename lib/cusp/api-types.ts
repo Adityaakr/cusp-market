@@ -218,8 +218,24 @@ export interface ApiNetworkStats {
     completion_tokens: number | null;
     billed_micro: number | null;
     accounts: number | null;
+    /** Prompt plus completion tokens of answered requests (newer gateways). */
+    tokens_served?: number | null;
   };
-  live: { providers: number | null; nodes: number | null; endpoints: number | null };
+  /** Since the first request the gateway recorded. `tokens_served` is prompt plus completion tokens of answered requests. */
+  all_time?: {
+    requests: number | null;
+    ok: number | null;
+    prompt_tokens: number | null;
+    completion_tokens: number | null;
+    tokens_served: number | null;
+    since: number | null;
+  };
+  /** Online: connected and seen in the last 12 minutes, as /v1/providers and endpoints mark `connected`. */
+  live: { providers: number | null; nodes: number | null; endpoints: number | null; models?: number | null };
+  providers?: { registered_on_chain: number | null; house: number };
+  models_listed?: number;
+  /** Median time to first token of answered requests, over the last 24 hours, or all time when that is empty. */
+  ttft?: { p50_ms: number | null; n: number; window: "24h" | "all" };
   house_providers: number;
 }
 
@@ -228,7 +244,8 @@ export interface ApiStatus {
   status: "operational" | "degraded" | "down";
   components: Record<string, string>;
   models: { model: string; endpoints: number }[];
-  last_hour: { n: number | null; ok: number | null; ttft_ms: number | null } | null;
+  /** `ttft_ms` is the hour's average; `ttft_p50_ms` the median of answered requests (newer gateways). */
+  last_hour: { n: number | null; ok: number | null; ttft_ms: number | null; ttft_p50_ms?: number | null } | null;
   checked_in_ms: number;
   /** Not served yet. */
   incidents?: Incident[];

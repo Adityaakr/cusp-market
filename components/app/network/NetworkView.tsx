@@ -21,7 +21,9 @@ export function NetworkView() {
   const s = stats.data;
   const l = ledger.data;
   const ledgerMissing = live && ledger.source === "sample";
-  const served = s && s.last_24h.prompt_tokens != null && s.last_24h.completion_tokens != null ? s.last_24h.prompt_tokens + s.last_24h.completion_tokens : null;
+  // Tokens served count answered requests only, as on the home page and Overview; older gateways: all requests.
+  const served = s ? (s.last_24h.tokens_served ?? (s.last_24h.prompt_tokens != null && s.last_24h.completion_tokens != null ? s.last_24h.prompt_tokens + s.last_24h.completion_tokens : null)) : null;
+  const chain = s?.providers?.registered_on_chain;
 
   return (
     <>
@@ -43,13 +45,13 @@ export function NetworkView() {
           <ErrorNote error={stats.error} onRetry={stats.reload} />
         ) : (
           <StatGrid cols={4}>
-            <Stat label="Requests, 24h" value={s ? (s.last_24h.requests == null ? "—" : num(s.last_24h.requests)) : null} hint={s?.last_24h.ok != null ? `${num(s.last_24h.ok)} answered` : undefined} />
-            <Stat label="Tokens, 24h" value={s ? (served == null ? "—" : tokens(served)) : null} hint={s && served != null ? `${tokens(s.last_24h.prompt_tokens)} in, ${tokens(s.last_24h.completion_tokens)} out` : undefined} />
+            <Stat label="Requests served, 24h" value={s ? (s.last_24h.ok == null ? "—" : num(s.last_24h.ok)) : null} hint={s ? `${num(s.last_24h.requests)} received${s.all_time?.ok != null ? `, ${num(s.all_time.ok)} served all time` : ""}` : undefined} />
+            <Stat label="Tokens served, 24h" value={s ? (served == null ? "—" : tokens(served)) : null} hint={s?.all_time?.tokens_served != null ? `${tokens(s.all_time.tokens_served)} all time` : undefined} />
             <Stat label="Billed, 24h" value={s ? (s.last_24h.billed_micro == null ? "—" : microUsdc(s.last_24h.billed_micro)) : null} hint={s?.last_24h.accounts != null ? `${num(s.last_24h.accounts)} paying accounts` : undefined} />
             <Stat
-              label="Serving now"
+              label="Providers online now"
               value={s ? (s.live.providers == null ? "—" : `${num(s.live.providers)} ${s.live.providers === 1 ? "provider" : "providers"}`) : null}
-              hint={s ? `${num(s.live.nodes)} nodes, ${num(s.live.endpoints)} endpoints${s.house_providers ? `, ${s.house_providers} run by CUSP` : ""}` : undefined}
+              hint={s ? `${num(s.live.nodes)} nodes, ${num(s.live.endpoints)} endpoints${chain == null ? "" : `; ${num(chain)} registered on chain`}` : undefined}
             />
           </StatGrid>
         )}

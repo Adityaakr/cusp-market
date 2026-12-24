@@ -13,7 +13,7 @@ type Status = {
   status: "operational" | "degraded" | "down";
   components: Record<string, string>;
   models: { model: string; endpoints: number }[];
-  last_hour: { n: number; ok: number | null; ttft_ms: number | null } | null;
+  last_hour: { n: number; ok: number | null; ttft_ms: number | null; ttft_p50_ms?: number | null } | null;
   checked_in_ms: number;
 };
 
@@ -122,8 +122,8 @@ export function StatusBoard() {
             <dd>{lh ? (lh.n ? `${Math.round(((lh.ok ?? 0) / lh.n) * 100)}%` : "–") : "…"}</dd>
           </div>
           <div>
-            <dt>Avg. time to first token</dt>
-            <dd>{lh ? (lh.ttft_ms != null ? `${Math.round(lh.ttft_ms)} ms` : "–") : "…"}</dd>
+            <dt>{lh && lh.ttft_p50_ms == null && lh.ttft_ms != null ? "Avg. time to first token" : "Median time to first token"}</dt>
+            <dd>{lh ? ((lh.ttft_p50_ms ?? lh.ttft_ms) != null ? `${Math.round((lh.ttft_p50_ms ?? lh.ttft_ms)!)} ms` : "–") : "…"}</dd>
           </div>
           <div>
             <dt>Status check took</dt>

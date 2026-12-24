@@ -30,22 +30,32 @@ export type LiveEndpoint = {
 
 export type LiveModel = { id: string; name: string; licence: string; context: number; endpoints: number };
 
-/** The traffic window shown: the last hour, widened to 24 hours and then 7 days while the shorter one had no requests. */
-export type Traffic = { window: "1h" | "24h" | "7d"; label: string; n: number; ok: number };
+/**
+ * Network totals from GET /v1/network/stats, one definition each (api/src/index.ts): requests served are answered
+ * requests, all time; tokens served are their prompt plus completion tokens; online is what routing uses.
+ */
+export type Network = {
+  requestsServed: number;
+  tokensServed: number;
+  /** Providers registered on chain (not exiting); null when the gateway could not read the registry. */
+  onChain: number | null;
+  providersOnline: number;
+  endpointsOnline: number;
+  modelsListed: number;
+};
 
 /**
- * Time to first token for the ruler and the stat tiles: a median (the window's own when the gateway reports one,
- * otherwise the median of the online endpoints' medians over their recent requests); the window's average only when
- * no median exists. Null when there is no measurement at all.
+ * Time to first token for the ruler, the stat tile and the chip: the gateway's median over answered requests in the
+ * last 24 hours, or all time when that is empty. An older gateway without it: the median of the online endpoints'
+ * own medians. Null when there is no measurement.
  */
-export type FirstToken = { ms: number; kind: "average" | "median"; label: string; short: string };
+export type FirstToken = { ms: number; kind: "median"; label: string; short: string };
 
 export type Live = {
   state: "loading" | "ready" | "error";
   status: string;
-  lastHour: { n: number; ok: number; ttftMs: number | null };
-  /** Null when no window up to 7 days had a request. */
-  traffic: Traffic | null;
+  /** Null when the gateway's stats could not be read (the tiles say so instead of showing a number). */
+  network: Network | null;
   firstToken: FirstToken | null;
   models: LiveModel[];
   endpoints: LiveEndpoint[];
@@ -54,8 +64,7 @@ export type Live = {
 const empty: Live = {
   state: "loading",
   status: "",
-  lastHour: { n: 0, ok: 0, ttftMs: null },
-  traffic: null,
+  network: null,
   firstToken: null,
   models: [],
   endpoints: [],
@@ -101,8 +110,13 @@ type RawEndpoint = {
   connected?: boolean;
 };
 
-/** A window in /v1/network/stats. `ttft_ms` / `ttft_p50_ms` are read when the gateway reports them. */
-type RawWindow = { requests?: number; ok?: number | null; ttft_ms?: number | null; ttft_p50_ms?: number | null };
+type RawStats = {
+  all_time?: { requests?: number | null; ok?: number | null; tokens_served?: number | null };
+  live?: { providers?: number | null; endpoints?: number | null };
+  providers?: { registered_on_chain?: number | null };
+  models_listed?: number;
+  ttft?: { p50_ms?: number | null; n?: number; window?: "24h" | "all" };
+};
 
 const median = (xs: number[]) => {
   const s = [...xs].sort((a, b) => a - b);
@@ -113,9 +127,9 @@ const median = (xs: number[]) => {
 
 async function load(): Promise<Live> {
   const [status, models, stats] = await Promise.all([
-    json<{ status: string; last_hour?: { n: number; ok: number | null; ttft_ms?: number | null } }>("/v1/status"),
+    json<{ status: string }>("/v1/status"),
     json<{ data: RawModel[] }>("/v1/models"),
-    json<{ last_24h?: RawWindow; last_7d?: RawWindow }>("/v1/network/stats").catch(() => null),
+    json<RawStats>("/v1/network/stats").catch(() => null),
   ]);
   const rows: LiveModel[] = models.data.filter((m) => !m.cusp?.auto).map((m) => ({
     id: m.id,
@@ -148,32 +162,33 @@ async function load(): Promise<Live> {
       connected: Boolean(e.connected),
     })),
   );
-  const t = status.last_hour?.ttft_ms;
-  const lastHour = { n: status.last_hour?.n ?? 0, ok: status.last_hour?.ok ?? 0, ttftMs: t ? Math.round(t) : null };
+  const a = stats?.all_time;
+  const network: Network | null =
+    a && stats?.live
+      ? {
+          requestsServed: num(a.ok) ?? 0,
+          tokensServed: num(a.tokens_served) ?? 0,
+          onChain: num(stats.providers?.registered_on_chain),
+          providersOnline: num(stats.live.providers) ?? 0,
+          endpointsOnline: num(stats.live.endpoints) ?? 0,
+          modelsListed: num(stats.models_listed) ?? rows.length,
+        }
+      : null;
 
-  // Widen the window while the shorter one had no traffic. No numbers are made up: a window is shown only as reported.
-  const windows: { w: Traffic["window"]; label: string; raw: RawWindow | undefined }[] = [
-    { w: "1h", label: "last hour", raw: { requests: lastHour.n, ok: lastHour.ok, ttft_ms: lastHour.ttftMs } },
-    { w: "24h", label: "last 24 hours", raw: stats?.last_24h },
-    { w: "7d", label: "last 7 days", raw: stats?.last_7d },
-  ];
-  const hit = windows.find((x) => (x.raw?.requests ?? 0) > 0);
-  const traffic: Traffic | null = hit ? { window: hit.w, label: hit.label, n: hit.raw!.requests ?? 0, ok: hit.raw!.ok ?? 0 } : null;
-
-  // The ruler and tiles show a median: each online node's median over its recent requests, then the median across
-  // nodes (one value per node; a node serving two models reports the same median for both). An average is used only
-  // when no node has a median yet, and is labelled as one: a few slow requests skew it.
+  // One median for the ruler, the tile and the chip, straight from the gateway's requests.
   let firstToken: FirstToken | null = null;
-  const perNode = new Map<string, number>();
-  for (const e of endpoints) if (e.connected && e.ttftMs !== null) perNode.set(e.node || e.provider, e.ttftMs);
-  const m = median([...perNode.values()]);
-  const p50 = hit?.raw?.ttft_p50_ms;
-  const avg = hit?.raw?.ttft_ms;
-  if (hit && p50) firstToken = { ms: Math.round(p50), kind: "median", label: hit.label, short: hit.w };
-  else if (m !== null) firstToken = { ms: Math.round(m), kind: "median", label: "recent requests", short: "recent" };
-  else if (hit && avg) firstToken = { ms: Math.round(avg), kind: "average", label: hit.label, short: hit.w };
+  const p50 = num(stats?.ttft?.p50_ms);
+  if (p50 !== null) {
+    const all = stats?.ttft?.window === "all";
+    firstToken = { ms: Math.round(p50), kind: "median", label: all ? "all time" : "last 24 hours", short: all ? "all time" : "24h" };
+  } else if (!stats?.ttft) {
+    const perNode = new Map<string, number>();
+    for (const e of endpoints) if (e.connected && e.ttftMs !== null) perNode.set(e.node || e.provider, e.ttftMs);
+    const m = median([...perNode.values()]);
+    if (m !== null) firstToken = { ms: Math.round(m), kind: "median", label: "recent requests", short: "recent" };
+  }
 
-  return { state: "ready", status: status.status, lastHour, traffic, firstToken, models: rows, endpoints };
+  return { state: "ready", status: status.status, network, firstToken, models: rows, endpoints };
 }
 
 let pending: Promise<Live> | null = null;
@@ -190,5 +205,8 @@ export function useGateway(): Live {
   }, []);
   return live;
 }
+
+/** Large counts read short: 9,840 stays whole, 12,400 reads 12.4K and 3,200,000 reads 3.2M. */
+export const compact = (n: number) => (n < 10_000 ? n.toLocaleString("en-US") : new Intl.NumberFormat("en-US", { notation: "compact", maximumFractionDigits: 1 }).format(n));
 
 export const fmtPrice = (v: number | null) => (v === null ? "--" : v < 1 ? v.toFixed(3) : v.toFixed(2));

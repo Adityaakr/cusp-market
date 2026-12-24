@@ -54,6 +54,20 @@ export function splitMargin(marginMicro: bigint, fees: { feeBps: number; devShar
   return { fees: f, dev: marginMicro - f };
 }
 
+/**
+ * The median time to first token of answered requests since `since` (all time when null), straight from D1. The middle
+ * one or two rows are read by offset, so no row list leaves the database.
+ */
+export async function ttftMedian(db: D1Database, since: number | null): Promise<{ p50_ms: number | null; n: number }> {
+  const where = `status = 'ok' AND ttft_ms IS NOT NULL${since === null ? "" : " AND created_at > ?"}`;
+  const bind = since === null ? [] : [since];
+  const n = (await db.prepare(`SELECT COUNT(*) AS n FROM requests WHERE ${where}`).bind(...bind).first<{ n: number }>())?.n ?? 0;
+  if (!n) return { p50_ms: null, n: 0 };
+  const mid = await db.prepare(`SELECT ttft_ms FROM requests WHERE ${where} ORDER BY ttft_ms LIMIT ? OFFSET ?`).bind(...bind, n % 2 ? 1 : 2, Math.floor((n - 1) / 2)).all<{ ttft_ms: number }>();
+  const xs = mid.results.map((r) => r.ttft_ms);
+  return { p50_ms: xs.length ? Math.round(xs.reduce((a, b) => a + b, 0) / xs.length) : null, n };
+}
+
 type OpsStatus = { last: { channels: number } | null };
 
 export function registerNetworkRoutes<E extends { Bindings: Env }>(app: Hono<E>): void {

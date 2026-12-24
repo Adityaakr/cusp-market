@@ -11,17 +11,16 @@ import styles from "./Hero.module.css";
 
 export function HeroChip() {
   const live = useGateway();
-  const online = live.endpoints.filter((e) => e.connected).length;
-  const models = new Set(live.endpoints.filter((e) => e.connected).map((e) => e.model)).size;
+  // The same figures as the tiles: GET /v1/network/stats (online as routing sees it) and the catalogue's size.
+  const online = live.network?.endpointsOnline ?? live.endpoints.filter((e) => e.connected).length;
+  const listed = live.network?.modelsListed ?? live.models.length;
   const ok = live.state === "ready" && live.status === "operational";
   const parts: [string, string][] =
     live.state === "ready"
       ? [
           ok ? ["Network live", "Live"] : ["Network degraded", "Degraded"],
-          [`${models} ${models === 1 ? "model" : "models"} serving`, `${models} ${models === 1 ? "model" : "models"}`],
-          live.lastHour.ttftMs !== null
-            ? [`${live.lastHour.ttftMs} ms median first token`, `${live.lastHour.ttftMs} ms first token`]
-            : [`${online} endpoints online`, `${online} online`],
+          [`${listed} open ${listed === 1 ? "model" : "models"} listed`, `${listed} ${listed === 1 ? "model" : "models"}`],
+          [`${online} ${online === 1 ? "endpoint" : "endpoints"} online now`, `${online} online`],
         ]
       : live.state === "error"
         ? [
