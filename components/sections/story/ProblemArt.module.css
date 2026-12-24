@@ -347,9 +347,7 @@
   position: relative;
   gap: 2px;
   padding: 10px 12px 10px 14px;
-  box-shadow:
-    inset 2px 0 0 var(--red),
-    var(--elev);
+  box-shadow: var(--elev);
 }
 
 .sig {

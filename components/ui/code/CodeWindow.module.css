@@ -129,12 +129,11 @@
   display: flex;
 }
 
-/* A changed line: a faint signal tint across the window and a timing-red edge at the gutter. */
+/* A changed line: a faint signal tint across the window and a red line number; no side bar. */
 .line[data-mark] {
   margin: 0 calc(-1 * var(--cusp-space-5)) 0 calc(-1 * var(--cusp-space-4));
   padding: 0 var(--cusp-space-5) 0 calc(var(--cusp-space-4) - 3px);
   background: var(--cusp-signal-tint);
-  box-shadow: inset 3px 0 0 var(--cusp-signal);
 }
 
 .line[data-mark] .num {

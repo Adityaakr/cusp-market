@@ -14,15 +14,7 @@
   box-shadow: var(--cusp-elev-1);
 }
 
-.banner.ok {
-  box-shadow: var(--cusp-elev-1), inset 4px 0 0 var(--cusp-ok);
-}
-.banner.warn {
-  box-shadow: var(--cusp-elev-1), inset 4px 0 0 var(--cusp-warn);
-}
-.banner.bad {
-  box-shadow: var(--cusp-elev-1), inset 4px 0 0 var(--cusp-signal);
-}
+/* Status is carried by the word and its colour; the banner keeps a neutral edge. */
 
 .state {
   font-family: var(--cusp-font-mono);
