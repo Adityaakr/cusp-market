@@ -135,6 +135,37 @@ async function serving(): Promise<void> {
   }
 }
 
+/** As the Helm chart runs it: the key in a read-only file, no Linux capabilities, no way to gain any. */
+async function hardened(): Promise<void> {
+  const gw = new MockGateway();
+  await gw.start();
+  const link = await fromContainer(gw.url);
+  const key = generateKey();
+  const volume = `cusp-gpu-test-key-${process.pid}`;
+  let name = "";
+  try {
+    await docker("run", "--rm", "-v", `${volume}:/k`, "-e", `K=${JSON.stringify([...key.secretKey])}`, "--entrypoint", "sh", ENGINE, "-c", 'printf %s "$K" >/k/key.json && chmod 400 /k/key.json');
+    name = await start(
+      { CUSP_API: link.url, CUSP_PROVIDER: generateKey().publicKey, CUSP_RECEIPT_KEY_FILE: "/etc/cusp/key.json", VLLM_MODEL: build.repo, VLLM_REVISION: build.revision, VLLM_MAX_MODEL_LEN: "24576", CUSP_CAPACITY: "2", STUB_LOAD_MS: "500" },
+      ["--cap-drop", "ALL", "--security-opt", "no-new-privileges", "-v", `${volume}:/etc/cusp:ro`],
+    );
+    await gw.waitConnected(25_000);
+    assert.equal(gw.hello!.signer, key.publicKey, "the node signs with the key in the file");
+    await until("an answer", async () => (await gw.request({ messages: [{ role: "user", content: "hello" }] })).check?.ok === true);
+    await docker("stop", "-t", "40", name);
+    assert.equal(await exitCode(name), 0);
+    console.log("✓ serves and stops cleanly with the key in a file and no Linux capabilities, as in the Helm chart");
+  } catch (e) {
+    if (name) console.error(await logs(name));
+    throw e;
+  } finally {
+    link.close();
+    await gw.stop();
+    if (name) await docker("rm", "-f", "-v", name).catch(() => undefined);
+    await docker("volume", "rm", volume).catch(() => undefined);
+  }
+}
+
 async function refusals(): Promise<void> {
   const gw = new MockGateway();
   await gw.start();
@@ -158,7 +189,7 @@ async function refusals(): Promise<void> {
 try {
   await docker("build", "-q", "-t", ENGINE, HERE);
   await docker("build", "-q", "-t", IMAGE, "--build-arg", `CUSP_NODE_IMAGE=${BASE}`, "--build-arg", `ENGINE_IMAGE=${ENGINE}`, join(HERE, "../../docker"));
-  await Promise.all([serving(), refusals()]);
+  await Promise.all([serving(), hardened(), refusals()]);
   console.log("image: all checks passed");
 } finally {
   for (const n of names) await docker("rm", "-f", "-v", n).catch(() => undefined);
