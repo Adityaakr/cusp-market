@@ -211,6 +211,18 @@ test("hardware check mirrors the installer's memory rules", async () => {
   const g24 = qualify({ kind: "nvidia", memGb: 24 });
   assert.deepEqual(g24.fits.map((f) => `${f.id}:${f.engine}`), ["qwen/qwen3-8b:vllm", "qwen/qwen3-4b:vllm", "openai/gpt-oss-20b:vllm"]);
   assert.equal(qualify({ kind: "nvidia", memGb: 80 }).fits.length, 4);
+  const { modelFits } = await import("./hardware.ts");
+  const f16 = modelFits({ kind: "apple", memGb: 16 });
+  assert.deepEqual(f16.map((f) => [f.id, f.fits, f.needGb, f.moreGb ?? null, f.nvidiaOnly ?? false]), [
+    ["qwen/qwen3-8b", true, 8, null, false],
+    ["qwen/qwen3-4b", false, 11, 1, false],
+    ["openai/gpt-oss-20b", false, 16, 8, false],
+    ["google/gemma-4-26b-a4b-it", false, undefined, null, true],
+  ]);
+  // Each model it fits takes the build qualify() picks, and the 80 GB GPU still needs nothing more.
+  assert.deepEqual(modelFits({ kind: "nvidia", memGb: 24 }).filter((f) => f.fits).map((f) => `${f.id}:${f.engine}:${f.needGb}`), ["qwen/qwen3-8b:vllm:22", "qwen/qwen3-4b:vllm:12", "openai/gpt-oss-20b:vllm:20"]);
+  assert.equal(modelFits({ kind: "nvidia", memGb: 44 }).find((f) => f.id === "google/gemma-4-26b-a4b-it")?.moreGb, 16);
+  assert.equal(modelFits({ kind: "cpu", memGb: 16 }).find((f) => f.id === "qwen/qwen3-4b")?.moreGb, 3);
   assert.equal(guessMachine({ renderer: "ANGLE (Apple, ANGLE Metal Renderer: Apple M3 Pro, Unspecified Version)" }), "apple-16");
   assert.equal(guessMachine({ renderer: "ANGLE (NVIDIA, NVIDIA GeForce RTX 4090 Direct3D11)" }), "nvidia-24");
 });

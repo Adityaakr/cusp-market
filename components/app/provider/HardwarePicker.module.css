@@ -1,0 +1,450 @@
+/* "Does my machine qualify?": machine cards, a snapping memory slider, models drawn to scale, the install command. */
+.picker {
+  display: grid;
+  gap: 26px;
+  min-width: 0;
+}
+
+.step {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+
+.stepHead {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0;
+  font-size: var(--fs-app-small);
+  font-weight: 500;
+  color: var(--ink);
+}
+
+.num {
+  display: inline-grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: var(--radius-xs);
+  box-shadow: inset 0 0 0 1px var(--line-strong);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--ink-2);
+}
+
+.hint {
+  margin: 0;
+  font-size: var(--fs-app-caption);
+  color: var(--ink-3);
+}
+
+.mono {
+  font-family: var(--font-mono);
+  font-size: 0.92em;
+}
+
+/* 1. Kind of machine */
+.kinds {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.kind {
+  display: grid;
+  grid-template-rows: 34px auto auto;
+  align-content: start;
+  gap: 6px;
+  min-width: 0;
+  padding: 16px 16px 14px;
+  border: 0;
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  box-shadow: inset 0 0 0 1px var(--line);
+  color: var(--ink);
+  text-align: left;
+  cursor: pointer;
+  transition:
+    box-shadow var(--dur-hover, 160ms) ease,
+    background-color var(--dur-hover, 160ms) ease;
+}
+
+.kind:hover {
+  box-shadow: inset 0 0 0 1px var(--line-strong);
+}
+
+.kindOn,
+.kindOn:hover {
+  background: var(--surface-sunken);
+  box-shadow: inset 0 0 0 2px var(--ink);
+}
+
+.kind:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+.markBox {
+  display: flex;
+  align-items: center;
+  color: var(--ink);
+}
+
+.markApple {
+  height: 28px;
+  width: auto;
+}
+
+.markNvidia {
+  height: 19px;
+  width: auto;
+}
+
+.markChip {
+  height: 32px;
+  width: auto;
+}
+
+.kindTitle {
+  font-size: var(--fs-app-body);
+  font-weight: 500;
+}
+
+.kindDetail {
+  font-size: var(--fs-app-caption);
+  color: var(--ink-3);
+}
+
+/* 2. Memory: a segmented control whose thumb slides to the chosen stop */
+.slider {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.segments {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(var(--n), minmax(0, 1fr));
+  padding: 4px;
+  border-radius: var(--radius-md);
+  background: var(--surface-sunken);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+
+.thumb {
+  position: absolute;
+  top: 4px;
+  bottom: 4px;
+  left: 4px;
+  width: calc((100% - 8px) / var(--n));
+  border-radius: var(--radius-sm);
+  background: var(--ink);
+  transform: translateX(calc(100% * var(--at)));
+  transition: transform 320ms var(--ease-finish);
+}
+
+.segment {
+  position: relative;
+  z-index: 1;
+  min-width: 0;
+  min-height: 40px;
+  padding: 0 4px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--ink-2);
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: color 200ms ease;
+}
+
+.segment:hover {
+  color: var(--ink);
+}
+
+.segmentOn,
+.segmentOn:hover {
+  color: var(--surface);
+}
+
+.segment:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 1px;
+}
+
+.examples {
+  display: grid;
+  grid-template-columns: repeat(var(--n), minmax(0, 1fr));
+  padding: 0 4px;
+  font-size: 11.5px;
+  line-height: 1.35;
+  color: var(--ink-3);
+  text-align: center;
+}
+
+.examples span {
+  padding: 0 4px;
+  transition: color 200ms ease;
+}
+
+.examples .exampleOn {
+  color: var(--ink);
+}
+
+.exampleOne {
+  display: none;
+  margin: 0;
+  font-size: var(--fs-app-caption);
+  color: var(--ink-2);
+}
+
+/* 3. What it can serve */
+.result {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 18px;
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+
+.verdict {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  font-size: var(--fs-app-small);
+  color: var(--ink-2);
+}
+
+.verdict b {
+  font-size: var(--fs-app-body);
+  font-weight: 500;
+}
+
+.yes {
+  color: var(--pos);
+}
+
+.no {
+  color: var(--ink);
+}
+
+.memory {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.memoryTrack,
+.track {
+  position: relative;
+  height: 14px;
+  border-radius: 3px;
+  background: var(--surface-sunken);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+
+.memoryTrack {
+  height: 22px;
+  border-radius: var(--radius-xs);
+}
+
+.memoryAll,
+.memoryUsable,
+.block {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  border-radius: inherit;
+  transition: width 420ms var(--ease-finish);
+}
+
+/* What the machine has, hatched; what a model can use, solid green. */
+.memoryAll {
+  background: repeating-linear-gradient(135deg, var(--line-strong) 0 1px, transparent 1px 6px);
+  box-shadow: inset 0 0 0 1px var(--line-strong);
+}
+
+.memoryUsable {
+  background: var(--pos-tint);
+  box-shadow: inset 0 0 0 1px var(--pos);
+}
+
+.limit {
+  position: absolute;
+  top: -4px;
+  bottom: -4px;
+  width: 2px;
+  margin-left: -1px;
+  background: var(--now);
+  transition: left 420ms var(--ease-finish);
+}
+
+.memoryScale {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--ink-3);
+}
+
+.memoryScale > span:nth-child(2) {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--ink-2);
+}
+
+.keyUsable {
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
+  background: var(--pos-tint);
+  box-shadow: inset 0 0 0 1px var(--pos);
+}
+
+.models {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.model {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.modelHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: 10px;
+  row-gap: 2px;
+  font-size: var(--fs-app-small);
+}
+
+.modelHead > .mono {
+  font-size: 11.5px;
+  color: var(--ink-3);
+}
+
+.modelName {
+  font-weight: 500;
+  color: var(--ink);
+}
+
+.modelNeed {
+  margin-left: auto;
+  color: var(--ink);
+}
+
+.block {
+  background: var(--pos);
+}
+
+.modelOff .modelName,
+.modelOff .modelNeed {
+  color: var(--ink-3);
+}
+
+.modelOff .block {
+  background: repeating-linear-gradient(135deg, var(--ink-disabled) 0 2px, transparent 2px 6px);
+  box-shadow: inset 0 0 0 1px var(--ink-disabled);
+}
+
+@media (max-width: 719.98px) {
+  .examples {
+    display: none;
+  }
+
+  .exampleOne {
+    display: block;
+  }
+}
+
+@media (max-width: 559.98px) {
+  .kinds {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .kind {
+    grid-template-columns: 64px minmax(0, 1fr);
+    grid-template-rows: auto auto;
+    column-gap: 12px;
+    row-gap: 2px;
+    padding: 14px;
+  }
+
+  .markBox {
+    grid-row: 1 / span 2;
+    justify-content: center;
+  }
+
+  .markNvidia {
+    height: auto;
+    width: 60px;
+  }
+
+  .segment {
+    font-size: 11.5px;
+    padding: 0 2px;
+  }
+
+  .result {
+    padding: 14px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .thumb,
+  .memoryAll,
+  .memoryUsable,
+  .block,
+  .limit {
+    transition: none;
+  }
+}
+
+.unit {
+  margin-left: 0.4em;
+}
+
+.then {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 26px 20px;
+}
+
+.then .step > p:not(.stepHead) {
+  margin: 0;
+  font-size: var(--fs-app-small);
+  color: var(--ink-2);
+}
+
+@media (max-width: 899.98px) {
+  .then {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 559.98px) {
+  .unit {
+    display: none;
+  }
+}

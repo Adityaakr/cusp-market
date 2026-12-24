@@ -56,3 +56,13 @@ permission, and the x402 brand guidelines ask to be contacted before the logo is
 | integrations/mcp.svg | Model Context Protocol (Linux Foundation) | Simple Icons (CC0), `modelcontextprotocol.svg` | LF trademark policy; no endorsement implied |
 | integrations/hugging-face.svg | Hugging Face | Simple Icons (CC0), `huggingface.svg` | No endorsement implied |
 | solana-logomark.svg, usdc.svg | Solana, Circle | see the tables above | |
+
+## Provider page hardware picker ("Connect your first node")
+
+These marks name the hardware a node runs on. They are inline SVG in
+`components/app/provider/HardwarePicker.tsx`, not files in this folder.
+
+| Mark | Organisation | Source | Changes |
+| --- | --- | --- | --- |
+| Apple logo | Apple | apple.com, global navigation Apple logo (inline SVG, 14×44) | viewBox cropped to the glyph (`0 12 14 17`); path unchanged |
+| NVIDIA logo | NVIDIA | nvidia.com, `nvidia-logo-black.svg` (brochure images) | paths unchanged; drawn in one ink colour (`currentColor`), NVIDIA's one-colour treatment, instead of the green eye on black |

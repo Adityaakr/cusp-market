@@ -86,6 +86,35 @@ export function qualify(m: Machine): Qualification {
   return { qualifies: true, memoryGb: mem, fits, why: `About ${mem} GB ${where}: enough for ${fits.map((f) => f.label).join(", ")}.${slow}` };
 }
 
+export interface ModelFit {
+  id: string;
+  label: string;
+  fits: boolean;
+  /** The build the installer would pick when it fits, else the smallest build this kind of machine could run. */
+  engine?: "ollama" | "vllm";
+  quantization?: string;
+  needGb?: number;
+  /** When it does not fit: how much more VRAM (NVIDIA) or RAM (Apple silicon, CPU) the machine needs. */
+  moreGb?: number;
+  /** No build runs on this kind of machine (vLLM-only models need an NVIDIA GPU). */
+  nvidiaOnly?: boolean;
+}
+
+/** Every catalogue model against this machine: what fits, and for the rest how far off it is. */
+export function modelFits(m: Machine): ModelFit[] {
+  const mem = modelMemoryGb(m);
+  return BUILDS.map((model) => {
+    const runnable = model.builds.filter((b) => b.engine === "ollama" || m.kind === "nvidia");
+    if (!runnable.length) return { id: model.id, label: model.label, fits: false, nvidiaOnly: true };
+    const usable = runnable.filter((b) => b.needGb <= mem);
+    const pick = usable.find((b) => b.engine === "vllm") ?? usable[0];
+    if (pick) return { id: model.id, label: model.label, fits: true, engine: pick.engine, quantization: pick.quantization, needGb: pick.needGb };
+    const least = runnable.reduce((a, b) => (b.needGb < a.needGb ? b : a));
+    const total = m.kind === "nvidia" ? least.needGb : m.kind === "apple" ? Math.ceil((least.needGb * 3) / 2) : Math.ceil(least.needGb / 0.6);
+    return { id: model.id, label: model.label, fits: false, engine: least.engine, quantization: least.quantization, needGb: least.needGb, moreGb: total - m.memGb };
+  });
+}
+
 /** A guess from what a browser can see (the WebGL renderer string and platform), for preselecting the picker. */
 export function guessMachine(hints: { renderer?: string | null; platform?: string | null; deviceMemoryGb?: number | null }): string | null {
   const r = (hints.renderer ?? "").toLowerCase();
