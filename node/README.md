@@ -27,7 +27,8 @@ npx tsx src/cli.ts init --api https://cusp-api.08quant.workers.dev
 npx tsx src/cli.ts start
 ```
 
-`npm run build` bundles the CLI into one file, `dist/cusp-node.mjs`, about 200 kB and with no runtime dependencies.
+`npm run build` bundles the CLI into one file, `dist/cusp-node.mjs`. It is about 3.4 MB, most of it the Solana client
+that `settle` loads on demand, and needs nothing installed beside Node 22.
 `bin/cusp-node.mjs` runs the bundle if it exists, and otherwise runs the TypeScript source.
 
 ## What `init` does
