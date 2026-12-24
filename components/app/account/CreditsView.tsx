@@ -145,7 +145,7 @@ function CreditsBody() {
                   <tbody>
                     {rows.map((r) => (
                       <tr key={r.key}>
-                        <td className={ui.muted}>{relTime(Math.min(r.at, now), now)}</td>
+                        <td className={ui.muted}>{relTime(Math.min(r.at, now - 1000), now)}</td>
                         <td>
                           <span className={ui.cellStack}>
                             {r.what}
