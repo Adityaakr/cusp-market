@@ -22,6 +22,7 @@ import { receiptV1Hash, seedFromSecretKey, verifyCountersignature, verifyReceipt
 
 import { signRequest } from "../../src/payments/request-auth";
 import { verifierAuthMessage } from "../../src/verifier/routes";
+import { verifyReceiptProof } from "../../src/anchor/receipts";
 import { startSimNode } from "./node-sim";
 
 const API_DIR = join(dirname(fileURLToPath(import.meta.url)), "../..");
@@ -256,6 +257,18 @@ async function main(): Promise<void> {
     assert.ok(act.hours.reduce((a, h) => a + h.requests, 0) >= 2 && BigInt(act.earnings.week_micro) > 0n, JSON.stringify(act.earnings));
     assert.equal(act.earnings.withheld_micro, "5");
     step("verifier feed, reports, admission and activity", { feed: feed.records.length, admission: adm.reports[0]!.passed, activity: { nodes: act.nodes.length, earnings: act.earnings.week_micro } });
+
+    // Hourly receipts anchor: run as if two hours later; with no operator key here the root is recorded, not posted.
+    const ran = (await (await fetch(`${BASE}/v1/admin/anchors/run`, { method: "POST", headers: { authorization: "Bearer e2e-admin", "content-type": "application/json" }, body: JSON.stringify({ now: Date.now() + 2 * 3_600_000 }) })).json()) as { data: { epoch: number; count: number; root: string | null; signature: string | null }[] };
+    const hour = ran.data.find((a) => a.count > 0);
+    assert.ok(hour && hour.root && hour.signature === null, JSON.stringify(ran));
+    const list = (await (await fetch(`${BASE}/v1/anchors`)).json()) as { data: { epoch: number; leaves_hash: string; root: string; count: number }[] };
+    const row = list.data.find((a) => a.epoch === hour.epoch)!;
+    const fileBytes = new Uint8Array(await (await fetch(`${BASE}/v1/anchors/receipts/${hour.epoch}.json`)).arrayBuffer());
+    assert.equal(Buffer.from(await crypto.subtle.digest("SHA-256", fileBytes)).toString("hex"), row.leaves_hash);
+    const g = (await (await fetch(`${BASE}/v1/generation?id=${okRec.requestId}`)).json()) as { receipt: SignedReceiptV1; anchor: { root: string; proof: string[] } | null };
+    assert.ok(g.anchor && verifyReceiptProof(g.anchor.root, receiptV1Hash(g.receipt.receipt), g.anchor.proof), JSON.stringify(g.anchor));
+    step("hourly receipts anchor", { epoch: hour.epoch, receipts: hour.count, root: hour.root!.slice(0, 16) });
 
     const models = (await (await fetch(`${BASE}/v1/models`)).json()) as { data: { id: string; cusp: { endpoints: number } }[] };
     const status = (await (await fetch(`${BASE}/v1/status`)).json()) as { status: string };

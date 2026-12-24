@@ -46,6 +46,8 @@ export interface Env {
   SIGNIN_ORIGINS?: string;
   /** Verifier public keys allowed on /v1/verifier/* (comma-separated base58). */
   VERIFIER_KEYS?: string;
+  /** This gateway's public URL (anchor leaf-file URIs; the cron has no request to read it from). */
+  PUBLIC_API_URL?: string;
   CLUSTER?: string;
 }
 

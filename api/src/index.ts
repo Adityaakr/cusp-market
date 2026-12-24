@@ -21,6 +21,7 @@ import { handleNodeVouchers, nodeVouchersDeps } from "./payments/node-vouchers";
 import { ApiError, badRequest, errorResponse, noProvider, notFound, paymentRequired, rateLimited, unauthorized } from "./errors";
 import { randomU32, ulid } from "./ids";
 import { registerVerifierRoutes } from "./verifier/routes";
+import { anchorDeps, anchorFor, anchorReceipts, leafFile } from "./anchor/receipts";
 import type { ServeInput } from "./node/connection";
 import playground from "./playground/playground.html";
 import { displayPrice, worstCase } from "./pricing";
@@ -316,7 +317,8 @@ app.get("/v1/generation", async (c) => {
     timing: { queue_ms: row.queue_ms ?? null, ttft_ms: row.gw_ttft_ms ?? null, total_ms: row.gw_total_ms ?? null, gap_mean_ms: row.gap_mean_ms ?? null, stall_p95_ms: row.stall_p95_ms ?? null, prefix_blocks: row.prefix_blocks ?? null, hedged: row.hedged === 1 },
     receipt: row.receipt ? JSON.parse(row.receipt as string) : null,
     countersignature: row.countersig ? JSON.parse(row.countersig as string) : null,
-    anchor: null,
+    // The hour's receipts root on chain and this receipt's proof, once that hour is anchored.
+    anchor: await anchorFor(c.env.DB, row.created_at as number, (row.receipt_hash as string | null) ?? null),
     audit: null,
     created_at: row.created_at,
   });
@@ -515,6 +517,25 @@ app.get("/v1/status", async (c) => {
 
 /* ---------- admin (devnet test credits) ---------- */
 
+/** Hourly receipts anchors: the latest, and each hour's leaf file (its sha256 is the anchor's leaves_hash). */
+app.get("/v1/anchors", async (c) => {
+  const { results } = await c.env.DB.prepare("SELECT kind, epoch, root, count, uri, leaves_hash, signature, posted_at FROM anchors WHERE count > 0 ORDER BY epoch DESC LIMIT 48").all();
+  return c.json({ data: results }, 200, { "cache-control": "public, max-age=60" });
+});
+app.get("/v1/anchors/receipts/:file", async (c) => {
+  const m = /^([0-9]{1,10})\.json$/.exec(c.req.param("file"));
+  if (!m) throw notFound("anchor_not_found", "use /v1/anchors/receipts/<unix hour>.json");
+  const row = await c.env.DB.prepare("SELECT leaves FROM anchors WHERE kind = 'receipts' AND epoch = ? AND count > 0").bind(Number(m[1])).first<{ leaves: string }>();
+  if (!row) throw notFound("anchor_not_found", "no receipts anchored for that hour");
+  return c.body(leafFile(Number(m[1]), JSON.parse(row.leaves) as string[]), 200, { "content-type": "application/json", "cache-control": "public, max-age=86400, immutable" });
+});
+app.post("/v1/admin/anchors/run", async (c) => {
+  if (!c.env.ADMIN_TOKEN || c.req.header("authorization") !== `Bearer ${c.env.ADMIN_TOKEN}`) throw unauthorized("admin only");
+  const body = (await c.req.json().catch(() => ({}))) as { now?: unknown };
+  const deps = anchorDeps(c.env, c.env.PUBLIC_API_URL ?? new URL(c.req.url).origin);
+  return c.json({ data: await anchorReceipts({ ...deps, now: typeof body.now === "number" ? body.now : undefined }) });
+});
+
 /** The settlement loop (lane M's PaymentsOps, one object named "ops"): its last pass and work list, or run a pass now. */
 type OpsRpc = { status(): Promise<unknown>; runNow(): Promise<unknown> };
 const opsStub = (env: Env) => {
@@ -564,6 +585,9 @@ export default {
     await publishHouse(env);
     await updateCapacity(env);
     await env.DB.prepare("DELETE FROM prefix_routes WHERE at < ?").bind(Date.now() - 6 * PREFIX_TTL_MS).run();
+    // Anchor the hours that have ended (kind Receipts, signed by the program's operator).
+    const anchored = await anchorReceipts(anchorDeps(env, env.PUBLIC_API_URL ?? "https://cusp-api.08quant.workers.dev")).catch((e: unknown) => [{ error: String(e) }]);
+    for (const a of anchored) if ("error" in a && a.error) console.log(`anchor: ${JSON.stringify(a)}`);
     // The verifier's feed bodies live 7 days; its nonces only need to outlast the 120 s clock skew.
     await env.DB.batch([env.DB.prepare("DELETE FROM request_bodies WHERE created_at < ?").bind(Date.now() - 7 * 86_400_000), env.DB.prepare("DELETE FROM verifier_nonces WHERE at < ?").bind(Date.now() - 600_000)]);
   },
