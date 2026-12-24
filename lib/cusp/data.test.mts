@@ -1,5 +1,6 @@
 /** The app's data layer: Merkle proofs, the stream assembler, receipt checks, the API client's sources, the command bar. */
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
 import { receiptV1Hash } from "@cusp/sdk/receipt-v1";
@@ -13,6 +14,18 @@ import { assembleSse, ChatAssembler, SseParser } from "./stream.ts";
 import { sortTiers, TIERS, tierInfo } from "./tiers.ts";
 
 const leaves = (n: number) => Array.from({ length: n }, (_, i) => receiptLeaf(i.toString(16).padStart(64, "0")));
+
+test("receipt check: a live anchored receipt, anchor as GET /v1/generation sends it (no leaf), passes the receipts-root check", () => {
+  const live = JSON.parse(readFileSync(new URL("./fixtures/live-anchored-generation.json", import.meta.url), "utf8"));
+  assert.equal(live.anchor.leaf, undefined, "the gateway sends no leaf");
+  const r = checkReceipt({ receipt: live.receipt, countersignature: live.countersignature, expect: { provider: live.provider, model: live.model, requestId: live.id }, anchor: live.anchor });
+  const anchor = r.checks.find((c) => c.key === "anchor");
+  assert.equal(anchor?.ok, true, anchor?.detail);
+  assert.equal(r.checks.find((c) => c.key === "signature")?.ok, true);
+  // A proof for another root, or a leaf the gateway sends that disagrees with the receipt, still fails.
+  assert.equal(checkReceipt({ receipt: live.receipt, anchor: { ...live.anchor, root: "00".repeat(32) } }).checks.find((c) => c.key === "anchor")?.ok, false);
+  assert.equal(checkReceipt({ receipt: live.receipt, anchor: { ...live.anchor, leaf: "11".repeat(32) } }).checks.find((c) => c.key === "anchor")?.ok, false);
+});
 
 test("merkle: every leaf proves into the root, for odd and even trees", () => {
   for (const n of [1, 2, 3, 5, 8, 13]) {

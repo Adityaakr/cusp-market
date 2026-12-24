@@ -174,14 +174,19 @@ export interface CuspMeta {
   fallback_reason?: string | null;
 }
 
+/** The hourly receipts anchor for one request, as GET /v1/generation sends it. The gateway sends no leaf (the browser
+ * derives it from the receipt hash) and no posting time; the uri and leaves_hash name the published leaf file. */
 export interface AnchorProof {
   kind: "receipts";
   epoch: number;
   root: string;
-  leaf: string;
   proof: string[];
   signature: string | null;
-  posted_at: number;
+  uri?: string | null;
+  leaves_hash?: string | null;
+  /** Sent by older gateways and the fixtures; when present it must equal the derived leaf. */
+  leaf?: string;
+  posted_at?: number;
 }
 
 export interface AuditResult {

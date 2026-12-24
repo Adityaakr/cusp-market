@@ -1,0 +1,68 @@
+{
+  "_source": "GET https://api.cusp.fi/v1/generation?id=01MAMK4F7FBS3RR7CVFYRMZYQK on 2026-12-24 (public): the anchor as the gateway sends it, with no leaf field",
+  "id": "01MAMK4F7FBS3RR7CVFYRMZYQK",
+  "provider": "EpZkjC8GRdVzNLop6dpx1c6dVdo4chtqJQpch1JrFSwJ",
+  "model": "openai/gpt-oss-20b",
+  "receipt": {
+    "receipt": {
+      "v": 1,
+      "requestId": "01MAMK4F7FBS3RR7CVFYRMZYQK",
+      "provider": "EpZkjC8GRdVzNLop6dpx1c6dVdo4chtqJQpch1JrFSwJ",
+      "signer": "9YUs5va8BxbyXAfVT6Rt7U3t8i3CKcgg4y9USTv4TyFz",
+      "model": "openai/gpt-oss-20b",
+      "manifestRoot": "8d89d09b590b50dab0b18195a95d65774de2cbf0704f0a0729e2fd36cfe1ff9f",
+      "quantization": "mxfp4",
+      "kvCacheDtype": null,
+      "engine": "workers-ai",
+      "engineVersion": null,
+      "gpuClass": null,
+      "servedVia": "upstream",
+      "upstream": "cloudflare-workers-ai",
+      "sampling": {
+        "temperature": null,
+        "top_p": null,
+        "top_k": null,
+        "max_tokens": 160,
+        "seed": 1125582191
+      },
+      "requestHash": "9e6f0127d85279bcd763672e3599bc3e6d5d36216f4a4a1e223302e09be64240",
+      "responseHash": "d0c923cb2ea22bdc50c988b3679a2f51660d0629db604812a7d5e847981d703b",
+      "promptTokens": 76,
+      "completionTokens": 59,
+      "cachedTokens": 0,
+      "reasoningTokens": 0,
+      "finishReason": "stop",
+      "ttftMs": 194,
+      "latencyMs": 393,
+      "servedAt": 1798134972107,
+      "offerVersion": 1,
+      "nonce": "585ebe0d25383d3b083f0c75be2f734a"
+    },
+    "signature": "2da3e90a0514dfe25b7ec1e4d6c5f409ee54feeaf669b7b1b68ca0d24bb0797461c9952e65a9ae999b86038a1f045f51369ded3faf6a130288c423476eee570e"
+  },
+  "countersignature": {
+    "requestId": "01MAMK4F7FBS3RR7CVFYRMZYQK",
+    "receiptHash": "2c4dfb91e5668dd5e25492391fc82351a48d3a085a8b48a6d604cab3d8332fcc",
+    "billedMicro": "18",
+    "payer": "C3CuagRuX79hHZwxHUNse6bGT3LA8pXMYFGw55D4NSkC",
+    "channel": null,
+    "cumulativeMicro": null,
+    "signer": "9Jz37Yc6Awwiv1ZGHTu5vABCXj1iSEGPN7k92jXFymZj",
+    "signature": "fb8a12c2eae51508ea0f481626fceff7add6709f91597c693b840c0123a7dcc6de6d118075c11cf404a73dbb57cf1eddcde95eeda347a7f3a80ffbd6e4c7de09"
+  },
+  "anchor": {
+    "kind": "receipts",
+    "epoch": 499481,
+    "root": "806b8456b83c2132816ca6f519b33c0c102ec6e74b5ce4104f01ad2b9dbeba01",
+    "proof": [
+      "208c07654ef49db414a3894bb0a793a603c8ebfb4eb68514332ecb86bb5c15de",
+      "ac668c87c9fc089acfd4cf806bd6ee89520d19b0fa91828f726899c7089e5228",
+      "f3fac9ab24dbc76ee40acdfba568440e5d773d7bbede52cccc53771f59f7b9a2",
+      "96683a7cff109f1c5b1d2137556ea2b99d7cf6c820d6ea46120181928c51ecbf",
+      "b863ddad3dad6e63e37077aeb47e462da8702ad24ada10b9c056529aca336807"
+    ],
+    "signature": "6hXCbRn9rbg9rXgj9XuXeKmCnfkYgF9iWsYoaDs9GCPsjMjDsjUz1h3C7QjHGmPQHdrHeW8hFPTLrXqDyANfwj5",
+    "uri": "https://api.cusp.fi/v1/anchors/receipts/499481.json",
+    "leaves_hash": "47b2a7d2da5433cfa27c864fba649f486876355511534ef94eaa77f5b211fb66"
+  }
+}

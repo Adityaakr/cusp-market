@@ -75,7 +75,7 @@ export function ReceiptView() {
                       ["Hour", dateTime(d.anchor.epoch * 3_600_000)],
                       ["Root", <span key="r" className={ui.mono}>{d.anchor.root.slice(0, 16)}…</span>],
                       ["Proof", `${d.anchor.proof.length} hashes`],
-                      ["Posted", d.anchor.signature ? dateTime(d.anchor.posted_at) : "Not yet"],
+                      ["Posted", d.anchor.posted_at ? dateTime(d.anchor.posted_at) : d.anchor.signature ? <span key="p" className={ui.mono}>tx {d.anchor.signature.slice(0, 12)}…</span> : "Not yet"],
                     ]}
                   />
                 ) : (

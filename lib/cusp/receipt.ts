@@ -103,7 +103,8 @@ export function checkReceipt(input: ReceiptCheckInput): { ok: boolean; checks: R
 
   if (input.anchor) {
     const leaf = receiptLeaf(hash);
-    const ok = leaf === input.anchor.leaf && verifyProof(leaf, input.anchor.proof, input.anchor.root);
+    // The leaf comes from the receipt itself; a leaf the gateway sends (older gateways, fixtures) must agree with it.
+    const ok = (input.anchor.leaf == null || leaf === input.anchor.leaf) && verifyProof(leaf, input.anchor.proof, input.anchor.root);
     checks.push({ key: "anchor", label: "Included in the hourly receipts root", ok, detail: `Epoch ${input.anchor.epoch}, root ${short(input.anchor.root)}, ${input.anchor.proof.length} proof steps.` });
   }
 
