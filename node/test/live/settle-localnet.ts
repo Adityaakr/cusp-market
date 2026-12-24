@@ -8,6 +8,7 @@
  * 3. `cusp-node earnings --json` shows the vouchers; `cusp-node settle` settles and distributes them on chain.
  * 4. The provider's token balance and the channel's settled amount equal the last voucher, and `earnings --chain`
  *    agrees.
+ * 5. `cusp-node withdraw` sends the whole balance to the operator's own wallet.
  *
  *   npx tsx test/live/settle-localnet.ts /path/to/result.json
  */
@@ -149,6 +150,16 @@ async function main(): Promise<void> {
     const chain = await run([TSX, "src/cli.ts", "earnings", "--home", home, "--rpc", RPC, "--chain"]);
     assert.match(chain.out, /unsettled 0\.000000/);
     step("provider paid exactly the vouchers", { providerTokenAccount: providerAta.toBase58(), balanceMicro: bal.toString(), earnings: chain.out.trim().split("\n"), resettle: "already settled" });
+    // 5. Withdraw to the operator's own wallet.
+    const operatorWallet = Keypair.generate().publicKey;
+    const wd = await run([TSX, "src/cli.ts", "withdraw", "--home", home, "--rpc", RPC, "--cluster", "localnet-mainnet-binary", "--mint", mint.toBase58(), "--to", operatorWallet.toBase58(), "--json"]);
+    assert.equal(wd.code, 0, wd.out);
+    const wres = JSON.parse(wd.out) as { amountMicro: string; signature: string };
+    assert.equal(wres.amountMicro, cumulative.toString());
+    const walletBal = (await getAccount(conn, getAssociatedTokenAddressSync(mint, operatorWallet, true), "confirmed")).amount;
+    assert.equal(walletBal, cumulative, "the operator wallet holds everything earned");
+    assert.equal((await getAccount(conn, providerAta, "confirmed")).amount, 0n);
+    step("cusp-node withdraw", { to: operatorWallet.toBase58(), amountMicro: wres.amountMicro, signature: wres.signature, walletBalanceMicro: walletBal.toString() });
     assert.equal(TREASURY_OWNERS["localnet-mainnet-binary"], "Cs2zdfUNonRdRGsiZUQQLdTxzxVvJZmgiX2mpLYKuEqP");
     void authority;
     results.ok = true;

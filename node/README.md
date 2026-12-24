@@ -12,6 +12,9 @@ cusp-node start    connect to the gateway and serve requests
 cusp-node status   connection, models, in-flight requests, today's requests and earnings
 cusp-node earnings leg-2 vouchers received from the gateway (--chain compares them with the channel accounts)
 cusp-node settle   settle and distribute the latest leg-2 vouchers on devnet
+cusp-node withdraw send the test USDC from the provider authority to your own wallet
+cusp-node checks   admission and canary results from the verifier, with what to fix
+cusp-node login    use an existing Solana wallet as the provider authority
 ```
 
 ## Quick start
@@ -120,7 +123,54 @@ node relays the engine's chunks byte for byte. If the engine answers 404 for a m
   - `/v1/models`;
   - `/.well-known/cusp-node.json`.
 
-## Getting paid: `earnings` and `settle`
+## Stopping: graceful drain
+
+On the first SIGINT or SIGTERM, `start` drains:
+
+1. It withdraws every model and advertises capacity 0, so the gateway routes nothing new to the node.
+2. It refuses anything still in transit with `503 node_draining`, which is retryable, so the gateway fails it over.
+3. It waits up to `--drain-timeout` seconds (default 30) for in-flight requests to finish, then disconnects.
+
+A second signal stops at once. systemd's `TimeoutStopSec` and Docker's `--stop-timeout` should exceed the drain
+timeout.
+
+## Admission and canaries: `checks`
+
+The verifier runs admission on every new endpoint:
+
+- health and the offer;
+- streaming and non-streaming receipts;
+- 12 canaries against the reference band;
+- token parity;
+- tool calls and JSON mode;
+- throughput at the declared capacity.
+
+After admission it keeps buying canaries that look like ordinary traffic. An unregistered provider gets canaries
+only, so you see the results before you stake.
+
+The node fetches its results from `GET /v1/node/admission`, signed by the receipt key, when it connects and every 10
+minutes. `status` shows one line per model. `cusp-node checks` lists every check, with the verifier's detail and a fix
+for the usual causes:
+
+```
+FAIL  qwen/qwen3-8b (manifest 1234edc75ddd…)
+  ok    streaming answer and receipt: receipt verifies against the relayed bytes
+  FAIL  canary band: 3/12 inside the reference band (p honest = 1.00e-5)
+        fix: answers drift from the reference for this manifest: check the weights (cusp-node init --verify-weights), …
+```
+
+## Your wallet: `login`
+
+By default `init` generates `authority.json` as the provider authority.
+
+- To use a wallet you already have, run `cusp-node login --keypair ~/.config/solana/id.json`. The node can then
+  register, settle and withdraw.
+- Or run `cusp-node login --pubkey <wallet>`. The node only serves, and you sign register and withdraw from the wallet
+  itself.
+
+The receipt key stays on the node either way. After switching authority, register the receipt key under the new one.
+
+## Getting paid: `earnings`, `settle` and `withdraw`
 
 The gateway pays each provider through a Solana Foundation payment channel that CUSP funds (leg 2, docs/spec.md
 section 7):
@@ -139,9 +189,12 @@ permissionless, so you settle whenever you like and pay the fee yourself. The tr
 - refuses a voucher above the deposit;
 - refuses any cluster whose genesis hash is mainnet's.
 
+`cusp-node withdraw --to <wallet> [--amount 1.5]` sends test USDC from the provider authority's token account to
+another wallet. By default it sends the whole balance of the gateway's leg-2 mint.
+
 `test/live/settle-localnet.ts` runs the whole leg on a local validator with the program's sha-pinned mainnet binary.
 It opens a leg-2 channel, serves requests, signs vouchers from the receipts' usage, runs `cusp-node settle`, and checks
-that the provider's token balance equals the last voucher.
+that the provider's token balance equals the last voucher, then withdraws it to a separate wallet.
 
 ## Files in `~/.cusp/node/` (or `$CUSP_NODE_HOME`, `--home`)
 
