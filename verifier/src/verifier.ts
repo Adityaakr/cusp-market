@@ -11,6 +11,9 @@ import type { GatewayClient } from "./api/client";
 import type { EndpointRef, FeedRecord, OfferTerms, Report, Tier } from "./api/contract";
 import { decideBand, DEFAULT_BAND, type BandDecision, type BandPolicy } from "./canary/band";
 import { runCanary, type CanaryRun, type ReferenceSource } from "./canary/runner";
+import { decideDifr, deploymentKey, DEFAULT_DIFR_POLICY, summarize, type DifrDecision, type DifrPolicy } from "./difr/stats";
+import { DEFAULT_SAMPLE_RATE, epochSecret, inSample, secretCommitment } from "./difr/sample";
+import { scoreItemFor, type DifrScorer } from "./difr/scorer";
 import { dayEpoch } from "./leaves";
 import { recount, type RecountResult } from "./recount/recount";
 import type { RecountRow, Store } from "./store";
@@ -36,6 +39,16 @@ export interface VerifierOptions {
   usagePolicy?: UsagePolicy;
   now?: () => number;
   rand?: () => number;
+  /** Token-DiFR re-scoring of a secret sample of organic traffic (tier `re-executed`). */
+  difr?: DifrOptions;
+}
+
+export interface DifrOptions {
+  scorer: DifrScorer;
+  /** 32 random bytes; the day's sampling secret derives from it (difr/sample.ts). Keep it off the repo. */
+  master: Uint8Array;
+  rate?: number;
+  policy?: DifrPolicy;
 }
 
 export interface UsagePolicy {
@@ -77,6 +90,7 @@ export interface Verdict {
   band: BandDecision;
   usage: UsageDecision;
   flags: string[];
+  difr: DifrDecision;
 }
 
 export class Verifier {
@@ -170,6 +184,7 @@ export class Verifier {
         const rc = recount(await tok, { requestId: rec.requestId, request: { messages: rec.request.messages, tools: rec.request.tools }, response: rec.response, reported: { prompt: r.promptTokens, completion: r.completionTokens, cached: r.cachedTokens }, billedMicro: BigInt(rec.billedMicro), offer: rec.offer });
         this.bookRecount(rec.requestId, ep, rc, rec.buyer, r.completionTokens);
         usageOk = rc.recountable ? rc.usageOk : null;
+        if (this.o.difr && this.difrSampled(rec)) await this.rescore(rec, await tok).catch((e) => this.store.set(`difr.error.${rec.requestId}`, String(e)));
       }
     }
     const r = rec.receipt?.receipt;
@@ -191,6 +206,57 @@ export class Verifier {
     });
   }
 
+  /** Whether a feed record falls in the day's secret sample (ten times the rate while the endpoint is suspect). */
+  difrSampled(rec: FeedRecord): boolean {
+    const d = this.o.difr;
+    if (!d) return false;
+    const suspect = this.store.get(`difr.suspect.${rec.provider}.${rec.manifestRoot}`) === "1";
+    return inSample(epochSecret(d.master, dayEpoch(rec.ts)), rec.requestId, Math.min(1, (d.rate ?? DEFAULT_SAMPLE_RATE) * (suspect ? 10 : 1)));
+  }
+
+  /** The commitment to publish before `epoch` starts, and the secret to reveal once it has ended. */
+  difrCommitment(epoch: number): { epoch: number; commitment: string; secret?: string } {
+    const s = epochSecret(this.o.difr!.master, epoch);
+    return { epoch, commitment: secretCommitment(s), ...(epoch < dayEpoch(this.now()) ? { secret: Buffer.from(s).toString("hex") } : {}) };
+  }
+
+  /** Queue tomorrow's commitment and yesterday's secret (idempotent per epoch and kind). */
+  queueSampleDisclosures(): void {
+    if (!this.o.difr) return;
+    const today = dayEpoch(this.now());
+    const next = this.difrCommitment(today + 1);
+    const prev = this.difrCommitment(today - 1);
+    this.store.queue({ kind: "sample", id: reportId("sample", "commit", next.epoch), at: this.now(), epoch: next.epoch, commitment: next.commitment, secret: null });
+    this.store.queue({ kind: "sample", id: reportId("sample", "reveal", prev.epoch), at: this.now(), epoch: prev.epoch, commitment: prev.commitment, secret: prev.secret ?? null });
+  }
+
+  /** Re-score one served request on the reference and book the margins. */
+  async rescore(rec: FeedRecord, tok: PinnedTokenizer): Promise<void> {
+    const d = this.o.difr!;
+    const r = rec.receipt!.receipt;
+    const prepared = scoreItemFor(tok, rec.request, rec.response!, r);
+    if (!prepared.ok) return;
+    const [scored] = await d.scorer.score([prepared.item]);
+    if (!scored) return;
+    const policy = d.policy ?? DEFAULT_DIFR_POLICY;
+    const key = deploymentKey(r.manifestRoot, r.engine, r.engineVersion, r.gpuClass);
+    const sum = summarize(scored.margins, scored.exact, policy.clip);
+    const at = this.now();
+    this.store.addDifr({ requestId: rec.requestId, at, provider: rec.provider, manifestRoot: rec.manifestRoot, key, ...sum });
+    const cal = this.store.calibration(key);
+    this.store.queue({ kind: "audit", id: reportId("audit", "token-difr", rec.requestId), at, requestId: rec.requestId, endpoint: { provider: rec.provider, model: rec.model, manifestRoot: rec.manifestRoot }, method: "token-difr", ok: !cal || sum.sum / Math.max(sum.tokens, 1) <= cal.mu + policy.zFail * Math.sqrt(Math.max(cal.tau2, policy.tau2Floor) / Math.max(sum.tokens, 1)), detail: { key, ...sum, meanMargin: sum.tokens ? sum.sum / sum.tokens : null, calibrated: !!cal } });
+  }
+
+  /** Token-DiFR decision for an endpoint over the window, against the calibration of the class it was served on. */
+  difrDecision(ep: EndpointRef): DifrDecision {
+    const policy = this.o.difr?.policy ?? DEFAULT_DIFR_POLICY;
+    const rows = this.store.difr(ep.provider, ep.manifestRoot, this.now() - policy.windowDays * 86_400_000);
+    if (!rows.length) return decideDifr(null, []);
+    // An endpoint serves on one class at a time; judge the rows of its latest one.
+    const key = rows[rows.length - 1]!.key;
+    return decideDifr(this.store.calibration(key), rows.filter((x) => x.key === key), policy);
+  }
+
   /** The endpoint's tier and flags from the last 7 days of canaries and recounts; queues the report and incidents. */
   verdict(ep: EndpointInfo | EndpointRef, scoreBps: number | null = null): Verdict {
     const now = this.now();
@@ -202,19 +268,27 @@ export class Verifier {
     if (usage.flagged) flags.push("usage_inflation");
     if (band.verdict === "fail") flags.push("canary_band");
     if (band.verdict === "suspect") flags.push("canary_suspect");
+    const difr = this.difrDecision(ep);
+    if (difr.verdict === "fail") flags.push("difr_band");
+    if (difr.verdict === "suspect") flags.push("difr_suspect");
+    this.store.set(`difr.suspect.${ep.provider}.${ep.manifestRoot}`, difr.verdict === "suspect" ? "1" : "0");
     const metered = !!this.o.tokenizer(ep.manifestRoot) && usage.recounted > 0 && !usage.flagged;
     const audited = metered && band.verdict === "pass";
-    const tier: Tier = audited ? "audited" : metered ? "metered" : "signed";
+    const reexecuted = audited && difr.verdict === "pass";
+    const tier: Tier = reexecuted ? "re-executed" : audited ? "audited" : metered ? "metered" : "signed";
     const day = dayEpoch(now);
     const r = ref(ep);
-    this.store.queue({ kind: "endpoint", id: reportId("endpoint", r.provider, r.manifestRoot, now), at: now, endpoint: r, tier, coverage: { recounted: usage.recounted, recountable: usage.recountable, canaries7d: band.n, canaryPassShare: band.passShare, auditRate: band.verdict === "suspect" ? 0.2 : 0.02 }, flags, scoreBps });
+    this.store.queue({ kind: "endpoint", id: reportId("endpoint", r.provider, r.manifestRoot, now), at: now, endpoint: r, tier, coverage: { recounted: usage.recounted, recountable: usage.recountable, canaries7d: band.n, canaryPassShare: band.passShare, auditRate: band.verdict === "suspect" ? 0.2 : 0.02, rescored7d: difr.requests, difrZ: difr.z }, flags, scoreBps });
     if (usage.flagged) {
       this.store.queue({ kind: "incident", id: reportId("incident", "usage", r.provider, r.manifestRoot, day), at: now, endpoint: r, severity: "statistical", code: "usage_inflation", summary: `${((usage.overShare ?? 0) * 100).toFixed(0)}% of ${usage.recounted} recounted responses billed beyond the pinned-tokenizer count (${((usage.excess ?? 0) * 100).toFixed(2)}% excess tokens); buyers credited`, evidence: { ...usage } });
     }
     if (band.verdict === "fail") {
       this.store.queue({ kind: "incident", id: reportId("incident", "band", r.provider, r.manifestRoot, day), at: now, endpoint: r, severity: "statistical", code: "canary_band", summary: `${band.passes} of ${band.n} canaries inside the reference band (honest hosts pass ${(this.band.honestPass * 100).toFixed(0)}%+; p = ${band.pHonest.toExponential(2)})`, evidence: { ...band } });
     }
-    return { endpoint: r, tier, band, usage, flags };
+    if (difr.verdict === "fail") {
+      this.store.queue({ kind: "incident", id: reportId("incident", "difr", r.provider, r.manifestRoot, day), at: now, endpoint: r, severity: "statistical", code: "difr_band", summary: `${difr.requests} re-scored requests (${difr.tokens} tokens) average a ${difr.meanMargin?.toFixed(3)} logit margin behind the reference under their seeds, outside the calibrated band (z = ${difr.z?.toFixed(1)})`, evidence: { ...difr } });
+    }
+    return { endpoint: r, tier, band, usage, flags, difr };
   }
 
   /** Post queued reports; returns how many the api accepted. */

@@ -49,12 +49,13 @@ export function stubTokenizer(): PinnedTokenizer {
   return new PinnedTokenizer(manifest, { tokenizerJsonPath: "tokenizer.json", tokenizerJson, tokenizerConfigPath: "tokenizer_config.json", tokenizerConfig });
 }
 
-export type Variant = "honest" | "substitute" | "drifty";
+export type Variant = "honest" | "substitute" | "drifty" | "quantized";
 
 /**
  * Deterministic greedy output for a prompt. `substitute` is another model: its words come from another stream.
  * `drifty` is the honest model on other hardware: it diverges from the reference late in 1 of 6 prompts, like the
- * CPU-vs-Metal run in E2.
+ * CPU-vs-Metal run in E2. `quantized` is low-bit weights: close enough to keep the first 60% of every answer (so it
+ * passes canaries) but a token in four differs after that.
  */
 export function stubGenerate(variant: Variant, messages: unknown, maxTokens: number): { words: string[]; finish: "stop" | "length" } {
   const key = JSON.stringify(messages);
@@ -69,10 +70,16 @@ export function stubGenerate(variant: Variant, messages: unknown, maxTokens: num
     words.push(STUB_WORDS[parseInt(state.slice(0, 6), 16) % STUB_WORDS.length]!);
   }
   if (variant === "drifty" && parseInt(h.slice(4, 6), 16) % 6 === 0) {
-    for (let i = Math.floor(n * 0.7); i < n; i++) words[i] = STUB_WORDS[(i * 7) % STUB_WORDS.length]!;
+    for (let i = Math.floor(n * 0.7); i < n; i++) words[i] = driftWord(i);
+  }
+  if (variant === "quantized") {
+    for (let i = Math.ceil(n * 0.6); i < n; i += 4) words[i] = STUB_WORDS[(i * 13 + 5) % STUB_WORDS.length]!;
   }
   return { words, finish: n < maxTokens ? "stop" : "length" };
 }
+
+/** The word drifty hardware flips to at position i (a near tie for the reference). */
+export const driftWord = (i: number) => STUB_WORDS[(i * 7) % STUB_WORDS.length]!;
 
 /** Engine usage for a stub answer: prompt tokens from the template, completion = words + 1 end token on stop. */
 export function stubUsage(tok: PinnedTokenizer, messages: unknown, out: { words: string[]; finish: string }) {

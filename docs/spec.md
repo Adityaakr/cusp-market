@@ -206,6 +206,25 @@ section 8.
   token parity, tool calls (schema accuracy and trigger agreement with the reference, after Moonshot's K2 Vendor
   Verifier), JSON mode, and the declared capacity in flight.
 
+**Re-execution** (`verifier/src/difr/`, `verifier/difr/`):
+- The sample is secret but checkable. Day `e`'s secret is `HMAC-SHA256(master, "cusp.difr.sample.v1" ‖ e u64 LE)`.
+  A request is in the sample when the first 53 bits of `HMAC-SHA256(secret, requestId)`, read as a fraction, are
+  below 2% (20% while the endpoint is `difr_suspect`). The verifier posts
+  `sha256("cusp.difr.commit.v1" ‖ secret)` before day `e` starts and the secret after it ends (report kind `sample`).
+- A sampled request is rendered with the pinned chat template. The provider's output is re-tokenized and
+  teacher-forced through a vLLM reference holding M's weights. Each token's margin is
+  `max_v(logit_v + T·G_v) − (logit_gold + T·G_gold)`, with the Gumbel noise `G` re-drawn from the request's seed the
+  way vLLM's sampler draws it, after vLLM's top-k/top-p masking. At `T = 0` the margin is the logit gap to the argmax.
+  Margins are clipped at 5. A token outside the reference's top 64 counts as 5.
+- Calibration is per deployment class: manifest, engine, engine minor version and GPU class, as the receipt names
+  them. An honest deployment of the class answers at least 200 seeded requests. The first half fits the per-token mean
+  `mu` and the per-request dispersion `tau² = Σ(S_i − mu·N_i)² / ΣN_i`. The second half is cut into 20-request
+  windows, and none of them may fail.
+- An endpoint's sampled requests over 7 days give `z = (ΣS − mu·ΣN) / sqrt(max(tau², 0.001)·ΣN)`. It fails above
+  4.75 (`difr_band`, a statistical incident) and is suspect above 2.33. A decision needs at least 20 requests and
+  1,000 tokens, unless `z > 9.5`. `re-executed` is `audited` plus a pass.
+- Tool-call answers, and sampled answers without a seed, are not re-scored. The gateway sets a seed on every request.
+
 **Verifier and api.** The verifier buys canaries like any buyer: ordinary API keys on ordinary accounts, with
 `provider: { only: [provider], allow_fallbacks: false }`. The node sees only the forwarded body, so it cannot tell
 them apart. Everything else is signed with the verifier key:
@@ -217,7 +236,7 @@ accepts keys in `VERIFIER_KEYS`, at most 120 s of skew, and each nonce once.
 | Route | Body | Notes |
 |---|---|---|
 | `GET /v1/verifier/feed?after=&limit=` | `{ records: FeedRecord[], next }` | Oldest first. A record has the request id, time, `buyer` (sha256 of the account), provider, signer, model, manifest, status (`ok`, `empty`, `error`, `timeout`, `rate_limited`, `receipt_fault`), `belowCapacity` for failures, billed micro-USDC, offer terms with fee bps, the hashed request fields, the assembled response, the receipt and the countersignature |
-| `POST /v1/verifier/reports` | `{ items: Report[] }` → `{ accepted }` | Idempotent by item `id`. Kinds: `admission` (served by `GET /v1/node/admission`), `credit` (give `buyerMicro` back to the buyer and hold `providerMicro` back from the next leg-2 voucher), `endpoint` (tier, coverage, flags, score: write to `endpoints`), `incident`, `audit` (per request, served in `/v1/generation`'s `audit`) |
+| `POST /v1/verifier/reports` | `{ items: Report[] }` → `{ accepted }` | Idempotent by item `id`. Kinds: `admission` (served by `GET /v1/node/admission`), `sample` (publish the commitment, and later the secret, on the status page), `credit` (give `buyerMicro` back to the buyer and hold `providerMicro` back from the next leg-2 voucher), `endpoint` (tier, coverage, flags, score: write to `endpoints`), `incident`, `audit` (per request, served in `/v1/generation`'s `audit`) |
 
 Types are `verifier/src/api/contract.ts`. A credit is `billed − buyerCost(recounted usage)` with the api's rounding
 (`api/src/pricing.ts`).

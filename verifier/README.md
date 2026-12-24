@@ -11,6 +11,7 @@ decides each endpoint's verification tier and score, and posts the evidence on d
 | Canaries | `src/canary/` | Traffic-shaped prompts bought with ordinary API keys, the reference band, the binomial decision |
 | Recount | `src/recount/` | Pinned-tokenizer recount through `meter()`, credit notes with the gateway's rounding |
 | Service | `src/verifier.ts`, `src/store.ts` | Bookkeeping, per-endpoint verdicts (tier, flags, incidents), feed ingestion, report posting |
+| Re-execution | `src/difr/`, `difr/` | Secret 2% sample with commit-and-reveal, the Token-DiFR re-scoring service (Python, vLLM), calibration per deployment class, the z-test |
 | Score v1 | `src/score/` | Wilson lower bounds, the 14-day window, the probation and fault gate, `score_bps` |
 | Evidence trees | `src/merkle.ts`, `src/leaves.ts` | Score, usage and receipt leaves; sorted-pair Merkle trees and proofs |
 
@@ -23,6 +24,16 @@ decides each endpoint's verification tier and score, and posts the evidence on d
   provider that spots canaries.
 
 ## Run
+
+The re-scoring service runs next to a vLLM reference on the GPU class being judged:
+
+```
+cd verifier/difr && uv sync --extra vllm
+uv run python -m cusp_difr.server --model /models/qwen3-8b --manifest-root <root> --port 8765
+npx tsx src/cli.ts difr-calibrate --scorer http://127.0.0.1:8765 --manifest <root> --engine vllm \
+  --engine-version 0.11.2 --gpu-class nvidia-rtx-4090 --honest http://<honest vllm>@qwen3-8b \
+  --challenger awq-4bit=http://<awq vllm>@qwen3-8b-awq --challenger wrong-model=http://<other>@qwen3-4b
+```
 
 ```
 npx tsx src/cli.ts run --api https://<api> --keys keys.json --verifier-key verifier.json \
@@ -48,6 +59,8 @@ in-process gateway with the verifier routes, so the V1 checks run without weight
 `test/e2e/api-canaries.ts` runs the same checks against the real `api/` under `wrangler dev`, with four providers
 connected over the node protocol (honest, drifting, 3% usage padding, substitute) on stub models
 (`npm ci --prefix api` first).
+
+`verifier/difr` has its own tests on synthetic logits (`uv run pytest` inside it, no model or GPU needed).
 
 `test/score-vectors.json` is shared with the program's tests. Regenerate it with
 `npx tsx scripts/score-vectors.ts` (run inside `verifier/`), and check that it is current with `--check`.

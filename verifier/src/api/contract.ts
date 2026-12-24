@@ -144,7 +144,7 @@ export type Report =
       endpoint: EndpointRef;
       tier: Tier;
       /** What each tier rests on, for the "does not prove" page. */
-      coverage: { recounted: number; recountable: number; canaries7d: number; canaryPassShare: number | null; auditRate: number };
+      coverage: { recounted: number; recountable: number; canaries7d: number; canaryPassShare: number | null; auditRate: number; rescored7d?: number; difrZ?: number | null };
       flags: string[];
       scoreBps: number | null;
     }
@@ -154,9 +154,18 @@ export type Report =
       at: number;
       endpoint: EndpointRef;
       severity: "statistical" | "deterministic";
-      code: "canary_band" | "usage_inflation" | "receipt_fault" | "manifest_mismatch" | "admission_failed";
+      code: "canary_band" | "usage_inflation" | "receipt_fault" | "manifest_mismatch" | "admission_failed" | "difr_band";
       summary: string;
       evidence: Record<string, unknown>;
+    }
+  | {
+      /** The Token-DiFR sample: the commitment before the day, the secret after it (difr/sample.ts). */
+      kind: "sample";
+      id: string;
+      at: number;
+      epoch: number;
+      commitment: string;
+      secret: string | null;
     }
   | {
       kind: "audit";

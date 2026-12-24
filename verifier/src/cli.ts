@@ -4,10 +4,13 @@
  *
  *   cusp-verifier run       --api URL --keys FILE --verifier-key FILE --reference ROOT=URL@MODEL [...] [--db FILE]
  *                           [--canaries-per-hour 4] [--verdict-minutes 15] [--models qwen/qwen3-8b,...]
+ *                           [--difr URL --difr-secret FILE]   Token-DiFR re-scoring of a secret 2% sample
  *   cusp-verifier admission --api URL --keys FILE --reference ROOT=URL@MODEL --model ID --provider PUBKEY [--db FILE]
  *   cusp-verifier canary    --api URL --keys FILE --reference ROOT=URL@MODEL --model ID --provider PUBKEY [--n 1]
  *   cusp-verifier verdicts  [--db FILE] --api URL --model ID
  *   cusp-verifier score     [--db FILE] [--epoch N] [--out FILE]   the day's score leaves, root and proofs
+ *   cusp-verifier difr-calibrate --scorer URL --manifest ROOT --engine vllm --engine-version V --gpu-class C
+ *                           --honest URL@MODEL [--challenger NAME=URL@MODEL ...] [--n 400] [--db FILE] [--out FILE]
  *
  * --keys is a JSON array of ordinary API keys (`cusp_sk_...`) of the verifier's buyer accounts. --verifier-key is a
  * Solana keypair JSON (only the first 32 bytes, the seed, are used) for the signed `/v1/verifier/*` routes; without
@@ -33,6 +36,9 @@ import { leafOf, scoreEpoch } from "./score/window";
 import { Store } from "./store";
 import { Verifier, type EndpointInfo } from "./verifier";
 import { cryptoRandom } from "./canary/prompts";
+import { calibrateClass, type Deployment } from "./difr/calibrate";
+import { HttpDifrScorer } from "./difr/scorer";
+import { deploymentKey } from "./difr/stats";
 
 type Flags = Record<string, string[]>;
 
@@ -77,7 +83,10 @@ async function setup(f: Flags) {
   }
   const registry = new ModelRegistry(readCatalogue(one(f, "catalogue")), one(f, "tokenizer-cache", join(homedir(), ".cache", "cusp", "tokenizers"))!);
   const listed = await listedFromApi(gateway);
-  const v = new Verifier({ gateway, keys, store, reference: cachedReference(store, engines), tokenizer: (root) => registry.tokenizer(root), listedManifests: listed });
+  const difrUrl = one(f, "difr");
+  const difr = difrUrl ? { scorer: new HttpDifrScorer(difrUrl), master: Uint8Array.from(Buffer.from(readFileSync(need(f, "difr-secret"), "utf8").trim(), "hex")) } : undefined;
+  if (difr && difr.master.length !== 32) throw new Error("--difr-secret must hold 32 bytes as hex");
+  const v = new Verifier({ gateway, keys, store, reference: cachedReference(store, engines), tokenizer: (root) => registry.tokenizer(root), listedManifests: listed, difr });
   return { v, gateway, keys, store, engines, listed, registry };
 }
 
@@ -123,6 +132,7 @@ async function cmdRun(f: Flags) {
         log(`verdict ${e.provider} ${e.model}: ${d.tier}${d.flags.length ? ` [${d.flags.join(", ")}]` : ""} canaries ${d.band.passes}/${d.band.n}`);
       }
       lastVerdict = Date.now();
+      v.queueSampleDisclosures();
       await v.flush().then((n) => n && log(`posted ${n} reports`)).catch((e) => !/HTTP 404/.test(String(e)) && log(`reports: ${e}`));
     }
     await new Promise((r) => setTimeout(r, 60_000));
@@ -165,6 +175,36 @@ async function main() {
     }
     return;
   }
+  if (cmd === "difr-calibrate") {
+    const dep = (s: string, name: string): Deployment => {
+      const m = /^(.+)@([^@]+)$/.exec(s);
+      if (!m) throw new Error(`expected URL@MODEL, got ${s}`);
+      return { name, url: m[1]!, engineModel: m[2]! };
+    };
+    const root = need(f, "manifest");
+    const key = deploymentKey(root, need(f, "engine"), need(f, "engine-version"), need(f, "gpu-class"));
+    const registry = new ModelRegistry(readCatalogue(one(f, "catalogue")), one(f, "tokenizer-cache", join(homedir(), ".cache", "cusp", "tokenizers"))!);
+    const tok = await registry.tokenizer(root);
+    if (!tok) throw new Error(`no pinned tokenizer for ${root}`);
+    const run = await calibrateClass({
+      key,
+      honest: dep(need(f, "honest"), "honest"),
+      challengers: (f.challenger ?? []).map((c) => {
+        const [name, rest] = [c.slice(0, c.indexOf("=")), c.slice(c.indexOf("=") + 1)];
+        return dep(rest, name);
+      }),
+      scorer: new HttpDifrScorer(need(f, "scorer")),
+      tok,
+      n: Number(one(f, "n", "400")),
+      log: (s) => console.log(s),
+    });
+    const store = new Store(one(f, "db", join(homedir(), ".cusp", "verifier", "verifier.sqlite")));
+    store.putCalibration(run.calibration);
+    const file = one(f, "out");
+    if (file) writeFileSync(file, JSON.stringify(run, null, 2));
+    console.log(JSON.stringify({ key, mu: run.calibration.mu, tau2: run.calibration.tau2, holdout: run.holdout, challengers: run.challengers.map((c) => ({ name: c.name, verdict: c.decision.verdict, z: c.decision.z })) }, null, 2));
+    return;
+  }
   if (cmd === "score") {
     const store = new Store(one(f, "db", join(homedir(), ".cusp", "verifier", "verifier.sqlite")));
     const epoch = Number(one(f, "epoch", String(dayEpoch(Date.now()) - 1)));
@@ -178,7 +218,7 @@ async function main() {
     else console.log(JSON.stringify(out, null, 2));
     return;
   }
-  console.log(readFileSync(new URL(import.meta.url), "utf8").split("\n").slice(1, 17).join("\n"));
+  console.log(readFileSync(new URL(import.meta.url), "utf8").split("\n").slice(1, 19).join("\n"));
 }
 
 main().catch((e) => {

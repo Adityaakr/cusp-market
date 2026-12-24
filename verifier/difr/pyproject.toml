@@ -1,0 +1,24 @@
+[project]
+name = "cusp-difr"
+version = "0.1.0"
+description = "Token-DiFR re-scoring service for the CUSP verifier: per-token margins of a provider's output against a reference deployment under the request's seed."
+license = "Apache-2.0"
+requires-python = ">=3.10,<3.14"
+dependencies = ["torch>=2.4", "numpy>=1.26"]
+
+[project.optional-dependencies]
+# The reference itself: vLLM on the GPU class being calibrated. Not needed for the tests.
+vllm = ["vllm>=0.10"]
+
+[dependency-groups]
+dev = ["pytest>=8"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["cusp_difr"]

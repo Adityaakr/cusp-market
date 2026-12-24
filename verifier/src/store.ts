@@ -6,6 +6,7 @@
 import { DatabaseSync } from "node:sqlite";
 
 import type { Report } from "./api/contract";
+import type { Calibration, MarginSummary } from "./difr/stats";
 import type { Outcome } from "./score/window";
 
 const SCHEMA = `
@@ -24,7 +25,18 @@ CREATE TABLE IF NOT EXISTS reference (key TEXT PRIMARY KEY, output TEXT NOT NULL
 CREATE TABLE IF NOT EXISTS outcomes (request_id TEXT PRIMARY KEY, epoch INTEGER NOT NULL, json TEXT NOT NULL);
 CREATE INDEX IF NOT EXISTS outcomes_epoch ON outcomes (epoch);
 CREATE TABLE IF NOT EXISTS reports (id TEXT PRIMARY KEY, at INTEGER NOT NULL, kind TEXT NOT NULL, json TEXT NOT NULL, posted_at INTEGER);
+CREATE TABLE IF NOT EXISTS difr (request_id TEXT PRIMARY KEY, at INTEGER NOT NULL, provider TEXT NOT NULL, manifest_root TEXT NOT NULL, key TEXT NOT NULL, json TEXT NOT NULL);
+CREATE INDEX IF NOT EXISTS difr_endpoint ON difr (provider, manifest_root, at);
 `;
+
+export interface DifrRow extends MarginSummary {
+  requestId: string;
+  at: number;
+  provider: string;
+  manifestRoot: string;
+  /** Deployment class the margins are judged against (difr/stats.ts deploymentKey). */
+  key: string;
+}
 
 export interface CanaryRow {
   requestId: string;
@@ -172,5 +184,23 @@ export class Store {
   reports(kind?: Report["kind"]): Report[] {
     const rows = (kind ? this.db.prepare("SELECT json FROM reports WHERE kind = ? ORDER BY at").all(kind) : this.db.prepare("SELECT json FROM reports ORDER BY at").all()) as { json: string }[];
     return rows.map((r) => JSON.parse(r.json) as Report);
+  }
+
+  addDifr(r: DifrRow): void {
+    this.db.prepare("INSERT OR REPLACE INTO difr VALUES (?, ?, ?, ?, ?, ?)").run(r.requestId, r.at, r.provider, r.manifestRoot, r.key, JSON.stringify(r));
+  }
+
+  difr(provider: string, manifestRoot: string, sinceMs: number): DifrRow[] {
+    const rows = this.db.prepare("SELECT json FROM difr WHERE provider = ? AND manifest_root = ? AND at >= ? ORDER BY at").all(provider, manifestRoot, sinceMs) as { json: string }[];
+    return rows.map((r) => JSON.parse(r.json) as DifrRow);
+  }
+
+  calibration(key: string): Calibration | null {
+    const v = this.get(`difr.calibration.${key}`);
+    return v ? (JSON.parse(v) as Calibration) : null;
+  }
+
+  putCalibration(c: Calibration): void {
+    this.set(`difr.calibration.${c.key}`, JSON.stringify(c));
   }
 }
