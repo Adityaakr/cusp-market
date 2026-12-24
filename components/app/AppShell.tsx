@@ -33,7 +33,6 @@ export function AppShell({ children }: { children: ReactNode }) {
               <Link href="/">Site</Link>
               <Link href="/app/models#tiers">What receipts prove</Link>
               <Link href="/llms.txt">llms.txt</Link>
-              <Link href="/contact-us">Contact</Link>
             </span>
           </footer>
         </div>
