@@ -36,7 +36,7 @@ Named verifiers run these checks off chain. Solana stores the evidence and moves
 ## Pay
 
 - Cost = usage × provider price × (1 + 2% CUSP fee + 1% model developer + optional royalty 0–10%). Failed or empty completions cost nothing.
-- Modes: `credits` (starter credits), `operator` (API key against a payment-channel deposit), `session` (your own session key signs cumulative vouchers after checking each receipt; headers `x-cusp-auth`, `x-cusp-channel`, `x-cusp-voucher`). x402 and MPP are planned.
+- Modes: `credits` (starter credits), `operator` (API key against a payment-channel deposit), `session` (your own session key signs cumulative vouchers after checking each receipt; headers `x-cusp-auth`, `x-cusp-channel`, `x-cusp-voucher`). x402 (exact and batch settlement) and MPP sessions are built but not on the public endpoint yet.
 - Payment channels: the Solana Foundation payment channels program. Providers are paid per response with cumulative vouchers they settle themselves.
 
 ## Other endpoints

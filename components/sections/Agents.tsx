@@ -53,7 +53,7 @@ const tiles: { icon: PixelIconName; color: string; title: string; body: string; 
     color: pixelTone.green,
     title: "Pay per request, no account",
     body: "A session key signs cumulative vouchers on a Solana payment channel, only after the receipt checks out. The agent never pays more than it signed.",
-    note: "x402 and MPP clients join later, with the same spending caps.",
+    note: "x402 and MPP payments are built and tested, not yet on the public endpoint.",
     status: "Building",
   },
   {
