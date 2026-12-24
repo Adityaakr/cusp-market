@@ -68,6 +68,45 @@ export async function ttftMedian(db: D1Database, since: number | null): Promise<
   return { p50_ms: xs.length ? Math.round(xs.reduce((a, b) => a + b, 0) / xs.length) : null, n };
 }
 
+/** What one logged request adds to the all-time counters (migration 0016). */
+export interface Counted {
+  id: string;
+  ok: boolean;
+  promptTokens: number | null;
+  completionTokens: number | null;
+  billedMicro: bigint;
+  at: number;
+}
+
+/**
+ * Add one request to the all-time counters. Put it in the same batch as the request's row and before it: a request id
+ * already logged (a replaced row) adds nothing, so a retry never counts twice.
+ */
+export function countRequest(db: D1Database, r: Counted): D1PreparedStatement {
+  const prompt = r.promptTokens ?? 0;
+  const completion = r.completionTokens ?? 0;
+  return db
+    .prepare(
+      `INSERT INTO network_totals (id, requests, ok, prompt_tokens, completion_tokens, tokens_served, billed_micro, first_at)
+       SELECT 1, 1, ?, ?, ?, ?, ?, ? WHERE NOT EXISTS (SELECT 1 FROM requests WHERE id = ?)
+       ON CONFLICT(id) DO UPDATE SET requests = requests + 1, ok = ok + excluded.ok, prompt_tokens = prompt_tokens + excluded.prompt_tokens,
+         completion_tokens = completion_tokens + excluded.completion_tokens, tokens_served = tokens_served + excluded.tokens_served,
+         billed_micro = billed_micro + excluded.billed_micro, first_at = MIN(COALESCE(first_at, excluded.first_at), excluded.first_at)`,
+    )
+    .bind(r.ok ? 1 : 0, prompt, completion, r.ok ? prompt + completion : 0, Number(r.billedMicro), r.at, r.id);
+}
+
+/** The all-time counters, or null before migration 0016 has run. */
+export async function readTotals(db: D1Database): Promise<{ requests: number; ok: number; prompt_tokens: number; completion_tokens: number; tokens_served: number; billed_micro: number; since: number | null } | null> {
+  const row = await db
+    .prepare("SELECT requests, ok, prompt_tokens, completion_tokens, tokens_served, billed_micro, first_at FROM network_totals WHERE id = 1")
+    .first<{ requests: number; ok: number; prompt_tokens: number; completion_tokens: number; tokens_served: number; billed_micro: number; first_at: number | null }>()
+    .catch(() => null);
+  if (!row) return null;
+  const { first_at, ...rest } = row;
+  return { ...rest, since: first_at };
+}
+
 type OpsStatus = { last: { channels: number } | null };
 
 export function registerNetworkRoutes<E extends { Bindings: Env }>(app: Hono<E>): void {

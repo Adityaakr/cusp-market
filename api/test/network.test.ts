@@ -3,7 +3,9 @@ import { test } from "node:test";
 
 import { DatabaseSync } from "node:sqlite";
 
-import { settlementRows, splitMargin, ttftMedian } from "../src/network";
+import { readFileSync } from "node:fs";
+
+import { countRequest, readTotals, settlementRows, splitMargin, ttftMedian } from "../src/network";
 import type { OpsReport } from "../src/payments/ops-core";
 
 test("a PaymentsOps pass becomes ledger rows: only sent transactions, with their amounts", () => {
@@ -78,4 +80,33 @@ test("the first-token median reads answered requests only, in the window asked f
   // All time adds the older request: four values, so the two middle ones are averaged.
   assert.deepEqual(await ttftMedian(db, null), { p50_ms: 450, n: 4 });
   assert.deepEqual(await ttftMedian(db, now), { p50_ms: null, n: 0 });
+});
+
+test("all-time counters: seeded from the log, one count per request id, tokens served from answered requests only", async () => {
+  const db = new DatabaseSync(":memory:");
+  db.exec(readFileSync(new URL("../migrations/0001_init.sql", import.meta.url), "utf8"));
+  db.prepare("INSERT INTO requests (id, account, model, status, billed_micro, prompt_tokens, completion_tokens, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)").run("a", "u", "m", "ok", "10", 100, 50, 1000);
+  db.prepare("INSERT INTO requests (id, account, model, status, billed_micro, prompt_tokens, completion_tokens, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)").run("b", "u", "m", "provider_error", "0", 30, null, 2000);
+  db.exec(readFileSync(new URL("../migrations/0016_network_totals.sql", import.meta.url), "utf8"));
+  const d1 = {
+    prepare: (sql: string) => {
+      let args: (string | number | null)[] = [];
+      const stmt = {
+        bind: (...a: (string | number | null)[]) => ((args = a), stmt),
+        first: async () => db.prepare(sql).get(...args) ?? null,
+        run: async () => db.prepare(sql).run(...args),
+      };
+      return stmt;
+    },
+  } as unknown as D1Database;
+  assert.deepEqual(await readTotals(d1), { requests: 2, ok: 1, prompt_tokens: 130, completion_tokens: 50, tokens_served: 150, billed_micro: 10, since: 1000 });
+
+  // A new answered request counts once, before its row is written; writing the same id again adds nothing.
+  const add = async (id: string) => {
+    await (countRequest(d1, { id, ok: true, promptTokens: 20, completionTokens: 5, billedMicro: 3n, at: 500 }) as unknown as { run(): Promise<unknown> }).run();
+    db.prepare("INSERT OR REPLACE INTO requests (id, account, model, status, billed_micro, prompt_tokens, completion_tokens, created_at) VALUES (?, 'u', 'm', 'ok', '3', 20, 5, 500)").run(id);
+  };
+  await add("c");
+  await add("c");
+  assert.deepEqual(await readTotals(d1), { requests: 3, ok: 2, prompt_tokens: 150, completion_tokens: 55, tokens_served: 175, billed_micro: 13, since: 500 });
 });

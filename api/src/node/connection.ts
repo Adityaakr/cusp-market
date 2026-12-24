@@ -19,6 +19,7 @@ import { builtinNode, normalizeEvent, sseEvents, upstreamBody, WORKERS_AI_MODELS
 import { buyerCost, estimatePromptTokens, providerCost, type OfferPrice } from "../pricing";
 import { LOAD_SLOWDOWN } from "../routing/expected";
 import { offerTerms } from "../verifier/routes";
+import { countRequest } from "../network";
 import { doStorage } from "../payments/ledger";
 import { useNonceIn } from "../payments/storage";
 import { isPubkey } from "../auth/tokens";
@@ -821,8 +822,7 @@ export class ProviderConnection extends DurableObject<Env> {
     const answer = p.assembler.chunks > 0 ? p.assembler.assembled() : null;
     const feedResponse = answer ? { content: answer.content, reasoning: answer.reasoning ?? null, tool_calls: answer.tool_calls ?? null, finish_reason: answer.finish_reason } : null;
     const db = this.env.DB;
-    this.ctx.waitUntil(
-      db.batch([
+    const logged = [
       db.prepare(
         `INSERT OR REPLACE INTO requests (id, account, key_hash, provider, signer, model, status, billed_micro, provider_micro, prompt_tokens, completion_tokens, cached_tokens, ttft_ms, latency_ms, receipt_hash, tier, receipt, countersig, error, created_at,
            queue_ms, gw_ttft_ms, gw_total_ms, gap_mean_ms, stall_p95_ms, prefix_blocks, hedged, manifest_root, offer, error_status, below_capacity)
@@ -862,7 +862,14 @@ export class ProviderConnection extends DurableObject<Env> {
           error ? (p.utilAtStart < 1 ? 1 : 0) : null,
         ),
       db.prepare("INSERT OR REPLACE INTO request_bodies (id, request, response, created_at) VALUES (?, ?, ?, ?)").bind(input.requestId, JSON.stringify(feedRequest), feedResponse ? JSON.stringify(feedResponse) : null, input.created * 1000),
-      ])
+    ];
+    // The all-time counters go first and skip a request id already logged. Should they fail (a gateway deployed before
+    // migration 0016), the request is still logged without them.
+    const counted = countRequest(db, { id: input.requestId, ok: status === "ok", promptTokens: r?.promptTokens ?? null, completionTokens: r?.completionTokens ?? null, billedMicro: billed, at: input.created * 1000 });
+    this.ctx.waitUntil(
+      db
+        .batch([counted, ...logged])
+        .catch(() => db.batch(logged))
         .then(() => this.flushStats())
         .catch(() => undefined),
     );

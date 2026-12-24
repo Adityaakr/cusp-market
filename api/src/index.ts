@@ -23,7 +23,7 @@ import { ApiError, badRequest, errorResponse, noProvider, notFound, paymentRequi
 import { allowedOrigin, API_CSP, bearerIs, BoundedCache, clientNetwork, playgroundPage, readBody, readJson, SECURITY_HEADERS } from "./http";
 import { randomU32, ulid } from "./ids";
 import { registerVerifierRoutes } from "./verifier/routes";
-import { registerNetworkRoutes, ttftMedian } from "./network";
+import { readTotals, registerNetworkRoutes, ttftMedian } from "./network";
 import { DAY_MS, faucetConfig, faucetDecision } from "./faucet";
 import { syncRegistry } from "./chain/registry";
 import { doorConfigured, frontDoor, paymentEngine } from "./payments/gateway";
@@ -820,7 +820,7 @@ app.get("/v1/node/vouchers", (c) => {
 /**
  * Network figures, one definition each, for the home page, the app's Overview and Network pages:
  * - a request is a row in `requests`; "served" means it answered (status ok); tokens served are its prompt plus
- *   completion tokens;
+ *   completion tokens; all-time figures come from the network_totals counters, which only ever grow;
  * - online means connected and seen within STALE_MS, as /v1/providers and each endpoint's `connected` say;
  * - providers registered on chain are the synced `chain_providers` rows not exiting; house providers are configured;
  * - the first-token median is over answered requests in the last 24 hours, or all time when that window is empty.
@@ -836,15 +836,17 @@ app.get("/v1/network/stats", async (c) => {
       )
       .bind(...(since === null ? [] : [since]))
       .first<Record<string, number | null>>();
-  const [req, all, live, chain, day50] = await Promise.all([
+  const [req, counters, live, chain, day50] = await Promise.all([
     totals(day),
-    totals(null),
+    readTotals(db),
     db.prepare("SELECT provider, signer, model FROM endpoints WHERE connected = 1 AND last_seen > ?").bind(now - STALE_MS).all<{ provider: string; signer: string; model: string }>().then((r) => r.results),
     db.prepare("SELECT COUNT(*) AS n FROM chain_providers WHERE status != 'exiting'").first<{ n: number }>().catch(() => null),
     ttftMedian(db, day),
   ]);
   const ttft = day50.n ? { ...day50, window: "24h" as const } : { ...(await ttftMedian(db, null)), window: "all" as const };
   const { since: _since, ...last24 } = req ?? {};
+  // All time from the never-pruned counters (migration 0016); the requests log only before that has run.
+  const all = counters ?? (await totals(null));
   return c.json(
     {
       last_24h: last24,
