@@ -310,8 +310,37 @@ x-cusp-auth:    v1 signer=<session key> ts=<unix s> nonce=<hex> sig=<hex>`,
       },
       { h: "MCP server and Agent Kit plugin" },
       {
-        p: "The CUSP MCP server and Solana Agent Kit plugin live in `agents/` in the repository and are being rebuilt on this API: list models, compare endpoints and chat with a checked receipt, paying in session mode. Until they ship, agents use the HTTP API above.",
+        p: "Both run from `agents/` in the repository against this API. They list models, compare endpoints, chat with the receipt and countersignature checked, and look up past receipts. They pay from credits with an API key, or with a wallet that signs in for one (a signed message, no transaction). Spend limits apply before each request: `CUSP_MAX_TOKENS` (default 2048) and `CUSP_BUDGET_MICRO`.",
       },
+      {
+        code: `git clone https://github.com/Adityaakr/cusp-market && cd cusp-market
+npm ci --prefix sdk && npm ci --prefix agents
+claude mcp add cusp --env CUSP_API_KEY=cusp_sk_... -- npx tsx "$PWD/agents/src/mcp/server.ts"`,
+        lang: "sh",
+        title: "MCP server, for Claude Code (any MCP client takes the same command)",
+      },
+      {
+        table: {
+          head: ["MCP tool", "Does", "Spends"],
+          rows: [
+            ["`cusp_models`", "Live models, cheapest price, endpoint count, tiers", "No"],
+            ["`cusp_endpoints`", "Every provider endpoint for a model", "No"],
+            ["`cusp_chat`", "One chat completion with its receipt checked; takes the `provider` preferences", "Credits"],
+            ["`cusp_receipt`", "A past request's receipt, countersignature, anchor and audit", "No"],
+            ["`cusp_account`", "Credits, held and spent", "No"],
+          ],
+        },
+      },
+      {
+        code: `import { createCuspPlugin } from "@cusp/agents/agent-kit";
+
+const agent = new SolanaAgentKit(wallet, rpcUrl, {}).use(createCuspPlugin({ maxTokensPerRequest: 512 }));
+const r = await agent.methods.cuspChat(agent, { model: "openai/gpt-oss-20b", messages });
+// r.text, r.provider, r.tier, r.costMicro, r.receiptOk`,
+        lang: "ts",
+        title: "Solana Agent Kit plugin: actions CUSP_LIST_MODELS, CUSP_LIST_PROVIDERS, CUSP_CHAT, CUSP_GET_RECEIPT",
+      },
+      { p: "Without a key or wallet the MCP server starts read-only, with the three tools that do not spend." },
       { note: "x402 and MPP clients, which pay inside the HTTP request itself, are planned for the same endpoint." },
     ],
   },
@@ -324,7 +353,15 @@ x-cusp-auth:    v1 signer=<session key> ts=<unix s> nonce=<hex> sig=<hex>`,
       {
         p: "`cusp-node` puts the inference engine you already run on CUSP. It dials out to the gateway over one WebSocket, so you need no open port, domain or tunnel. For each request it signs a receipt with the engine's own usage numbers and keeps the vouchers you are paid with.",
       },
-      { note: "cusp-node is in active development. Run it from a clone of the repository today; a one-line installer is on the way." },
+      { h: "Quick install" },
+      {
+        code: "curl -fsSL https://raw.githubusercontent.com/Adityaakr/cusp-market/main/node/install/install.sh | sh",
+        lang: "sh",
+        title: "macOS, Linux, or Windows through WSL",
+      },
+      {
+        p: "The installer puts `cusp-node` in `~/.cusp` with no sudo, then runs `cusp-node quickstart`: it detects your hardware, offers to install Ollama, pulls the largest catalogue model that fits, connects and waits until the gateway sees the node. On Linux with an NVIDIA GPU it picks vLLM. For Docker, run `sh node/docker/up.sh` from a clone; for a rented GPU, the one-container image is in `node/cloud/`. The steps below do the same by hand.",
+      },
       { h: "1. Run an engine" },
       { code: "llama-server -m Qwen3-8B-Q4_K_M.gguf --jinja -np 4 --port 8080", lang: "sh", title: "For example, llama.cpp" },
       {
@@ -342,15 +379,15 @@ x-cusp-auth:    v1 signer=<session key> ts=<unix s> nonce=<hex> sig=<hex>`,
       },
       { h: "2. Set up and serve" },
       {
-        code: `git clone https://github.com/Adityaakr/cusp-market && cd cusp-market/node && npm ci
-npx tsx src/cli.ts init --api ${apiBase}
-npx tsx src/cli.ts start`,
+        code: `cusp-node init --api ${apiBase}
+cusp-node start`,
         lang: "sh",
+        title: "With cusp-node installed (or npx tsx src/cli.ts from node/ in a clone)",
       },
       {
         ul: [
           "`init` detects your machine and engine, creates a receipt key (one per machine, stored in `~/.cusp/node/`, mode 0600), sets your provider authority and maps each local model to a pinned manifest from `GET /v1/models`.",
-          "Use `--provider <pubkey>` to keep your authority wallet off the machine.",
+          "Use `--provider <pubkey>` (or later `cusp-node login --pubkey <wallet>`) to keep your authority wallet off the machine.",
           "A model that matches no manifest is not announced, and a different quantization is a different manifest, so a Q3 file never passes as Q4.",
           "`start` connects, announces your models and capacity, and serves requests.",
         ],
@@ -361,9 +398,9 @@ npx tsx src/cli.ts start`,
       },
       { h: "4. Earnings" },
       {
-        code: `npx tsx src/cli.ts status     # connection, models, today's requests and earnings
-npx tsx src/cli.ts earnings   # vouchers received from the gateway
-npx tsx src/cli.ts settle     # settle and distribute the latest vouchers`,
+        code: `cusp-node status     # connection, receipt key, models, today's requests and earnings
+cusp-node earnings   # vouchers received from the gateway
+cusp-node settle     # settle and distribute the latest vouchers`,
         lang: "sh",
       },
       { p: "Your score per model comes from reliability, canary results, time to first token and throughput over 14 days. It decides how much traffic the default routing sends you." },

@@ -1,8 +1,8 @@
 /**
  * Code samples for the agents section. Each runs against the public CUSP API (`apiBase`); the MCP and Agent Kit
- * samples run from a clone of the repo (agents/), whose v2 tools are being built.
+ * samples run from a clone of the repo (agents/README.md).
  */
-import { apiBase } from "@/lib/site";
+import { apiBase, repoUrl } from "@/lib/site";
 
 export type Snippet = { id: string; label: string; lang: string; status: "Available" | "Building"; code: string };
 
@@ -31,32 +31,34 @@ console.log(meta.provider, meta.tier, meta.receipt);`,
   {
     id: "mcp",
     label: "MCP",
-    lang: "json",
-    status: "Building",
-    code: `{
-  "mcpServers": {
-    "cusp": {
-      "command": "npx",
-      "args": ["tsx", "cusp-market/agents/src/mcp/server.ts"],
-      "env": {
-        "CUSP_GATEWAY": "${apiBase}",
-        "CUSP_RPC": "<your Solana RPC URL>"
-      }
-    }
-  }
-}`,
+    lang: "sh",
+    status: "Available",
+    code: `git clone ${repoUrl} && cd cusp-market
+npm ci --prefix sdk && npm ci --prefix agents
+
+# Claude Code; any MCP client takes the same command
+claude mcp add cusp --env CUSP_API_KEY=cusp_sk_... \\
+  -- npx tsx "$PWD/agents/src/mcp/server.ts"
+
+# Tools: cusp_models, cusp_endpoints, cusp_chat,
+#        cusp_receipt, cusp_account`,
   },
   {
     id: "agent-kit",
     label: "Agent Kit",
     lang: "ts",
-    status: "Building",
+    status: "Available",
     code: `import { SolanaAgentKit } from "solana-agent-kit";
 import { createCuspPlugin } from "@cusp/agents/agent-kit";
 
 const agent = new SolanaAgentKit(wallet, rpcUrl, {})
-  .use(createCuspPlugin({ gatewayUrl: "${apiBase}" }));
-// The agent discovers models, pays per request and checks receipts.`,
+  .use(createCuspPlugin({ maxTokensPerRequest: 512 }));
+
+const r = await agent.methods.cuspChat(agent, {
+  model: "openai/gpt-oss-20b",
+  messages: [{ role: "user", content: "Summarise CUSP" }],
+});
+// r.text, r.provider, r.tier, r.costMicro, r.receiptOk`,
   },
   {
     id: "curl",

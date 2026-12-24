@@ -47,9 +47,14 @@ Named verifiers run these checks off chain. Solana stores the evidence and moves
 - `POST /v1/auth/challenge`, `POST /v1/auth/verify` (Solana wallet sign-in), `GET|POST|DELETE /v1/keys`, `GET /v1/account`
 - Errors use OpenAI's shape `{ error: { message, type, code } }`: 401 bad key, 402 balance, 404 model, 429 rate limit, 503 no provider.
 
+## Agents
+
+- MCP server (stdio), in `agents/src/mcp/server.ts`: tools `cusp_models`, `cusp_endpoints`, `cusp_chat`, `cusp_receipt`, `cusp_account`. Set `CUSP_API_KEY` (or `CUSP_WALLET`, a keypair file that signs in for a key); without either it is read-only. `claude mcp add cusp --env CUSP_API_KEY=cusp_sk_... -- npx tsx <repo>/agents/src/mcp/server.ts`
+- Solana Agent Kit plugin: `createCuspPlugin()` from `agents/src/agent-kit/plugin.ts`, actions `CUSP_LIST_MODELS`, `CUSP_LIST_PROVIDERS`, `CUSP_CHAT`, `CUSP_GET_RECEIPT`. Sign-in is a signed message; the plugin sends no transaction.
+
 ## Serve or claim
 
-- Run a node: https://github.com/Adityaakr/cusp-market/tree/main/node (`cusp-node init`, `cusp-node start`; one outbound WebSocket, no open port).
+- Run a node: `curl -fsSL https://raw.githubusercontent.com/Adityaakr/cusp-market/main/node/install/install.sh | sh` installs `cusp-node` into ~/.cusp and runs `cusp-node quickstart`. Source: https://github.com/Adityaakr/cusp-market/tree/main/node. One outbound WebSocket, no open port.
 - Claim a model: commit `cusp.json` (`{ "schema": "cusp.claim/1", "payout", "royalty_bps" }`) to the model's Hugging Face repo to receive its 1% developer share.
 
 ## Docs
