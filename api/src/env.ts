@@ -19,6 +19,10 @@ export interface Env {
   HOUSE_AI_KEY?: string;
   /** Tokens a day the Workers AI house node may serve (default 300000, inside the free allowance). */
   HOUSE_AI_DAILY_TOKENS?: string;
+  /** Leg-2 settlement mint (default: Circle's devnet USDC). */
+  LEG2_MINT?: string;
+  /** Owner of the payment-channels treasury account that receives distribute remainders (default: the operator key). */
+  TREASURY_OWNER?: string;
   /** Per-IP limit across the API, and per-IP sign-ups (Workers rate-limit bindings). */
   IP_LIMITER?: RateLimit;
   /** New accounts per network (hashed IP) per day that receive starter credits (default 3). */

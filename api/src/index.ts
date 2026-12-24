@@ -12,8 +12,11 @@ import { isPubkey, issueSession, looksLikeApiKey, makeChallenge, newApiKey, read
 import { CATALOG, findModel } from "./catalog/models";
 import { prepareChat, MAX_BODY_BYTES } from "./chat/prepare";
 import { allEndpoints, liveEndpoints, toEndpoint, STALE_MS, type EndpointRow } from "./directory/endpoints";
-import { fees as feesOf, houseProviders, type Env } from "./env";
+import { publicKeyOf } from "@cusp/sdk/receipt-v1";
+
+import { fees as feesOf, hexSeed, houseProviders, type Env } from "./env";
 import { builtinNode } from "./house/workers-ai";
+import { handleNodeVouchers, nodeVouchersDeps } from "./payments/node-vouchers";
 import { ApiError, badRequest, errorResponse, noProvider, notFound, paymentRequired, rateLimited, unauthorized } from "./errors";
 import { randomU32, ulid } from "./ids";
 import type { ServeInput } from "./node/connection";
@@ -400,12 +403,17 @@ app.get("/v1/node/status", async (c) => {
 });
 
 /** Leg 2 for a provider: what CUSP owes it and the latest router-signed voucher it can settle (spec section 7). */
-app.get("/v1/node/vouchers", async (c) => {
-  const provider = c.req.query("provider") ?? "";
-  if (!isPubkey(provider)) throw badRequest("invalid_provider", "provider must be a provider authority public key");
-  const pl = c.env.PROVIDER_LEDGER.get(c.env.PROVIDER_LEDGER.idFromName(provider));
-  const [latest, owed] = await Promise.all([pl.latest(provider), pl.snapshot(provider)]);
-  return c.json({ provider, latest, ledger: owed });
+/** Circle's devnet USDC: the default leg-2 mint until LEG2_MINT says otherwise. */
+const DEFAULT_LEG2_MINT = "4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU";
+
+/** A provider's latest leg-2 voucher and ledger, signed for with x-cusp-auth by one of its receipt keys (lane M's handler). */
+app.get("/v1/node/vouchers", (c) => {
+  const env = c.env;
+  const isProviderSigner = async (provider: string, signer: string) =>
+    houseProviders(env).some((h) => h.provider === provider && h.signers.includes(signer)) ||
+    (await env.DB.prepare("SELECT 1 FROM endpoints WHERE provider = ? AND signer = ? LIMIT 1").bind(provider, signer).first()) !== null;
+  const treasuryOwner = env.TREASURY_OWNER ?? publicKeyOf(hexSeed(env.OPERATOR_KEY ?? env.GATEWAY_KEY));
+  return handleNodeVouchers(c.req.raw, nodeVouchersDeps(env.PROVIDER_LEDGER, isProviderSigner, { mint: env.LEG2_MINT ?? DEFAULT_LEG2_MINT, treasuryOwner, cluster: env.CLUSTER ?? "devnet" }));
 });
 
 /* ---------- network and status ---------- */
