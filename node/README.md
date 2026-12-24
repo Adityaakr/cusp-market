@@ -27,14 +27,21 @@ cusp-node bench    concurrency ramp: advertised capacity from measured throughpu
 # 1. Run an engine with stream usage. For example llama.cpp with a GGUF from the catalogue:
 llama-server -m Qwen3-8B-Q4_K_M.gguf --jinja -np 4 --port 8080
 
-# 2. Set up the node (keys go in ~/.cusp/node/, mode 0600)
+# 2. From a source checkout, install the node's own dependencies once (from the repository root)
+npm ci --prefix sdk && npm ci --prefix node
+
+# 3. Set up the node (keys go in ~/.cusp/node/, mode 0600)
 npx tsx src/cli.ts init --api https://cusp-api.08quant.workers.dev
 
-# 3. Serve
+# 4. Serve
 npx tsx src/cli.ts start
 ```
 
-`npm run build` bundles the CLI into one file, `dist/cusp-node.mjs`. It is about 3.4 MB, most of it the Solana client
+The node pins `@solana/web3.js` 1.x. The site at the repository root uses 3.x, so skipping step 2 would pick up the
+wrong copy. Chain commands check for this and say to run `npm ci --prefix node`. Set `CUSP_DEBUG=1` to print the
+stack of an error.
+
+`npm run build` bundles the CLI into one file, `dist/cusp-node.mjs`. It is about 4.2 MB, most of it the Solana client
 that `settle` loads on demand, and needs nothing installed beside Node 22.
 `bin/cusp-node.mjs` runs the bundle if it exists, and otherwise runs the TypeScript source.
 

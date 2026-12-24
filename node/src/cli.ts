@@ -648,7 +648,10 @@ function normalize(args: Args): Args {
   return args;
 }
 
+const CHAIN_COMMANDS = new Set(["register", "offer", "stake", "settle", "withdraw"]);
+
 async function dispatch(cmd: string | undefined, args: Args, home: NodeHome): Promise<void> {
+  if (CHAIN_COMMANDS.has(cmd ?? "") || args.has("chain") || (cmd === "login" && args.has("register"))) (await import("./deps")).assertSolanaDeps();
   switch (cmd) {
     case "init":
       return cmdInit(args, home);
@@ -708,6 +711,7 @@ export async function run(argv = process.argv.slice(2)): Promise<number> {
     return await main(argv);
   } catch (e) {
     process.stderr.write(`cusp-node: ${e instanceof Error ? e.message : String(e)}\n`);
+    if (process.env.CUSP_DEBUG && e instanceof Error) process.stderr.write(`${e.stack}\n${e.cause ? `cause: ${String((e.cause as Error).stack ?? e.cause)}\n` : ""}`);
     return 1;
   }
 }
