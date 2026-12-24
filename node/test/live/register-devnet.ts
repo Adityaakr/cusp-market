@@ -36,13 +36,15 @@ const step = (k: string, v: unknown) => {
   console.log(`✓ ${k}`);
 };
 
-function run(args: string[]): Promise<{ code: number | null; out: string }> {
+/** Runs the CLI. `out` is stdout (JSON with --json); `err` is stderr, where web3.js also reports RPC retries. */
+function run(args: string[]): Promise<{ code: number | null; out: string; err: string }> {
   return new Promise((resolve) => {
     const c = spawn(TSX, ["src/cli.ts", ...args], { cwd: NODE_DIR, stdio: ["ignore", "pipe", "pipe"] });
     let out = "";
+    let err = "";
     c.stdout.on("data", (d) => (out += d));
-    c.stderr.on("data", (d) => (out += d));
-    c.on("exit", (code) => resolve({ code, out }));
+    c.stderr.on("data", (d) => (err += d));
+    c.on("exit", (code) => resolve({ code, out, err }));
   });
 }
 
@@ -65,7 +67,7 @@ async function main(): Promise<void> {
   try {
     if (!existsSync(join(home, "config.json"))) {
       const init = await run(["init", "--home", home, "--api", gw.url, "--engine-url", engine.url, "--catalogue", catalogue, "--map", `stub-model=cusp-test/stub-model@${STUB_ROOT}`, "--status-port", "0"]);
-      assert.equal(init.code, 0, init.out);
+      assert.equal(init.code, 0, init.out + init.err);
     }
     const cfg = JSON.parse(readFileSync(join(home, "config.json"), "utf8")) as NodeConfig;
     const authority = new PublicKey(cfg.provider);
@@ -88,14 +90,14 @@ async function main(): Promise<void> {
     step("authority funded", { sol: (await conn.getBalance(authority)) / LAMPORTS_PER_SOL, testUsdcMicro: (await getAccount(conn, ata, "confirmed")).amount.toString(), signatures: funding });
 
     const reg = await run(["register", "--home", home, "--rpc", RPC, "--name", "cusp-node devnet proof", "--stake", "10", "--price-in", "0.10", "--price-out", "0.30", "--price-cached", "0.05", "--json"]);
-    assert.equal(reg.code, 0, reg.out);
+    assert.equal(reg.code, 0, reg.out + reg.err);
     const r = JSON.parse(reg.out) as { steps: { what: string; signature: string | null }[] };
     step("cusp-node register", r.steps);
     const again = JSON.parse((await run(["register", "--home", home, "--rpc", RPC, "--price-in", "0.10", "--price-out", "0.30", "--price-cached", "0.05", "--json"])).out) as { steps: { what: string }[] };
     assert.ok(again.steps.every((s) => s.what.startsWith("upsert_offer")), "re-register only refreshes offers");
 
     const off = await run(["offer", "--home", home, "--rpc", RPC, "--price-in", "0.12", "--price-out", "0.35", "--json"]);
-    assert.equal(off.code, 0, off.out);
+    assert.equal(off.code, 0, off.out + off.err);
     step("cusp-node offer (re-price)", JSON.parse(off.out));
 
     const view = await client.fetchProvider(authority);
@@ -107,6 +109,21 @@ async function main(): Promise<void> {
     assert.equal(o.priceOut, 350_000n);
     assert.ok(o.version >= 2);
     step("on chain", { provider: { status: view.status, stake: view.stake.toString(), receiptKeys: view.receiptKeys, offers: view.offers }, offer: { priceIn: o.priceIn.toString(), priceOut: o.priceOut.toString(), priceCached: o.priceCached.toString(), version: o.version, quantization: o.quantization, flags: o.flags, active: o.active } });
+
+    // Stake: top the authority up with 1 test USDC, add it, start unbonding it, and see withdraw refused until then.
+    const top = await sendAndConfirmTransaction(conn, new Transaction().add(createAssociatedTokenAccountIdempotentInstruction(funder.publicKey, ata, authority, config.usdcMint), createMintToInstruction(config.usdcMint, ata, funder.publicKey, 1_000_000n)), [funder], { commitment: "confirmed" });
+    const stakeBefore = (await client.fetchProvider(authority))!.stake;
+    const add = await run(["stake", "add", "1", "--home", home, "--rpc", RPC, "--json"]);
+    assert.equal(add.code, 0, add.out + add.err);
+    const un = await run(["stake", "unstake", "1", "--home", home, "--rpc", RPC, "--json"]);
+    assert.equal(un.code, 0, un.out + un.err);
+    const wd = await run(["stake", "withdraw", "--home", home, "--rpc", RPC]);
+    assert.notEqual(wd.code, 0);
+    assert.match(wd.err, /unbonds at/);
+    const after = (await client.fetchProvider(authority))!;
+    assert.equal(after.stake, stakeBefore);
+    assert.ok(after.unbondingAmount >= 1_000_000n);
+    step("cusp-node stake add / unstake / withdraw", { topUp: top, add: (JSON.parse(add.out) as { steps: unknown }).steps, unstake: (JSON.parse(un.out) as { steps: unknown }).steps, withdrawRefused: wd.err.trim().split("\n").at(-1), stake: after.stake.toString(), unbonding: after.unbondingAmount.toString(), unbondingAt: new Date(after.unbondingAt * 1000).toISOString() });
     results.ok = true;
   } catch (e) {
     results.ok = false;

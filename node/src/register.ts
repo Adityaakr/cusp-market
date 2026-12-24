@@ -185,6 +185,36 @@ export async function offer(o: OfferOptions): Promise<{ steps: Step[]; offers: {
   return { steps, offers };
 }
 
+export type StakeAction = "add" | "unstake" | "withdraw";
+
+/**
+ * Stake on the program: `add` moves test USDC from the authority's token account into the stake vault; `unstake`
+ * starts the unbonding period for `amount`; `withdraw` pays out whatever has finished unbonding.
+ */
+export async function stake(o: Omit<RegisterOptions, "name" | "stake" | "prices" | "registerModels" | "bases" | "hub"> & { action: StakeAction; amount: bigint | null }): Promise<{ steps: Step[]; view: ProviderView; unbondingDone: boolean }> {
+  const c = ctx(o);
+  await assertDevnet(c.conn, o.allowLocalValidator);
+  const before = await c.client.fetchProvider(c.authority);
+  if (!before) throw new Error("this provider is not registered yet: run cusp-node register");
+  let ix;
+  if (o.action === "add") {
+    if (!o.amount || o.amount <= 0n) throw new Error("stake add needs an amount");
+    ix = await c.client.addStake(c.authority, o.amount);
+  } else if (o.action === "unstake") {
+    if (!o.amount || o.amount <= 0n) throw new Error("stake unstake needs an amount");
+    if (o.amount > before.stake) throw new Error(`only ${before.stake} micro-USDC is staked`);
+    ix = await c.client.requestUnstake(c.authority, o.amount);
+  } else {
+    if (!before.unbondingAmount) throw new Error("nothing is unbonding: run cusp-node stake unstake <amount> first");
+    const now = Math.floor(Date.now() / 1000);
+    if (before.unbondingAt > now) throw new Error(`${before.unbondingAmount} micro-USDC unbonds at ${new Date(before.unbondingAt * 1000).toISOString()}; withdraw after that`);
+    ix = await c.client.withdrawStake(c.authority);
+  }
+  const steps = [await send(c, `${o.action === "add" ? "add_stake" : o.action === "unstake" ? "request_unstake" : "withdraw_stake"}${o.amount ? ` ${o.amount}` : ""}`, new Transaction().add(ix))];
+  const view = (await c.client.fetchProvider(c.authority))!;
+  return { steps, view, unbondingDone: view.unbondingAmount > 0n && view.unbondingAt <= Math.floor(Date.now() / 1000) };
+}
+
 /** "0.15" USDC per 1M tokens → 150000 micro-USDC. */
 export function usdcPerMillion(s: string): bigint {
   if (!/^\d+(\.\d{1,6})?$/.test(s)) throw new Error(`price must be a decimal USDC amount per 1M tokens, got ${s}`);

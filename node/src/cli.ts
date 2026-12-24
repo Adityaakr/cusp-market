@@ -46,6 +46,7 @@ Commands
   withdraw    Send test USDC from the provider authority to another wallet (--to PUBKEY [--amount 1.5])
   register    Register this provider on the CUSP program (devnet): stake, this node's receipt key, an offer per model
   offer       Re-price (a new offer version) or --close the offers
+  stake       add <USDC> | unstake <USDC> (starts unbonding) | withdraw (after unbonding)
   checks      Admission and canary results from the verifier, with what to fix
   login       Use an existing Solana wallet as the provider authority (--keypair PATH, or --pubkey PUBKEY)
   plan        The memory math for this machine: which model and quantization fit, how many streams, and the
@@ -528,6 +529,27 @@ async function cmdRegister(args: Args, home: NodeHome): Promise<void> {
   if (r.view) say(`on chain: ${r.view.status}, stake ${fmtUsdc(r.view.stake)} test USDC, ${r.view.receiptKeys} receipt key(s), ${r.view.offers} offer(s)`);
 }
 
+async function cmdStake(args: Args, home: NodeHome): Promise<void> {
+  const cfg = readConfig(home.config);
+  const action = args._[1] as import("./register").StakeAction | undefined;
+  if (!action || !["add", "unstake", "withdraw"].includes(action)) throw new Error("usage: cusp-node stake add <USDC> | unstake <USDC> | withdraw");
+  const { stake } = await import("./register");
+  const { DEVNET_RPC } = await import("./settle");
+  const amount = args._[2] ? (await import("./withdraw")).parseAmount(args._[2]) : null;
+  const r = await stake({
+    rpc: args.get("rpc") ?? cfg.rpc ?? process.env.CUSP_RPC ?? DEVNET_RPC,
+    config: cfg,
+    receiptKey: readKeyFile(cfg.receiptKeyPath),
+    authorityKey: cfg.authorityKeyPath ? readKeyFile(cfg.authorityKeyPath) : null,
+    action,
+    amount,
+  });
+  if (args.has("json")) return say(JSON.stringify(r, (_k, v) => (typeof v === "bigint" ? v.toString() : v), 2));
+  printSteps(r.steps);
+  const v = r.view;
+  say(`stake ${fmtUsdc(v.stake)} test USDC${v.unbondingAmount ? `; ${fmtUsdc(v.unbondingAmount)} unbonding until ${new Date(v.unbondingAt * 1000).toISOString()}` : ""}`);
+}
+
 async function cmdOffer(args: Args, home: NodeHome): Promise<void> {
   const cfg = readConfig(home.config);
   const { offer } = await import("./register");
@@ -602,6 +624,10 @@ async function cmdLogin(args: Args, home: NodeHome): Promise<void> {
   writeConfig(home.config, cfg);
   say(`provider authority: ${cfg.provider}${path ? ` (key ${path})` : " (watch-only: this node cannot sign for it)"}`);
   say(`receipt key:        ${readKeyFile(cfg.receiptKeyPath).publicKey} (stays on this node)`);
+  if (args.has("register")) {
+    say("registering on the CUSP program …");
+    return cmdRegister(args, home);
+  }
   if (before !== cfg.provider) say(`changed from ${before}: register this receipt key under the new authority (cusp-node register), then restart the node`);
 }
 
@@ -641,6 +667,8 @@ async function dispatch(cmd: string | undefined, args: Args, home: NodeHome): Pr
       return cmdRegister(args, home);
     case "offer":
       return cmdOffer(args, home);
+    case "stake":
+      return cmdStake(args, home);
     case "bench":
       return cmdBench(args, home);
     case "version":
@@ -662,7 +690,7 @@ async function dispatch(cmd: string | undefined, args: Args, home: NodeHome): Pr
  * and maps a rejection to exit code 1).
  */
 export async function main(argv = process.argv.slice(2)): Promise<number> {
-  const args = normalize(parseArgs(argv, ["json", "force", "verify-weights", "help", "yes", "chain", "no-distribute", "bench", "apply", "all", "unified", "nvlink", "register-models", "close"]));
+  const args = normalize(parseArgs(argv, ["json", "force", "verify-weights", "help", "yes", "chain", "no-distribute", "bench", "apply", "all", "unified", "nvlink", "register-models", "close", "register"]));
   const home = nodeHome(args.get("home") || process.env.CUSP_NODE_HOME || process.env.CUSP_HOME || undefined);
   await dispatch(args._[0], args, home);
   return 0;

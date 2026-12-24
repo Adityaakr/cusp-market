@@ -45,13 +45,15 @@ const step = (k: string, v: unknown) => {
   console.log(`✓ ${k}`);
 };
 
-function run(args: string[]): Promise<{ code: number | null; out: string }> {
+/** Runs the CLI. `out` is stdout (JSON with --json); `err` is stderr, where web3.js also reports RPC retries. */
+function run(args: string[]): Promise<{ code: number | null; out: string; err: string }> {
   return new Promise((resolve) => {
     const c = spawn(TSX, ["src/cli.ts", ...args], { cwd: NODE_DIR, stdio: ["ignore", "pipe", "pipe"] });
     let out = "";
+    let err = "";
     c.stdout.on("data", (d) => (out += d));
-    c.stderr.on("data", (d) => (out += d));
-    c.on("exit", (code) => resolve({ code, out }));
+    c.stderr.on("data", (d) => (err += d));
+    c.on("exit", (code) => resolve({ code, out, err }));
   });
 }
 
@@ -129,13 +131,13 @@ async function main(): Promise<void> {
 
   // 4. Settle and withdraw through the CLI, on devnet.
   const settle = await run(["settle", "--home", home, "--rpc", RPC, "--cluster", "devnet", "--json"]);
-  assert.equal(settle.code, 0, settle.out);
+  assert.equal(settle.code, 0, settle.out + settle.err);
   const sres = (JSON.parse(settle.out) as { channel: string; signature: string | null; settledAfterMicro: string; skipped: string | null }[]).filter((x) => x.channel === channel.toBase58());
   assert.equal(sres[0]?.settledAfterMicro, cumulative.toString(), settle.out);
   step("cusp-node settle (devnet)", sres);
   const operator = Keypair.generate().publicKey;
   const wd = await run(["withdraw", "--home", home, "--rpc", RPC, "--cluster", "devnet", "--mint", mint.toBase58(), "--to", operator.toBase58(), "--json"]);
-  assert.equal(wd.code, 0, wd.out);
+  assert.equal(wd.code, 0, wd.out + wd.err);
   const w = JSON.parse(wd.out) as { amountMicro: string; signature: string };
   const bal = (await getAccount(conn, getAssociatedTokenAddressSync(mint, operator, true), "confirmed")).amount;
   assert.equal(bal, BigInt(w.amountMicro));

@@ -243,6 +243,17 @@ Hugging Face manifest, which must hash to the catalogue's root.
 If the node holds only a `login --pubkey` wallet, both commands print base64 transactions, already signed by the
 receipt key where needed, for the wallet to sign. Both check that the RPC is devnet before sending anything.
 
+Stake on the program, in test USDC on devnet:
+
+```
+cusp-node stake add 5          # from the authority's token account into the stake vault
+cusp-node stake unstake 5      # starts unbonding (7 days on devnet)
+cusp-node stake withdraw       # pays out what has finished unbonding; refused before then, with the date
+```
+
+`cusp-node login --keypair wallet.json --register --price-in 0.10 --price-out 0.30` links the wallet and registers in
+one step.
+
 `cusp-node status --chain` shows the provider account and each offer as the program holds them: status, stake,
 whether this node's receipt key is registered, and prices.
 
