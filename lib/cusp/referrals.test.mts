@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { bpsPct, inviteCode, inviteRefusal, inviteUrl, per100, referralProgress, referralTag, rewardMoney, shareState } from "./referrals.ts";
+import { bpsPct, inviteCode, inviteRefusal, inviteUrl, per100, referralProgress, referralTag, shareState } from "./referrals.ts";
 
 const progress = { chain_status: "probation", probation_passed: false, correct_requests: 40, needed: 100, recent_fault: false };
 
@@ -25,9 +25,8 @@ test("each state has a word, and progress says what is left without naming any a
   for (const state of ["counted", "waiting", "not_registered", "not_counted"] as const) assert.doesNotMatch(referralProgress({ state, reason: null, progress }), /\$|USDC|reward|earn/i);
 });
 
-test("amounts are named as devnet USDC, and the parts add up to CUSP's fee", () => {
-  const p = { currency: "devnet USDC", fee_bps: 200, share_bps: 100, rebate_bps: 50 } as Parameters<typeof per100>[0];
-  assert.equal(rewardMoney("20000", p), "0.02 devnet USDC");
+test("the parts add up to CUSP's fee", () => {
+  const p = { fee_bps: 200, share_bps: 100, rebate_bps: 50 } as Parameters<typeof per100>[0];
   assert.equal(`${bpsPct(100)} ${bpsPct(50)}`, "1% 0.5%");
   const x = per100(p);
   assert.deepEqual(x, { fee: 2, share: 1, rebate: 0.5, kept: 0.5 });

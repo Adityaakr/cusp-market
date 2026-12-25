@@ -518,7 +518,7 @@ const call = async (method: string, path: string, as?: string, body?: unknown) =
 test("the pages read the program, the progress, the money and the badge from one place", async () => {
   const p = await call("GET", "/v1/referrals/program");
   assert.equal(p.status, 200);
-  assert.deepEqual([p.body.currency, p.body.share_bps, p.body.rebate_bps, p.body.fee_bps, p.body.threshold_tokens, p.body.cap_micro], ["devnet USDC", 100, 50, 200, 1_000_000, "1000000000"]);
+  assert.deepEqual([p.body.share_bps, p.body.rebate_bps, p.body.fee_bps, p.body.threshold_tokens, p.body.cap_micro], [100, 50, 200, 1_000_000, "1000000000"]);
   const store = await planned();
   await sendPayouts(store, fakeRpc(), payer, MINT);
   await db.prepare("UPDATE referrals SET counted_at = 1000").run();

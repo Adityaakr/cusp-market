@@ -13,8 +13,8 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { ApiError } from "@/lib/cusp/api";
 import type { ApiReferral, ApiReferralPayout, ApiReferralProgram, ApiReferrals } from "@/lib/cusp/api-types";
 import { explorerUrl } from "@/lib/cusp/config";
-import { addr, dateTime, num, tokens } from "@/lib/cusp/format";
-import { bpsPct, INVITE_STORAGE_KEY, inviteCode, inviteRefusal, inviteUrl, per100, referralProgress, referralTag, rewardMoney, shareState } from "@/lib/cusp/referrals";
+import { addr, dateTime, microCredits, num, tokens } from "@/lib/cusp/format";
+import { bpsPct, INVITE_STORAGE_KEY, inviteCode, inviteRefusal, inviteUrl, per100, referralProgress, referralTag, shareState } from "@/lib/cusp/referrals";
 import { useApi, useCopy, useQuery, type Query } from "../api";
 import { useToast } from "../Toast";
 import { ActionButton, Empty, ErrorNote, Input, Meter, MiniButton, MiniLink, Note, Panel, Skeleton, Stat, StatGrid, StatusTag, ui } from "../ui";
@@ -41,7 +41,7 @@ function rebateLine(r: ApiReferral, p: ApiReferralProgram): string {
   const b = r.rewards?.rebate;
   const cut = `${bpsPct(p.rebate_bps)} of what it earns back out of CUSP's fee`;
   if (!b?.from || !b.until) return `For its first ${p.rebate_days} days after probation it gets ${cut}.`;
-  const sums = `${rewardMoney(b.earned_micro, p)} so far, ${rewardMoney(b.paid_micro, p)} paid`;
+  const sums = `${microCredits(b.earned_micro)} so far, ${microCredits(b.paid_micro)} paid`;
   return b.until > Date.now() ? `Until ${dateTime(b.until)} it gets ${cut}: ${sums}.` : `It got ${cut} until ${dateTime(b.until)}: ${sums}.`;
 }
 
@@ -107,11 +107,11 @@ export function RecruiterTags({ authority, rev }: { authority: string; rev?: str
 /** How referrals pay, with every number read from the gateway. */
 export function HowItPays({ p }: { p: ApiReferralProgram }) {
   const x = per100(p);
-  const money = (n: number) => `${n.toFixed(2)} ${p.currency}`;
+  const money = (n: number) => `${n.toFixed(2)} USDC`;
   return (
     <Panel
       title="How referrals pay"
-      subtitle={`Invite another provider and get ${bpsPct(p.share_bps)} of what it earns for ${num(p.share_days)} days. It comes out of CUSP's ${bpsPct(p.fee_bps)} fee, never out of that provider's pay. Everything here is on Solana ${p.cluster}: ${p.currency} has no cash value.`}
+      subtitle={`Invite another provider and get ${bpsPct(p.share_bps)} of what it earns for ${num(p.share_days)} days. It comes out of CUSP's ${bpsPct(p.fee_bps)} fee, never out of that provider's pay.`}
     >
       <ol className={styles.steps}>
         <li>
@@ -131,7 +131,7 @@ export function HowItPays({ p }: { p: ApiReferralProgram }) {
       </ol>
       <div className={styles.columns}>
         <div>
-          <h3 className={styles.label}>Of each 100 {p.currency} they earn</h3>
+          <h3 className={styles.label}>Of each 100 USDC they earn</h3>
           <dl className={styles.split}>
             <div>
               <dt>They keep</dt>
@@ -172,7 +172,7 @@ export function HowItPays({ p }: { p: ApiReferralProgram }) {
       <details className={styles.rules}>
         <summary>What does not count</summary>
         <p>
-          Requests from you, from them, or from a buyer who shares a wallet, a network or a source of funds with either of you. Requests paid with free credits, refunded, or not passed by the verifier. If the verifier flags the provider, your share stops for good and the last {num(p.flag_lookback_days)} days are taken back from later payouts. One referrer is paid at most {rewardMoney(p.cap_micro, p)} in {num(p.cap_days)} days; the rest waits. Payouts under {rewardMoney(p.min_payout_micro, p)} wait until they add up.
+          Requests from you, from them, or from a buyer who shares a wallet, a network or a source of funds with either of you. Requests paid with free credits, refunded, or not passed by the verifier. If the verifier flags the provider, your share stops for good and the last {num(p.flag_lookback_days)} days are taken back from later payouts. One referrer is paid at most {microCredits(p.cap_micro)} in {num(p.cap_days)} days; the rest waits. Payouts under {microCredits(p.min_payout_micro)} wait until they add up.
         </p>
       </details>
     </Panel>
@@ -269,8 +269,8 @@ export function ReferralsBody({ authority, mine, rev }: { authority: string; min
           <Stat label="Counted" value={num(d.totals.counted)} hint="Finished probation and served real buyers" />
           {p ? (
             <>
-              <Stat label={`Earned, ${p.currency}`} value={rewardMoney(d.earned_micro ?? "0", p).split(" ")[0]} hint={`${bpsPct(p.share_bps)} of what counted invites earn`} />
-              <Stat label={`Paid, ${p.currency}`} value={rewardMoney(d.paid_micro ?? "0", p).split(" ")[0]} hint={mine ? "Sent to your provider wallet" : "Sent to its wallet"} />
+              <Stat label="Earned, USDC" value={microCredits(d.earned_micro ?? "0", { unit: false })} hint={`${bpsPct(p.share_bps)} of what counted invites earn`} />
+              <Stat label="Paid, USDC" value={microCredits(d.paid_micro ?? "0", { unit: false })} hint={mine ? "Sent to your provider wallet" : "Sent to its wallet"} />
             </>
           ) : (
             <Stat label="Opened the link" value={num(d.totals.opened)} hint="Networks that opened the invite link" />
@@ -290,7 +290,7 @@ export function ReferralsBody({ authority, mine, rev }: { authority: string; min
       </section>
       {p ? (
         <section className={pages.section}>
-          <Panel title="Payouts" subtitle={`One transfer a day in ${p.currency}, with what each part was for.`} flush>
+          <Panel title="Payouts" subtitle="One transfer a day in USDC, with what each part was for." flush>
             {d.payouts?.length ? (
               <PayoutTable payouts={d.payouts} program={p} names={new Map([...d.invites, ...(d.invited_by ? [d.invited_by] : [])].map((r) => [r.provider, r.name]))} />
             ) : (
@@ -389,7 +389,7 @@ function InviteTable({ invites, program }: { invites: ApiReferral[]; program?: A
                   <td data-label="Share">
                     {r.rewards && r.state !== "not_counted" ? (
                       <span className={ui.cellStack}>
-                        <span>{rewardMoney(r.rewards.earned_micro, program)}</span>
+                        <span>{microCredits(r.rewards.earned_micro)}</span>
                         <span className={ui.cellSub}>{shareState(r.rewards)}</span>
                       </span>
                     ) : (
@@ -433,16 +433,16 @@ function PayoutTable({ payouts, program, names }: { payouts: ApiReferralPayout[]
           {payouts.map((o) => (
             <tr key={o.day}>
               <td data-label="Work before">{new Date(o.day * 86_400_000).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" })} UTC</td>
-              <td data-label="Amount">{rewardMoney(o.amount_micro, program)}</td>
+              <td data-label="Amount">{microCredits(o.amount_micro)}</td>
               <td data-label="For" data-wide>
                 <span className={ui.cellStack}>
                   {o.lines.map((l) => (
                     <span key={`${l.provider}${l.role}`} className={ui.cellSub}>
                       {l.amount_micro.startsWith("-")
-                        ? `${rewardMoney(l.amount_micro.slice(1), program)} taken back: work by ${names.get(l.provider) ?? addr(l.provider, 6)} that was refunded or flagged`
+                        ? `${microCredits(l.amount_micro.slice(1))} taken back: work by ${names.get(l.provider) ?? addr(l.provider, 6)} that was refunded or flagged`
                         : l.role === "referrer"
-                          ? `${bpsPct(program.share_bps)} of ${rewardMoney(l.basis_micro, program)} earned by ${names.get(l.provider) ?? addr(l.provider, 6)}, ${tokens(l.tokens)} tokens`
-                          : `${bpsPct(program.rebate_bps)} of its own ${rewardMoney(l.basis_micro, program)}, back from CUSP's fee`}
+                          ? `${bpsPct(program.share_bps)} of ${microCredits(l.basis_micro)} earned by ${names.get(l.provider) ?? addr(l.provider, 6)}, ${tokens(l.tokens)} tokens`
+                          : `${bpsPct(program.rebate_bps)} of its own ${microCredits(l.basis_micro)}, back from CUSP's fee`}
                     </span>
                   ))}
                 </span>

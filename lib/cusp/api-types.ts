@@ -728,8 +728,6 @@ export interface ApiReferral {
 /** `GET /v1/referrals/program`: what referrals pay (api/src/referrals/config.ts). */
 export interface ApiReferralProgram {
   cluster: string;
-  /** How amounts are named on screen, e.g. "devnet USDC". */
-  currency: string;
   correct_requests: number;
   threshold_tokens: number;
   share_bps: number;

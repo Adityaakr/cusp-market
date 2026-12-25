@@ -3,7 +3,7 @@
  * stands and what it pays in words. Every number comes from the gateway (GET /v1/referrals/program).
  */
 import type { ApiReferral, ApiReferralProgram, ApiReferralRewards } from "./api-types";
-import { dateTime, microCredits, num, tokens } from "./format";
+import { dateTime, num, tokens } from "./format";
 
 /** Where an invite code waits between opening the link and signing in with the wallet that registers. */
 export const INVITE_STORAGE_KEY = "cusp.invite";
@@ -47,9 +47,6 @@ export function referralProgress(r: Pick<ApiReferral, "state" | "reason" | "prog
 /** 100 basis points as "1%", 50 as "0.5%". */
 export const bpsPct = (bps: number): string => `${bps / 100}%`;
 
-/** Micro-USDC with the money named for what it is: "0.02 devnet USDC". */
-export const rewardMoney = (micro: string | number | bigint, p: Pick<ApiReferralProgram, "currency">): string => `${microCredits(micro, { unit: false })} ${p.currency}`;
-
 /** Where the referrer's share stands for one invite, in one line. */
 export function shareState(r: ApiReferralRewards): string {
   if (r.stopped_at) return r.stop_reason === "same_owner" ? "Stopped: both providers look like one owner." : "Stopped: the verifier flagged this provider.";
@@ -78,7 +75,7 @@ export function inviteRefusal(code: string | undefined, fallback: string): strin
     case "agent_not_yours":
       return "This registry entry belongs to another wallet.";
     case "agent_not_found":
-      return "The Solana Agent Registry has no entry at this address on devnet.";
+      return "The Solana Agent Registry has no entry at this address.";
     case "invite_not_found":
       return "No provider has this invite code. Check it and try again.";
     default:

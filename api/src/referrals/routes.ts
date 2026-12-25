@@ -75,7 +75,6 @@ export async function referralView(env: ReferralEnv, row: ReferralRow, other: st
 export function programView(env: ReferralEnv) {
   return {
     cluster: env.CLUSTER ?? "devnet",
-    currency: `${env.CLUSTER ?? "devnet"} USDC`,
     correct_requests: minRequests(env),
     threshold_tokens: REWARDS.thresholdTokens,
     share_bps: REWARDS.shareBps,
@@ -212,7 +211,7 @@ export function registerReferralRoutes<E extends { Bindings: Env }>(app: Hono<E>
     const { asset } = await readJson(c.req.raw, z.object({ asset: z.string().max(60).refine(isPubkey, "asset must be a registry entry's address") }));
     const account = await rpcOf(c.env).getAccountInfo(agentAccount(asset));
     const entry = account && account.owner === AGENT_REGISTRY_8004_DEVNET ? parseRegistration(asset, [account.data]) : null;
-    if (!entry) throw badRequest("agent_not_found", "the Solana Agent Registry has no entry at this address on devnet");
+    if (!entry) throw badRequest("agent_not_found", "the Solana Agent Registry has no entry at this address");
     if (entry.owner !== provider) throw badRequest("agent_not_yours", "this entry belongs to another wallet");
     await c.env.DB.prepare("INSERT OR REPLACE INTO provider_agents (provider, asset, linked_at) VALUES (?, ?, ?)").bind(provider, asset, Date.now()).run();
     return c.json({ provider, asset });

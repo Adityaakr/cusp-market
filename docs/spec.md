@@ -551,7 +551,7 @@ and the score is the same rounded to 0-100, so ATOM counts it. `feedbackFileHash
 reader checks the leaf against the anchored root and does not have to trust the attestor. The program's record is
 the authority; the mirror is for 8004 readers (`gateway/src/agent-registry/score.ts`).
 
-### Referral rewards (devnet)
+### Referral rewards
 
 A referral (`api/src/referrals/rules.ts`) counts once the invited provider is past probation and has served 100 correct
 requests to real buyers. What it pays (`rewards.ts`, numbers in `config.ts`, served at `GET /v1/referrals/program`):

@@ -4,8 +4,7 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 import type { Query } from "../api";
-import { addr, microUsdc, num, score, tokens } from "@/lib/cusp/format";
-import { rewardMoney } from "@/lib/cusp/referrals";
+import { addr, microCredits, num, score, tokens } from "@/lib/cusp/format";
 import { useQuery } from "../api";
 import { Empty, ErrorNote, MiniLink, PageHeader, Panel, Skeleton, SourceTag, StatusTag, ui } from "../ui";
 import pages from "../pages.module.css";
@@ -27,7 +26,6 @@ const Name = ({ provider, name }: { provider: string; name: string | null }) => 
 export function ReferralBoardView() {
   const board = useQuery((a) => a.recruiters(), [], { refreshMs: 60_000 });
   const queue = useQuery((a) => a.operatorQueue(), [], { refreshMs: 60_000 });
-  const program = useQuery((a) => a.referralProgram(), []).data;
   return (
     <>
       <PageHeader
@@ -62,7 +60,7 @@ export function ReferralBoardView() {
                       <td data-label="Counted" className={ui.num}>{num(r.counted)}</td>
                       <td data-label="Joined" className={ui.num}>{num(r.joined)}</td>
                       <td data-label="Tokens served by invites" className={ui.num}>{tokens(r.tokens)}</td>
-                      <td data-label="Paid" className={ui.num}>{program ? rewardMoney(r.paid_micro, program) : microUsdc(r.paid_micro)}</td>
+                      <td data-label="Paid" className={ui.num}>{microCredits(r.paid_micro)}</td>
                     </tr>
                   ))}
                 </tbody>
