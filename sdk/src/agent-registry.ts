@@ -155,6 +155,17 @@ export type CuspOutcome =
       penalty: string;
       signature: string;
       at: number;
+    }
+  | {
+      /** A provider this one invited finished probation and served real buyers. `cuspProvider` is the inviter. */
+      kind: "referral";
+      lane: "spot";
+      cuspProvider: string;
+      invited: string;
+      /** Correct requests from real buyers the invited provider had to serve for the referral to count. */
+      correctRequests: number;
+      /** Unix seconds when it counted. */
+      at: number;
     };
 
 /**
@@ -237,6 +248,7 @@ const bigintOf = (s: string, what: string): bigint => {
  * - delivery: `successRate` = tokens delivered / owed, as a percentage with two decimals; score = the same, rounded.
  * - settlement: `revenues` = USDC settled, six decimals; no score.
  * - miss: `cusp.miss` = USDC refunded, six decimals; score 0.
+ * - referral: `cusp.referral` = 1, one provider referred who graduated; no score, so it never lifts a quality rating.
  */
 export function feedbackFor(o: CuspOutcome, endpoint: string, gatewayBase?: string): FeedbackPlan {
   if (utf8(endpoint) > REGISTRY_LIMITS.endpoint) throw new Error("endpoint is over the registry's 250 bytes");
@@ -255,6 +267,9 @@ export function feedbackFor(o: CuspOutcome, endpoint: string, gatewayBase?: stri
     case "miss":
       bigintOf(o.penalty, "penalty");
       return { ...base, tag1: FEEDBACK_TAGS.miss, value: bigintOf(o.refund, "refund"), valueDecimals: 6, score: 0 };
+    case "referral":
+      if (o.invited === o.cuspProvider) throw new Error("a provider cannot refer itself");
+      return { ...base, tag1: FEEDBACK_TAGS.referral, value: 1n, valueDecimals: 0 };
   }
 }
 

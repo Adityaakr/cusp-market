@@ -12,6 +12,7 @@ export const FEEDBACK_TAGS = {
   delivery: "successRate",
   settlement: "revenues",
   miss: "cusp.miss",
+  referral: "cusp.referral",
 } as const;
 // ---------------------------------------------------------------------------------------------------------------
 // Events from logs
