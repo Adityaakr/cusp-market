@@ -97,17 +97,57 @@
   opacity: 0;
 }
 
-/* Always moving: the bars slide in a staggered wave (the top and bottom one way, the middle the other, as the shapes
-   lean), the official colours flow through them nonstop, and the whole mark floats and tilts in perspective under a
-   glow in its own purple and green. On hover the bars fan apart and everything runs faster. Units inside the mark are
-   its own (101 wide); every move is transform, opacity or filter, so the headline never reflows. Without motion the
-   mark is simply still and exactly the official one. */
+/* The lightning layer: hidden unless motion is welcome. */
+.solanaEdge,
+.solanaBolts {
+  display: none;
+}
+
+.solanaEdge {
+  fill: none;
+  stroke: #ffffff;
+  stroke-width: 2.6;
+  stroke-linecap: round;
+  stroke-dasharray: 9 91;
+}
+
+.solanaBolt path {
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: miter;
+  stroke-dasharray: 100 101;
+  stroke-dashoffset: 100;
+}
+
+.solanaBoltGlow {
+  stroke: #19fb9b;
+  stroke-width: 3.6;
+  stroke-opacity: 0.85;
+}
+
+.solanaBolt:nth-child(even) .solanaBoltGlow {
+  stroke: #9945ff;
+}
+
+.solanaBoltCore {
+  stroke: #ffffff;
+  stroke-width: 1.1;
+}
+
+/* Always charged: the mark is lightning in its own colours. Jagged bolts crackle between and across the bars, each on
+   its own cycle so the strikes never settle into a beat; twice in every cycle the whole mark is struck (a quick bright
+   flicker, two flashes, then a pause), and a bright pulse runs along every bar's edge. Under it the official colours
+   still flow, the bars sway a little and the mark floats and tilts in perspective. The halo stays tight to the shapes.
+   Strikes stay inside the mark's own small area and never exceed two flashes a second, for photosensitivity. Units
+   inside the mark are its own (101 wide); every move is transform, opacity, filter or a stroke offset, so the headline
+   never reflows. On hover the bars fan apart and everything runs faster. Without motion the mark is simply still and
+   exactly the official one. */
 @media (prefers-reduced-motion: no-preference) {
   .solanaMark {
     transform-origin: 50% 55%;
     animation:
       solanaFloat 5.2s ease-in-out infinite,
-      solanaGlow 3.4s ease-in-out infinite;
+      solanaStrike 2.6s linear infinite;
   }
   .solanaFan {
     animation: solanaBarIn 520ms var(--cusp-ease-out) backwards;
@@ -140,11 +180,48 @@
   .solanaFlowBoost {
     animation: solanaFlow 1.1s linear infinite paused;
   }
+  .solanaEdge,
+  .solanaBolts {
+    display: inline;
+  }
+  .solanaEdge {
+    animation: solanaEdge 1.5s linear infinite;
+  }
+  .solanaFan:nth-of-type(2) .solanaEdge {
+    animation-delay: -0.5s;
+    animation-direction: reverse;
+  }
+  .solanaFan:nth-of-type(3) .solanaEdge {
+    animation-delay: -1s;
+  }
+  /* Between the bars, across all three (in step with the mark's two strikes), and sparks off the tips: odd durations
+     and offsets, so together they read as random. */
+  .solanaBolt path {
+    animation: solanaBoltA 1.9s linear infinite -0.3s;
+  }
+  .solanaBolt:nth-child(2) path {
+    animation: solanaBoltB 2.3s linear infinite -1.1s;
+  }
+  .solanaBolt:nth-child(3) path {
+    animation: solanaBoltStrike 2.6s linear infinite;
+  }
+  .solanaBolt:nth-child(4) path {
+    animation: solanaBoltRestrike 2.6s linear infinite;
+  }
+  .solanaBolt:nth-child(5) path {
+    animation: solanaBoltA 1.3s linear infinite -0.5s;
+  }
+  .solanaBolt:nth-child(6) path {
+    animation: solanaBoltB 1.7s linear infinite -0.2s;
+  }
+  .solanaBolt:nth-child(7) path {
+    animation: solanaBoltA 2.9s linear infinite -1.6s;
+  }
 }
 
 @media (prefers-reduced-motion: no-preference) and (hover: hover) {
   .solana:hover .solanaMark {
-    animation-duration: 2.6s, 1.2s;
+    animation-duration: 2.6s, 1.3s;
   }
   .solana:hover .solanaFan:nth-of-type(1) {
     transform: translate(4px, -9px);
@@ -158,6 +235,13 @@
   .solana:hover .solanaFlowBoost {
     animation-play-state: running;
   }
+  .solana:hover .solanaEdge {
+    animation-duration: 0.7s;
+  }
+  .solana:hover .solanaBolt:nth-child(3) path,
+  .solana:hover .solanaBolt:nth-child(4) path {
+    animation-duration: 1.3s;
+  }
 }
 
 @keyframes solanaBarIn {
@@ -167,14 +251,14 @@
   }
 }
 
-/* Top and bottom bars: drift back, then forward, and home again. */
+/* Top and bottom bars: drift back a little, then home again. Kept small: the lightning is the show. */
 @keyframes solanaWave {
   0%,
   100% {
     transform: translateX(0);
   }
   50% {
-    transform: translateX(-12px);
+    transform: translateX(-4px);
   }
 }
 
@@ -182,7 +266,7 @@
 @keyframes solanaWaveBack {
   0%,
   100% {
-    transform: translateX(-12px);
+    transform: translateX(-4px);
   }
   50% {
     transform: translateX(0);
@@ -206,13 +290,122 @@
   }
 }
 
-@keyframes solanaGlow {
+/* A tight halo in the mark's green, struck twice per cycle (green, then purple), then a pause. Brightness stays low: the
+   page is white, and a hard white-out would wash the bars away. */
+@keyframes solanaStrike {
   0%,
+  4%,
+  10%,
   100% {
-    filter: drop-shadow(0 0 0.05em rgb(153 69 255 / 0.35));
+    filter: brightness(1) drop-shadow(0 0 0.02em rgb(25 251 155 / 0.55)) drop-shadow(0 0 0 rgb(25 251 155 / 0));
   }
-  50% {
-    filter: drop-shadow(0 0 0.16em rgb(25 251 155 / 0.55));
+  1.5% {
+    filter: brightness(1.2) drop-shadow(0 0 0.035em rgb(25 251 155 / 1)) drop-shadow(0 0 0.01em rgb(25 251 155 / 1));
+  }
+  7.5% {
+    filter: brightness(1.15) drop-shadow(0 0 0.035em rgb(153 69 255 / 0.95)) drop-shadow(0 0 0.01em rgb(153 69 255 / 1));
+  }
+}
+
+/* A pulse of light running round the bar's edge. */
+@keyframes solanaEdge {
+  to {
+    stroke-dashoffset: -100;
+  }
+}
+
+/* A bolt: drawn in a few frames, flickers once, gone; dark for the rest of the cycle. */
+@keyframes solanaBoltA {
+  0% {
+    stroke-dashoffset: 100;
+    opacity: 1;
+  }
+  4% {
+    stroke-dashoffset: 0;
+    opacity: 1;
+  }
+  6% {
+    opacity: 0.25;
+  }
+  8% {
+    opacity: 1;
+  }
+  12%,
+  100% {
+    stroke-dashoffset: 0;
+    opacity: 0;
+  }
+}
+
+/* Mid-cycle, struck twice. */
+@keyframes solanaBoltB {
+  0%,
+  40% {
+    stroke-dashoffset: 100;
+    opacity: 0;
+  }
+  41% {
+    opacity: 1;
+  }
+  44% {
+    stroke-dashoffset: 0;
+  }
+  47% {
+    opacity: 0;
+  }
+  51% {
+    stroke-dashoffset: 0;
+    opacity: 1;
+  }
+  55%,
+  100% {
+    stroke-dashoffset: 0;
+    opacity: 0;
+  }
+}
+
+/* With the mark's first strike. */
+@keyframes solanaBoltStrike {
+  0% {
+    stroke-dashoffset: 100;
+    opacity: 1;
+  }
+  2% {
+    stroke-dashoffset: 0;
+  }
+  4% {
+    opacity: 0.35;
+  }
+  5% {
+    opacity: 1;
+  }
+  9%,
+  100% {
+    stroke-dashoffset: 0;
+    opacity: 0;
+  }
+}
+
+/* With the mark's second strike. */
+@keyframes solanaBoltRestrike {
+  0%,
+  6.5% {
+    stroke-dashoffset: 100;
+    opacity: 0;
+  }
+  7% {
+    opacity: 1;
+  }
+  8.5% {
+    stroke-dashoffset: 0;
+  }
+  12% {
+    opacity: 1;
+  }
+  15%,
+  100% {
+    stroke-dashoffset: 0;
+    opacity: 0;
   }
 }
 
