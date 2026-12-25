@@ -134,6 +134,9 @@ test("MCP: only free tools without a key; with one, cusp_chat returns a checked 
   const b = text(await c.callTool({ name: "cusp_budget", arguments: {} }));
   assert.deepEqual([b.creditsMicro, b.rules.totalLeftMicro, b.rules.allowedModels, b.leftMicro], ["2000000", "969", ["qwen/qwen3-8b"], "969"]);
   assert.equal(b.refusals.key_total_cap.rule, "total_cap_micro");
+  const quiet = text(await c.callTool({ name: "cusp_chat", arguments: { model: "qwen/qwen3-8b", messages: ask, maxTokens: 64, thinking: false } }));
+  assert.equal(quiet.receiptOk, true, "the switch the gateway appends is part of the checked request");
+  assert.deepEqual((g.calls.at(-1)!.body as { reasoning?: unknown }).reasoning, { effort: "none" });
   assert.equal(text(await c.callTool({ name: "cusp_receipt", arguments: { requestId: r.requestId } })).id, r.requestId);
   const v = text(await c.callTool({ name: "cusp_verify_receipt", arguments: { requestId: r.requestId } }));
   assert.equal(v.receiptOk, true, v.failedChecks.join(","));

@@ -7,6 +7,7 @@
 import { VersionedTransaction } from "@solana/web3.js";
 import { decodeB64Json, encodeB64Json, verifyDetached, countersign, publicKeyOf, randomNonceHex, receiptV1Hash, requestHashV1, responseHashV1, signReceiptV1, type ReceiptV1 } from "@cusp/sdk/receipt-v1";
 import { decodeBase58 } from "@cusp/sdk/base58";
+import { hasThinkingSwitch, wantsThinkingOff, withThinkingOff } from "@cusp/sdk/thinking";
 
 const seed = (n: number) => ({ seed: new Uint8Array(32).fill(n) });
 export const NODE = seed(11);
@@ -95,7 +96,8 @@ export function fakeGateway(opts: { tamper?: boolean; answer?: string } = {}): F
       x402Paid.push(paid);
     } else if (!authed) return err(401, "authentication_error", "invalid_api_key", "missing or invalid API key");
     const requestId = "01JFAKE000000000000000000" + String(calls.length).padStart(2, "0");
-    const hashed = { model: body.model, messages: body.messages, tools: body.tools ?? null, tool_choice: body.tool_choice ?? null, response_format: body.response_format ?? null, max_tokens: body.max_tokens ?? 512, temperature: body.temperature ?? null, top_p: null, top_k: null, seed: body.seed ?? 99, stop: null };
+    const messages = wantsThinkingOff(body) && hasThinkingSwitch(body.model) ? withThinkingOff(body.messages) : body.messages;
+    const hashed = { model: body.model, messages, tools: body.tools ?? null, tool_choice: body.tool_choice ?? null, response_format: body.response_format ?? null, max_tokens: body.max_tokens ?? 512, temperature: body.temperature ?? null, top_p: null, top_k: null, seed: body.seed ?? 99, stop: null };
     const receipt: ReceiptV1 = {
       v: 1, requestId, provider: PROVIDER, signer: publicKeyOf(NODE), model: body.model, manifestRoot: MANIFEST, quantization: "int4", kvCacheDtype: null, engine: "llama.cpp", engineVersion: null, gpuClass: null, servedVia: "self", upstream: null,
       sampling: { temperature: hashed.temperature, top_p: null, top_k: null, max_tokens: hashed.max_tokens, seed: hashed.seed }, requestHash: requestHashV1(hashed),

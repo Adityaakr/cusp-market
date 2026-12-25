@@ -72,6 +72,10 @@ const chatSchema: Schema = {
   properties: { model, messages, maxTokens, temperature: { type: "number", minimum: 0, maximum: 2 }, provider },
   required: ["model", "messages"],
 };
+const keyChatSchema: Schema = {
+  ...chatSchema,
+  properties: { ...chatSchema.properties, thinking: { type: "boolean", description: "false turns the model's thinking off where it has a switch (Qwen3): use it with a small maxTokens so the answer is not spent on reasoning" } },
+};
 
 const read = { readOnlyHint: true, openWorldHint: true } as const;
 
@@ -147,7 +151,7 @@ export const CUSP_TOOLS: ToolSpec[] = [
     title: "Chat on CUSP",
     description:
       "Run one chat completion on CUSP, paid from this key's credits, and check its receipt against the request sent and the answer received. If the model has no live provider the closest live one answers: model names it and fallbackReason says why (provider.allow_fallbacks: false turns that off). The key's own rules apply: a request over its cap or maximum price, or for a model it may not use, is refused with the rule named. Returns the text, provider, model, tier, costMicro, receiptOk, failedChecks, receiptUrl and budgetLeftMicro (what may still be spent). A refusal names its code and rule: see cusp_budget. The signed tier does not prove the model ran.",
-    inputSchema: chatSchema,
+    inputSchema: keyChatSchema,
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
     needs: "key",
     run: (o, i) => o.buyer.chat(i as unknown as Parameters<CuspBuyer["chat"]>[0]),

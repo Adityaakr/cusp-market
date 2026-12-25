@@ -72,6 +72,8 @@ export interface ChatInput {
   provider?: ProviderPreferences;
   tools?: unknown[];
   responseFormat?: unknown;
+  /** false turns a model's thinking off where it has a switch (Qwen3), so a short max_tokens still gets an answer. */
+  thinking?: boolean;
 }
 
 export interface ChatOutcome {
@@ -333,6 +335,7 @@ export class CuspBuyer {
       ...(input.tools ? { tools: input.tools } : {}),
       ...(input.responseFormat ? { response_format: input.responseFormat } : {}),
       ...(input.provider ? { provider: input.provider } : {}),
+      ...(input.thinking === false ? { reasoning: { effort: "none" } } : {}),
     });
     const cost = BigInt(r.cusp?.costMicro ?? "0");
     this.spent += cost;
