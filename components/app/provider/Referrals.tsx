@@ -96,7 +96,7 @@ export function RecruiterTags({ authority, rev }: { authority: string; rev?: str
         <StatusTag status="registered" label={`Recruiter, rank ${num(r.rank)}`} />
       </Link>
       {r.priority ? (
-        <Link href="/app/leaderboard/referrals#queue" title="Listed first when CUSP admits invited operators">
+        <Link href="/app/leaderboard/referrals#queue" title="Listed ahead of providers without a counted invite when CUSP admits invited operators">
           <StatusTag status="unregistered" label="Queue priority" />
         </Link>
       ) : null}
@@ -156,7 +156,7 @@ export function HowItPays({ p }: { p: ApiReferralProgram }) {
           <ul className={styles.perks}>
             <li>A Recruiter badge on your public page and a place on the referrals leaderboard</li>
             <li>A record on your Solana Agent Registry entry for each invite that counts</li>
-            <li>First place in the queue when CUSP admits invited operators</li>
+            <li>A place ahead of providers without a counted invite when CUSP admits invited operators</li>
           </ul>
         </div>
         <div>
@@ -473,7 +473,7 @@ function Standing({ d, authority, mine, onLinked }: { d: ApiReferrals; authority
         <p className={styles.inviter}>
           <StatusTag status="registered" label="Recruiter" />
           <span>
-            Rank {num(r.rank)} of {num(r.of)} on the referrals leaderboard, with {num(r.counted)} counted. Listed first in the operator queue.
+            Rank {num(r.rank)} of {num(r.of)} on the referrals leaderboard, with {num(r.counted)} counted. Listed in the operator queue ahead of providers without a counted invite.
           </span>
         </p>
       ) : (
