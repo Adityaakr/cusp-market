@@ -1,3 +1,6 @@
 # The program v1 keypair, committed once and removed. It is burned: v1 is retired, the live program is v2, and the key
 # must never be used again (docs/security/review-2026-12.md, S-1).
 2ccfdbd1e9e5b38a467728d52ace86b41fff9b2b:protocol/keys/cusp-program-keypair.json:solana-keypair-bytes:1
+# Solana devnet's public genesis hash in a test.
+0378049fb2023dcf31ca23ca87214f4fbfb5f090:sdk/test/agent-onchain.test.ts:generic-api-key:110
+sdk/test/agent-onchain.test.ts:generic-api-key:110
