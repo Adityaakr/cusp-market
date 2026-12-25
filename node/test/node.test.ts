@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 
 import type { StatusFrame } from "@cusp/sdk/node-protocol";
+import { receiptTimingProblem } from "@cusp/sdk/receipt-v1";
 
 import type { NodeConfig } from "../src/config";
 import { generateKey, type KeyFile } from "../src/keys";
@@ -87,6 +88,13 @@ test("streamed requests come back as batched chunks with a receipt the gateway a
   assert.equal(rc.finishReason, "stop");
   assert.ok(rc.latencyMs >= rc.ttftMs);
   assert.equal("queueMs" in rc || "prefillMs" in rc, false, "no engine timings, no ttft parts in the receipt");
+  // The node signs when it got the request and sent the first and last token, consistent with ttftMs and latencyMs.
+  const t = rc.timing!;
+  assert.ok(t && t.firstTokenAt !== null && t.lastTokenAt !== null, "the receipt carries signed timing");
+  assert.equal(t.firstTokenAt! - t.receivedAt, rc.ttftMs);
+  assert.ok(t.lastTokenAt! >= t.firstTokenAt! && t.lastTokenAt! - t.receivedAt <= rc.latencyMs + 1);
+  assert.ok(Math.abs(t.receivedAt - Date.now()) < 60_000);
+  assert.equal(receiptTimingProblem(rc), null);
   const sent = engine.requests.at(-1)!.body;
   assert.equal(sent.model, "qwen3-8b", "the engine gets its own model name");
   assert.equal(sent.seed, 1234);

@@ -135,6 +135,8 @@ export class RequestServer {
     const url = this.pick() ?? config.engine.url;
     this.perUrl.set(url, (this.perUrl.get(url) ?? 0) + 1);
     const asm = new Assembler();
+    // Wall clock for the signed timing, monotonic clock for the durations measured from it.
+    const receivedAt = Date.now();
     const started = performance.now();
     let ttft: number | null = null;
     const outputAt: number[] = [];
@@ -166,6 +168,7 @@ export class RequestServer {
         throw new EngineError("the engine sent no usage; enable stream usage (stream_options.include_usage) on the engine", 502, "engine_no_usage", asm.chunks === 0);
       }
       const latencyMs = performance.now() - started;
+      const last = outputAt.length ? outputAt[outputAt.length - 1]! : null;
       const receipt = signedReceipt(receiptKey, {
         requestId: f.id,
         provider: config.provider,
@@ -180,6 +183,8 @@ export class RequestServer {
         timings: asm.timings,
         ttftMs: ttft ?? latencyMs,
         latencyMs,
+        // The same rounding as the receipt's ttftMs, so first token minus received is exactly ttftMs.
+        timing: { receivedAt, firstTokenAt: ttft === null ? null : receivedAt + Math.max(0, Math.round(ttft)), lastTokenAt: last === null ? null : receivedAt + Math.max(0, Math.round(last)) },
         servedAt: Date.now(),
         offerVersion: f.offerVersion,
       });

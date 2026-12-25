@@ -1,5 +1,5 @@
 /** Build and sign the receipt for one served request (docs/spec.md section 4). */
-import { randomNonceHex, requestHashV1, responseHashV1, signReceiptV1, type AssembledResponse, type Ed25519Seed, type HashedRequest, type ReceiptV1, type SignedReceiptV1 } from "@cusp/sdk/receipt-v1";
+import { randomNonceHex, requestHashV1, responseHashV1, signReceiptV1, type AssembledResponse, type Ed25519Seed, type HashedRequest, type ReceiptTiming, type ReceiptV1, type SignedReceiptV1 } from "@cusp/sdk/receipt-v1";
 
 import type { ChunkUsage, EngineTimings } from "./assemble";
 import type { ServedModel } from "./config";
@@ -22,6 +22,11 @@ export interface ReceiptInput {
   timings?: EngineTimings | null;
   servedAt: number;
   offerVersion: number;
+  /**
+   * When the request arrived and the first and last token went out, by this machine's clock (unix ms). Signed into
+   * the receipt; `ttftMs` should be `firstTokenAt - receivedAt`.
+   */
+  timing?: ReceiptTiming | null;
 }
 
 const finite = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v) && v >= 0;
@@ -76,6 +81,7 @@ export function buildReceipt(i: ReceiptInput): ReceiptV1 {
     ttftMs: Math.max(0, Math.round(i.ttftMs)),
     latencyMs: Math.max(0, Math.round(i.latencyMs)),
     ...ttftParts(Math.max(0, Math.round(i.ttftMs)), i.timings),
+    ...(i.timing ? { timing: i.timing } : {}),
     servedAt: i.servedAt,
     offerVersion: i.offerVersion,
     nonce: randomNonceHex(),
