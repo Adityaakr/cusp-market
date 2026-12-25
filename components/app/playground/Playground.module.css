@@ -241,6 +241,7 @@
 .meta {
   display: flex;
   align-items: center;
+  min-height: 24px;
   gap: 4px 12px;
   flex-wrap: wrap;
   font-size: var(--fs-app-caption);
@@ -262,12 +263,22 @@
   background: var(--surface-sunken);
 }
 
+/* While an answer streams: its status row, with the timing ruler's room kept below it (see TurnView). */
+.pending {
+  min-height: 138px;
+}
+
+@media (max-width: 639.98px) {
+  .pending {
+    min-height: 180px;
+  }
+}
+
 .caret {
   display: inline-block;
-  width: 7px;
-  height: 1em;
-  margin-left: 2px;
-  vertical-align: -2px;
+  flex: none;
+  width: 6px;
+  height: 1.1em;
   background: var(--ink);
   animation: blink 1s steps(2) infinite;
 }
@@ -303,14 +314,62 @@
   line-height: 1.5;
 }
 
-/* Composer. */
-.composer {
+/* Composer and its caption, docked to the bottom of the window while the thread scrolls behind them. The dock ends
+   the chat column, so where it sticks is where it sits when the page is at the bottom: following an answer never moves
+   it. Its surface fades in above the composer so text scrolling under it does not show through. */
+.dock {
   position: sticky;
-  bottom: 16px;
+  bottom: 0;
+  z-index: 1;
+  padding: 16px 16px 0;
+  border-radius: 0 0 var(--radius-lg) var(--radius-lg);
+  background: linear-gradient(to bottom, transparent, var(--surface) 16px);
+}
+
+/* Offered while the reader is up the page and the answer goes on below. */
+.jump {
+  position: absolute;
+  bottom: calc(100% + 10px);
+  left: 50%;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--surface);
+  box-shadow: 0 0 0 1px var(--line-strong), var(--elev-1);
+  font: inherit;
+  font-size: var(--fs-app-caption);
+  color: var(--ink);
+  white-space: nowrap;
+  cursor: pointer;
+  transform: translateX(-50%);
+  animation: jump-in var(--dur-enter) var(--ease-out);
+}
+
+.jump:hover {
+  background: var(--surface-sunken);
+}
+
+@keyframes jump-in {
+  from {
+    opacity: 0;
+    transform: translate(-50%, 4px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .jump {
+    animation: none;
+  }
+}
+
+.composer {
   display: flex;
   align-items: flex-end;
   gap: 8px;
-  margin: 0 16px;
   padding: 8px 8px 8px 16px;
   border-radius: var(--radius-lg);
   background: var(--surface);
@@ -379,7 +438,8 @@
 }
 
 .composerFoot {
-  margin: 8px 16px 16px;
+  margin: 0;
+  padding: 8px 0 16px;
   font-size: var(--fs-app-caption);
   text-align: center;
   color: var(--ink-3);

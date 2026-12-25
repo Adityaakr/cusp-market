@@ -10,7 +10,7 @@ import { answeringModel } from "@cusp/sdk/response";
 import { useWallet } from "@solana/wallet-adapter-react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import type { ChatRequest } from "@/lib/cusp/api";
 import { BUILD_API_URL } from "@/lib/cusp/config";
 import { canClaim, chatErrorMessage, isOutOfCredits } from "@/lib/cusp/credits";
@@ -29,6 +29,7 @@ import { useWalletModal } from "../wallet/WalletButton";
 import { Markdown } from "./Markdown";
 import { ModelPicker } from "@/components/developers/ModelPicker";
 import styles from "./Playground.module.css";
+import { useStickToBottom } from "./useStickToBottom";
 
 type Sort = "" | "price" | "latency";
 
@@ -88,7 +89,18 @@ export function PlaygroundView() {
   const [selected, setSelected] = useState<number | null>(null);
   const [, force] = useState(0);
   const abort = useRef<AbortController | null>(null);
-  const threadEnd = useRef<HTMLDivElement>(null);
+  const chatCol = useRef<HTMLDivElement>(null);
+
+  // Tokens arrive far faster than the screen draws: render the growing answer at most once a frame.
+  const frame = useRef(0);
+  const repaint = useCallback(() => {
+    if (frame.current) return;
+    frame.current = requestAnimationFrame(() => {
+      frame.current = 0;
+      force((n) => n + 1);
+    });
+  }, []);
+  useEffect(() => () => cancelAnimationFrame(frame.current), []);
 
   useEffect(() => {
     if (!model && models.data?.length) setModel(pickLiveModel(models.data));
@@ -111,10 +123,9 @@ export function PlaygroundView() {
   const canSend = !!model && draft.trim().length > 0 && !busy && (!live || !!session);
   const shown = selected ?? (turns.length ? turns.length - 1 : null);
   const focus = shown != null ? turns[shown] : undefined;
-
-  useEffect(() => {
-    threadEnd.current?.scrollIntoView({ block: "end", behavior: "smooth" });
-  }, [turns.length, last?.run.assembler.text.length]);
+  // The composer is docked at the end of the chat column: the bottom is where that end meets the bottom of the window,
+  // which is also where the dock sticks, so following the answer never moves the composer.
+  const scroller = useStickToBottom(chatCol, busy);
 
   function buildRequest(prompt: string, opts: SendOptions): ChatRequest {
     const history: ChatRequest["messages"] = [];
@@ -152,12 +163,13 @@ export function PlaygroundView() {
     setTurns((ts) => (replace != null ? ts.map((t, j) => (j === replace ? turn : t)) : [...ts, turn]));
     setSelected(null);
     if (replace == null) setDraft("");
+    scroller.follow();
     if (!live) return replay(i, run, ctrl.signal);
     try {
       // The page shows the answer (and its reasoning) as it streams: the turn holds the client's own assembler.
       const onDelta = (a: ChatAssembler) => {
         run.assembler = a;
-        force((n) => n + 1);
+        repaint();
       };
       const res = await api.chat(session!.token, run.request, { signal: ctrl.signal, onDelta });
       update(i, { assembler: res.assembler, headers: res.headers, ttftMs: res.ttftMs, latencyMs: res.latencyMs, done: true });
@@ -176,7 +188,7 @@ export function PlaygroundView() {
     for (const d of ex.chunks) {
       if (signal.aborted) return update(i, { done: true });
       run.assembler.pushData(d);
-      force((n) => n + 1);
+      repaint();
       await new Promise((res) => setTimeout(res, Math.min(step, 40)));
     }
     update(i, { ttftMs: ex.ttft_ms, latencyMs: ex.latency_ms, done: true });
@@ -198,7 +210,7 @@ export function PlaygroundView() {
 
   return (
     <div className={styles.page}>
-      <div className={styles.chatCol}>
+      <div className={styles.chatCol} ref={chatCol}>
         <div className={styles.toolbar}>
           <div className={styles.toolModel}>
             <ModelPicker field models={models.data ?? null} value={model} onChange={setModel} />
@@ -300,7 +312,6 @@ export function PlaygroundView() {
               />
             ))
           )}
-          <div ref={threadEnd} />
         </div>
 
         {lowCredits && !(last?.run.error && isOutOfCredits(last.run.error)) ? (
@@ -309,36 +320,51 @@ export function PlaygroundView() {
             <ClaimCredits label="Claim free credits" small onClaimed={() => account.reload()} />
           </div>
         ) : null}
-        <div className={styles.composer}>
-          {needsSignIn ? (
-            <div className={styles.composerGate}>
-              <span>Sign in with your wallet to chat. New accounts get free credits.</span>
-              {signInButton}
-            </div>
-          ) : (
-            <>
-              <textarea
-                className={styles.composerInput}
-                value={draft}
-                onChange={(e) => setDraft(e.target.value)}
-                onKeyDown={onComposerKey}
-                placeholder={live ? "Send a message" : "Send a message (replays a sample answer)"}
-                rows={Math.min(8, Math.max(1, draft.split("\n").length))}
-                aria-label="Message"
-              />
-              {busy ? (
-                <MiniButton onClick={() => abort.current?.abort()}>Stop</MiniButton>
-              ) : (
-                <button type="button" className={styles.sendButton} onClick={() => void send()} disabled={!canSend} aria-label="Send">
-                  <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
-                    <path d="M8 13V3M3.5 7.5 8 3l4.5 4.5" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
-                  </svg>
-                </button>
-              )}
-            </>
-          )}
+        <div className={styles.dock}>
+          {scroller.away && turns.length ? (
+            <button type="button" className={styles.jump} onClick={scroller.jump}>
+              <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true">
+                <path d="M8 3v10M3.5 8.5 8 13l4.5-4.5" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+              </svg>
+              Jump to latest
+            </button>
+          ) : null}
+          <div className={styles.composer}>
+            {needsSignIn ? (
+              <div className={styles.composerGate}>
+                <span>Sign in with your wallet to chat. New accounts get free credits.</span>
+                {signInButton}
+              </div>
+            ) : (
+              <>
+                <textarea
+                  className={styles.composerInput}
+                  value={draft}
+                  onChange={(e) => setDraft(e.target.value)}
+                  onKeyDown={onComposerKey}
+                  placeholder={live ? "Send a message" : "Send a message (replays a sample answer)"}
+                  rows={Math.min(8, Math.max(1, draft.split("\n").length))}
+                  aria-label="Message"
+                />
+                {busy ? (
+                  // The same size as Send, so the composer never changes shape while an answer streams.
+                  <button type="button" className={styles.sendButton} onClick={() => abort.current?.abort()} aria-label="Stop">
+                    <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true">
+                      <rect x="1" y="1" width="10" height="10" rx="2" fill="currentColor" />
+                    </svg>
+                  </button>
+                ) : (
+                  <button type="button" className={styles.sendButton} onClick={() => void send()} disabled={!canSend} aria-label="Send">
+                    <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
+                      <path d="M8 13V3M3.5 7.5 8 3l4.5 4.5" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+                    </svg>
+                  </button>
+                )}
+              </>
+            )}
+          </div>
+          <p className={styles.composerFoot}>{live ? "Billed per token from your credits. Enter sends, Shift+Enter adds a line." : "Enter sends, Shift+Enter adds a line."}</p>
         </div>
-        <p className={styles.composerFoot}>{live ? "Billed per token from your credits. Enter sends, Shift+Enter adds a line." : "Enter sends, Shift+Enter adds a line."}</p>
       </div>
 
       <aside className={styles.rail}>
@@ -419,10 +445,9 @@ function TurnView({
                 <p>{a.thinking}</p>
               </details>
             ) : null}
-            <div className={styles.answer}>
-              {a.text ? <Markdown text={a.text} /> : (busy ? <span className={ui.muted}>{a.thinking ? "Thinking…" : "Waiting for the first token…"}</span> : cutOff ? null : <span className={ui.muted}>No text in the answer.</span>)}
-              {busy ? <span className={styles.caret} aria-hidden="true" /> : null}
-            </div>
+            {a.text || (run.done && !cutOff) ? (
+              <div className={styles.answer}>{a.text ? <Markdown text={a.text} streaming={busy} /> : <span className={ui.muted}>No text in the answer.</span>}</div>
+            ) : null}
             {cutOff ? (
               <div className={styles.creditOffer} role="status">
                 <span>
@@ -445,6 +470,16 @@ function TurnView({
                 Answered by {meta.model}
                 {meta.fallback_reason ? `, fallback from ${run.request.model}: ${meta.fallback_reason}.` : run.request.model === "cusp/auto" ? ", picked by Auto." : `, not the ${run.request.model} you asked for.`}
               </p>
+            ) : null}
+            {busy ? (
+              // While it streams, the row the receipt line will take, at its height, with room kept for the timing
+              // ruler below it: the end of an answer adds nothing that pushes the thread or the composer around.
+              <div className={styles.pending}>
+                <div className={styles.meta} role="status">
+                  <span className={styles.caret} aria-hidden="true" />
+                  <span>{a.text ? "Writing…" : a.thinking ? "Thinking…" : "Waiting for the first token…"}</span>
+                </div>
+              </div>
             ) : null}
             {meta && run.done ? (
               <div className={styles.meta}>
