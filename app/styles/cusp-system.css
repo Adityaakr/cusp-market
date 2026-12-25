@@ -243,6 +243,13 @@
   background-color: var(--cusp-bg);
 }
 
+/* Small phone: a shorter site bar */
+@media (max-width: 640px) {
+  :root {
+    --cusp-nav-h: 56px;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   :root {
     --cusp-dur-fast: 0ms;

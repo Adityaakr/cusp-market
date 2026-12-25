@@ -194,8 +194,35 @@
   }
 }
 
-@media (max-width: 420px) {
+/* Phone: the logo block lines up with the page margin, the CTA is a small button and the menu a full-height square. */
+@media (max-width: 640px) {
+  .logo {
+    padding: 0 var(--cusp-space-4) 0 var(--cusp-margin);
+  }
+
+  .cta,
+  .cta:hover {
+    position: relative;
+    align-self: center;
+    height: 36px;
+    padding: 0 14px;
+    font-size: 13.5px;
+    box-shadow: none;
+  }
+
+  /* The touch target stays 44px and more. */
+  .cta::after {
+    content: "";
+    position: absolute;
+    inset: -6px 0;
+  }
+
   .cta svg {
     display: none;
+  }
+
+  .toggle {
+    margin-left: var(--cusp-space-1);
+    border-left: 0;
   }
 }

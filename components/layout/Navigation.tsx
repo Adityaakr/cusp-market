@@ -114,7 +114,7 @@ export function Navigation() {
               ))}
             </ul>
             <div className={styles.drawerCta}>
-              <Button href={primaryCta.href} variant="primary" width="full" arrow onClick={close}>
+              <Button href={primaryCta.href} variant="primary" width="full" arrow plain onClick={close}>
                 {primaryCta.label}
               </Button>
             </div>
