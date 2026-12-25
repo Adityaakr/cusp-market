@@ -46,6 +46,8 @@ export interface Endpoint {
   weight?: number;
   /** Set when the endpoint takes no traffic (a failing verifier flag, or the probation cap): the drop reason. */
   held?: string;
+  /** An invited provider on probation that still needs its first requests and passes every check: preferred in a near tie. */
+  starter?: boolean;
   /** On probation: the most that may be routed to its provider today. Each request reserves its hold against it first. */
   probationCapMicro?: string;
 }
@@ -206,19 +208,27 @@ export function affinityOrder(eps: Endpoint[], est: (e: Endpoint) => Estimate, d
   return [...sticky, ...warm, ...weightedOrder(rest, rand, (e) => fastest / Math.max(1, est(e).totalMs))];
 }
 
+/**
+ * How far an invited provider's first requests are favoured in the draw (api/src/referrals): the same small lead an
+ * independent operator has over a house node. It only tips a near tie: a held endpoint is dropped before the draw, one
+ * whose weight the verifier cut gets no lead, and the probation cap is reserved per request as for anyone.
+ */
+export const STARTER_WEIGHT = 1.25;
+
 /** Score times the verifier's standing weight (verifier/standing.ts). */
 export const reputation = (e: Endpoint): number => Math.max(0.01, e.scoreBps / 10_000) * (e.weight ?? 1);
 
 /**
  * A weighted draw without replacement. Weight is reputation (score × verifier standing) × (cheapest blended price / price)² × speed (fastest expected
  * total / this endpoint's), so fast, cheap, reliable endpoints get most traffic while others still get some (to keep
- * their measurements fresh). Independent operators win ties against CUSP's house nodes.
+ * their measurements fresh). Independent operators win ties against CUSP's house nodes, and invited providers short of
+ * their first requests win ties against the rest.
  */
 export function weightedOrder(eps: Endpoint[], rand: () => number, speed: (e: Endpoint) => number = () => 1): Endpoint[] {
   if (eps.length <= 1) return [...eps];
   const blended = (e: Endpoint) => Math.max(1, Number(e.price.priceIn) + 3 * Number(e.price.priceOut));
   const cheapest = Math.min(...eps.map(blended));
-  const pool = eps.map((e) => ({ e, w: reputation(e) * (cheapest / blended(e)) ** 2 * (e.operator === "independent" ? 1.25 : 1) * (1 - e.inflight / Math.max(1, e.capacity) / 2) * Math.max(0.05, speed(e)) }));
+  const pool = eps.map((e) => ({ e, w: reputation(e) * (cheapest / blended(e)) ** 2 * (e.operator === "independent" ? 1.25 : 1) * (e.starter && !e.held && (e.weight ?? 1) >= 1 ? STARTER_WEIGHT : 1) * (1 - e.inflight / Math.max(1, e.capacity) / 2) * Math.max(0.05, speed(e)) }));
   const out: Endpoint[] = [];
   while (pool.length) {
     const total = pool.reduce((s, x) => s + x.w, 0);

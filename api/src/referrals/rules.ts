@@ -9,7 +9,8 @@
  *   3. has no deterministic verifier incident in the last 30 days.
  *
  * An invite to oneself is refused. One between wallets that look like the same owner (the same network, or the same
- * node serving both) is kept on record but marked excluded, and never counts. Nothing here pays anything.
+ * node serving both, or the same funds: rewards.ts) is kept on record but marked excluded, and never counts. What a
+ * referral pays is in rewards.ts.
  */
 
 /** Correct requests from real buyers before a referral counts, unless REFERRAL_MIN_REQUESTS says otherwise. */
@@ -39,7 +40,7 @@ export function minRequests(env: { REFERRAL_MIN_REQUESTS?: string }): number {
 
 export const verifierAccounts = (env: { VERIFIER_ACCOUNTS?: string }): string[] => (env.VERIFIER_ACCOUNTS ?? "").split(",").map((s) => s.trim()).filter(Boolean);
 
-export type Exclusion = "same_network" | "same_node";
+export type Exclusion = "same_network" | "same_node" | "shared_funds";
 
 /** Every network a wallet is known from: its sign-up, its invite code, devnet funds it claimed, invites it accepted. */
 async function networksOf(db: D1Database, wallet: string): Promise<Set<string>> {
@@ -153,6 +154,13 @@ export async function evaluate(db: D1Database, env: { REFERRAL_MIN_REQUESTS?: st
 export async function refreshReferrals(db: D1Database, env: { REFERRAL_MIN_REQUESTS?: string; VERIFIER_ACCOUNTS?: string }, now = Date.now()): Promise<number> {
   const { results } = await db.prepare("SELECT invitee, referrer, code, claimed_at, excluded, counted_at FROM referrals WHERE excluded IS NULL AND counted_at IS NULL ORDER BY claimed_at LIMIT 500").all<ReferralRow>();
   let counted = 0;
-  for (const r of results) if ((await evaluate(db, env, r, now)).state === "counted") counted++;
+  const starters: string[] = [];
+  for (const r of results) {
+    const e = await evaluate(db, env, r, now);
+    if (e.state === "counted") counted++;
+    else if (e.state === "waiting" && !e.progress.probationPassed && !e.progress.recentFault && e.progress.correctRequests < e.progress.needed) starters.push(r.invitee);
+  }
+  // Who the router prefers in a near tie until the referral has its requests (route.ts STARTER_WEIGHT).
+  await db.prepare("UPDATE referrals SET starter = invitee IN (SELECT value FROM json_each(?1)) WHERE starter != (invitee IN (SELECT value FROM json_each(?1)))").bind(JSON.stringify(starters)).run();
   return counted;
 }

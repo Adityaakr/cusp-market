@@ -29,6 +29,8 @@ import { serveMcp } from "./mcp";
 import { checkFaucet, faucetStatus, refreshChangedNodes, registerOnboardingRoutes } from "./onboarding";
 import { refreshReferrals, verifierAccounts } from "./referrals/rules";
 import { registerReferralRoutes } from "./referrals/routes";
+import { runReferralRewards } from "./referrals/job";
+import { loadStarters, withStarters } from "./referrals/starters";
 import { readTotals, registerNetworkRoutes, ttftMedian } from "./network";
 import { DAY_MS, faucetConfig, faucetDecision } from "./faucet";
 import { syncRegistry } from "./chain/registry";
@@ -1177,7 +1179,7 @@ app.post("/v1/chat/completions", async (c) => {
   const f = feesOf(c.env);
   // The verifier's results and the probation cap (verifier/standing.ts); its own canaries are never held back.
   const verifierBuyer = !!auth && verifierAccounts(c.env).includes(auth.account);
-  const allEndpoints = withStanding(await liveEndpoints(c.env.DB), toEndpoint, await loadStandings(c.env.DB, verifierAccounts(c.env)), verifierBuyer);
+  const allEndpoints = withStarters(withStanding(await liveEndpoints(c.env.DB), toEndpoint, await loadStandings(c.env.DB, verifierAccounts(c.env)), verifierBuyer), await loadStarters(c.env.DB));
   // The key's provider and tier rules narrow the endpoints before routing; its price limit rides on the request's.
   const endpoints = policy?.allowedProviders || policy?.minTier ? allEndpoints.filter((e) => endpointAllowed(policy, e)) : allEndpoints;
   const usable = catalogFor(policy, catalog);
@@ -1530,7 +1532,7 @@ registerOnboardingRoutes(app, { session, ipHash, houseProviders: houseSet });
 
 /* ---------- provider referrals (src/referrals) ---------- */
 
-registerReferralRoutes(app, { session, ipHash });
+registerReferralRoutes(app, { session, ipHash, admin: requireAdmin, houseProviders: houseSet });
 
 /* ---------- network and status ---------- */
 
@@ -1708,6 +1710,9 @@ export default {
     // Once a day: the developer share of the day that ended, anchored as a usage root and moved into each model's vault.
     const funded = await fundDevVaults(fundDeps(env, env.PUBLIC_API_URL ?? "https://api.cusp.fi")).catch((e: unknown) => [{ error: String(e) }]);
     for (const f of funded) if (f.error) console.log(`dev vaults: ${JSON.stringify(f)}`);
+    // Referral rewards: take in checked work, and once a day pay what is due out of CUSP's fee.
+    const rewards = await runReferralRewards(env).catch((e: unknown) => (console.log(`referral rewards: ${String(e)}`), null));
+    for (const p of rewards?.paid ?? []) if (p.state === "failed") console.log(`referral payout: ${JSON.stringify(p)}`);
     // The verifier's feed bodies live 7 days; its nonces only need to outlast the 120 s clock skew.
     await env.DB.batch([env.DB.prepare("DELETE FROM request_bodies WHERE created_at < ?").bind(Date.now() - 7 * 86_400_000), env.DB.prepare("DELETE FROM verifier_nonces WHERE at < ?").bind(Date.now() - 600_000), env.DB.prepare("DELETE FROM signin_nonces WHERE at < ?").bind(Date.now() - 2 * SIGNIN_TTL_SECS * 1000)]);
   },
