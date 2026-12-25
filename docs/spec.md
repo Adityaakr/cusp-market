@@ -629,6 +629,19 @@ an edit reaches every gateway isolate within 30 seconds.
 | `allowed_models` | the catalogue ids that may answer; null for all. A request naming another is refused, and `cusp/auto` and fallbacks choose among these | 403 `model_not_allowed` (`allowed_models`) |
 | `max_price` | `{ prompt, completion }` in USDC per 1M tokens, fees included; the lower of this and the request's own applies | 403 `price_above_key_limit` (`limit`, `cheapest`) |
 | `backup_model` | the one model tried when the requested one is offline or over `max_price`, before the first token. It counts as allowed. `fallbacks: false` turns it off | |
+| `request_cap_micro` | the most one request may cost (its worst case); providers and models that could cost more are skipped | 403 `request_cap` |
+| `allowed_providers` | provider ids or names that may serve the key | 403 `provider_not_allowed` |
+| `min_tier` | the lowest verification tier an endpoint may have | 403 `tier_not_allowed` |
+| `rate_limit_per_min` | requests the key may start per rolling minute, 1 to 600 | 429 `agent_rate_limit` (`retry_after_s`) |
+| `expires_at` | unix ms after which the key is refused | 403 `agent_expired` |
+| `approval_above_micro` | a request whose worst case is above it waits for the owner's approval, then is resent once with `x-cusp-approval` | 403 `approval_required` (`approval_id`) |
+| `paused` | state, not a rule: `true` stops the key at once, `false` resumes it | 403 `agent_paused` |
+
+A key with these rules is an agent wallet; `docs/agent-wallets.md` is the full contract (routes, every refusal code, the
+order of checks, approvals and the spend log). `POST /v1/agents/stop` and `/resume` stop and resume every key of the
+account; `GET /v1/keys/{prefix}/activity` is a key's spend log; `GET /v1/approvals` and `POST
+/v1/approvals/{id}/approve|deny` are the owner's approvals. Pause, revoke and stop reach the account's Durable Object at
+once, so they do not wait for the key cache.
 
 Caps count requests still running at the most they can cost, and are checked in the account's Durable Object, where
 holds are serialised, so parallel requests cannot pass them. Every refusal carries `rule`; a cap's also `cap_micro`,
