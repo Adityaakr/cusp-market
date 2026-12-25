@@ -60,7 +60,7 @@
 
 .active .mark {
   background: var(--ink);
-  box-shadow: inset -5px 0 0 var(--now);
+  box-shadow: none;
   color: var(--surface);
 }
 

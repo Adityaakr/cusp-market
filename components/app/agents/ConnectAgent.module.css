@@ -1,4 +1,4 @@
-/* Connect an agent: a tool switch, limit and key chips, three numbered steps with code panels, and a success line. */
+/* Connect an agent: a tool switch, a row for the model, limits and key, three numbered steps with code panels, and a success line. */
 .connect {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -58,108 +58,94 @@
   outline-offset: -2px;
 }
 
-/* Chips: small, editable, mono values; they rewrite the snippets as you type. */
-.chips {
-  position: relative;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
+/* One row of controls, all 44px and outlined, each under its label; two rows when there is no room. */
+.setup {
+  display: grid;
+  gap: 12px;
+  container-type: inline-size;
 }
 
-.chip {
-  display: inline-flex;
-  min-width: 0;
-  max-width: 100%;
-  align-items: center;
-  gap: 8px;
-  min-height: 34px;
-  padding: 0 4px 0 12px;
+.controls {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1.5fr) repeat(3, minmax(0, 1fr));
+  gap: 16px 12px;
+  align-items: start;
+}
+
+@container (max-width: 760px) {
+  .controls {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@container (max-width: 420px) {
+  .controls > :first-child,
+  .controls > :last-child {
+    grid-column: 1 / -1;
+  }
+}
+
+.key,
+.keyButton {
+  height: 44px;
   border: 1px solid var(--line-strong);
   background: var(--surface);
-  font-size: var(--fs-app-small);
-}
-
-.chip:focus-within {
-  border-color: var(--ink);
-}
-
-.chipInvalid {
-  border-color: var(--now);
-}
-
-.chipLabel {
-  font-family: var(--font-mono);
-  font-size: 11px;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: var(--ink-2);
-}
-
-.chipInput {
-  width: auto;
-  min-width: 3ch;
-  padding: 4px 6px;
-  border: 0;
-  border-bottom: 1px dashed var(--line-strong);
-  background: transparent;
-  font-family: var(--font-mono);
-  font-size: 13px;
-  font-variant-numeric: tabular-nums;
-  color: var(--ink);
-  outline: none;
-}
-
-.chipInput:focus {
-  border-bottom-color: var(--ink);
-}
-
-.chipUnit {
-  padding-right: 8px;
-  font-family: var(--font-mono);
-  font-size: 12px;
-  color: var(--ink-2);
-}
-
-.keyChip {
-  padding-right: 4px;
-}
-
-.chipKey {
-  font-family: var(--font-mono);
-  font-size: 13px;
-  color: var(--ink);
-}
-
-.chipButton {
-  min-height: 26px;
-  padding: 0 10px;
-  border: 0;
-  border-left: 1px solid var(--line);
-  background: transparent;
   font: inherit;
-  font-size: 12px;
-  color: var(--ink-2);
+  font-size: 14px;
+  color: var(--ink);
+}
+
+.keyButton {
+  padding: 0 12px;
+  font-weight: 500;
   cursor: pointer;
 }
 
-.chipButton:hover {
-  color: var(--ink);
+.keyButton:hover:not(:disabled) {
+  border-color: var(--ink);
+  background: var(--surface-hover);
 }
 
-.chipButton:focus-visible {
+.keyButton:disabled {
+  color: var(--ink-disabled);
+  cursor: not-allowed;
+}
+
+.key {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  min-height: 44px;
+  height: auto;
+}
+
+.key code {
+  padding: 8px 0 8px 12px;
+  font-family: var(--font-mono);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+.key button {
+  align-self: stretch;
+  padding: 0 12px;
+  border: 0;
+  background: transparent;
+  font: inherit;
+  font-size: 13px;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.keyButton:focus-visible,
+.key button:focus-visible {
   outline: 2px solid var(--ink);
-  outline-offset: 1px;
-}
-
-.chipNote {
-  padding-right: 8px;
-  font-size: 12px;
-  color: var(--ink-2);
+  outline-offset: 2px;
 }
 
 .limits {
-  flex: 1 1 260px;
   font-size: 12.5px;
   line-height: 1.45;
   color: var(--ink-2);
@@ -253,14 +239,8 @@
 }
 
 @media (max-width: 640px) {
-  .tools {
-    display: flex;
-    overflow-x: auto;
-    scrollbar-width: none;
-  }
   .tool {
-    flex: none;
-    padding: 0 14px;
+    border-bottom: 1px solid var(--line);
   }
   .step {
     grid-template-columns: 30px minmax(0, 1fr);

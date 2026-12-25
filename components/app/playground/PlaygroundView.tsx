@@ -200,7 +200,9 @@ export function PlaygroundView() {
     <div className={styles.page}>
       <div className={styles.chatCol}>
         <div className={styles.toolbar}>
-          <ModelPicker models={models.data ?? null} value={model} onChange={setModel} />
+          <div className={styles.toolModel}>
+            <ModelPicker field models={models.data ?? null} value={model} onChange={setModel} />
+          </div>
           <button type="button" className={cx(styles.toolButton, routing && styles.toolButtonOn)} onClick={() => setRouting((v) => !v)} aria-expanded={routing} aria-controls="pg-routing">
             Routing{provider ? ", custom" : ""}
           </button>

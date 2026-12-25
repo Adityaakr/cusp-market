@@ -13,7 +13,8 @@ function ctxLabel(n: number): string {
   return n >= 1000 ? `${Math.round(n / 1000)}K` : String(n);
 }
 
-export function ModelPicker({ models, value, onChange }: { models: ApiModel[] | null; value: string; onChange: (id: string) => void }) {
+/** `field`: an outlined form field as wide as its cell, the price under the name. */
+export function ModelPicker({ models, value, onChange, field = false }: { models: ApiModel[] | null; value: string; onChange: (id: string) => void; field?: boolean }) {
   const [open, setOpen] = useState(false);
   const [q, setQ] = useState("");
   const [hi, setHi] = useState(0);
@@ -51,7 +52,7 @@ export function ModelPicker({ models, value, onChange }: { models: ApiModel[] | 
   }
 
   return (
-    <div className={styles.picker} ref={wrap}>
+    <div className={styles.picker} data-field={field || undefined} ref={wrap}>
       <button type="button" className={styles.pickerButton} disabled={!models} onClick={() => setOpen((v) => !v)} aria-haspopup="listbox" aria-expanded={open} aria-label={`Model: ${current?.name ?? value}`}>
         <span className={styles.pickerName}>{current?.name ?? (value || (models ? "Choose a model" : "Loading models…"))}</span>
         {current ? <span className={styles.pickerMeta}>{current.cusp.auto ? "Best live model for each request" : current.cusp.endpoints ? `${perM(current.cusp.pricing.prompt)} in, ${perM(current.cusp.pricing.completion)} out per 1M` : "No provider online"}</span> : null}

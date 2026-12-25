@@ -472,27 +472,6 @@
   }
 }
 
-/* The finish-line stripe, as on every main action. */
-.connect {
-  position: relative;
-  overflow: hidden;
-}
-
-.connect::after {
-  content: "";
-  position: absolute;
-  inset: 0 0 0 auto;
-  width: 4px;
-  background: var(--now);
-  transition: width 160ms var(--ease-finish);
-}
-
-@media (hover: hover) and (pointer: fine) {
-  .connect:hover::after {
-    width: 8px;
-  }
-}
-
 .connect:focus-visible {
   outline: 2px solid var(--ink);
   outline-offset: -4px;

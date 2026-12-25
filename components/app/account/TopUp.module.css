@@ -58,7 +58,6 @@
 .optionOn:hover:not(:disabled) {
   background: var(--cusp-n-950, #111110);
   color: #fff;
-  box-shadow: inset -4px 0 0 var(--now);
 }
 
 :global(html[data-app-theme="dark"]) .optionOn {

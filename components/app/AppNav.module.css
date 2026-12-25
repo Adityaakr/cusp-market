@@ -432,7 +432,8 @@
 
 .linkActive {
   background: var(--surface-sunken);
-  box-shadow: inset 3px 0 0 var(--now);
+  box-shadow: none;
+  font-weight: 600;
 }
 
 .topbar {

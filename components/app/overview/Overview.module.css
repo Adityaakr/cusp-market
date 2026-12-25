@@ -53,7 +53,7 @@
   transition: background var(--dur-hover) ease, box-shadow var(--dur-hover) ease, color var(--dur-hover) ease;
 }
 
-/* The current step is "now": ink, with the timing-red finish stripe. Step numbers set like places. */
+/* The current step is "now": ink. Step numbers set like places. */
 .stepDot {
   font-family: var(--display-font);
   font-stretch: var(--display-stretch);
@@ -64,7 +64,6 @@
 
 .stepActive .stepDot {
   background: var(--ink);
-  box-shadow: inset -5px 0 0 var(--now);
   color: var(--surface);
 }
 

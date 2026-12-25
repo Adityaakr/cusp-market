@@ -319,6 +319,10 @@
   }
 }
 
+.inputWrap:has([aria-invalid="true"]) {
+  border-color: var(--cusp-red-700, #b4232a);
+}
+
 .inputWrap:focus-within {
   border-color: var(--ink);
   box-shadow: 0 0 0 3px var(--focus-halo);
@@ -1229,40 +1233,13 @@ th.num {
 }
 
 /*
- * Buttons carry the finish line. Primary: near-black fill, white text, a crisp 4px timing-red edge on the right that
- * grows on hover while the arrow nudges toward it. Secondary: outlined, same height, the red edge slides in on hover.
- * Hover darkens or tints, never white-on-light; focus is a visible neutral ring; press is scale(0.97).
+ * Buttons. Primary: near-black fill, white text; hover lifts the fill and nudges the arrow. Secondary: outlined, same
+ * height; hover tints it and darkens the outline. Focus is a visible neutral ring; press is scale(0.97).
  */
 .action-primary,
 .miniSolid {
   background: var(--cusp-n-950, #111110);
   color: #fff;
-  padding-right: 28px;
-}
-
-.miniSolid {
-  padding-right: 20px;
-}
-
-.action-primary::after,
-.miniSolid::after,
-.mini:not(.miniSolid)::after,
-.action-secondary::after {
-  content: "";
-  position: absolute;
-  top: 0;
-  right: 0;
-  bottom: 0;
-  width: 4px;
-  background: var(--now);
-  transition: width 180ms var(--ease-finish), transform 180ms var(--ease-finish);
-  pointer-events: none;
-}
-
-.mini:not(.miniSolid)::after,
-.action-secondary::after {
-  transform: scaleX(0);
-  transform-origin: right;
 }
 
 @media (hover: hover) and (pointer: fine) {
@@ -1270,14 +1247,6 @@ th.num {
   .miniSolid:hover:not(:disabled) {
     background: var(--cusp-n-800, #2b2b28);
     color: #fff;
-  }
-  .action-primary:hover:not(:disabled)::after,
-  .miniSolid:hover:not(:disabled)::after {
-    width: 8px;
-  }
-  .mini:not(.miniSolid):hover:not(:disabled)::after,
-  .action-secondary:hover:not(:disabled)::after {
-    transform: scaleX(1);
   }
   .mini:not(.miniSolid):hover:not(:disabled),
   .action-secondary:hover:not(:disabled) {
@@ -1305,11 +1274,6 @@ th.num {
 .miniSolid:disabled {
   background: var(--surface-sunken);
   color: var(--ink-disabled);
-}
-
-.action-primary:disabled::after,
-.miniSolid:disabled::after {
-  background: var(--ink-disabled);
 }
 
 html[data-app-theme="dark"] .action-primary,

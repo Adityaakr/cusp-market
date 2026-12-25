@@ -2,8 +2,8 @@
 
 /**
  * Connect an agent. A tool switch picks the client: the hosted MCP server for Claude Code, Codex, Cursor, Gemini CLI
- * and any MCP client, the Solana Agent Kit plugin, or plain code. Chips pick the model, set the caps and carry the
- * agent's key (masked, with reveal), so every snippet is ready to paste. A key made here carries the budget as its total
+ * and any MCP client, the Solana Agent Kit plugin, or plain code. One row picks the model, sets the caps and carries
+ * the agent's key (masked, with reveal), so every snippet is ready to paste. A key made here carries the budget as its total
  * cap, so the gateway stops it there whatever the agent does; Agent Kit also checks both caps in code. A last line says what success looks like.
  */
 import { useWallet } from "@solana/wallet-adapter-react";
@@ -16,7 +16,7 @@ import type { ApiModel, ApiNewKey } from "@/lib/cusp/api-types";
 import { BUILD_API_URL, REPO_URL } from "@/lib/cusp/config";
 import { fromMicroText, NO_RULES, readDraft } from "@/lib/cusp/key-rules";
 import { useAction, useApi } from "../api";
-import { MiniButton, cx, ui } from "../ui";
+import { Field, Input, ui } from "../ui";
 import { useWalletModal } from "../wallet/WalletButton";
 import { CodePanel, maskSecret, type PanelKind } from "./CodePanel";
 import { TabRow } from "./CodeTabs";
@@ -139,22 +139,13 @@ function steps(client: string, o: Options): { steps: Step[]; limits: string; ver
         },
       },
     ],
-    limits: "The server also stops any answer at 4,096 tokens.",
+    limits: "The server stops any answer at 4,096 tokens.",
     verify: (
       <>
         The agent reports the provider, the tier <b>signed</b>, the cost, and a receipt check that passed. The call also shows in {activity}.
       </>
     ),
   };
-}
-
-function Chip({ label, children, invalid }: { label: string; children: ReactNode; invalid?: boolean }) {
-  return (
-    <label className={cx(styles.chip, invalid && styles.chipInvalid)}>
-      <span className={styles.chipLabel}>{label}</span>
-      {children}
-    </label>
-  );
 }
 
 export function ConnectAgent({ models, agentKey, onKey }: { models: ApiModel[] | null; agentKey: ApiNewKey | null; onKey: (k: ApiNewKey) => void }) {
@@ -201,43 +192,42 @@ export function ConnectAgent({ models, agentKey, onKey }: { models: ApiModel[] |
     <div className={styles.connect}>
       <TabRow labels={CLIENTS} label="Agent" panelId={panelId} className={styles.tools} tabClassName={styles.tool} />
 
-      <div className={styles.chips}>
-        <ModelPicker models={options.length ? options : null} value={model} onChange={rememberModel} />
-        <Chip label="max tokens" invalid={!tokensOk}>
-          <input className={styles.chipInput} inputMode="numeric" value={maxTokens} onChange={(e) => setMaxTokens(e.target.value)} aria-invalid={!tokensOk} size={5} title="The longest answer per request, 1 to 32768 tokens" />
-        </Chip>
-        <Chip label="budget" invalid={!budgetOk}>
-          <input className={styles.chipInput} inputMode="decimal" value={budget} onChange={(e) => setBudget(e.target.value)} readOnly={!!agentKey?.total_cap_micro} aria-invalid={!budgetOk} size={4} title={agentKey?.total_cap_micro ? "This key's total cap. Change it on the API keys page" : "The most this key may ever spend"} />
-          <span className={styles.chipUnit}>USDC</span>
-        </Chip>
-        <span className={cx(styles.chip, styles.keyChip)}>
-          <span className={styles.chipLabel}>key</span>
-          {agentKey ? (
-            <>
-              <code className={styles.chipKey}>{reveal ? agentKey.key : maskSecret(agentKey.key)}</code>
-              <button type="button" className={styles.chipButton} onClick={() => setReveal((r) => !r)} aria-pressed={reveal}>
-                {reveal ? "Hide" : "Reveal"}
+      <div className={styles.setup}>
+        <div className={styles.controls}>
+          <div className={ui.field}>
+            <span className={ui.fieldLabel}>Model</span>
+            <ModelPicker field models={options.length ? options : null} value={model} onChange={rememberModel} />
+          </div>
+          <Field label="Max tokens" hint={tokensOk ? undefined : "1 to 32,768"}>
+            <Input inputMode="numeric" suffix="tokens" value={maxTokens} onChange={(e) => setMaxTokens(e.target.value)} aria-invalid={!tokensOk} />
+          </Field>
+          <Field label="Budget" hint={budgetOk ? undefined : "An amount, such as 0.50"}>
+            <Input inputMode="decimal" suffix="USDC" value={budget} onChange={(e) => setBudget(e.target.value)} readOnly={!!agentKey?.total_cap_micro} aria-invalid={!budgetOk} />
+          </Field>
+          <div className={ui.field}>
+            <span className={ui.fieldLabel}>Key</span>
+            {agentKey ? (
+              <span className={styles.key}>
+                <code>{reveal ? agentKey.key : maskSecret(agentKey.key)}</code>
+                <button type="button" onClick={() => setReveal((r) => !r)} aria-pressed={reveal}>
+                  {reveal ? "Hide" : "Reveal"}
+                </button>
+              </span>
+            ) : (
+              <button
+                type="button"
+                className={styles.keyButton}
+                disabled={!live || signingIn || pending === "connect-key" || (!!session && !budgetOk)}
+                onClick={() => (session ? void createKey() : publicKey ? void signIn() : modal.open())}
+              >
+                {!live ? "Needs a gateway" : pending === "connect-key" ? "Creating…" : session ? "Create a key" : signingIn ? "Signing in…" : "Sign in for a key"}
               </button>
-            </>
-          ) : !live ? (
-            <span className={styles.chipNote}>connect a gateway to create one</span>
-          ) : session ? (
-            <MiniButton solid busy={pending === "connect-key"} disabled={!budgetOk} onClick={() => void createKey()}>
-              Create a key
-            </MiniButton>
-          ) : publicKey ? (
-            <MiniButton solid busy={signingIn} onClick={() => void signIn()}>
-              Sign in to create a key
-            </MiniButton>
-          ) : (
-            <MiniButton solid onClick={modal.open}>
-              Sign in to create a key
-            </MiniButton>
-          )}
-        </span>
-        <span className={styles.limits}>
-          {agentKey?.total_cap_micro ? `CUSP stops this key at ${budget} USDC in total.` : "A key made here stops at this budget."} {view.limits} More rules: <Link className={ui.linkish} href="/app/keys">API keys</Link>.
-        </span>
+            )}
+          </div>
+        </div>
+        <p className={styles.limits}>
+          {agentKey?.total_cap_micro ? `CUSP stops this key at ${budget} USDC in total.` : "A key made here stops at your budget."} {view.limits} More rules in <Link className={ui.linkish} href="/app/keys">API keys</Link>.
+        </p>
       </div>
 
       <ol className={styles.steps} id={panelId} role="tabpanel" aria-labelledby={`${panelId}-${at}`}>

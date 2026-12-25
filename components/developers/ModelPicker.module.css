@@ -167,3 +167,45 @@
     font-size: 16px;
   }
 }
+
+/* As a form field: outlined like the inputs beside it, the price on a second line. */
+.picker[data-field] .pickerButton {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0 8px;
+  width: 100%;
+  height: 44px;
+  padding: 0 12px;
+  align-content: center;
+  align-items: center;
+  border: 1px solid var(--line-strong);
+  background: var(--surface);
+  text-align: left;
+}
+
+.picker[data-field] .pickerButton:hover {
+  border-color: var(--ink);
+  box-shadow: none;
+}
+
+.picker[data-field] .pickerName {
+  overflow: hidden;
+  font-size: 14px;
+  line-height: 18px;
+  text-overflow: ellipsis;
+}
+
+.picker[data-field] .pickerMeta {
+  display: block;
+  grid-row: 2;
+  font-family: inherit;
+  font-size: 12px;
+  line-height: 15px;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-2);
+}
+
+.picker[data-field] .pickerButton svg {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+}
