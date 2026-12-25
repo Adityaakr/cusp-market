@@ -93,12 +93,16 @@ interface ReceiptV1 {
   finishReason: string | null;
   ttftMs: number;
   latencyMs: number;
+  queueMs?: number;          // optional parts of ttftMs, when the engine reports them
+  prefillMs?: number;
+  timing?: { receivedAt: number; firstTokenAt: number | null; lastTokenAt: number | null }; // optional, see below
   servedAt: number;          // unix ms
   offerVersion: number;      // the on-chain Offer.version priced
   nonce: string;             // 16 random bytes, hex
 }
 interface SignedReceiptV1 { receipt: ReceiptV1; signature: string /* hex ed25519 over receiptV1Message */ }
 interface Countersignature { requestId: string; receiptHash: string; billedMicro: string; payer: string; channel: string | null; cumulativeMicro: string | null; signer: string; signature: string }
+interface TimingStatement { requestId: string; receiptHash: string; requestHash: string; provider: string; acceptedAt: number; dispatchedAt: number; firstTokenAt: number | null; lastTokenAt: number | null; doneAt: number; signer: string; signature: string }
 ```
 
 **Encoding rules**
@@ -106,6 +110,19 @@ interface Countersignature { requestId: string; receiptHash: string; billedMicro
   keys at every level, writes no whitespace, and drops undefined values (`sdk/src/receipt.ts`).
 - `receiptHash` is `sha256(receiptV1Message(r))` in hex.
 - The countersignature message is `"cusp.countersign.v1\n" + canonicalJson(countersignature without signature)`.
+- The timing statement message is `"cusp.timing.v1\n" + canonicalJson(statement without signature)`, signed with the
+  gateway's countersigning key.
+
+**Signed timing.** `timing` is the node's own clock (unix ms): when it received the request and sent its first and
+last token. It is inside the signed receipt, so it is tied to the request hash, the model build and the receipt key,
+and it is anchored with the receipt. It must hold together: `receivedAt <= firstTokenAt <= lastTokenAt`,
+`firstTokenAt - receivedAt = ttftMs` and `lastTokenAt - receivedAt <= latencyMs` (1 ms of rounding allowed); both
+token times are null when no token was sent. A receipt whose timing does not hold together fails the gateway's check.
+Older nodes leave it out; an absent field is not in the signed message, so those receipts hash as
+before. The gateway signs its own clock for the same request in a `TimingStatement` (`cusp.timing.v1`): accepted,
+sent to the node, first and last token relayed, done, naming the receipt hash and the request hash. A buyer holds the
+two against each other: the node's time to first token and to last token must fit inside the gateway's, measured
+from sending the request (`sdk/src/receipt-verify.ts`, 50 ms allowed for clock granularity).
 
 **`requestHash`** is the hex sha256 of `canonicalJson` over the following fields, after the gateway has applied its
 defaults:
@@ -124,9 +141,16 @@ non-streaming response.
 - Streaming: the final usage chunk (the one with `usage`, before `data: [DONE]`) carries the same `cusp` object.
 
 The `cusp` object is
-`{ requestId, provider, model, manifestRoot, tier, costMicro, receipt: SignedReceiptV1, countersignature }`. OpenAI
-SDKs pass unknown fields through. `GET /v1/generation?id=<requestId>` returns the same object, plus `anchor` (the
-Merkle proof once the hourly root is posted) and `audit` (once checked).
+`{ requestId, provider, model, manifestRoot, tier, costMicro, receipt: SignedReceiptV1, countersignature, timingStatement }`.
+OpenAI SDKs pass unknown fields through. `GET /v1/generation?id=<requestId>` returns the same object, plus
+`timing_statement`, `anchor` (the Merkle proof once the hourly root is posted) and `audit` (once checked).
+
+**Checking an answer.** `verify(receipt, response, opts)` (`@cusp/sdk/receipt-verify`) checks any of these shapes
+offline: the provider's signature, the request and answer hashes, the signed timing and both clocks, the
+countersignature, the timing statement and the anchor proof; given what was read from Solana it also checks the
+receipt key's registration and the anchored root. Each check passes, fails, or is skipped for want of input, with a
+sentence saying why. The same checks run in `cusp-receipt verify <request id | file>` (reads Solana devnet itself),
+in `GET /v1/receipts/verify?id=` and `POST /v1/receipts/verify` (public; section 10), and on the `/verification` page.
 
 ## 5. Node to gateway protocol (outbound WebSocket)
 
@@ -570,9 +594,13 @@ the authority; the mirror is for 8004 readers (`gateway/src/agent-registry/score
   answers for any address. `GET /v1/providers/{authority}/activity`: its nodes, the last 24 hours, failed requests and
   earnings per day; counts over many requests may be up to a minute old. Answers are `no-store` unless a route sets its
   own lifetime.
-- `GET /v1/generation?id=`: receipt, countersignature, anchor proof, audit. `audit` lists the verifier's checks of that
-  request (`recount`, and `token-difr` once the day's sample secret is published), or null. Canary audits are never
-  shown, so a provider cannot look its own requests up and learn which were tests.
+- `GET /v1/generation?id=`: receipt, countersignature, timing statement, anchor proof, audit. `audit` lists the
+  verifier's checks of that request (`recount`, and `token-difr` once the day's sample secret is published), or null.
+  Canary audits are never shown, so a provider cannot look its own requests up and learn which were tests.
+- `GET /v1/receipts/verify?id=` and `POST /v1/receipts/verify` (`{ request_id }` or `{ receipt, response?, request? }`,
+  at most 512 KB): the section 4 checks as `{ ok, request_id, receipt_hash, recorded, checks, evidence }`. The gateway
+  adds the provider's receipt keys, the anchor proof and the root read from Solana, whether a pasted receipt is the
+  one it recorded, and for an id the request and answer it keeps for 7 days (only pass or fail comes back).
 - `GET /v1/network/stats`, `GET /v1/status` (components, incidents, last anchor, settler lag).
 - `GET /v1/capacity`, `GET /v1/capacity/{author}/{slug}`: warm nodes wanted, ready and loading per model (section 5).
 

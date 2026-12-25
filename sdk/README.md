@@ -15,6 +15,8 @@ The gateway runs on Solana devnet: `https://api.cusp.fi` (`CUSP_API_URL`).
 | `@cusp/sdk/assemble` | `ChatAssembler`, `assembleChunks`: rebuild the answer the provider signed from stream chunks | anywhere |
 | `@cusp/sdk/session` | `CuspSession`: session mode on your own leg-1 payment channel, receipt before voucher | anywhere (@noble only) |
 | `@cusp/sdk/receipt-v1` | Receipt v1 and countersignature types, signing and `verifyReceiptV1` (spec section 4) | anywhere |
+| `@cusp/sdk/receipt-verify` | `verify(receipt, response)`: every check on an answer offline, in plain words, signed timing included | anywhere (@noble only) |
+| `@cusp/sdk/receipt-cli` | `cusp-receipt verify <request id \| file>`: the same checks from a shell, reading Solana devnet | Node |
 | `@cusp/sdk/node-protocol` | Node-to-gateway WebSocket frames and the signed hello (spec section 5) | anywhere |
 | `@cusp/sdk/payment-channels` | Solana Foundation payment channels: decode, every instruction, the 50-byte voucher | web3.js |
 | `@cusp/sdk/program` | Generated client for the CUSP program v2 (spec section 8) | web3.js |
@@ -67,6 +69,19 @@ Every chat answer carries a `cusp` object (on the body, or on the final usage ch
 Passing gives the `signed` tier: the provider claimed this model and manifest for this exact request and answer, and
 cannot deny it. It does not prove that the model ran. Higher tiers (`metered`, `audited`, `re-executed`) come from
 the verifier and are listed per endpoint (spec section 6).
+
+## Checking any answer: `verify` and `cusp-receipt`
+
+```ts
+import { verify } from "@cusp/sdk/receipt-verify";
+const v = verify(completion, undefined, { request }); // or a stream's chunks, the cusp object, a generation record, a receipt
+for (const c of v.checks) console.log(c.status, c.label, c.says);
+```
+
+Every receipt from a current node signs `timing` (received, first token, last token) and the gateway signs its own
+clock for the same request (`timingStatement`); `verify` checks both and that the node's times fit inside the
+gateway's. From a shell: `npx tsx src/receipt-cli.ts verify <request id | file.json>` reads the evidence from
+`GET /v1/generation` and the key registration and anchored root from Solana devnet, and exits 1 if any check fails.
 
 Options: `gatewayKey` pins the countersigning key, `strict: true` throws `CuspCheckError` instead of returning a
 failed check. `checkChunks(chunks, { request })` and `checkCompletion(body, { request })` do the same checks on
