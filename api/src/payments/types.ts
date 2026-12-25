@@ -77,6 +77,8 @@ export interface SpendCaps {
   key?: string;
   keyDailyMicro?: string | null;
   keyTotalMicro?: string | null;
+  /** What the key spent and holds in its other ledgers (an agent paying from credits and from its own channel): counts against both caps. */
+  keyElsewhere?: KeySpend;
   /** Requests the key may start per rolling minute; this hold counts as one when it is taken. */
   keyRatePerMin?: number | null;
 }

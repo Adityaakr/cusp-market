@@ -27,6 +27,9 @@ import { decodeVoucherHeader } from "./voucher";
 export const CHANNEL_HEADER = "x-cusp-channel";
 export const VOUCHER_HEADER = "x-cusp-voucher";
 
+/** How far CUSP serves ahead of a buyer's vouchers: about one request. */
+export const sessionCreditMicro = (env: object): string => (env as { SESSION_CREDIT_MICRO?: string }).SESSION_CREDIT_MICRO ?? "250000";
+
 export type SessionRequest =
   | { ok: true; account: AccountRef; signer: string }
   | { ok: false; status: 400 | 401 | 402; code: string; message: string };

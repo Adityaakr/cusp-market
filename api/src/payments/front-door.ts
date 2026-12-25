@@ -72,6 +72,8 @@ export interface FrontDoorConfig {
   challengeSecret: Uint8Array;
   realm: string;
   treasuryOwner: string;
+  /** Whether a voucher's signer is a registered agent's key: such a channel is spent only under its owner's rules (session mode). */
+  isAgentKey?: (signer: string) => Promise<boolean>;
   programId?: string;
   /** The x402 schemes offered (default both; clients such as pay prefer batch-settlement when it is offered). */
   x402Schemes?: X402Scheme[];
@@ -224,6 +226,8 @@ export class FrontDoor {
   /** Bill one call: hold the ceiling, serve, capture what the receipt covers (or release). */
   private async serveOn(account: AccountRef, ceilingMicro: bigint, serve: Serve, flat = false): Promise<{ served: Served; hold: Hold; billed: bigint } | { refused: string; availableMicro: string }> {
     const requestId = crypto.randomUUID();
+    const signer = account.session?.voucher?.signer;
+    if (signer && (await this.cfg.isAgentKey?.(signer))) return { refused: "this key belongs to a registered agent, whose owner's rules apply: pay in session mode (x-cusp-channel, x-cusp-voucher, x-cusp-auth)", availableMicro: "0" };
     const h = await this.cfg.engine.hold(account, requestId, ceilingMicro, { flat });
     if (!h.ok) return { refused: h.reason ?? h.code ?? "refused", availableMicro: h.availableMicro };
     let served: Served;

@@ -13,7 +13,7 @@ import { doBackends } from "./do-backends";
 import { CuspPaymentEngine } from "./engine";
 import { FrontDoor } from "./front-door";
 import { treasuryOwnerFor, type OpsEnv } from "./ops";
-import { chainSessionAdmission } from "./session-mode";
+import { chainSessionAdmission, sessionCreditMicro } from "./session-mode";
 import { JsonRpc, keySigner } from "./solana";
 import { paymentMints, primaryMint } from "./mints";
 import { SOLANA_DEVNET_CAIP2 } from "./x402";
@@ -28,7 +28,7 @@ export function paymentEngine(env: Env): CuspPaymentEngine {
   const lifecycle = e.LIFECYCLE_KEY ? publicKeyOf(hexSeed(e.LIFECYCLE_KEY)) : null;
   const admit =
     e.SOLANA_RPC_URL && lifecycle && e.PAYMENTS_VAULT
-      ? chainSessionAdmission(new JsonRpc(e.SOLANA_RPC_URL), { payee: lifecycle, vault: e.PAYMENTS_VAULT, mint: mintOf(e), mints: paymentMints(e), minGraceSecs: 3600 }, e.SESSION_CREDIT_MICRO ?? "250000")
+      ? chainSessionAdmission(new JsonRpc(e.SOLANA_RPC_URL), { payee: lifecycle, vault: e.PAYMENTS_VAULT, mint: mintOf(e), mints: paymentMints(e), minGraceSecs: 3600 }, sessionCreditMicro(e))
       : undefined;
   return new CuspPaymentEngine({ backends: doBackends(env), ...(admit ? { admitSessionChannel: (channel: string) => admit(channel) } : {}) });
 }
@@ -62,6 +62,7 @@ export function frontDoor(env: Env, url: URL, engine: CuspPaymentEngine = paymen
     challengeSecret: new TextEncoder().encode(`cusp.mpp.v1\n${e.SESSION_SECRET}`),
     realm: url.host,
     treasuryOwner: treasuryOwnerFor(e),
+    isAgentKey: async (signer) => !!(await env.DB.prepare("SELECT 1 FROM api_keys WHERE agent_key = ?").bind(signer).first()),
     ...(ops ? { ops } : {}),
   });
 }

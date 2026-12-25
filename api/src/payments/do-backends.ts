@@ -10,7 +10,7 @@ import type { VoucherFrame } from "@cusp/sdk/node-protocol";
 import type { AttachResult, ChannelInfo } from "./channel-session";
 import type { ChannelSessionApi, EngineBackends, ProviderLedgerApi } from "./engine";
 import type { Leg2ChannelInfo, Leg2Status, LedgerSnapshot, TopUpPlan } from "./provider-ledger";
-import type { BalanceView, Capture, ChannelVoucher, Hold, HoldResult, QuoteResult } from "./types";
+import type { BalanceView, Capture, ChannelVoucher, Hold, HoldResult, QuoteResult, SpendCaps } from "./types";
 
 export function sessionLocation(session: string): { name: string; account: string; session?: string } {
   if (session.startsWith("chan:")) return { name: session, account: session.slice(5), session };
@@ -25,7 +25,7 @@ export interface AccountLedgerStub {
   grantStarter(account: string, amountMicro: string): Promise<BalanceView>;
   addCredits(account: string, amountMicro: string): Promise<BalanceView>;
   quote(account: string, amountMicro: string, opts?: { session?: string; voucher?: ChannelVoucher | null }): Promise<QuoteResult>;
-  hold(account: string, requestId: string, amountMicro: string, opts?: { session?: string; voucher?: ChannelVoucher | null; flat?: boolean }): Promise<HoldResult>;
+  hold(account: string, requestId: string, amountMicro: string, opts?: { session?: string; voucher?: ChannelVoucher | null; flat?: boolean; caps?: SpendCaps }): Promise<HoldResult>;
   capture(hold: Hold, actualMicro: string): Promise<Capture>;
   release(hold: Hold): Promise<void>;
   view(account: string, session?: string): Promise<BalanceView>;
@@ -69,7 +69,7 @@ export function doBackends(env: { LEDGER: unknown; PROVIDER_LEDGER: unknown }): 
         grantCredits: (amount) => stub.addCredits(a, amount),
         attachChannel: (info) => stub.attachChannel(a, info, s),
         quote: (amount, voucher) => stub.quote(a, amount, { session: s, voucher: voucher ?? null }),
-        hold: (requestId, amount, voucher, opts) => stub.hold(a, requestId, amount, { session: s, voucher: voucher ?? null, flat: opts?.flat }),
+        hold: (requestId, amount, voucher, opts) => stub.hold(a, requestId, amount, { session: s, voucher: voucher ?? null, flat: opts?.flat, ...(opts?.caps ? { caps: opts.caps } : {}) }),
         capture: async (requestId, actual) => ({ ok: true as const, ...(await stub.capture(holdRef(requestId), actual)) }),
         release: async (requestId) => (await stub.release(holdRef(requestId)), true),
         bestVoucher: () => stub.bestVoucher(a, s),

@@ -123,9 +123,9 @@ export class AccountLedger extends DurableObject<PaymentsEnv> {
     return (await this.ready(account, session)).view();
   }
 
-  /** What this account's API keys spent, by ledger key id. */
-  async keySpend(account: string, keys: string[]): Promise<Record<string, KeySpend & { whole: boolean }>> {
-    return (await this.ready(account)).keySpend(keys);
+  /** What API keys spent here, by ledger key id: on this account's credits, or on a session channel. */
+  async keySpend(account: string, keys: string[], session?: string): Promise<Record<string, KeySpend & { whole: boolean }>> {
+    return (await this.ready(account, session)).keySpend(keys);
   }
 
   async seedKeys(account: string, totals: Record<string, string>): Promise<void> {

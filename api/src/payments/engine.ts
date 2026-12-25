@@ -10,7 +10,7 @@ import { ChannelSessionCore, type AttachResult, type CaptureResult, type Channel
 import { ProviderLedgerCore, type Leg2ChannelInfo, type Leg2Status, type LedgerConfig, type LedgerSnapshot, type TopUpPlan } from "./provider-ledger";
 import type { VoucherSource } from "./settler";
 import { MemoryStorage, prefixed, type PaymentStorage } from "./storage";
-import { PaymentError, type AccountRef, type BalanceView, type Capture, type ChannelVoucher, type Hold, type HoldResult, type PaymentEngine, type QuoteResult, type SignedReceiptV1 } from "./types";
+import { PaymentError, type AccountRef, type BalanceView, type Capture, type ChannelVoucher, type Hold, type HoldResult, type PaymentEngine, type QuoteResult, type SignedReceiptV1, type SpendCaps } from "./types";
 
 /** The calls the engine makes on a `ChannelSession`. `ChannelSessionCore` and the `AccountLedger` DO stub both fit. */
 export interface ChannelSessionApi {
@@ -19,7 +19,7 @@ export interface ChannelSessionApi {
   grantCredits(amountMicro: string): Promise<BalanceView>;
   attachChannel(info: ChannelInfo): Promise<AttachResult>;
   quote(amountMicro: string, voucher?: ChannelVoucher | null): Promise<QuoteResult>;
-  hold(requestId: string, amountMicro: string, voucher?: ChannelVoucher | null, opts?: { flat?: boolean }): Promise<HoldResult>;
+  hold(requestId: string, amountMicro: string, voucher?: ChannelVoucher | null, opts?: { flat?: boolean; caps?: SpendCaps }): Promise<HoldResult>;
   capture(requestId: string, actualMicro: string): Promise<CaptureResult>;
   release(requestId: string): Promise<boolean>;
   bestVoucher(): Promise<ChannelVoucher | null>;
@@ -76,11 +76,11 @@ export class CuspPaymentEngine implements PaymentEngine {
     return s.quote(worstCaseMicro.toString(), account.session?.voucher ?? null);
   }
 
-  async hold(account: AccountRef, requestId: string, worstCaseMicro: bigint, opts: { flat?: boolean } = {}): Promise<HoldResult> {
+  async hold(account: AccountRef, requestId: string, worstCaseMicro: bigint, opts: { flat?: boolean; caps?: SpendCaps } = {}): Promise<HoldResult> {
     if (!requestId) throw new PaymentError("bad_request", "requestId is required");
     const s = await this.open(account);
     if ("refused" in s) return { ok: false, availableMicro: "0", neededMicro: worstCaseMicro.toString(), code: s.refused.code, reason: s.refused.reason };
-    return s.hold(requestId, worstCaseMicro.toString(), account.session?.voucher ?? null, opts.flat || account.session?.flat ? { flat: true } : {});
+    return s.hold(requestId, worstCaseMicro.toString(), account.session?.voucher ?? null, { ...(opts.flat || account.session?.flat ? { flat: true } : {}), ...(opts.caps ? { caps: opts.caps } : {}) });
   }
 
   async capture(hold: Hold, actualMicro: bigint, receipt: SignedReceiptV1): Promise<Capture> {

@@ -319,7 +319,8 @@ export class ChannelSessionCore {
         return { ...refuse("agent_rate_limit", `this API key may start ${opts.caps!.keyRatePerMin} requests a minute and has started ${recent.length} in the last minute; retry in ${retryAfterS} s`, 0n), retryAfterS };
       }
       const day = opts.caps ? await this.today() : null;
-      const keyTotal = keyId ? big((await this.keyTotal(keyId)).total) : 0n;
+      const away = opts.caps?.keyElsewhere;
+      const keyTotal = keyId ? big((await this.keyTotal(keyId)).total) + big(away?.totalMicro ?? "0") : 0n;
       const capped = opts.caps ? this.overCap(day!, keyTotal, holds, amount, opts.caps) : null;
       if (capped) return refuse(capped.code, capped.reason, capped.left);
       const credits = this.creditsAvailable(s, holds);
@@ -352,7 +353,7 @@ export class ChannelSessionCore {
         return refuse("payment_required", noFundsReason(credits, amount), credits);
       }
       await this.storage.putAll({ [HOLD + requestId]: rec, ...(recent ? { [KEY_RATE + keyId!]: [...recent, this.now()] } : {}) });
-      const key = keyId ? { todayMicro: day!.keys[keyId] ?? "0", totalMicro: keyTotal.toString(), heldMicro: (heldBy(holds, keyId) + amount).toString() } : undefined;
+      const key = keyId ? { todayMicro: (big(day!.keys[keyId] ?? "0") + big(away?.todayMicro ?? "0")).toString(), totalMicro: keyTotal.toString(), heldMicro: (heldBy(holds, keyId) + big(away?.heldMicro ?? "0") + amount).toString() } : undefined;
       return { ok: true, hold: this.toHold(s, requestId, rec), fundsLeftMicro: left.toString(), ...(key ? { key } : {}) };
     });
   }
@@ -507,10 +508,11 @@ export class ChannelSessionCore {
     };
     const sum = (hs: StoredHold[]) => hs.reduce((n, h) => n + big(h.amount), 0n);
     const { key } = caps;
+    const held = key ? heldBy(holds, key) + big(caps.keyElsewhere?.heldMicro ?? "0") : 0n;
     return (
       (caps.dailyMicro ? check("daily_cap", "this account", "daily", caps.dailyMicro, big(d.total), sum(holds)) : null) ??
-      (key && caps.keyTotalMicro ? check("key_total_cap", "this API key", "total", caps.keyTotalMicro, keyTotal, heldBy(holds, key)) : null) ??
-      (key && caps.keyDailyMicro ? check("key_cap", "this API key", "daily", caps.keyDailyMicro, big(d.keys[key] ?? "0"), heldBy(holds, key)) : null)
+      (key && caps.keyTotalMicro ? check("key_total_cap", "this API key", "total", caps.keyTotalMicro, keyTotal, held) : null) ??
+      (key && caps.keyDailyMicro ? check("key_cap", "this API key", "daily", caps.keyDailyMicro, big(d.keys[key] ?? "0") + big(caps.keyElsewhere?.todayMicro ?? "0"), held) : null)
     );
   }
 
