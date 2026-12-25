@@ -27,6 +27,8 @@ import { registerVerifierRoutes } from "./verifier/routes";
 import { registerLiveRoutes, totalsOf } from "./live";
 import { serveMcp } from "./mcp";
 import { checkFaucet, faucetStatus, refreshChangedNodes, registerOnboardingRoutes } from "./onboarding";
+import { refreshReferrals } from "./referrals/rules";
+import { registerReferralRoutes } from "./referrals/routes";
 import { readTotals, registerNetworkRoutes, ttftMedian } from "./network";
 import { DAY_MS, faucetConfig, faucetDecision } from "./faucet";
 import { syncRegistry } from "./chain/registry";
@@ -1050,6 +1052,10 @@ app.get("/v1/node/vouchers", (c) => {
 const houseSet = (env: Env) => new Set(houseProviders(env).map((h) => h.provider));
 registerOnboardingRoutes(app, { session, ipHash, houseProviders: houseSet });
 
+/* ---------- provider referrals (src/referrals) ---------- */
+
+registerReferralRoutes(app, { session, ipHash });
+
 /* ---------- network and status ---------- */
 
 /**
@@ -1217,6 +1223,8 @@ export default {
     // SOL of the keys that pay the gateway's fees: alert when low, and on devnet ask for an airdrop (A6).
     await checkFeePayers(env as FeeEnv).catch((e: unknown) => console.log(`fee payers: ${String(e)}`));
     await checkFaucet(env).catch((e: unknown) => console.log(`provider faucet: ${String(e)}`));
+    // Referrals that met the bar since the last run (an invited provider finished probation, or served enough).
+    await refreshReferrals(env.DB, env).catch((e: unknown) => console.log(`referrals: ${String(e)}`));
     await env.DB.prepare("DELETE FROM prefix_routes WHERE at < ?").bind(Date.now() - 6 * PREFIX_TTL_MS).run();
     // Anchor the hours that have ended (kind Receipts, signed by the program's operator).
     const anchored = await anchorReceipts(anchorDeps(env, env.PUBLIC_API_URL ?? "https://api.cusp.fi")).catch((e: unknown) => [{ error: String(e) }]);
