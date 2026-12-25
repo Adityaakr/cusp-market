@@ -311,8 +311,10 @@ export class ChannelSessionCore {
       const credits = this.creditsAvailable(s, holds);
       const extra = { ...(opts.flat ? { flat: true } : {}), ...(opts.caps?.key ? { key: opts.caps.key } : {}) };
       let rec: StoredHold;
+      let left: bigint;
       if (credits >= amount && credits > 0n) {
         rec = { amount: amountMicro, source: "credits", mode: "credits", channel: null, createdAt: this.now(), ...extra };
+        left = credits - amount;
       } else if (s.channel) {
         const ch = s.channel;
         if (voucher && ch.kind === "session") {
@@ -331,12 +333,13 @@ export class ChannelSessionCore {
           return refuse("payment_required", noFundsReason(most, amount, ch.kind === "session"), most);
         }
         rec = { amount: amountMicro, source: "channel", mode: ch.kind, channel: ch.address, createdAt: this.now(), ...extra };
+        left = avail - amount;
       } else {
         return refuse("payment_required", noFundsReason(credits, amount), credits);
       }
       await this.storage.put(HOLD + requestId, rec);
       const key = keyId ? { todayMicro: day!.keys[keyId] ?? "0", totalMicro: keyTotal.toString(), heldMicro: (heldBy(holds, keyId) + amount).toString() } : undefined;
-      return { ok: true, hold: this.toHold(s, requestId, rec), ...(key ? { key } : {}) };
+      return { ok: true, hold: this.toHold(s, requestId, rec), fundsLeftMicro: left.toString(), ...(key ? { key } : {}) };
     });
   }
 

@@ -263,3 +263,18 @@ test("a provider's payout mint: its next channel opens in it, and a mint the tre
   assert.deepEqual(await run(null), { opened: primary, ledger: primary });
   assert.deepEqual(await run(encodeBase58(new Uint8Array(32).fill(12))), { opened: primary, ledger: primary });
 });
+
+test("a hold says what the credits have left with it counted, so the answer can carry the caller's budget", async () => {
+  const core = new ChannelSessionCore(new MemoryStorage());
+  await core.ensure("a");
+  await core.grantStarter("1000");
+  const first = await core.hold("1", "300");
+  assert.ok(first.ok);
+  assert.equal(first.fundsLeftMicro, "700");
+  const second = await core.hold("2", "200");
+  assert.ok(second.ok);
+  assert.equal(second.fundsLeftMicro, "500", "live holds count");
+  const replay = await core.hold("2", "200");
+  assert.ok(replay.ok);
+  assert.equal(replay.fundsLeftMicro, undefined, "a replayed hold does not restate it");
+});

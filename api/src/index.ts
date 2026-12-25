@@ -43,6 +43,7 @@ import { CHANNEL_HEADER, isSessionRequest, sessionRequest } from "./payments/ses
 import type { Hold, HoldResult, KeySpend } from "./payments/types";
 import { catalogFor, checkModels, columnsOf, KEY_HEADERS, keyBody, keyHeaders, leftMicro, POLICY_COLUMNS, policyOf, policyView, priceError, withKeyPrice, type KeyBody, type KeyPolicy, type PolicyRow } from "./keys/policy";
 import { anchorDeps, anchorFor, anchorReceipts, leafFile } from "./anchor/receipts";
+import { AGENT_HEADERS, answerHeaders } from "./agent-headers";
 import { buildOpen, buildRequestClose, buildTopUp, channelConfig, ChannelRequestError, readOwnChannel } from "./account-channels";
 import { checkFeePayers, feePayerStatus, type FeeEnv } from "./fee-payers";
 import type { CuspMeta, ServeInput } from "./node/connection";
@@ -67,7 +68,7 @@ app.use("*", async (c, next) => {
     origin: () => origin,
     allowMethods: ["GET", "HEAD", "POST", "PATCH", "DELETE"],
     allowHeaders: ["authorization", "content-type", "x-cusp-auth", "x-cusp-channel", "x-cusp-session", "x-cusp-voucher", "x-payment", "payment-signature", "mcp-protocol-version"],
-    exposeHeaders: ["mcp-protocol-version", "payment-required", "payment-response", "cusp-request-id", "cusp-provider", "cusp-model", "cusp-requested-model", "cusp-fallback-reason", "cusp-manifest-root", "cusp-tier", "cusp-cost-micro", ...KEY_HEADERS],
+    exposeHeaders: ["mcp-protocol-version", "payment-required", "payment-response", "cusp-request-id", "cusp-provider", "cusp-model", "cusp-requested-model", "cusp-fallback-reason", "cusp-manifest-root", "cusp-tier", "cusp-cost-micro", ...KEY_HEADERS, ...AGENT_HEADERS],
     maxAge: 600,
   })(c, next);
 });
@@ -949,7 +950,9 @@ app.post("/v1/chat/completions", async (c) => {
       }
       const res = await dispatch(m, { requestId, ...who, hold: held.hold }, i < choices.length - 1);
       if (res) {
-        const usage = policy && held.key ? keyHeaders(policy, held.key, held.hold.amountMicro, res.ok ? res.headers.get("cusp-cost-micro") : "0") : {};
+        const cost = res.ok ? res.headers.get("cusp-cost-micro") : "0";
+        const caps = policy && held.key ? keyHeaders(policy, held.key, held.hold.amountMicro, cost) : {};
+        const usage = { ...caps, ...answerHeaders({ origin: new URL(c.req.url).origin, requestId: res.headers.get("cusp-request-id"), holdMicro: held.hold.amountMicro, costMicro: cost, ...(held.fundsLeftMicro !== undefined ? { fundsLeftMicro: held.fundsLeftMicro } : {}), keyHeaders: caps }) };
         if (!Object.keys(usage).length) return res;
         const out = new Response(res.body, res);
         for (const [k, v] of Object.entries(usage)) out.headers.set(k, v);
@@ -977,7 +980,7 @@ app.post("/v1/chat/completions", async (c) => {
       }
       res ??= nobodyAnswered();
       const json = (await res.json()) as { cusp?: CuspMeta };
-      return { status: res.status, json, actualMicro: BigInt(json.cusp?.costMicro ?? "0"), receipt: json.cusp?.receipt ?? null, headers: { "cusp-request-id": requestId } };
+      return { status: res.status, json, actualMicro: BigInt(json.cusp?.costMicro ?? "0"), receipt: json.cusp?.receipt ?? null, headers: { "cusp-request-id": requestId, ...answerHeaders({ origin: new URL(c.req.url).origin, requestId, holdMicro: "0", costMicro: null }) } };
     });
   }
 

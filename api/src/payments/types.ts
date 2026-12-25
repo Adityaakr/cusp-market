@@ -70,8 +70,11 @@ export interface SpendCaps {
 }
 
 export type HoldResult =
-  /** `key`: the paying key's spend with this hold counted, when the caps named a key. */
-  | { ok: true; hold: Hold; key?: KeySpend }
+  /**
+   * `key`: the paying key's spend with this hold counted, when the caps named a key. `fundsLeftMicro`: what the source
+   * paying (credits, or the channel) has left with this hold counted as spent; absent on a replayed hold.
+   */
+  | { ok: true; hold: Hold; key?: KeySpend; fundsLeftMicro?: string }
   | { ok: false; availableMicro: string; neededMicro: string; code?: HoldCode; reason?: string };
 
 export interface Capture {
