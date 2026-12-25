@@ -4,6 +4,9 @@
 # attestor feedback, an open review, a revocation and a refused self-review, then read identity and reputation back.
 #
 #   scripts/agent-registry.sh                 a throwaway local validator loaded with the devnet programs and accounts
+#   scripts/agent-registry.sh --buyers        the same validator plus the payment-channels program, running a gateway
+#                                             whose buyer agents are registered, funded and refused on chain
+#                                             (api/test/live/agent-onchain.devnet.ts)
 #   scripts/agent-registry.sh --devnet DIR    devnet itself, with funded throwaway keys in DIR (owner.json,
 #                                             attestor.json, reviewer.json); nothing is airdropped
 #
@@ -35,9 +38,11 @@ CACHE="${CUSP_8004_CACHE:-$HOME/.cache/cusp/8004}"
 DEVNET_RPC="${CUSP_DEVNET_RPC:-https://api.devnet.solana.com}"
 
 DEVNET_KEYS=""
+BUYERS=0
 case "${1:-}" in
-  -h|--help) sed -n '2,18p' "$0"; exit 0 ;;
+  -h|--help) sed -n '2,21p' "$0"; exit 0 ;;
   --devnet) DEVNET_KEYS="${2:?--devnet needs a directory of funded throwaway keys}" ;;
+  --buyers) BUYERS=1 ;;
   "") ;;
   *) echo "unknown argument: $1" >&2; exit 2 ;;
 esac
@@ -105,7 +110,37 @@ for a in "${ACCOUNTS[@]}"; do
   VALIDATOR_ARGS+=(--account "$a" "$f")
 done
 
+if [ "$BUYERS" = 1 ]; then
+  # The payment-channels binary scripts/sf-channels.sh reads and pins, and a mint at the gateway's settlement address
+  # whose authority is this run's owner.
+  CHANNELS="CHNLxYvVA28MJP9PrFuDXccuoGXAx7jBacfLEkahyGsX"
+  PIN_CHANNELS="$(sed -n 's/^export const PAYMENT_CHANNELS_MAINNET_SO_SHA256 = "\([0-9a-f]*\)";/\1/p' "$ROOT/sdk/src/payment-channels.ts")"
+  so="${CUSP_SF_CACHE:-$HOME/.cache/cusp}/payment_channels-$PIN_CHANNELS.so"
+  [ -f "$so" ] || { echo "run scripts/sf-channels.sh once first: it reads and pins the payment-channels binary" >&2; exit 1; }
+  [ "$(sha "$so")" = "$PIN_CHANNELS" ] || { echo "$so does not match its pinned sha256" >&2; exit 1; }
+  MINT="$(sed -n 's/.*"PAYMENT_MINTS": "\([1-9A-HJ-NP-Za-km-z]*\).*/\1/p' "$ROOT/api/wrangler.jsonc" | head -n1)"
+  solana-keygen new --no-bip39-passphrase --silent --force --outfile "$RUN_DIR/keys/buyer-owner.json" >/dev/null
+  node -e '
+    const [, key, mint, out] = process.argv, fs = require("node:fs");
+    const data = Buffer.alloc(82);
+    data.writeUInt32LE(1, 0);
+    Buffer.from(JSON.parse(fs.readFileSync(key, "utf8")).slice(32)).copy(data, 4);
+    data[44] = 6;
+    data[45] = 1;
+    fs.writeFileSync(out, JSON.stringify({ pubkey: mint, account: { lamports: 1461600, data: [data.toString("base64"), "base64"], owner: "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", executable: false, rentEpoch: 0, space: 82 } }));
+  ' "$RUN_DIR/keys/buyer-owner.json" "$MINT" "$RUN_DIR/mint.json"
+  VALIDATOR_ARGS+=(--bpf-program "$CHANNELS" "$so" --account "$MINT" "$RUN_DIR/mint.json")
+fi
+
 cusp_start_validator "$RUN_DIR" "${VALIDATOR_ARGS[@]}"
+if [ "$BUYERS" = 1 ]; then
+  [ -d "$ROOT/api/node_modules" ] || (cd "$ROOT/api" && npm ci --no-audit --no-fund --loglevel=error)
+  say "Running the buyer agents scenario"
+  (cd "$ROOT/api" && CUSP_IT_RPC="$RPC" CUSP_IT_MINT="$MINT" CUSP_IT_OWNER="$RUN_DIR/keys/buyer-owner.json" CUSP_IT_AGENTS="$RUN_DIR/keys/agents" CUSP_IT_OUT="$OUT" \
+    node_modules/.bin/tsx test/live/agent-onchain.devnet.ts) 2>&1 | tee "$RUN_DIR/logs/buyers.log"
+  echo "evidence: $OUT"
+  exit 0
+fi
 for k in owner attestor reviewer; do
   solana-keygen new --no-bip39-passphrase --silent --force --outfile "$RUN_DIR/keys/$k.json" >/dev/null
 done
