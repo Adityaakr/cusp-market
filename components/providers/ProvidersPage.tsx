@@ -5,6 +5,7 @@
 import type { ReactNode } from "react";
 import { Button } from "@/components/ui/Button";
 import { inline } from "@/components/pages/DocPage";
+import { DevVaults } from "./DevVaults";
 import { EarningsCalc } from "./EarningsCalc";
 import { FitMatrix, Hardware } from "./Hardware";
 import { LiveOffers, LiveTotals } from "./LiveMarket";
@@ -64,6 +65,10 @@ export function ProvidersPage() {
 
       <Section id="offers" title="Who you would compete with" lede="Every live offer on the network. Price below them, answer faster, or serve what nobody else does.">
         <LiveOffers />
+      </Section>
+
+      <Section id="developers" title="What model developers are paid" lede="Buyers also pay 1% to the developer of the model you serve. Once a day it moves into that model’s vault on Solana.">
+        <DevVaults />
       </Section>
 
       <Section id="questions" title="Questions" lede="The short answers. The docs have the long ones.">
