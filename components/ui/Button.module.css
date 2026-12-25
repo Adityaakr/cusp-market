@@ -109,6 +109,12 @@
   color: var(--cusp-ink-inverse);
 }
 
+.plain,
+.plain:hover {
+  padding-right: var(--cusp-space-5);
+  box-shadow: none;
+}
+
 .full {
   width: 100%;
 }

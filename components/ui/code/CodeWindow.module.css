@@ -20,6 +20,14 @@
   scrollbar-width: none;
 }
 
+.tabs[data-fit] {
+  flex-wrap: wrap;
+}
+
+.tabs[data-fit] .tab {
+  min-height: 44px;
+}
+
 .tab {
   position: relative;
   padding: 0 var(--cusp-space-4);
@@ -157,6 +165,10 @@
 /* Prompts are prose: they wrap instead of scrolling. */
 .pre[data-wrap] code {
   width: auto;
+}
+
+.pre[data-wrap] .line[data-mark] {
+  margin-right: calc(-1 * var(--cusp-space-4));
 }
 
 .pre[data-wrap] .text {

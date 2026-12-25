@@ -7,9 +7,9 @@ import { useCatalogue, useModelChoice } from "./model-choice";
 import { forModel, markFor, mcpWith, takesModel, thinkingIn } from "./model-samples";
 import styles from "./ModelBar.module.css";
 
-export function ModelCode({ samples, title, lineNumbers, className }: { samples: CodeSample[]; title?: string; lineNumbers?: boolean; className?: string }) {
+export function ModelCode({ samples, title, lineNumbers, fit, className }: { samples: CodeSample[]; title?: string; lineNumbers?: boolean; fit?: boolean; className?: string }) {
   const choice = useModelChoice(useCatalogue());
-  if (!samples.some(takesModel)) return <CodeWindow samples={samples} title={title} lineNumbers={lineNumbers} className={className} />;
+  if (!samples.some(takesModel)) return <CodeWindow samples={samples} title={title} lineNumbers={lineNumbers} fit={fit} className={className} />;
   const shown = samples.map((s) => {
     if (!takesModel(s)) return { ...s, code: mcpWith(s.code, choice.id) };
     const code = forModel(s.code, choice.id, choice.thinking);
@@ -19,7 +19,7 @@ export function ModelCode({ samples, title, lineNumbers, className }: { samples:
   return (
     <div className={[styles.stack, className].filter(Boolean).join(" ")}>
       <ModelBar choice={choice} code={thinkingIn(shown.find(takesNow)?.code ?? "")} />
-      <CodeWindow samples={shown} title={title} lineNumbers={lineNumbers} />
+      <CodeWindow samples={shown} title={title} lineNumbers={lineNumbers} fit={fit} />
     </div>
   );
 }

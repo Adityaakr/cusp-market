@@ -41,11 +41,14 @@ export function CodeWindow({
   samples,
   title,
   lineNumbers = true,
+  fit = false,
   className,
 }: {
   samples: CodeSample[];
   title?: string;
   lineNumbers?: boolean;
+  /** Nothing scrolls sideways: long lines wrap, and so do the tabs. */
+  fit?: boolean;
   className?: string;
 }) {
   const id = useId();
@@ -53,7 +56,8 @@ export function CodeWindow({
   const [copied, setCopied] = useState<string | null>(null);
   const sample = samples[active] ?? samples[0]!;
   const lines = sample.code.replace(/\n$/, "").split("\n");
-  const numbered = lineNumbers && !sample.wrap;
+  const wrap = fit || sample.wrap;
+  const numbered = lineNumbers && !wrap;
   const tabbed = samples.length > 1;
 
   /** Switch every window to this tab, and keep the one under the pointer where it is while others change height. */
@@ -91,7 +95,7 @@ export function CodeWindow({
     <div className={[styles.window, className].filter(Boolean).join(" ")}>
       <div className={styles.bar}>
         {tabbed ? (
-          <div className={styles.tabs} role="tablist" aria-label={title ?? "Code samples"} onKeyDown={onKey}>
+          <div className={styles.tabs} data-fit={fit || undefined} role="tablist" aria-label={title ?? "Code samples"} onKeyDown={onKey}>
             {samples.map((s, i) => (
               <button
                 key={s.id}
@@ -119,7 +123,7 @@ export function CodeWindow({
       <div id={`${id}-p`} role={tabbed ? "tabpanel" : undefined} aria-labelledby={tabbed ? `${id}-t${active}` : undefined}>
         {sample.caption ? <p className={styles.caption}>{sample.caption}</p> : null}
         <div className={styles.scroll} tabIndex={0} role="region" aria-label={`${sample.label} code`}>
-          <pre className={styles.pre} data-lines={numbered || undefined} data-wrap={sample.wrap || undefined}>
+          <pre className={styles.pre} data-lines={numbered || undefined} data-wrap={wrap || undefined}>
             <code>
               {lines.map((line, i) => (
                 <span key={i} className={styles.line} data-mark={sample.mark?.includes(i + 1) || undefined}>

@@ -319,7 +319,7 @@ for (const m of await cusp.models()) {
       { p: "A key starts with `cusp_sk_` and is shown once; CUSP stores only its hash. Make one per app or agent, so you can revoke it alone." },
       { code: "export CUSP_API_KEY=cusp_sk_...", lang: "sh", title: "Shell" },
       { h: "Spending rules" },
-      { p: "A key can carry its own limits, so an agent can spend on its own without being able to overspend. Set them on [API keys](/app/keys), try them in the [builder](/agents#developers), or send them to `POST` or `PATCH /v1/keys`." },
+      { p: "A key can carry its own limits, so an agent can spend on its own without being able to overspend. Set them on [API keys](/app/keys), try them in the [builder](/agents/buy#budget), or send them to `POST` or `PATCH /v1/keys`." },
       {
         table: {
           head: ["Rule", "Field", "What it does"],

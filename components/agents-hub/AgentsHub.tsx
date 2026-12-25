@@ -1,137 +1,95 @@
 /**
- * The /agents hub. Two entry cards, the safety contract every guide holds an agent to, then each section in
- * detail: For providers (run a node; the guide and skill come from the provider lane) and For developers (buy
- * inference: MCP, skill, x402, sessions, credits, receipts), each in its own file. Both have one prompt, a tab per
- * tool, steps that end with their check, and the errors keyed by their exact text. The same content, for agents, is
- * public/agents.md and the two files it links.
+ * /agents: a short hub. Two cards, one per audience (buy inference, run a node), each with one thing to copy; three
+ * tiles on what an agent on CUSP gets; what is live now; and the files written for tools. The guides are /agents/buy
+ * and /agents/node. The cards keep the ids `developers` and `providers`, so old links to those anchors still land.
  */
+import Link from "next/link";
+import { Button } from "@/components/ui/Button";
 import { apiBase } from "@/lib/site";
-import { DevelopersSection } from "./DevelopersSection";
-import { agentFiles, safety, statusEndpoints } from "./hub";
-import { ProvidersSection } from "./ProvidersSection";
+import { CopyLine } from "./CopyLine";
+import { agentFiles, buyStarter, providersLine, statusEndpoints } from "./hub";
+import { LiveStrip } from "./LiveStrip";
 import styles from "./AgentsHub.module.css";
 
-function EntryCard({ id, kicker, title, body, md, mdLabel }: { id: string; kicker: string; title: string; body: string; md: string; mdLabel: string }) {
+const PROOF = [
+  { title: "A budget it cannot pass", body: "Caps per request, per day and in total, checked by CUSP before anything is sent.", href: "/agents/buy#budget", link: "Try the rules" },
+  { title: "A receipt it can check", body: "Every answer is signed by the node that served it and countersigned by CUSP.", href: "/agents/buy#receipt", link: "Check a real one" },
+  { title: "Pay per request", body: "No account needed: the agent pays each request from its own wallet, under your cap.", href: "/agents/buy#pay", link: "Compare ways to pay" },
+];
+
+function Choice({ id, title, lines, label, line, href, cta }: { id: string; title: string; lines: string[]; label: string; line: string; href: string; cta: string }) {
   return (
-    <article className={styles.path}>
-      <span className={styles.pathIndex}>{kicker}</span>
-      <h2 className={styles.pathTitle}>{title}</h2>
-      <p className={styles.pathBody}>{body}</p>
-      <div className={styles.pathLinks}>
-        <a href={`#${id}`} className={styles.pathCta}>
-          See the steps
-          <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-            <path d="M8 3v9.5M4 8.5l4 4 4-4" stroke="currentColor" strokeWidth="1.5" />
-          </svg>
-        </a>
-        <a href={md} className={styles.pathMd}>
-          {mdLabel}
-        </a>
+    <article id={id} className={styles.choice}>
+      <h2 className={styles.choiceTitle}>{title}</h2>
+      <ul className={styles.choiceLines}>
+        {lines.map((l) => (
+          <li key={l}>{l}</li>
+        ))}
+      </ul>
+      <CopyLine label={label} line={line} stacked />
+      <div>
+        <Button href={href} arrow plain>
+          {cta}
+        </Button>
       </div>
     </article>
-  );
-}
-
-function SectionHead({ id, kicker, title, children }: { id: string; kicker: string; title: string; children: React.ReactNode }) {
-  return (
-    <header className={styles.sectionHead}>
-      <p className={styles.kicker}>{kicker}</p>
-      <h2 id={id} className={styles.sectionTitle}>
-        {title}
-      </h2>
-      <p className={styles.sectionLede}>{children}</p>
-    </header>
-  );
-}
-
-function TwoCol<T>({ title, head, rows, cells }: { title: string; head: [string, string]; rows: T[]; cells: (r: T) => [React.ReactNode, React.ReactNode] }) {
-  return (
-    <div className={styles.block}>
-      <h3 className={styles.blockTitle}>{title}</h3>
-      <div className={styles.tableWrap}>
-        <table className={styles.table}>
-          <thead>
-            <tr>
-              <th scope="col">{head[0]}</th>
-              <th scope="col">{head[1]}</th>
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map((r, i) => {
-              const [a, b] = cells(r);
-              return (
-                <tr key={i}>
-                  <td>{a}</td>
-                  <td className={styles.monoWrap}>{b}</td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
-      </div>
-    </div>
   );
 }
 
 export function AgentsHub() {
   return (
     <div className={styles.hub}>
-      <nav className={styles.paths} aria-label="Choose a section">
-        <EntryCard
-          id="providers"
-          kicker="For providers"
-          title="Let your agent set up a node"
-          body="It checks the machine, installs cusp-node, serves a model you already have or one that fits, and passes admission. It asks before anything installs, downloads or stakes."
-          md="/agents/providers.md"
-          mdLabel="providers.md"
-        />
-        <EntryCard
+      <div className={styles.choices}>
+        <Choice
           id="developers"
-          kicker="For developers"
-          title="Let your agent buy inference"
-          body="It connects the CUSP MCP server, finds a model and its price, pays per request or from credits under your cap, and checks the signed receipt on every answer."
-          md="/agents/developers.md"
-          mdLabel="developers.md"
+          title="Buy inference from your agent"
+          lines={["Connect over MCP, or change one base URL.", "Set a budget on the key; CUSP holds the agent to it.", "Every answer comes with a receipt, already checked."]}
+          label="Claude Code"
+          line={buyStarter}
+          href="/agents/buy"
+          cta="Buying guide"
         />
-      </nav>
+        <Choice
+          id="providers"
+          title="Let your agent run a node"
+          lines={["It checks the machine and picks a model that fits.", "It asks before it installs, downloads or stakes.", "It passes the checks, then serves and earns USDC."]}
+          label="Paste to your agent"
+          line={providersLine}
+          href="/agents/node"
+          cta="Node guide"
+        />
+      </div>
 
-      <section className={styles.contract} aria-labelledby="contract-title">
-        <div className={styles.contractHead}>
-          <p className={styles.kicker}>Safety contract</p>
-          <h2 id="contract-title" className={styles.blockTitle}>
-            What every CUSP guide holds your agent to
-          </h2>
-        </div>
-        <ul className={styles.contractList}>
-          {safety.map((s) => (
-            <li key={s.title}>
-              <b>{s.title}</b>
-              <span>{s.body}</span>
-            </li>
-          ))}
-        </ul>
-      </section>
+      <ul className={styles.proof} aria-label="What an agent gets on CUSP">
+        {PROOF.map((p) => (
+          <li key={p.title}>
+            <h3>{p.title}</h3>
+            <p>{p.body}</p>
+            <Link href={p.href}>{p.link}</Link>
+          </li>
+        ))}
+      </ul>
 
-      <ProvidersSection />
+      <LiveStrip />
 
-      <DevelopersSection />
-
-      <section className={styles.section} aria-labelledby="machine-title">
-        <SectionHead id="machine-title" kicker="For agents" title="Plain files and live status">
-          Start at <a href="/agents.md">/agents.md</a>. Every guide is markdown, and every docs page is too: add <code>.md</code> to its address.
-        </SectionHead>
-        <div className={styles.split}>
-          <ul className={styles.files}>
+      <section className={styles.tools} aria-labelledby="machine-title">
+        <h2 id="machine-title">For tools</h2>
+        <div>
+          <p>
             {agentFiles.map((f) => (
-              <li key={f.href}>
-                <a href={f.href} className={styles.file}>
-                  <span className={styles.fileName}>{f.label}</span>
-                  <span className={styles.fileDoes}>{f.does}</span>
-                </a>
-              </li>
+              <a key={f.href} href={f.href} title={f.does}>
+                {f.label}
+              </a>
             ))}
-          </ul>
-          <TwoCol title={`Live status, JSON from ${apiBase.replace(/^https?:\/\//, "")}`} head={["Ask", "GET"]} rows={statusEndpoints} cells={(r) => [r.ask, r.path]} />
+          </p>
+          <p>
+            <span>Status JSON</span>
+            {statusEndpoints.map((s) => (
+              <a key={s.path} href={`${apiBase}${s.path}`}>
+                {s.label}
+              </a>
+            ))}
+          </p>
         </div>
       </section>
     </div>

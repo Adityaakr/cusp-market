@@ -17,6 +17,8 @@ type CommonProps = {
   width?: number | "full";
   /** Trailing arrow. */
   arrow?: boolean;
+  /** Without the red edge. */
+  plain?: boolean;
   className?: string;
 };
 
@@ -40,8 +42,8 @@ function Label({ children, arrow }: { children: ReactNode; arrow?: boolean }) {
 }
 
 export function Button(props: ButtonProps) {
-  const { children, variant = "primary", width, className, arrow } = props;
-  const classes = [styles.button, styles[variant], width === "full" ? styles.full : "", className]
+  const { children, variant = "primary", width, className, arrow, plain } = props;
+  const classes = [styles.button, styles[variant], width === "full" ? styles.full : "", plain ? styles.plain : "", className]
     .filter(Boolean)
     .join(" ");
   const style: CSSProperties | undefined = typeof width === "number" ? { width } : undefined;
@@ -63,7 +65,7 @@ export function Button(props: ButtonProps) {
     );
   }
 
-  const { children: _c, variant: _v, width: _w, className: _cl, href: _h, arrow: _a, type = "button", ...rest } = props;
+  const { children: _c, variant: _v, width: _w, className: _cl, href: _h, arrow: _a, plain: _p, type = "button", ...rest } = props;
   return (
     <button className={classes} style={style} type={type} {...rest}>
       <Label arrow={arrow}>{children}</Label>

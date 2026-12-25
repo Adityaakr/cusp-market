@@ -35,7 +35,7 @@ export const providerDocs: Doc[] = [
         table: {
           head: ["Instead of the installer", "Use"],
           rows: [
-            ["Your coding agent", "Give it the line on [the agents page](/agents#providers)"],
+            ["Your coding agent", "Give it the line on [the agents page](/agents/node)"],
             ["A rented GPU", "`cusp-node cloud up`, or pick a host in [the app](/app/provider)"],
             ["Docker", "`sh node/docker/up.sh` from a clone of the repository"],
             ["A model file", "`cusp-node quickstart --model-path <file>`"],

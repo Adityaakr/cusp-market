@@ -4,7 +4,8 @@
 import { useEffect, useState } from "react";
 import styles from "./Docs.module.css";
 
-export function DocsToc({ items }: { items: { id: string; label: string }[] }) {
+/** The id of the section being read, for any "On this page" list. */
+export function useSectionInView(items: { id: string }[]): string {
   const [active, setActive] = useState(items[0]?.id ?? "");
   useEffect(() => {
     if (items.length === 0) return;
@@ -19,6 +20,11 @@ export function DocsToc({ items }: { items: { id: string; label: string }[] }) {
     els.forEach((el) => io.observe(el));
     return () => io.disconnect();
   }, [items]);
+  return active;
+}
+
+export function DocsToc({ items }: { items: { id: string; label: string }[] }) {
+  const active = useSectionInView(items);
   if (items.length < 2) return null;
   return (
     <nav className={styles.toc} aria-label="On this page">

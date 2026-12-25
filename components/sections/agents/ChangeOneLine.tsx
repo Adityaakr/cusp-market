@@ -95,7 +95,7 @@ export function ChangeOneLine() {
           <Button href="/docs/quickstart" variant="primary" arrow>
             Quickstart
           </Button>
-          <Button href="/agents#developers" variant="secondary">
+          <Button href="/agents/buy" variant="secondary">
             Set up an agent
           </Button>
         </div>

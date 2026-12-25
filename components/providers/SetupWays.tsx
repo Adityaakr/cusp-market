@@ -37,7 +37,7 @@ export function SetupWays() {
           <span className="sr-only">Works in </span>
           {agents.map((a) => a.name).join(", ")} and any agent with a terminal.
         </p>
-        <Link href="/agents#providers" className={styles.link}>
+        <Link href="/agents/node" className={styles.link}>
           See what it runs <Arrow />
         </Link>
       </li>

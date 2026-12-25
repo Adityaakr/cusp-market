@@ -1,0 +1,112 @@
+.line {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--cusp-space-4);
+  min-width: 0;
+  padding: var(--cusp-space-3) var(--cusp-space-3) var(--cusp-space-3) var(--cusp-space-5);
+  background: var(--cusp-n-0);
+  box-shadow: var(--cusp-elev-1);
+}
+
+.label {
+  font-family: var(--cusp-font-mono);
+  font-size: var(--cusp-fs-label);
+  letter-spacing: var(--cusp-tracking-label);
+  text-transform: uppercase;
+  color: var(--cusp-ink-3);
+}
+
+.text {
+  min-width: 0;
+  font-family: var(--cusp-font-mono);
+  font-size: var(--cusp-fs-caption);
+  line-height: 1.6;
+  color: var(--cusp-ink);
+  overflow-wrap: anywhere;
+}
+
+.copy {
+  height: var(--cusp-control-h-sm);
+  padding: 0 var(--cusp-space-4);
+  border: 0;
+  background: var(--cusp-bg-inverse);
+  color: var(--cusp-ink-inverse);
+  font: inherit;
+  font-size: var(--cusp-fs-caption);
+  font-weight: 500;
+  cursor: pointer;
+  transition: opacity var(--cusp-dur-fast) var(--cusp-ease-out);
+}
+
+.copy:hover {
+  opacity: 0.88;
+}
+
+.copy:focus-visible,
+.cell button:focus-visible {
+  outline: 2px solid var(--cusp-focus);
+  outline-offset: 2px;
+}
+
+.copy[data-copied] {
+  background: var(--cusp-ok);
+}
+
+.line[data-stacked] {
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--cusp-space-3);
+  padding: var(--cusp-space-3) var(--cusp-space-4) var(--cusp-space-4);
+}
+
+.line[data-stacked] .text {
+  grid-row: 2;
+  grid-column: 1 / -1;
+}
+
+/* A command in a table: it wraps, and its copy button stays beside it. */
+.cell {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--cusp-space-3);
+  align-items: start;
+}
+
+.cell code {
+  font-family: var(--cusp-font-mono);
+  font-size: var(--cusp-fs-caption);
+  line-height: 24px;
+  color: var(--cusp-ink);
+  overflow-wrap: anywhere;
+}
+
+.cell button {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--cusp-ink-3);
+  cursor: pointer;
+}
+
+.cell button:hover {
+  color: var(--cusp-ink);
+}
+
+.cell button[data-copied] {
+  color: var(--cusp-ok);
+}
+
+@media (max-width: 809.98px) {
+  .line:not([data-stacked]) {
+    grid-template-columns: minmax(0, 1fr) auto;
+    padding-left: var(--cusp-space-4);
+  }
+
+  .line:not([data-stacked]) .label {
+    display: none;
+  }
+}

@@ -1,11 +1,12 @@
 /**
- * Copy and snippets for the /agents hub: two sections, For providers (run a node) and For developers (buy
- * inference), each with one prompt to hand an agent, a tab per tool, steps that each end with a check, and the error
- * table keyed by exact text. The machine entry is public/agents.md, which links public/agents/providers.md
- * (written by the provider lane, shared through lib/cusp/agent-setup.ts) and developers.md; agents-hub.test.mts keeps these in step with those files, the skill and the MCP tool list.
+ * Copy and snippets for /agents and its two guides: /agents/buy (buy inference) and /agents/node (run a node). Each
+ * guide has a three-step quickstart, steps that end with a check, tables of tools and errors, and one prompt to hand
+ * an agent. The machine entry is public/agents.md, which links public/agents/providers.md (shared through
+ * lib/cusp/agent-setup.ts) and developers.md; agents-hub.test.mts keeps these in step with those files, the skill,
+ * the MCP tool list and the refusal codes in docs/agent-wallets.md.
  */
 import type { CodeSample } from "@/components/ui/code/CodeWindow";
-import { agentPrompt, claudeMcp, codexMcp, geminiMcp, mcpJson } from "@/components/developers/samples";
+import { agentPrompt, autoModel, base, claudeMcp, codexMcp, exampleModel, geminiMcp, mcpJson } from "@/components/developers/samples";
 import { AGENT_PROMPT, PROVIDER_GUIDE_URL, PROVIDER_SKILL_URL } from "@/lib/cusp/agent-setup";
 import { apiBase, repoUrl } from "@/lib/site";
 
@@ -24,34 +25,48 @@ export const providersLine = AGENT_PROMPT;
 
 /** What every CUSP guide holds an agent to, on both paths. */
 export const safety: { title: string; body: string }[] = [
-  { title: "No keys, no seeds", body: "The agent never asks for, reads or prints a private key or seed phrase. Wallets are linked by address; API keys stay in the environment." },
-  { title: "You say yes first", body: "Installs, downloads, staking and the first spend wait for you. The agent shows the plan, then acts." },
-  { title: "Hard spend caps", body: "A key stops at its own cap per day and in total, on CUSP's side. Pay per request refuses any price above its cap before signing." },
-  { title: "One cluster only", body: "The guides name the one Solana cluster CUSP uses. The agent never sends a transaction anywhere else." },
+  { title: "No keys, no seeds", body: "It never asks for, reads or prints a private key or seed phrase." },
+  { title: "You say yes first", body: "Installs, downloads, staking and the first spend wait for you." },
+  { title: "Hard spend caps", body: "A key stops at its cap on CUSP's side, whatever the agent does." },
+  { title: "One cluster only", body: "It never sends a transaction outside the Solana cluster CUSP uses." },
 ];
 
+/** The one command on the hub's buy card. */
+export const buyStarter = claudeMcp(mcpUrl).replace(/ \\\n */, " ");
+
 const keyNote = "Without a key the tools list models, prices and receipts; add a cusp_sk_ key from /app/keys to chat.";
+
+const skill = (dir: string) => `export CUSP_API_KEY=cusp_sk_...\nmkdir -p ${dir}/skills/cusp && curl -fsSL ${skillUrl} -o ${dir}/skills/cusp/SKILL.md`;
+
+/** Step 1 of the buy quickstart: the key in the environment, and the skill where the tool has a folder for one. */
+export const installSamples: CodeSample[] = [
+  { id: "claude", label: "Claude Code", lang: "sh", code: skill("~/.claude") },
+  { id: "codex", label: "Codex", lang: "sh", code: skill("~/.codex") },
+  { id: "any", label: "Any other agent", lang: "sh", caption: "The skill is optional: the tools describe themselves.", code: "export CUSP_API_KEY=cusp_sk_..." },
+];
+
+/** Step 3 of the buy quickstart: what is left, what this costs, then one answer. */
+export const firstRequest: CodeSample = {
+  id: "first",
+  label: "Tool calls",
+  lang: "ts",
+  code: `cusp_budget {}\ncusp_quote  { model: "${autoModel}", maxTokens: 64 }\ncusp_chat   { model: "${autoModel}", maxTokens: 64, messages: [{ role: "user", content: "Say hello in five words." }] }`,
+};
 
 export const developerSamples: CodeSample[] = [
   {
     id: "claude",
     label: "Claude Code",
     lang: "sh",
-    caption: "Adds the CUSP MCP server and the skill. " + keyNote,
-    code: [
-      claudeMcp(mcpUrl),
-      `mkdir -p ~/.claude/skills/cusp && curl -fsSL ${skillUrl} -o ~/.claude/skills/cusp/SKILL.md`,
-    ].join("\n"),
+    caption: keyNote,
+    code: claudeMcp(mcpUrl),
   },
   {
     id: "codex",
     label: "Codex",
     lang: "sh",
     caption: "Codex reads the key from CUSP_API_KEY on every call. " + keyNote,
-    code: [
-      codexMcp(mcpUrl),
-      `mkdir -p ~/.codex/skills/cusp && curl -fsSL ${skillUrl} -o ~/.codex/skills/cusp/SKILL.md`,
-    ].join("\n"),
+    code: codexMcp(mcpUrl),
   },
   {
     id: "cursor",
@@ -143,13 +158,28 @@ export const providerRun: { does: string; command: string }[] = [
   { does: "Back up the node's keys before removing ~/.cusp", command: "cusp-node backup --out <folder>" },
 ];
 
-export type ErrorRow = { error: string; fix: string };
+/** The three steps of the node quickstart, for someone running it by hand. */
+export const nodeQuickstart: { title: string; body: string; sample: CodeSample }[] = [
+  { title: "Install", body: "One program. The installer checks the release's checksum and signature before it runs.", sample: { id: "install", label: "Install", lang: "sh", code: providerSteps[1]!.command } },
+  {
+    title: "Connect",
+    body: "Look at the plan first, then run it. Use your own wallet's public address; earnings go there.",
+    sample: { id: "connect", label: "Connect", lang: "sh", code: `${providerSteps[3]!.command}\n${providerSteps[4]!.command}` },
+  },
+  {
+    title: "First requests",
+    body: "CUSP sends the node test requests before any buyer does, and before any stake. When each model says passed, the owner can register it.",
+    sample: { id: "checks", label: "First requests", lang: "sh", code: providerSteps[5]!.command },
+  },
+];
+
+export type ErrorRow = { code: string; status?: number; means: string; fix: string };
 
 export const providerErrors: ErrorRow[] = [
-  { error: "--provider must be a wallet address", fix: "Ask for the public address again. Never accept a seed phrase or key." },
-  { error: "SHA256SUMS signature does not match the release key", fix: "Stop and report it. Never retry with checks off." },
-  { error: "the gateway does not see this node after", fix: "Exit 3: status --json, then ~/.cusp/node/logs/node.log." },
-  { error: "it does not run on this machine", fix: "The engine could not load or answer with that file. Try the smaller quantization the message names." },
+  { code: "--provider must be a wallet address", means: "What was given is not a public address.", fix: "Ask for the public address again. Never accept a seed phrase or key." },
+  { code: "SHA256SUMS signature does not match the release key", means: "The download is not the release CUSP signed.", fix: "Stop and report it. Never retry with checks off." },
+  { code: "the gateway does not see this node after", means: "Exit 3: set up, but not connected yet.", fix: "Run status --json, then read ~/.cusp/node/logs/node.log." },
+  { code: "it does not run on this machine", means: "The engine could not load that file or answer with it.", fix: "Try the smaller quantization the message names." },
 ];
 
 export const developerSteps: AgentStep[] = [
@@ -159,32 +189,122 @@ export const developerSteps: AgentStep[] = [
   { title: "One checked answer", command: 'cusp_quote { model: "cusp/auto", maxTokens: 64 }\ncusp_chat  { model: "cusp/auto", maxTokens: 64, messages: [...] }', check: "receiptOk is true, tier is signed, costMicro is at most the quote." },
 ];
 
-export type Tool = { name: string; does: string; needs: "nothing" | "key" | "wallet" };
+export type Tool = { name: string; does: string; needs: "nothing" | "key" | "wallet"; example: string };
 
 /** The MCP tools, as the gateway's /mcp endpoint and the stdio server offer them (sdk/src/mcp.ts). */
 export const tools: Tool[] = [
-  { name: "cusp_models", does: "Live models with the cheapest price, endpoint count and tiers", needs: "nothing" },
-  { name: "cusp_endpoints", does: "Every provider endpoint for a model: price, tier, score, speed", needs: "nothing" },
-  { name: "cusp_providers", does: "Every provider in the directory and whether it is online now, by model", needs: "nothing" },
-  { name: "cusp_quote", does: "What a request costs before it is sent, and every way to pay for it", needs: "nothing" },
-  { name: "cusp_verify_receipt", does: "Checks a receipt's signature and the gateway's countersignature", needs: "nothing" },
-  { name: "cusp_receipt", does: "A past request's receipt, anchor proof and audit", needs: "nothing" },
-  { name: "cusp_top_up", does: "How to add credits: daily faucet, deposit address, pay per request", needs: "nothing" },
-  { name: "cusp_chat", does: "One chat completion, its receipt checked against what was sent and received", needs: "key" },
-  { name: "cusp_account", does: "Credits available, held and spent, with the key's rules and what is left under them", needs: "key" },
-  { name: "cusp_budget", does: "What the key may still spend, under which rules, and every refusal code with what would pass", needs: "key" },
-  { name: "cusp_approval", does: "Whether the owner approved a request above the agent's approval threshold", needs: "key" },
-  { name: "cusp_chat_x402", does: "One chat paid per request from the agent's own wallet, no key", needs: "wallet" },
+  { name: "cusp_models", does: "Live models with price, provider count and tiers", needs: "nothing", example: "cusp_models {}" },
+  { name: "cusp_endpoints", does: "Who serves a model: price, tier, score, speed", needs: "nothing", example: 'cusp_endpoints { model: "qwen/qwen3-8b" }' },
+  { name: "cusp_providers", does: "Every provider, and whether it is online now", needs: "nothing", example: "cusp_providers {}" },
+  { name: "cusp_quote", does: "What a request can cost before it is sent", needs: "nothing", example: 'cusp_quote { model: "cusp/auto", maxTokens: 64 }' },
+  { name: "cusp_verify_receipt", does: "Checks a receipt's two signatures", needs: "nothing", example: 'cusp_verify_receipt { requestId: "..." }' },
+  { name: "cusp_receipt", does: "A past request's receipt, anchor proof and audit", needs: "nothing", example: 'cusp_receipt { requestId: "..." }' },
+  { name: "cusp_top_up", does: "How to add credits; moves no money itself", needs: "nothing", example: "cusp_top_up {}" },
+  { name: "cusp_chat", does: "One answer, with its receipt checked", needs: "key", example: 'cusp_chat { model: "cusp/auto", messages: [...] }' },
+  { name: "cusp_account", does: "Credits available, held and spent, with the key's rules", needs: "key", example: "cusp_account {}" },
+  { name: "cusp_budget", does: "What the key may still spend, and every refusal code", needs: "key", example: "cusp_budget {}" },
+  { name: "cusp_approval", does: "Whether the owner approved a request above the threshold", needs: "key", example: 'cusp_approval { approvalId: "..." }' },
+  { name: "cusp_chat_x402", does: "One answer paid from the agent's own wallet, no key", needs: "wallet", example: 'cusp_chat_x402 { model: "cusp/auto", messages: [...] }' },
 ];
 
-export const needsLabel: Record<Tool["needs"], string> = { nothing: "nothing", key: "an API key", wallet: "a wallet, run locally" };
+export const needsLabel: Record<Tool["needs"], string> = { nothing: "nothing", key: "a key", wallet: "a wallet, run locally" };
 
-/** The ways a developer's agent pays. */
-export const payModes: { mode: string; how: string; href: string; link: string }[] = [
-  { mode: "Credits", how: "An API key from /app/keys, charged after each answer for the tokens used. 5 USDC free a day while you hold under 1; top up in USDC any time.", href: "/docs/credits", link: "Credits and keys" },
-  { mode: "Pay per request", how: "No key and no account. The 402 names the price; the agent pays it with one USDC transfer, never above your cap.", href: "/docs/x402", link: "Pay per request" },
-  { mode: "Sessions", how: "One deposit for many requests. The agent signs for each one only after its receipt checks out, and gets the rest back.", href: "/docs/sessions", link: "Payment sessions" },
+/** The ways a developer's agent pays, side by side. */
+export const payModes: { mode: string; best: string; need: string; charged: string; limit: string; href: string; link: string }[] = [
+  { mode: "Credits", best: "Most agents", need: "An API key", charged: "After each answer, for the tokens used", limit: "The key's own caps and rules", href: "/docs/credits", link: "Credits and keys" },
+  { mode: "Pay per request", best: "One-off calls, no account", need: "A Solana wallet", charged: "One USDC transfer per request, at the price the 402 names", limit: "The most the agent may pay, checked before it signs", href: "/docs/x402", link: "Pay per request" },
+  { mode: "Sessions", best: "Many requests from a wallet", need: "A Solana wallet and one deposit", charged: "A signed total after each answer whose receipt checks out", limit: "The deposit; the rest comes back", href: "/docs/sessions", link: "Payment sessions" },
 ];
+
+/** The same key in the agent framework you already use. The full versions are in agents/examples/frameworks. */
+export const frameworkSamples: CodeSample[] = [
+  {
+    id: "claude-agent-sdk",
+    label: "Claude Agent SDK",
+    lang: "ts",
+    caption: "npm install @anthropic-ai/claude-agent-sdk. Claude is the agent; CUSP is its tool for buying answers.",
+    code: `import { query } from "@anthropic-ai/claude-agent-sdk";
+
+const cusp = {
+  type: "http" as const,
+  url: "${mcpUrl}",
+  headers: { Authorization: \`Bearer \${process.env.CUSP_API_KEY}\` },
+};
+
+for await (const m of query({
+  prompt: "Call cusp_budget, then ask ${exampleModel} for three uses of a signed receipt with cusp_chat.",
+  options: { mcpServers: { cusp }, allowedTools: ["mcp__cusp__cusp_budget", "mcp__cusp__cusp_chat"] },
+})) {
+  if (m.type === "result" && m.subtype === "success") console.log(m.result);
+}`,
+  },
+  {
+    id: "langgraph",
+    label: "LangGraph",
+    lang: "ts",
+    caption: "npm install @langchain/langgraph @langchain/openai @langchain/core",
+    code: `import { MessagesAnnotation, START, StateGraph } from "@langchain/langgraph";
+import { ChatOpenAICompletions } from "@langchain/openai";
+
+const model = new ChatOpenAICompletions({
+  model: "${exampleModel}",
+  apiKey: process.env.CUSP_API_KEY,
+  maxTokens: 256,
+  configuration: { baseURL: "${base}" },
+});
+
+const graph = new StateGraph(MessagesAnnotation)
+  .addNode("agent", async (s) => ({ messages: [await model.invoke(s.messages)] }))
+  .addEdge(START, "agent")
+  .compile();
+
+const out = await graph.invoke({ messages: [{ role: "user", content: "Name three uses of a signed receipt." }] });
+console.log(out.messages.at(-1)?.content);`,
+  },
+  {
+    id: "vercel-ai-sdk",
+    label: "Vercel AI SDK",
+    lang: "ts",
+    caption: "npm install ai @ai-sdk/openai-compatible",
+    code: `import { createOpenAICompatible } from "@ai-sdk/openai-compatible";
+import { generateText } from "ai";
+
+const cusp = createOpenAICompatible({
+  name: "cusp",
+  baseURL: "${base}",
+  apiKey: process.env.CUSP_API_KEY,
+});
+
+const { text } = await generateText({
+  model: cusp("${exampleModel}"),
+  prompt: "Name three uses of a signed receipt.",
+  maxOutputTokens: 256,
+});
+console.log(text);`,
+  },
+  {
+    id: "agents-sdk",
+    label: "Agents SDK",
+    lang: "ts",
+    caption: "npm install @openai/agents openai",
+    code: `import { Agent, OpenAIChatCompletionsModel, run, setTracingDisabled } from "@openai/agents";
+import OpenAI from "openai";
+
+setTracingDisabled(true); // traces would go to the SDK vendor
+
+const client = new OpenAI({ baseURL: "${base}", apiKey: process.env.CUSP_API_KEY });
+const agent = new Agent({
+  name: "Researcher",
+  model: new OpenAIChatCompletionsModel(client, "${exampleModel}"),
+  modelSettings: { maxTokens: 256 },
+});
+
+const result = await run(agent, "Name three uses of a signed receipt.");
+console.log(result.finalOutput);`,
+  },
+];
+
+export const frameworksUrl = `${repoUrl}/tree/main/agents/examples/frameworks`;
 
 export const x402Sample: CodeSample = {
   id: "x402",
@@ -198,24 +318,36 @@ export const x402Sample: CodeSample = {
   ].join("\n"),
 };
 
+/** What the gateway refuses with: every code in docs/agent-wallets.md, the ones an agent meets most first. */
 export const developerErrors: ErrorRow[] = [
-  { error: "401 invalid_api_key", fix: "Ask the human for a new key." },
-  { error: "402 insufficient_balance", fix: "cusp_top_up: the daily faucet, a deposit, or pay per request." },
-  { error: "403 model_not_allowed", fix: "Pick from error.allowed_models, or ask the human to change the key's rules." },
-  { error: "403 price_above_key_limit", fix: "error.cheapest is the best price now. Use a cheaper model, or ask the human." },
-  { error: "429 key_spend_cap", fix: "The key's cap for today. Stop and tell the human; it resets at 00:00 UTC." },
-  { error: "403 key_total_cap", fix: "The key's total cap. Stop and tell the human." },
-  { error: "503 no_provider_available", fix: "Pick from error.live_models, or ask for cusp/auto." },
-  { error: "price ... is above the cap", fix: "Lower max_tokens, or ask the human to raise the cap." },
+  { code: "key_spend_cap", status: 429, means: "The key's cap for today is reached.", fix: "Stop and tell the owner; it resets at 00:00 UTC. A cheaper request may still fit." },
+  { code: "key_total_cap", status: 403, means: "The key's total cap is reached.", fix: "Stop and tell the owner, who can raise it." },
+  { code: "request_cap", status: 403, means: "This request could cost more than the key allows for one.", fix: "Lower max_tokens, or shorten the prompt." },
+  { code: "approval_required", status: 403, means: "This request needs the owner's yes first.", fix: "Tell the owner, wait for approved, then resend the same request with the approval id." },
+  { code: "model_not_allowed", status: 403, means: "The key may not use this model.", fix: "Pick one from error.allowed_models, or ask for cusp/auto." },
+  { code: "price_above_key_limit", status: 403, means: "Every offer is above the key's maximum price.", fix: "error.cheapest is the best price now. The owner can raise the limit." },
+  { code: "insufficient_balance", status: 402, means: "The account has too few credits.", fix: "Call cusp_top_up: daily free credits, a deposit, or pay per request." },
+  { code: "agent_rate_limit", status: 429, means: "Too many requests this minute.", fix: "Wait error.retry_after_s seconds." },
+  { code: "no_provider_available", status: 503, means: "Nobody serves this model right now.", fix: "Pick one from error.live_models, or ask for cusp/auto." },
+  { code: "invalid_api_key", status: 401, means: "The key is wrong or was never made.", fix: "Ask the owner for a new key." },
+  { code: "agent_revoked", status: 401, means: "The owner revoked this key.", fix: "Nothing will pass. Stop." },
+  { code: "agent_paused", status: 403, means: "The owner paused this agent.", fix: "Wait for the owner to resume it." },
+  { code: "agents_stopped", status: 403, means: "The owner stopped every agent on the account.", fix: "Wait for the owner to resume them." },
+  { code: "agent_expired", status: 403, means: "The key is past its end date.", fix: "The owner can move the date." },
+  { code: "provider_not_allowed", status: 403, means: "No allowed provider serves this now.", fix: "Wait for one to come online, or the owner widens the list." },
+  { code: "tier_not_allowed", status: 403, means: "No provider at the required tier serves this model.", fix: "error.best_tier is the best now. Try another model." },
+  { code: "approval_invalid", status: 403, means: "The approval was used, expired, or was for another request.", fix: "Send the request without it to ask again." },
+  { code: "daily_spend_cap", status: 429, means: "The account's own daily cap is reached.", fix: "Wait for 00:00 UTC." },
 ];
 
-/** Machine-readable status, as JSON from the gateway. */
-export const statusEndpoints: { ask: string; path: string }[] = [
-  { ask: "Is CUSP up?", path: "/v1/status" },
-  { ask: "Live models and prices", path: "/v1/models" },
-  { ask: "Who serves a model", path: "/v1/models/{author}/{slug}/endpoints" },
-  { ask: "Is my node admitted and routable?", path: "/v1/node/status?signer=<receipt key>" },
-  { ask: "One answer's receipt and cost", path: "/v1/generation?id=<requestId>" },
+/** How many of them are shown before "all codes". */
+export const COMMON_ERRORS = 9;
+
+/** Machine-readable status, as JSON from the gateway: the ones that need no id. */
+export const statusEndpoints: { label: string; path: string }[] = [
+  { label: "gateway", path: "/v1/status" },
+  { label: "models and prices", path: "/v1/models" },
+  { label: "providers", path: "/v1/providers" },
 ];
 
 /** Files written for agents, served by this site. */

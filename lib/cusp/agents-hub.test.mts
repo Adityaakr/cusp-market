@@ -8,6 +8,7 @@ import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+import { developerErrors, tools } from "@/components/agents-hub/hub";
 import { docs } from "@/content/docs";
 import { docMarkdown, docsIndexMarkdown } from "@/lib/cusp/doc-markdown";
 
@@ -37,6 +38,30 @@ test("the MCP core offers the tools the hub, agents.md, the skill and llms.txt n
     for (const t of coreTools) assert.ok(named.has(t), `${name} does not name ${t}`);
     for (const t of named) assert.ok(coreTools.has(t), `${name} names ${t}, which the MCP core does not offer`);
   }
+});
+
+test("each tool's example on the buying guide is a call the tool accepts", () => {
+  // The SDK's classes do not load under Node's type stripping, so the definitions are read as text.
+  const shared = core.slice(0, core.indexOf("export const CUSP_TOOLS"));
+  const blocks = new Map(core.split(/(?=\{\n\s+name: "cusp_)/).slice(1).map((b) => [/name: "(\w+)"/.exec(b)![1]!, b]));
+  for (const t of tools) {
+    const spec = blocks.get(t.name)!;
+    assert.equal(/needs: "(\w+)"/.exec(spec)![1], t.needs, t.name);
+    assert.ok(t.example.startsWith(`${t.name} {`), t.example);
+    const schema = /inputSchema: (.*)/.exec(spec)![1]!;
+    const known = /hatSchema/.test(schema) ? shared : schema;
+    const args = [...t.example.matchAll(/(\w+): /g)].map((m) => m[1]!);
+    for (const a of args) assert.match(known, new RegExp(`\\b${a}\\b`), `${t.name} takes no ${a}`);
+    const required = /required: \[([^\]]*)\]/.exec(schema)?.[1] ?? (known === shared ? '"model", "messages"' : "");
+    for (const [, r] of required.matchAll(/"(\w+)"/g)) assert.ok(args.includes(r!), `${t.name} needs ${r}`);
+  }
+});
+
+test("the buying guide lists every refusal code in docs/agent-wallets.md, with its status", () => {
+  const refusals = read("docs/agent-wallets.md").split("## Refusals")[1]!.split("\n## ")[0]!;
+  const codes = [...refusals.matchAll(/^\| `(\w+)` \| (\d{3}) \|/gm)];
+  assert.ok(codes.length >= 16);
+  for (const [, code, status] of codes) assert.equal(developerErrors.find((e) => e.code === code)?.status, Number(status), code);
 });
 
 test("every agent file points at the same MCP endpoint", () => {

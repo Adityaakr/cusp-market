@@ -90,7 +90,7 @@ export function RulesBuilder() {
           )}
           <p className={styles.reach}>{bad ? "Fix the marked amount to see the result." : reach ? `The cap covers about ${reach}.` : "No cap: the key spends up to your account's own limit."}</p>
         </div>
-        <CodeWindow samples={rulesSamples(rules)} title="Take the rules with you" lineNumbers={false} />
+        <CodeWindow fit samples={rulesSamples(rules)} title="Take the rules with you" lineNumbers={false} />
         <div className={styles.actions}>
           {/* A plain anchor: the app has its own root layout, and Next's Link drops the fragment on the way there. */}
           <a className={`${button.button} ${button.primary}`} href={rulesHref(rules)}>

@@ -1,378 +1,193 @@
-/* The /agents hub: two entry cards, the safety contract, then each section as a runbook over hairlines.
-   Flat paper, square corners. */
+/* The /agents hub: two choices, three tiles, one live strip and the files for tools. About two screens. */
 .hub {
   display: grid;
-  gap: var(--cusp-section-gap);
+  gap: var(--cusp-space-10);
   min-width: 0;
 }
 
-/* ---- path chooser ---- */
-.paths {
+.choices {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--cusp-space-4);
+  gap: var(--cusp-space-5);
 }
 
-.path {
+.choice {
   display: grid;
+  grid-template-rows: auto auto 1fr auto;
   align-content: start;
-  gap: var(--cusp-space-3);
+  gap: var(--cusp-space-5);
   min-width: 0;
   padding: var(--cusp-space-8);
   background: var(--cusp-bg-raised);
   box-shadow: var(--cusp-elev-1);
-  color: var(--cusp-ink);
-  transition: box-shadow var(--cusp-dur-fast) var(--cusp-ease-out);
+  scroll-margin-top: calc(var(--cusp-nav-h) + var(--cusp-space-6));
 }
 
-.path:hover {
-  box-shadow: var(--cusp-elev-1-hover);
+.choice > :nth-child(3) {
+  align-self: start;
 }
 
-.path:focus-visible {
-  outline: 2px solid var(--cusp-focus);
-  outline-offset: 2px;
-}
-
-.pathIndex,
-.kicker,
-.lineLabel {
-  font-family: var(--cusp-font-mono);
-  font-size: var(--cusp-fs-label);
-  letter-spacing: var(--cusp-tracking-label);
-  text-transform: uppercase;
-  color: var(--cusp-ink-3);
-}
-
-.pathTitle {
+.choiceTitle {
   font-family: var(--cusp-font-display);
   font-weight: var(--cusp-display-weight);
   font-size: var(--cusp-fs-display-sm);
   line-height: var(--cusp-lh-display);
   letter-spacing: var(--cusp-tracking-display);
-}
-
-.pathBody {
-  max-width: 46ch;
-  font-size: var(--cusp-fs-body);
-  line-height: var(--cusp-lh-body);
-  color: var(--cusp-ink-2);
-}
-
-.pathCta {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--cusp-space-2);
-  margin-top: var(--cusp-space-3);
-  font-size: var(--cusp-fs-body-sm);
-  font-weight: 500;
-}
-
-/* ---- sections ---- */
-.section {
-  display: grid;
-  gap: var(--cusp-space-10);
-  min-width: 0;
-  padding-top: var(--cusp-space-12);
-  border-top: 1px solid var(--cusp-line);
-  scroll-margin-top: calc(var(--cusp-nav-h) + var(--cusp-space-6));
-}
-
-.sectionHead {
-  display: grid;
-  gap: var(--cusp-space-3);
-  max-width: var(--cusp-prose);
-}
-
-.sectionTitle {
-  font-family: var(--cusp-font-display);
-  font-weight: var(--cusp-display-weight);
-  font-size: var(--cusp-fs-display-md);
-  line-height: var(--cusp-lh-display);
-  letter-spacing: var(--cusp-tracking-display);
   text-wrap: balance;
 }
 
-.sectionLede {
-  font-size: var(--cusp-fs-body-lg);
-  line-height: var(--cusp-lh-body);
-  color: var(--cusp-ink-2);
-  text-wrap: pretty;
-}
-
-.sectionLede code,
-.stepText code {
-  font-family: var(--cusp-font-mono);
-  font-size: 0.88em;
-  overflow-wrap: anywhere;
-}
-
-.stepText {
-  max-width: var(--cusp-measure);
+.choiceLines {
+  display: grid;
+  gap: var(--cusp-space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
   font-size: var(--cusp-fs-body);
   line-height: var(--cusp-lh-body);
   color: var(--cusp-ink-2);
 }
 
-.stepText a {
-  color: var(--cusp-ink);
-  text-decoration: underline;
-  text-underline-offset: 3px;
-}
-
-/* ---- the one line ---- */
-.line {
+.proof {
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
-  align-items: center;
-  gap: var(--cusp-space-4);
-  min-width: 0;
-  padding: var(--cusp-space-3) var(--cusp-space-3) var(--cusp-space-3) var(--cusp-space-5);
-  background: var(--cusp-n-0);
-  box-shadow: var(--cusp-elev-1);
-}
-
-.lineText {
-  min-width: 0;
-  font-family: var(--cusp-font-mono);
-  font-size: var(--cusp-fs-body-sm);
-  line-height: 1.5;
-  color: var(--cusp-ink);
-  overflow-wrap: anywhere;
-}
-
-.lineCopy {
-  height: var(--cusp-control-h-sm);
-  padding: 0 var(--cusp-space-4);
-  border: 0;
-  background: var(--cusp-bg-inverse);
-  color: var(--cusp-ink-inverse);
-  font: inherit;
-  font-size: var(--cusp-fs-caption);
-  font-weight: 500;
-  cursor: pointer;
-  transition: opacity var(--cusp-dur-fast) var(--cusp-ease-out);
-}
-
-.lineCopy:hover {
-  opacity: 0.88;
-}
-
-.lineCopy:focus-visible {
-  outline: 2px solid var(--cusp-focus);
-  outline-offset: 2px;
-}
-
-.lineCopy[data-copied] {
-  background: var(--cusp-ok);
-}
-
-/* ---- tools and x402 ---- */
-.split {
-  display: grid;
-  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
-  gap: var(--cusp-space-8);
-  min-width: 0;
-}
-
-.block {
-  display: grid;
-  align-content: start;
-  gap: var(--cusp-space-4);
-  min-width: 0;
-}
-
-.blockTitle {
-  font-size: var(--cusp-fs-heading-md);
-  font-weight: 600;
-  letter-spacing: var(--cusp-tracking-heading);
-}
-
-.tableWrap {
-  min-width: 0;
-  overflow-x: auto;
-  background: var(--cusp-bg-raised);
-  box-shadow: var(--cusp-elev-1);
-}
-
-.table {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: var(--cusp-fs-body-sm);
-}
-
-.table th {
-  padding: var(--cusp-space-3) var(--cusp-space-4);
-  background: var(--cusp-bg-sunken);
-  font-family: var(--cusp-font-mono);
-  font-size: var(--cusp-fs-label);
-  font-weight: 400;
-  letter-spacing: var(--cusp-tracking-label);
-  text-align: left;
-  text-transform: uppercase;
-  color: var(--cusp-ink-3);
-}
-
-.table td {
-  padding: var(--cusp-space-3) var(--cusp-space-4);
-  border-top: 1px solid var(--cusp-line);
-  line-height: 1.45;
-  color: var(--cusp-ink-2);
-  vertical-align: top;
-}
-
-.actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--cusp-space-3);
-}
-
-/* ---- files ---- */
-.files {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr));
-  gap: var(--cusp-space-3);
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   margin: 0;
   padding: 0;
   list-style: none;
+  border-block: 1px solid var(--cusp-line);
 }
 
-.file {
-  display: grid;
-  gap: var(--cusp-space-1);
-  height: 100%;
-  padding: var(--cusp-space-5);
-  background: var(--cusp-bg-raised);
-  box-shadow: var(--cusp-elev-1);
-  transition: box-shadow var(--cusp-dur-fast) var(--cusp-ease-out);
-}
-
-.file:hover {
-  box-shadow: var(--cusp-elev-1-hover);
-}
-
-.fileName {
-  font-family: var(--cusp-font-mono);
-  font-size: var(--cusp-fs-body-sm);
-  color: var(--cusp-ink);
-}
-
-.fileDoes {
-  font-size: var(--cusp-fs-body-sm);
-  color: var(--cusp-ink-2);
-}
-
-/* ---- entry card links ---- */
-.pathLinks {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--cusp-space-6);
-  margin-top: var(--cusp-space-3);
-}
-
-.pathLinks .pathCta {
-  margin-top: 0;
-  color: var(--cusp-ink);
-}
-
-.pathMd {
-  font-family: var(--cusp-font-mono);
-  font-size: var(--cusp-fs-caption);
-  color: var(--cusp-ink-3);
-  text-decoration: underline;
-  text-underline-offset: 3px;
-}
-
-.pathMd:hover {
-  color: var(--cusp-ink);
-}
-
-/* ---- safety contract ---- */
-.contract {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 3fr);
-  gap: var(--cusp-space-8);
-  padding: var(--cusp-space-8);
-  background: var(--cusp-bg-sunken);
-}
-
-.contractHead {
+.proof li {
   display: grid;
   align-content: start;
   gap: var(--cusp-space-2);
+  padding: var(--cusp-space-6);
 }
 
-.contractList {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--cusp-space-6) var(--cusp-space-8);
-  margin: 0;
-  padding: 0;
-  list-style: none;
+.proof li:first-child {
+  padding-left: 0;
 }
 
-.contractList li {
-  display: grid;
-  gap: var(--cusp-space-1);
+.proof li + li {
+  border-left: 1px solid var(--cusp-line);
+}
+
+.proof h3 {
+  font-size: var(--cusp-fs-heading-sm);
+  font-weight: 600;
+}
+
+.proof p {
   font-size: var(--cusp-fs-body-sm);
   line-height: var(--cusp-lh-body);
   color: var(--cusp-ink-2);
 }
 
-.contractList b {
-  font-weight: 600;
-  color: var(--cusp-ink);
-}
-
-/* ---- prompt + per-tool tabs ---- */
-.lead {
-  display: grid;
-  gap: var(--cusp-space-4);
-  min-width: 0;
-}
-
-.sectionLede a {
+.proof a,
+.live a,
+.tools a {
+  font-size: var(--cusp-fs-body-sm);
   color: var(--cusp-ink);
   text-decoration: underline;
+  text-decoration-color: var(--cusp-n-300);
   text-underline-offset: 3px;
 }
 
-@media (max-width: 1199.98px) {
-  .contract {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .split {
-    grid-template-columns: minmax(0, 1fr);
-  }
+.proof a:hover,
+.live a:hover,
+.tools a:hover {
+  text-decoration-color: currentColor;
 }
 
-@media (max-width: 809.98px) {
-  .paths {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .path {
-    padding: var(--cusp-space-6);
-  }
-  .line {
-    grid-template-columns: minmax(0, 1fr) auto;
-    padding-left: var(--cusp-space-4);
-  }
-  .lineLabel {
-    display: none;
-  }
-  .contract {
-    padding: var(--cusp-space-6);
-  }
-  .contractList {
-    grid-template-columns: minmax(0, 1fr);
-  }
+/* ---- live now ---- */
+.live {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--cusp-space-3) var(--cusp-space-8);
+  padding: var(--cusp-space-4) var(--cusp-space-6);
+  background: var(--cusp-bg-sunken);
 }
 
-/* Commands in tables wrap. */
-.monoWrap {
+.live dl {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--cusp-space-2) var(--cusp-space-10);
+  margin: 0;
+}
+
+.live dl > div {
+  display: flex;
+  align-items: baseline;
+  gap: var(--cusp-space-2);
+}
+
+.live dt {
+  font-size: var(--cusp-fs-body-sm);
+  color: var(--cusp-ink-2);
+}
+
+.live dd {
+  margin: 0;
   font-family: var(--cusp-font-mono);
-  font-size: var(--cusp-fs-caption);
-  color: var(--cusp-ink) !important;
-  overflow-wrap: anywhere;
+  font-size: var(--cusp-fs-body-sm);
+  font-variant-numeric: tabular-nums;
+}
+
+.live dd[data-ok] {
+  color: var(--cusp-ok);
+}
+
+/* ---- for tools ---- */
+.tools {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: var(--cusp-space-3) var(--cusp-space-8);
+}
+
+.tools h2 {
+  font-size: var(--cusp-fs-body-sm);
+  font-weight: 600;
+  line-height: 24px;
+}
+
+.tools p {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--cusp-space-5);
+  font-size: var(--cusp-fs-body-sm);
+  line-height: 24px;
+  color: var(--cusp-ink-3);
+}
+
+.tools p + p {
+  margin-top: var(--cusp-space-2);
+}
+
+@media (max-width: 899.98px) {
+  .choices,
+  .proof {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .choice {
+    padding: var(--cusp-space-6) var(--cusp-space-5);
+  }
+
+  .proof li {
+    padding: var(--cusp-space-5) 0;
+  }
+
+  .proof li + li {
+    border-left: 0;
+    border-top: 1px solid var(--cusp-line);
+  }
+
+  .live {
+    padding: var(--cusp-space-4) var(--cusp-space-5);
+  }
+
+  .tools {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
