@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { readdirSync } from "node:fs";
 import { test } from "node:test";
 
+import { NODE_VERSION } from "../../src/version";
 import { cloud, readRecord } from "../src/command";
 import { PROVIDERS } from "../src/gpus";
 import { CLOUDS } from "../src/providers";
@@ -87,6 +88,7 @@ test("--dry-run works for every provider with no account, no network and no key 
     assert.equal(m.calls.length + m.execs.length, 0);
     assert.deepEqual(readdirSync(m.deps.dir), []);
     assert.match(m.output(), /dry run: nothing was sent/);
+    assert.ok(m.output().includes(`ghcr.io/adityaakr/cusp-node:${NODE_VERSION}-cuda`), `${id} starts the image of this version`);
     assert.ok(m.output().includes("Qwen/Qwen3-8B") || m.output().includes("openai/gpt-oss-20b"), id);
   }
 });

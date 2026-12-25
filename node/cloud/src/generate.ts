@@ -1,6 +1,7 @@
 /**
  * Writes the files that repeat what the code knows: ready-made provider templates, and the setup script, catalogue and
- * sizes the Terraform modules and the Helm chart read. A test fails when they are out of date.
+ * sizes the Terraform modules and the Helm chart read. It also puts this version's GPU image into those modules, the
+ * chart and the app's Docker command: run it after raising the node's version. A test fails when they are out of date.
  *
  *   npm run --prefix node/cloud generate
  */
@@ -64,6 +65,14 @@ function readme(): string {
   return readFileSync(join(ROOT, "README.md"), "utf8").replace(/(<!-- generated: sizes -->\n)[\s\S]*?(<!-- \/generated -->)/, (_, a: string, b: string) => `${a}${table}\n${b}`);
 }
 
+/** Files that name the GPU image, and how each writes it. */
+const IMAGE_IN: [string, RegExp, string][] = [
+  ["terraform/aws/variables.tf", /ghcr\.io\/adityaakr\/cusp-node:[\w.]+-cuda/, GPU_IMAGE],
+  ["terraform/gcp/variables.tf", /ghcr\.io\/adityaakr\/cusp-node:[\w.]+-cuda/, GPU_IMAGE],
+  ["helm/cusp-gpu-node/values.yaml", /tag: [\w.]+-cuda/, `tag: ${GPU_IMAGE.split(":")[1]}`],
+  ["../../components/app/provider/HardwarePicker.tsx", /ghcr\.io\/adityaakr\/cusp-node:[\w.]+-cuda/, GPU_IMAGE],
+];
+
 const GPU_FOR: Record<ProviderId, string> = { runpod: "rtx4090", vast: "rtx4090", lambda: "a10", modal: "l4", aws: "l4", gcp: "l4", akash: "rtx4090", ionet: "rtx4090" };
 
 /** Path under node/cloud, and contents. */
@@ -83,6 +92,11 @@ export function generated(): Record<string, string> {
   }
   out["helm/cusp-gpu-node/catalogue.json"] = cat;
   out["README.md"] = readme();
+  for (const [path, was, is] of IMAGE_IN) {
+    const text = readFileSync(join(ROOT, path), "utf8");
+    if (!was.test(text)) throw new Error(`${path} no longer names the GPU image`);
+    out[path] = text.replace(was, is);
+  }
   return out;
 }
 

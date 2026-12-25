@@ -22,7 +22,7 @@ variable "provider_wallet" {
 variable "image" {
   description = "The GPU image (node/cloud/docker)."
   type        = string
-  default     = "ghcr.io/adityaakr/cusp-node:0.1.6-cuda"
+  default     = "ghcr.io/adityaakr/cusp-node:0.1.7-cuda"
 }
 
 variable "subnet_id" {

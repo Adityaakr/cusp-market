@@ -1,12 +1,16 @@
 /** What to launch: one node, one model, one GPU type. Every provider turns the same spec into its own request. */
 import { findModel } from "../../install/src/models";
+import { NODE_VERSION } from "../../src/version";
 import type { Gpu, ProviderId } from "./gpus";
 import { GPU_MEMORY_UTILIZATION, shapeOf, type Sizing } from "./sizing";
 
 /** The CUDA version of the vLLM release the GPU image is built on. A host with an older driver cannot run it. */
 export const MIN_CUDA = "13.2";
-/** The published GPU image (.github/workflows/node-gpu-image.yml). */
-export const GPU_IMAGE = "ghcr.io/adityaakr/cusp-node:0.1.6-cuda";
+/**
+ * The published GPU image of this version (.github/workflows/node-gpu-image.yml). Publish the image before the release
+ * whose command names it.
+ */
+export const GPU_IMAGE = `ghcr.io/adityaakr/cusp-node:${NODE_VERSION}-cuda`;
 /** Extra disk on a whole machine: the system and driver, and the GPU image (10 GB to download, 34 GB unpacked). */
 export const MACHINE_DISK_GB = 110;
 export const HEALTH_PORT = 8080;

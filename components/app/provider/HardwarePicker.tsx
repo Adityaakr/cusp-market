@@ -61,7 +61,7 @@ const ENGINES: { kind: string; label: string; url: string; recognised: string; m
   { kind: "openai-compatible", label: "Other", url: "http://127.0.0.1:8000", recognised: "--engine openai-compatible", mapped: "--map", map: "<model name>=qwen/qwen3-8b" },
 ];
 
-const GPU_IMAGE = "ghcr.io/adityaakr/cusp-node:0.1.6-cuda";
+const GPU_IMAGE = "ghcr.io/adityaakr/cusp-node:0.1.7-cuda";
 const REPO = "https://github.com/Adityaakr/cusp-market";
 const NO_QUICKSTART = `curl -fsSL https://cusp.fi/install.sh | CUSP_NO_QUICKSTART=1 sh`;
 const OTHER_HOSTS = "Paperspace, CoreWeave, Azure, Hyperbolic or any host with an NVIDIA GPU and Docker";

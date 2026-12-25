@@ -4,6 +4,7 @@ set -eu
 chart="$(CDPATH='' cd -- "$(dirname -- "$0")/../helm/cusp-gpu-node" && pwd)"
 out="$(mktemp -d "${TMPDIR:-/tmp}/cusp-helm.XXXXXX")"
 helm() { docker run --rm -v "$chart:/chart:ro" alpine/helm:3.19.0 "$@"; }
+version="$(sed -n 's/^export const NODE_VERSION = "\(.*\)";$/\1/p' "$chart/../../../src/version.ts")"
 wallet=4Nd1mYQZ8kq2mYw3rB3cVf5S1hN7t9pXzLrE6uJdCgAa
 base="--set providerWallet=$wallet"
 
@@ -32,7 +33,7 @@ refuse() { # refuse <expected message> <flags...>
 has() { grep -qF -- "$2" "$out/$1.yaml" || { echo "FAIL: $1.yaml lacks: $2"; exit 1; }; }
 # shellcheck disable=SC2016 # Kubernetes expands $(POD_NAME), not this shell
 has default 'subPathExpr: $(POD_NAME).json'
-has default 'image: ghcr.io/adityaakr/cusp-node:0.1.6-cuda'
+has default "image: ghcr.io/adityaakr/cusp-node:$version-cuda"
 has default 'nvidia.com/gpu: 1'
 has default 'terminationGracePeriodSeconds: 90'
 has full 'url: "https://api.cusp.fi/v1/capacity/qwen/qwen3-8b"'
