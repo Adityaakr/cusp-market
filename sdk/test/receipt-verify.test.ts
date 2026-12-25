@@ -119,6 +119,7 @@ test("changing any signed field, the timing included, breaks the provider's sign
     const tampered: SignedReceiptV1 = { ...e.receipt, receipt: { ...r, ...edit } };
     const v = verify({ ...e, receipt: tampered }, answer, { request });
     assert.equal(status(v, "signature"), "fail", JSON.stringify(edit));
+    assert.equal(status(v, "timing"), "fail", "times under a broken signature are not the provider's");
     // The gateway signed the original receipt, so its countersignature no longer covers the edited one.
     assert.equal(status(v, "countersignature"), "fail", JSON.stringify(edit));
     assert.equal(status(v, "gateway-timing"), "fail", JSON.stringify(edit));

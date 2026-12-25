@@ -300,6 +300,8 @@ export function verify(receipt: unknown, response?: unknown, opts: VerifyOptions
   const t = r.timing;
   if (problem === undefined || !t) {
     add("timing", "The provider signed its timing", "skip", "This receipt has no signed timing: the provider's node predates it.");
+  } else if (!sigOk) {
+    add("timing", "The provider signed its timing", "fail", "The receipt carries times, but its signature does not match, so the provider did not sign them as shown.");
   } else if (problem) {
     add("timing", "The provider signed its timing", "fail", `The signed times do not hold together: ${problem}.`);
   } else {
@@ -322,7 +324,7 @@ export function verify(receipt: unknown, response?: unknown, opts: VerifyOptions
     const covers = cs.receiptHash === hash && cs.requestId === r.requestId;
     add("countersignature", "Countersigned by CUSP", ok && covers ? "pass" : "fail", !ok ? "The gateway's countersignature does not match its contents." : covers ? `CUSP's gateway key ${short(cs.signer)} signed for this exact receipt and billed ${cs.billedMicro} micro-USDC.` : "The countersignature is valid but for a different receipt.");
     if (e.costMicro !== undefined) add("billed", "Billed what it says", cs.billedMicro === e.costMicro ? "pass" : "fail", cs.billedMicro === e.costMicro ? `The countersigned bill is the cost shown: ${cs.billedMicro} micro-USDC.` : `The countersigned bill is ${cs.billedMicro} micro-USDC, but the cost shown is ${e.costMicro}.`);
-    if (opts.gatewayKey) add("gateway-key", "The gateway key is CUSP's", cs.signer === opts.gatewayKey ? "pass" : "fail", cs.signer === opts.gatewayKey ? "The countersigning key is the one you pinned." : `The countersigning key ${short(cs.signer)} is not the one you pinned.`);
+    if (opts.gatewayKey) add("gateway-key", "The expected gateway key", cs.signer === opts.gatewayKey ? "pass" : "fail", cs.signer === opts.gatewayKey ? `The countersigning key is the gateway key that was expected (${short(opts.gatewayKey)}).` : `The countersigning key ${short(cs.signer)} is not the gateway key that was expected (${short(opts.gatewayKey)}).`);
     if (opts.payer) add("payer", "Billed to you", cs.payer === opts.payer ? "pass" : "fail", cs.payer === opts.payer ? "The countersignature names your account." : `The countersignature names account ${short(cs.payer)}.`);
   }
 
