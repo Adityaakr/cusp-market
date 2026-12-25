@@ -142,6 +142,10 @@
   background: var(--surface);
 }
 
+.editPane {
+  padding: 20px;
+}
+
 .openHead {
   display: flex;
   flex-wrap: wrap;

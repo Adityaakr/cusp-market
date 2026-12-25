@@ -106,6 +106,26 @@ export function ruleChips(r: Partial<KeyRules> & Partial<AgentRules>, nameOf: (i
   ];
 }
 
+/** The same rules as one sentence, for the person setting them. */
+export function rulesSentence(r: Partial<KeyRules> & Partial<AgentRules>, nameOf: (id: string) => string = (id) => id): string {
+  const usdc = (micro: string) => `${amount(micro)} USDC`;
+  const list = (xs: string[]) => (xs.length < 2 ? (xs[0] ?? "") : `${xs.slice(0, -1).join(", ")} and ${xs.at(-1)}`);
+  const caps = [r.daily_cap_micro ? `${usdc(r.daily_cap_micro)} a day` : "", r.total_cap_micro ? `${usdc(r.total_cap_micro)} in total` : "", r.request_cap_micro ? `${usdc(r.request_cap_micro)} a request` : ""].filter(Boolean);
+  const parts = [
+    caps.length ? `spends up to ${list(caps)}` : "has no spending cap, so it can use all your credits",
+    r.approval_above_micro ? `asks you above ${usdc(r.approval_above_micro)}` : "",
+    r.allowed_models?.length ? `uses only ${list(r.allowed_models.map(nameOf))}` : "may use any model",
+    r.max_price ? `pays at most ${priceLimitText(r.max_price)} per 1M tokens` : "",
+    r.backup_model ? `falls back to ${nameOf(r.backup_model)}` : "",
+    r.rate_limit_per_min ? `sends up to ${r.rate_limit_per_min} ${r.rate_limit_per_min === 1 ? "request" : "requests"} a minute` : "",
+    r.min_tier ? `needs the ${r.min_tier} tier${r.min_tier === "re-executed" ? "" : " or above"}` : "",
+    r.allowed_providers?.length ? `buys only from ${list(r.allowed_providers)}` : "",
+    r.expires_at ? `stops after ${new Date(r.expires_at - DAY_MS).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" })}` : "",
+  ].filter(Boolean);
+  const text = parts.join("; ");
+  return `${text[0]!.toUpperCase()}${text.slice(1)}.`;
+}
+
 export type AgentState = "running" | "paused" | "expired" | "stopped" | "revoked";
 
 /** Whether an agent can spend now, as its owner reads it. */

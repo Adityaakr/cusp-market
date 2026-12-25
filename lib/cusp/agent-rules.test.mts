@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { agentDraftOf, agentState, NO_AGENT_RULES, readAgentDraft, refusalWords, ruleChips } from "./agent-rules.ts";
+import { agentDraftOf, agentState, NO_AGENT_RULES, readAgentDraft, refusalWords, ruleChips, rulesSentence } from "./agent-rules.ts";
 
 const NOW = Date.UTC(2026, 11, 25, 12);
 
@@ -49,4 +49,14 @@ test("an agent's state: revoked, stopped, paused, expired or running, in that or
   assert.equal(agentState({ ...k, revoked_at: 1 }, NOW - 1, NOW), "revoked");
   assert.equal(refusalWords("request_cap"), "Over the per-request cap");
   assert.equal(refusalWords("something_new"), "something_new");
+});
+
+test("the rules read as one sentence, and no cap is said plainly", () => {
+  const name = (id: string) => ({ "a/one": "Qwen3 8B", "b/two": "Gemma 4" })[id] ?? id;
+  assert.equal(
+    rulesSentence({ daily_cap_micro: "500000", total_cap_micro: "1000000", approval_above_micro: "400", allowed_models: ["a/one", "b/two"], rate_limit_per_min: 30, expires_at: Date.UTC(2027, 1, 1) }, name),
+    "Spends up to 0.50 USDC a day and 1 USDC in total; asks you above 0.0004 USDC; uses only Qwen3 8B and Gemma 4; sends up to 30 requests a minute; stops after 31 Jan 2027.",
+  );
+  assert.equal(rulesSentence({}), "Has no spending cap, so it can use all your credits; may use any model.");
+  assert.equal(rulesSentence({ request_cap_micro: "1000", min_tier: "metered", allowed_providers: ["cusp-house"] }), "Spends up to 0.001 USDC a request; may use any model; needs the metered tier or above; buys only from cusp-house.");
 });
