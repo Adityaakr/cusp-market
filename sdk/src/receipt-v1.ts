@@ -11,6 +11,7 @@ import { canonicalJson } from "./canonical";
 
 export const RECEIPT_V1_DOMAIN = "cusp.receipt.v1";
 export const COUNTERSIGN_V1_DOMAIN = "cusp.countersign.v1";
+export const TIMING_V1_DOMAIN = "cusp.timing.v1";
 
 export const ENGINES = ["vllm", "sglang", "llama.cpp", "ollama", "mlx", "lmstudio", "workers-ai", "upstream"] as const;
 export type Engine = (typeof ENGINES)[number];
@@ -53,9 +54,23 @@ export interface ReceiptV1 {
    */
   queueMs?: number;
   prefillMs?: number;
+  /**
+   * When the provider's node got the request and sent the first and last token, in unix milliseconds by the node's
+   * clock. Signed with everything else, so it is tied to this request hash, this model build and this receipt key.
+   * Left out by nodes that predate it; an absent field is not in the signed message, so their receipts hash as before.
+   */
+  timing?: ReceiptTiming;
   servedAt: number;
   offerVersion: number;
   nonce: string;
+}
+
+/** The provider's own clock readings for one request (receipt v1 `timing`). */
+export interface ReceiptTiming {
+  receivedAt: number;
+  /** Null when no token was sent (an empty answer). */
+  firstTokenAt: number | null;
+  lastTokenAt: number | null;
 }
 
 export interface SignedReceiptV1 {
@@ -76,6 +91,28 @@ export interface CountersignatureFields {
 }
 
 export interface Countersignature extends CountersignatureFields {
+  signature: string;
+}
+
+/**
+ * The gateway's own clock for one request (`cusp.timing.v1`), signed with its countersigning key. It names the receipt
+ * and the request it timed, so it cannot be moved to another answer. Unix milliseconds by the gateway's clock:
+ * accepted (the request arrived), dispatched (sent to the node), first and last token relayed, done (settled).
+ */
+export interface TimingStatementFields {
+  requestId: string;
+  receiptHash: string;
+  requestHash: string;
+  provider: string;
+  acceptedAt: number;
+  dispatchedAt: number;
+  firstTokenAt: number | null;
+  lastTokenAt: number | null;
+  doneAt: number;
+  signer: string;
+}
+
+export interface TimingStatement extends TimingStatementFields {
   signature: string;
 }
 
@@ -140,6 +177,42 @@ export function countersign(key: Ed25519Seed, fields: Omit<CountersignatureField
 export function verifyCountersignature(c: Countersignature): boolean {
   const { signature, ...fields } = c;
   return verifyDetached(c.signer, countersignMessage(fields), signature);
+}
+
+export function timingStatementMessage(t: TimingStatementFields): Uint8Array {
+  return enc(`${TIMING_V1_DOMAIN}\n${canonicalJson(t)}`);
+}
+
+export function signTimingStatement(key: Ed25519Seed, fields: Omit<TimingStatementFields, "signer">): TimingStatement {
+  const full: TimingStatementFields = { ...fields, signer: publicKeyOf(key) };
+  return { ...full, signature: signDetached(key, timingStatementMessage(full)) };
+}
+
+export function verifyTimingStatement(t: TimingStatement): boolean {
+  const { signature, ...fields } = t;
+  return verifyDetached(t.signer, timingStatementMessage(fields), signature);
+}
+
+const isTime = (n: unknown): n is number => typeof n === "number" && Number.isInteger(n) && n > 0;
+
+/**
+ * Whether a receipt's signed timing holds together: received, then first token, then last token, and the same
+ * durations as its `ttftMs` and `latencyMs` (1 ms of rounding allowed). The problem in plain words, null when it holds,
+ * undefined when the receipt carries no timing.
+ */
+export function receiptTimingProblem(r: ReceiptV1): string | null | undefined {
+  const t = r.timing;
+  if (t === undefined) return undefined;
+  if (!t || !isTime(t.receivedAt)) return "the time the request was received is missing";
+  const { receivedAt, firstTokenAt: first, lastTokenAt: last } = t;
+  if ((first === null) !== (last === null)) return "only one of first and last token times is given";
+  if (first === null || last === null) return null;
+  if (!isTime(first) || !isTime(last)) return "a token time is not a whole number of milliseconds";
+  if (first < receivedAt) return "the first token is timed before the request was received";
+  if (last < first) return "the last token is timed before the first";
+  if (Math.abs(first - receivedAt - r.ttftMs) > 1) return `time to first token is ${r.ttftMs} ms, but the times give ${first - receivedAt} ms`;
+  if (last - receivedAt > r.latencyMs + 1) return `total time is ${r.latencyMs} ms, but the last token came ${last - receivedAt} ms after the request`;
+  return null;
 }
 
 /** The chat request fields that determine the output, after the gateway applied its defaults (including `seed`). */
@@ -218,6 +291,8 @@ export function verifyReceiptV1(signed: SignedReceiptV1, expect: ReceiptV1Expect
   if (expect.response !== undefined) checks.push({ name: "response", ok: responseHashV1(expect.response) === r.responseHash });
   const counts = [r.promptTokens, r.completionTokens, r.cachedTokens, r.reasoningTokens];
   checks.push({ name: "token counts", ok: counts.every((n) => Number.isInteger(n) && n >= 0) && r.cachedTokens <= r.promptTokens });
+  const timing = receiptTimingProblem(r);
+  if (timing !== undefined) checks.push({ name: "timing", ok: timing === null, ...(timing ? { detail: timing } : {}) });
   return { ok: checks.every((c) => c.ok), checks };
 }
 

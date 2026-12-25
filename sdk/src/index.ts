@@ -26,6 +26,11 @@ export {
   verifyCountersignature,
   verifyDetached,
   verifyReceiptV1,
+  receiptTimingProblem,
+  signTimingStatement,
+  timingStatementMessage,
+  TIMING_V1_DOMAIN,
+  verifyTimingStatement,
   type AssembledResponse,
   type CheckResult,
   type Countersignature,
@@ -37,7 +42,26 @@ export {
   type ReceiptV1Expectations,
   type Sampling,
   type SignedReceiptV1,
+  type ReceiptTiming,
+  type TimingStatement,
+  type TimingStatementFields,
 } from "./receipt-v1";
+// `verify` is taken at the root by the legacy ed25519 helper (./crypto): there it is `verifyAnswer`;
+// `@cusp/sdk/receipt-verify` exports it as `verify`.
+export {
+  evidenceOf,
+  receiptLeafHex,
+  responseOf,
+  rootFromProof,
+  TIMING_SLACK_MS,
+  verify as verifyAnswer,
+  type AnchorEvidence,
+  type AnswerCheck,
+  type AnswerEvidence,
+  type AnswerVerdict,
+  type CheckStatus,
+  type VerifyOptions,
+} from "./receipt-verify";
 export * from "./constants";
 export * from "./crypto";
 export * from "./manifest";

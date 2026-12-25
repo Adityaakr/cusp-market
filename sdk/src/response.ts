@@ -16,12 +16,14 @@ import {
   requestHashV1,
   verifyCountersignature,
   verifyReceiptV1,
+  verifyTimingStatement,
   type AssembledResponse,
   type CheckResult,
   type Countersignature,
   type HashedRequest,
   type ReceiptV1,
   type SignedReceiptV1,
+  type TimingStatement,
 } from "./receipt-v1";
 
 /** The `cusp` object on a response (docs/spec.md section 4). */
@@ -36,6 +38,11 @@ export interface CuspMeta {
   costMicro: string;
   receipt: SignedReceiptV1 | null;
   countersignature: Countersignature | null;
+  /**
+   * The gateway's own clock for this request (`cusp.timing.v1`), signed with the countersigning key. Absent from
+   * gateways that predate it.
+   */
+  timingStatement?: TimingStatement | null;
   /** The gateway's own checks, when it reports them. */
   checks?: { name: string; ok: boolean; detail?: string }[];
   /** The model id the buyer asked for (`cusp/auto` included). `model`, and the receipt, name the one that answered. */
@@ -165,6 +172,11 @@ export function checkCuspMeta(meta: CuspMeta, opts: CuspCheckOptions = {}): Chec
     checks.push({ name: "billed matches cost", ok: cs.billedMicro === meta.costMicro, detail: `${cs.billedMicro} vs ${meta.costMicro}` });
     if (opts.gatewayKey !== undefined) checks.push({ name: "gateway key", ok: cs.signer === opts.gatewayKey, detail: cs.signer });
     if (opts.payer !== undefined) checks.push({ name: "payer", ok: cs.payer === opts.payer, detail: cs.payer });
+  }
+  const ts = meta.timingStatement;
+  if (ts) {
+    checks.push({ name: "timing statement", ok: verifyTimingStatement(ts) && (!cs || ts.signer === cs.signer) });
+    checks.push({ name: "timing statement names this receipt", ok: ts.receiptHash === receiptV1Hash(r) && ts.requestId === meta.requestId && ts.requestHash === r.requestHash });
   }
   return { ok: checks.every((c) => c.ok), checks };
 }
