@@ -17,6 +17,7 @@
  */
 import { Connection, Keypair, PublicKey, sendAndConfirmTransaction, Transaction, TransactionInstruction } from "@solana/web3.js";
 
+import { MAINNET_GENESIS_HASH } from "@cusp/sdk/agent-onchain";
 import { CuspProgramClient, DEVNET_GENESIS_HASH, LICENCE, programError, type ProviderView } from "@cusp/sdk/program";
 import { ProviderTxBuilder, type OfferSpec, type ProviderTx } from "@cusp/sdk/provider-tx";
 
@@ -36,8 +37,6 @@ export function offerSpec(m: ServedModel, p: Prices): OfferSpec {
 }
 
 const licenceClass = (c: string) => (c === "permissive" ? LICENCE.permissive : c === "copyleft" || c === "custom" ? LICENCE.openRestricted : c === "non-commercial" ? LICENCE.nonCommercial : LICENCE.unknown);
-
-const MAINNET_GENESIS_HASH = "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dKmh4L";
 
 /** Devnet, or (allowLocal) a validator on this machine; mainnet never. */
 export async function assertDevnet(conn: Connection, allowLocal = false): Promise<void> {

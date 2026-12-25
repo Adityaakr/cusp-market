@@ -11,13 +11,14 @@ import { createHash } from "node:crypto";
 import { getAssociatedTokenAddressSync, TOKEN_PROGRAM_ID } from "@solana/spl-token";
 import { Connection, PublicKey, SystemProgram, TransactionInstruction } from "@solana/web3.js";
 
+import { MAINNET_GENESIS_HASH } from "@cusp/sdk/agent-onchain";
+
 export const CUSP_PROGRAM_V2 = new PublicKey("84DvD6Dz8e9JZFkGRassg9Bh1vL6t46bmM4ACBedFscE");
-export const MAINNET_GENESIS = "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d";
 const BPF_UPGRADEABLE = new PublicKey("BPFLoaderUpgradeab1e11111111111111111111111");
 
 export async function assertNotMainnet(c: Connection): Promise<string> {
   const g = await c.getGenesisHash();
-  if (g === MAINNET_GENESIS) throw new Error("refusing: this RPC is Solana mainnet");
+  if (g === MAINNET_GENESIS_HASH) throw new Error("refusing: this RPC is Solana mainnet");
   return g;
 }
 

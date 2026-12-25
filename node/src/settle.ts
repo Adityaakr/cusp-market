@@ -13,6 +13,8 @@ import { ComputeBudgetProgram, Connection, Keypair, PublicKey, sendAndConfirmTra
 
 import { decodePcChannel, distributeIx, settleIxs, type PcVoucher } from "@cusp/sdk/payment-channels";
 
+import { MAINNET_GENESIS_HASH } from "@cusp/sdk/agent-onchain";
+
 import type { KeyFile } from "./keys";
 import type { VoucherStore } from "./vouchers";
 
@@ -26,7 +28,6 @@ export type Cluster = keyof typeof TREASURY_OWNERS;
 
 export const DEVNET_RPC = "https://api.devnet.solana.com";
 const DEVNET_GENESIS = "EtWTRABZaYq6iMfeYKouRu166VU2xqa1wcaWoxPkrZBG";
-const MAINNET_GENESIS = "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dKmh4L";
 
 export interface ChannelView {
   channel: string;
@@ -69,7 +70,7 @@ export interface SettleOptions {
 /** Refuse to send anything to mainnet, whatever URL was given. */
 export async function assertNotMainnet(conn: Connection, cluster: Cluster): Promise<void> {
   const genesis = await conn.getGenesisHash();
-  if (genesis === MAINNET_GENESIS) throw new Error("refusing to settle on mainnet: CUSP runs on devnet only");
+  if (genesis === MAINNET_GENESIS_HASH) throw new Error("refusing to settle: this RPC is Solana mainnet, where CUSP does not run");
   if (cluster === "devnet" && genesis !== DEVNET_GENESIS) throw new Error(`the RPC is not devnet (genesis ${genesis}); pass --cluster localnet-mainnet-binary for a local validator`);
 }
 
