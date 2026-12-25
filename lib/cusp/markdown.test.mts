@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { parseInline, parseMarkdown, safeHref, type Block, type Inline } from "./markdown.ts";
+import { parseInline, parseMarkdown, safeHref, streamingText, type Block, type Inline } from "./markdown.ts";
 
 const text = (c: Inline[]): string => c.map((n) => (n.t === "text" || n.t === "code" ? n.v : n.t === "br" ? "\n" : text(n.c))).join("");
 
@@ -87,4 +87,22 @@ test("markdown: quotes, headings levels, and a list that continues over a blank 
   assert.deepEqual(b.slice(1, 3).map((x) => (x as Extract<Block, { t: "heading" }>).level), [1, 6]);
   const l = b[3] as Extract<Block, { t: "list" }>;
   assert.equal(l.items.length, 2);
+});
+
+test("markdown: a streaming answer holds back only a last line whose kind of block is still unknown", () => {
+  assert.equal(streamingText("Hello wor"), "Hello wor", "plain text streams as it comes");
+  assert.equal(streamingText("Intro\n\n##"), "Intro\n", "a bare heading marker waits for its words");
+  assert.equal(streamingText("Intro\n\n## Wh"), "Intro\n\n## Wh");
+  assert.equal(streamingText("Steps:\n1."), "Steps:", "a bare list number waits");
+  assert.equal(streamingText("Steps:\n-"), "Steps:");
+  assert.equal(streamingText("Steps:\n- one"), "Steps:\n- one");
+  assert.equal(streamingText("Look\n``"), "Look", "a fence being typed waits");
+  assert.equal(streamingText("A table:\n| a | b"), "A table:", "a table row waits for its line to end");
+  assert.equal(streamingText("A table:\n| a | b |\n"), "A table:", "a header row waits for the row that makes it a table");
+  assert.equal(streamingText("A table:\n| a | b |\n| -"), "A table:");
+  assert.equal(streamingText("A table:\n| a | b |\n| - | - |\n| 1"), "A table:\n| a | b |\n| - | - |", "once it is a table, rows show as they end");
+  assert.equal(streamingText("```ts\nconst a = 1\n#"), "```ts\nconst a = 1\n#", "inside an open fence nothing is held");
+  assert.equal(streamingText("```\nx\n```\n#"), "```\nx\n```", "after a closed fence markers wait again");
+  const done = "Intro\n\n| a | b |\n| - | - |\n| 1 | 2 |";
+  assert.deepEqual(parseMarkdown(streamingText(done + "\n")).map((b) => b.t), ["para", "table"]);
 });

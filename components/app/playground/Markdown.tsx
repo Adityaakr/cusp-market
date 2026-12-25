@@ -5,13 +5,14 @@
  * nothing in it can run. Links open in a new tab, only to http(s) and mailto. Code blocks have a copy button.
  */
 import { Fragment, useMemo, type ReactNode } from "react";
-import { parseMarkdown, type Block, type Inline } from "@/lib/cusp/markdown";
+import { parseMarkdown, streamingText, type Block, type Inline } from "@/lib/cusp/markdown";
 import { useCopy } from "../api";
 import { MiniButton } from "../ui";
 import styles from "./Markdown.module.css";
 
-export function Markdown({ text }: { text: string }) {
-  const blocks = useMemo(() => parseMarkdown(text), [text]);
+/** `streaming`: the answer is still arriving, so a last line whose kind of block is not known yet waits (streamingText). */
+export function Markdown({ text, streaming = false }: { text: string; streaming?: boolean }) {
+  const blocks = useMemo(() => parseMarkdown(streaming ? streamingText(text) : text), [text, streaming]);
   return <div className={styles.md}>{blocks.map((b, i) => <BlockView key={i} b={b} />)}</div>;
 }
 

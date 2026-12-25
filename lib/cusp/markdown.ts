@@ -320,3 +320,23 @@ function dedent(body: string[]): string[] {
   const cut = rest.length ? Math.min(...rest.map((l) => indentOf(/^\s*/.exec(l)![0]))) : 0;
   return [body[0]!, ...body.slice(1).map((l) => l.slice(Math.min(cut, /^\s*/.exec(l)![0].length)))];
 }
+
+/**
+ * The part of a streaming answer that is safe to render now: what cannot still change its kind of block. A last line
+ * that is only a block marker so far ("#", "-", "1.", "``", ">") waits for its first word, and a table row waits
+ * until the row below it says whether it is a table, so a heading, list or table does not first flash as a paragraph
+ * and then jump to its real shape. Code inside an open fence is never held back.
+ */
+export function streamingText(src: string): string {
+  const lines = src.split("\n");
+  let fenced = false;
+  for (const line of lines.slice(0, -1)) if (FENCE.test(line)) fenced = !fenced;
+  if (fenced) return src;
+  let keep = lines.length;
+  const last = lines[keep - 1]!;
+  if (/^\s{0,3}(#{1,6}|[-*+]|\d{1,9}[.)]?|`{1,2}|~{1,2}|>)?\s*$/.test(last) || /^\s*\|/.test(last)) keep--;
+  // A table's header row with nothing yet below it that says it is a table.
+  const prev = lines[keep - 1];
+  if (keep === lines.length - 1 && prev !== undefined && /^\s*\|/.test(prev) && !/^\s*\|/.test(lines[keep - 2] ?? "")) keep--;
+  return keep === lines.length ? src : lines.slice(0, keep).join("\n");
+}
