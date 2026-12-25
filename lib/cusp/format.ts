@@ -120,6 +120,11 @@ export function dateTime(at: number): string {
   return new Date(at).toLocaleString("en-US", { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
 }
 
+/** The time an anchor covers: receipts are posted for an hour, usage and scores for a whole UTC day. */
+export function anchorPeriod(kind: "receipts" | "usage" | "score", epoch: number): string {
+  return kind === "receipts" ? dateTime(epoch * 3_600_000) : `${day(new Date(epoch * 86_400_000).toISOString().slice(0, 10))}, whole day UTC`;
+}
+
 /** "Dec 23" for a YYYY-MM-DD day. */
 export function day(d: string): string {
   return new Date(`${d}T00:00:00Z`).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });

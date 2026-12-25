@@ -198,3 +198,12 @@ export async function anchorFor(db: D1Database, createdAt: number, receiptHash: 
   if (!proof) return null;
   return { kind: "receipts", epoch, root: row.root, proof, signature: row.signature, uri: row.uri, leaves_hash: row.leaves_hash };
 }
+
+/** The latest anchors, newest period first. An epoch counts hours for receipts and days for usage and scores, so both are ordered by the hour they start. */
+export async function latestAnchors(db: D1Database, limit = 48) {
+  const { results } = await db
+    .prepare("SELECT kind, epoch, root, count, uri, leaves_hash, signature, posted_at FROM anchors WHERE count > 0 ORDER BY epoch * (CASE kind WHEN 'receipts' THEN 1 ELSE 24 END) DESC LIMIT ?")
+    .bind(limit)
+    .all<{ kind: string; epoch: number; root: string; count: number; uri: string; leaves_hash: string; signature: string | null; posted_at: number }>();
+  return results;
+}

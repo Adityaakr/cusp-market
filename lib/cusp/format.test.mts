@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { credits, microCredits, microUsdc } from "./format.ts";
+import { anchorPeriod, credits, dateTime, microCredits, microUsdc } from "./format.ts";
 
 test("a credit balance is never rounded, so a small spend shows", () => {
   // 5 USDC topped up, then two playground requests billed 17 and 112 micro-USDC.
@@ -16,4 +16,11 @@ test("a credit balance drops trailing zeros down to two decimals", () => {
 test("an animated balance in USDC lands on the exact micro-USDC", () => {
   assert.equal(credits(4.999871, { unit: false }), "4.999871");
   assert.equal(credits(0.1 + 0.2, { unit: false }), "0.30");
+});
+
+test("a daily anchor shows its day, not its day number read as an hour", () => {
+  const at = Date.UTC(2026, 11, 24);
+  assert.equal(anchorPeriod("usage", at / 86_400_000), "Dec 24, whole day UTC");
+  assert.equal(anchorPeriod("score", at / 86_400_000), "Dec 24, whole day UTC");
+  assert.equal(anchorPeriod("receipts", at / 3_600_000), dateTime(at));
 });

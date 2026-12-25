@@ -75,7 +75,7 @@ import {
   type KeyPolicy,
   type PolicyRow,
 } from "./keys/policy";
-import { anchorDeps, anchorFor, anchorReceipts, leafFile } from "./anchor/receipts";
+import { anchorDeps, anchorFor, anchorReceipts, latestAnchors, leafFile } from "./anchor/receipts";
 import { AGENT_HEADERS, answerHeaders } from "./agent-headers";
 import { registerRoyaltyRoutes } from "./royalty/routes";
 import { fundDeps, fundDevVaults } from "./royalty/vaults";
@@ -1443,10 +1443,9 @@ app.post("/v1/admin/chain/sync", async (c) => {
   return c.json({ providers: n });
 });
 
-/** Hourly receipts anchors: the latest, and each hour's leaf file (its sha256 is the anchor's leaves_hash). */
+/** Anchors, latest period first (receipts are hourly, usage and scores daily), and each hour's leaf file (its sha256 is the anchor's leaves_hash). */
 app.get("/v1/anchors", async (c) => {
-  const { results } = await c.env.DB.prepare("SELECT kind, epoch, root, count, uri, leaves_hash, signature, posted_at FROM anchors WHERE count > 0 ORDER BY epoch DESC LIMIT 48").all();
-  return c.json({ data: results }, 200, { "cache-control": "public, max-age=60" });
+  return c.json({ data: await latestAnchors(c.env.DB) }, 200, { "cache-control": "public, max-age=60" });
 });
 app.get("/v1/anchors/receipts/:file", async (c) => {
   const m = /^([0-9]{1,10})\.json$/.exec(c.req.param("file"));

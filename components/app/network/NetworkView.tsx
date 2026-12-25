@@ -6,7 +6,7 @@
  */
 import Link from "next/link";
 import { explorerUrl } from "@/lib/cusp/config";
-import { dateTime, hexShort, microUsdc, num, tokens } from "@/lib/cusp/format";
+import { anchorPeriod, dateTime, hexShort, microUsdc, num, tokens } from "@/lib/cusp/format";
 import { useApi, useQuery } from "../api";
 import { Empty, ErrorNote, MiniLink, PageHeader, Panel, Skeleton, SourceTag, Stat, StatGrid, ui } from "../ui";
 import pages from "../pages.module.css";
@@ -77,7 +77,7 @@ export function NetworkView() {
           </section>
           <section className={pages.section}>
             <div className={pages.twoColWide}>
-              <Panel title="Receipt anchors" subtitle="Each hour, a Merkle root of that hour's receipts is posted on chain. A receipt's proof places it under its hour's root." actions={<SourceTag source={ledger.source} />} flush>
+              <Panel title="Receipt anchors" subtitle="Each hour, a Merkle root of that hour's receipts is posted on chain. A receipt's proof places it under its hour's root. Usage is posted once a day." actions={<SourceTag source={ledger.source} />} flush>
                 {ledger.error ? (
                   <div style={{ padding: 16 }}>
                     <ErrorNote error={ledger.error} onRetry={ledger.reload} />
@@ -95,7 +95,7 @@ export function NetworkView() {
                     <table className={ui.table}>
                       <thead>
                         <tr>
-                          <th>Hour</th>
+                          <th>Period</th>
                           <th>Kind</th>
                           <th className={ui.num}>Items</th>
                           <th>Root</th>
@@ -105,7 +105,7 @@ export function NetworkView() {
                       <tbody>
                         {l.anchors.map((a) => (
                           <tr key={`${a.kind}-${a.epoch}`}>
-                            <td className={ui.muted}>{dateTime(a.epoch * 3_600_000)}</td>
+                            <td className={ui.muted}>{anchorPeriod(a.kind, a.epoch)}</td>
                             <td>{a.kind}</td>
                             <td className={ui.num}>{num(a.count)}</td>
                             <td className={ui.mono}>{hexShort(a.root)}</td>

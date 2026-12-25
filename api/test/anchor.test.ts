@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { anchorEpochIx, ANCHOR_EPOCH_DISCRIMINATOR, anchoredRoot, leafFile, receiptProof, receiptsRoot, verifyReceiptProof } from "../src/anchor/receipts";
+import { d1 } from "./support/d1";
+import { anchorEpochIx, ANCHOR_EPOCH_DISCRIMINATOR, anchoredRoot, latestAnchors, leafFile, receiptProof, receiptsRoot, verifyReceiptProof } from "../src/anchor/receipts";
 
 // The program SDK's own tree code, loaded untyped (it is checked under the SDK's tsconfig, not this one).
 const sdkMerklePath = "../../sdk/src/program/merkle";
@@ -46,4 +47,18 @@ test("anchor_epoch instruction: IDL discriminator, account order, Borsh args", (
   assert.equal(Buffer.from(d.slice(101, 105)).readUInt32LE(), 7);
   // The account's layout after its discriminator mirrors the args: kind, epoch, root.
   assert.equal(anchoredRoot(Uint8Array.from([...new Uint8Array(8), ...d.slice(8)])), root);
+});
+
+test("latest anchors: a daily anchor sits among the hours of its day and is not pushed off the list", async () => {
+  const DB = d1();
+  const add = DB.prepare("INSERT INTO anchors (kind, epoch, root, count, leaves, posted_at) VALUES (?, ?, 'r', 1, '[]', 0)");
+  const day = 20_812;
+  for (let h = 0; h < 60; h++) await add.bind("receipts", (day - 1) * 24 + h).run();
+  await add.bind("usage", day).run();
+  const data = await latestAnchors(DB);
+  assert.equal(data.length, 48);
+  assert.equal(data[0]!.epoch, (day - 1) * 24 + 59, "latest hour first");
+  const at = data.findIndex((a) => a.kind === "usage");
+  assert.ok(at > 0, "the daily anchor is listed");
+  assert.ok(data[at - 1]!.epoch >= day * 24 && data[at + 1]!.epoch <= day * 24, "between the hours around the start of its day");
 });
