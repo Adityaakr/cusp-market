@@ -602,3 +602,31 @@ export interface ApiOnboarding {
   /** What the gateway sends a new provider's wallet, when it does. */
   fund: { usdc_micro: string; lamports: string; mint: string; mint_name: string } | null;
 }
+
+/** One referral as `GET /v1/providers/{provider}/referrals` shows it: the other provider and where the referral stands. */
+export interface ApiReferral {
+  /** The invited provider (in `invites`) or the inviter (in `invited_by`). */
+  provider: string;
+  name: string | null;
+  /** When the invite was accepted, unix ms. */
+  joined_at: number;
+  /** not_registered: accepted but not on chain yet; waiting: on the way; counted: met the bar; not_counted: never will. */
+  state: "not_registered" | "waiting" | "counted" | "not_counted";
+  /** Why a referral does not count, in plain words. */
+  reason: string | null;
+  counted_at: number | null;
+  progress: { chain_status: string | null; probation_passed: boolean; correct_requests: number; needed: number; recent_fault: boolean };
+}
+
+/** `GET /v1/providers/{provider}/referrals`. */
+export interface ApiReferrals {
+  provider: string;
+  /** Its invite code, once it made one. */
+  code: string | null;
+  /** Correct requests from real buyers before a referral counts. */
+  needed: number;
+  invited_by: ApiReferral | null;
+  invites: ApiReferral[];
+  /** opened: networks that opened the invite link; joined: invited providers registered on chain; counted: met the bar. */
+  totals: { opened: number; joined: number; counted: number };
+}

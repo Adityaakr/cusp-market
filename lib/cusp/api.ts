@@ -23,6 +23,8 @@ import type {
   ApiNetworkStats,
   ApiNewKey,
   ApiOnboarding,
+  ApiReferral,
+  ApiReferrals,
   ApiProviderDetail,
   ApiProviderLive,
   ApiProviderSummary,
@@ -230,6 +232,31 @@ export class CuspApi {
   /** SOL and CUSP USDC for a new provider's first stake (rate limited by the gateway). */
   fundProvider(session: string, provider: string): Promise<{ signature: string; usdc_micro: string; lamports: string }> {
     return this.request(`/v1/providers/${encodeURIComponent(provider)}/fund`, { method: "POST", token: session });
+  }
+
+  /** A provider's invite code, who invited it and whom it invited. Null with no gateway, or one that does not serve referrals. */
+  referrals(provider: string): Promise<Sourced<ApiReferrals | null>> {
+    return this.read<ApiReferrals | null>(`/v1/providers/${encodeURIComponent(provider)}/referrals`, () => null);
+  }
+
+  /** Makes the provider's invite code if it has none; returns it either way. */
+  referralCode(session: string, provider: string): Promise<{ provider: string; code: string }> {
+    return this.request(`/v1/providers/${encodeURIComponent(provider)}/referrals/code`, { method: "POST", token: session });
+  }
+
+  /** Who an invite code belongs to. */
+  invite(code: string): Promise<{ code: string; provider: string; name: string | null }> {
+    return this.request(`/v1/referrals/${encodeURIComponent(code)}`);
+  }
+
+  /** Records that this network opened an invite link (counted once per network). */
+  openInvite(code: string): Promise<{ code: string; first: boolean }> {
+    return this.request(`/v1/referrals/${encodeURIComponent(code)}/open`, { method: "POST" });
+  }
+
+  /** The signed-in wallet accepts an invite. */
+  acceptInvite(session: string, code: string): Promise<{ invitee: string; invited_by: ApiReferral }> {
+    return this.request("/v1/referrals/claim", { method: "POST", token: session, body: JSON.stringify({ code }) });
   }
 
   devVaults(): Promise<Sourced<DevVault[]>> {
