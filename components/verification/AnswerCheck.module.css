@@ -1,0 +1,190 @@
+/* "Check an answer" on /verification: a form, then one row per check with its result in words. */
+.panel {
+  min-width: 0;
+  background: var(--cusp-n-0);
+  box-shadow: var(--cusp-elev-1);
+}
+
+.form {
+  display: grid;
+  gap: var(--cusp-space-2);
+  padding: var(--cusp-space-4);
+}
+
+.form label {
+  font-size: var(--cusp-fs-body-sm);
+  font-weight: 500;
+  color: var(--cusp-ink);
+}
+
+.form label + .input {
+  margin-bottom: var(--cusp-space-2);
+}
+
+.optional {
+  margin-left: var(--cusp-space-2);
+  font-weight: 400;
+  color: var(--cusp-ink-3);
+}
+
+.input {
+  width: 100%;
+  min-width: 0;
+  padding: var(--cusp-space-2) var(--cusp-space-3);
+  border: 0;
+  background: var(--cusp-n-0);
+  box-shadow: inset 0 0 0 1px var(--cusp-n-300);
+  font-family: var(--cusp-font-mono);
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--cusp-ink);
+  resize: vertical;
+}
+
+.input:focus-visible {
+  outline: none;
+  box-shadow: inset 0 0 0 2px var(--cusp-ink);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--cusp-space-4);
+}
+
+.button {
+  min-height: 40px;
+  padding: 0 var(--cusp-space-6);
+  border: 0;
+  background: var(--cusp-bg-inverse);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--cusp-ink-inverse);
+  cursor: pointer;
+}
+
+.button:hover {
+  background: var(--cusp-n-800);
+}
+
+.button:disabled {
+  cursor: progress;
+  opacity: 0.7;
+}
+
+.hint {
+  font-size: var(--cusp-fs-caption);
+  color: var(--cusp-ink-3);
+}
+
+.error {
+  margin: 0;
+  padding: var(--cusp-space-3) var(--cusp-space-4);
+  border-top: 1px solid var(--cusp-line);
+  font-size: var(--cusp-fs-body-sm);
+  line-height: 1.5;
+  color: var(--cusp-bad);
+}
+
+.result {
+  border-top: 1px solid var(--cusp-line);
+}
+
+.head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--cusp-space-2) var(--cusp-space-4);
+  min-height: 44px;
+  padding: var(--cusp-space-2) var(--cusp-space-4);
+  border-bottom: 1px solid var(--cusp-line);
+  font-family: var(--cusp-font-mono);
+  font-size: var(--cusp-fs-label);
+  letter-spacing: var(--cusp-tracking-label);
+  text-transform: uppercase;
+  color: var(--cusp-ink-3);
+  overflow-wrap: anywhere;
+}
+
+.good {
+  color: var(--cusp-ok);
+}
+
+.bad {
+  color: var(--cusp-bad);
+}
+
+.checks {
+  margin: 0;
+  padding: 0 var(--cusp-space-4);
+  list-style: none;
+}
+
+.checks li {
+  padding: var(--cusp-space-3) 0;
+  border-bottom: 1px solid var(--cusp-line);
+}
+
+.checks li:last-child {
+  border-bottom: 0;
+}
+
+.row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--cusp-space-4);
+  font-size: var(--cusp-fs-body-sm);
+}
+
+.row b {
+  font-weight: 600;
+  color: var(--cusp-ink);
+}
+
+.word {
+  flex: none;
+  font-weight: 600;
+}
+
+.checks li[data-status="pass"] .word {
+  color: var(--cusp-ok);
+}
+
+.checks li[data-status="fail"] .word {
+  color: var(--cusp-bad);
+}
+
+.checks li[data-status="skip"] .word {
+  font-weight: 500;
+  color: var(--cusp-ink-3);
+}
+
+.checks p {
+  margin: var(--cusp-space-1) 0 0;
+  max-width: 72ch;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--cusp-ink-2);
+  overflow-wrap: anywhere;
+}
+
+.checks li[data-status="skip"] p {
+  color: var(--cusp-ink-3);
+}
+
+.foot {
+  padding: var(--cusp-space-3) var(--cusp-space-4);
+  border-top: 1px solid var(--cusp-line);
+  background: var(--cusp-bg-raised);
+  font-size: var(--cusp-fs-caption);
+  line-height: 1.45;
+  color: var(--cusp-ink-3);
+}
+
+.foot:empty {
+  display: none;
+}

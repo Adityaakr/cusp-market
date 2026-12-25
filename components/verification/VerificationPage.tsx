@@ -1,12 +1,12 @@
 /**
  * /verification: how an answer is checked, in the order a doubter asks. First a real receipt checked in the browser,
- * then what holds today with the limit of each claim, the live evidence for it, and what is still to come. Nothing
+ * then any answer the reader brings (a request id or a pasted receipt), then what holds today with the limit of each claim, the live evidence for it, and what is still to come. Nothing
  * here may claim more than runs today (docs/spec.md sections 6 and 8); planned work stays in the Coming column.
  */
 import type { ReactNode } from "react";
 import { Button } from "@/components/ui/Button";
 import { Backers, LatestRoots } from "./Evidence";
-import { Lab } from "./Lab";
+import { AnswerLab, Lab } from "./Lab";
 import styles from "./Verification.module.css";
 
 const today: { title: string; holds: string; limit: string }[] = [
@@ -77,6 +77,10 @@ export function VerificationPage() {
     <div className={styles.page}>
       <Section id="check" title="Check a real one" lede="This receipt is from the live network. Your browser checks its signatures, works out the hour’s root and reads the same root from Solana. Change a value and see what breaks.">
         <Lab />
+      </Section>
+
+      <Section id="answer" title="Check an answer" lede="Paste a request id or a whole receipt, and the answer you got if you have it. Each check says whether it passes, fails or could not run, and why. Your browser checks the signatures, hashes and times again itself.">
+        <AnswerLab />
       </Section>
 
       <Section id="today" title="What is proven today" lede="Five things hold for the answers you get now. Each has a limit, and the limit is part of the claim.">

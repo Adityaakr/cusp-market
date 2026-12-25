@@ -206,9 +206,10 @@ test("every receipt field has an inline explanation, in the receipt's own key se
   const { RECEIPT_FIELDS, receiptRows } = await import("./receipt-fields.ts");
   const g = Object.values(fx.generations)[0]!;
   const keys = Object.keys(g.receipt!.receipt).sort();
-  // Every key a receipt carries is explained; optional keys (queueMs, prefillMs) may be absent from a receipt.
+  // Every key a receipt carries is explained; optional keys (queueMs, prefillMs, timing) may be absent from a receipt.
+  const optional = ["queueMs", "prefillMs", "timing"];
   for (const k of keys) assert.ok(k in RECEIPT_FIELDS, k);
-  for (const k of Object.keys(RECEIPT_FIELDS)) assert.ok(keys.includes(k) || k === "queueMs" || k === "prefillMs", k);
+  for (const k of Object.keys(RECEIPT_FIELDS)) assert.ok(keys.includes(k) || optional.includes(k), k);
   for (const row of receiptRows(g.receipt!.receipt)) assert.ok(row.help.length > 10 && row.value.length > 0, row.key);
 });
 

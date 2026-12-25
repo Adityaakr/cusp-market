@@ -30,6 +30,7 @@ export const RECEIPT_FIELDS: Record<keyof ReceiptV1, string> = {
   queueMs: "Milliseconds the request waited in the node's queue before the engine started on it. Optional: older receipts leave it out.",
   prefillMs: "Milliseconds the engine spent reading the prompt before it began generating. Optional: older receipts leave it out.",
   latencyMs: "Milliseconds from the node receiving the request to its last token.",
+  timing: "When the node received the request and sent its first and last token, by its own clock in unix milliseconds, signed with the rest. Optional: older nodes leave it out.",
   servedAt: "When the node finished, in unix milliseconds.",
   offerVersion: "The version of the provider's on-chain price offer that was billed.",
   nonce: "16 random bytes, so no two receipts are ever identical.",

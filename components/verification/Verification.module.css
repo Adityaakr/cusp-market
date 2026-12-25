@@ -48,6 +48,12 @@
   box-shadow: var(--cusp-elev-1);
 }
 
+.answerPlaceholder {
+  min-height: 300px;
+  background: var(--cusp-n-0);
+  box-shadow: var(--cusp-elev-1);
+}
+
 /* ---- claims: what holds, and its limit, on one row ---- */
 .claims {
   margin: 0;
