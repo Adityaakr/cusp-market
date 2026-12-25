@@ -81,6 +81,11 @@ in-process gateway with the verifier routes, so the V1 checks run without weight
 connected over the node protocol (honest, drifting, 3% usage padding, substitute) on stub models
 (`npm ci --prefix api` first).
 
+`test/e2e/routing-loop.ts` runs the Worker's loop against the real `api/` under `wrangler dev` with three stub
+providers (honest, a substitute, and one on probation with almost no stake): the substitute fails admission and leaves
+routing with the reason on its endpoint, the verifier's canaries still reach it, and the provider on probation stops
+getting requests at 20 × its stake. It writes its evidence to `CUSP_A1_OUT`.
+
 `verifier/difr` has its own tests on synthetic logits (`uv run pytest` inside it, no model or GPU needed).
 
 `test/score-vectors.json` is shared with the program's tests. Regenerate it with
