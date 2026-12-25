@@ -1,0 +1,124 @@
+/**
+ * The agent wallet rules beyond a key's caps, models and price (docs/agent-wallets.md): a per-request cap, an approval
+ * threshold, a rate limit, an expiry, a minimum tier and allowed providers. As the /app/agents form edits them and as
+ * the gateway takes them; the gateway enforces them, request by request. Also the refusal codes in words.
+ */
+import type { AgentRules, ApiKeyRow } from "./api-types";
+import { fromMicroText, toMicro } from "./key-rules";
+
+export const TIERS = ["signed", "metered", "audited", "re-executed"] as const;
+
+/** What a person types. Empty means no rule. Money is USDC. */
+export interface AgentDraft {
+  perRequest: string;
+  approvalAbove: string;
+  ratePerMin: string;
+  /** yyyy-mm-dd, the last day the agent may spend (it stops at 00:00 UTC the next day). */
+  expires: string;
+  minTier: string;
+  /** Provider names or ids, separated by commas. */
+  providers: string;
+}
+
+export const NO_AGENT_RULES: AgentDraft = { perRequest: "", approvalAbove: "", ratePerMin: "", expires: "", minTier: "", providers: "" };
+
+export type AgentErrors = Partial<Record<keyof AgentDraft, string>>;
+
+const MONEY = /^\d{1,6}(\.\d{1,6})?$/;
+const DAY = /^\d{4}-\d{2}-\d{2}$/;
+const DAY_MS = 86_400_000;
+
+/** The rules a draft stands for, and what is wrong with it. `now` decides whether an expiry is in the past. */
+export function readAgentDraft(d: AgentDraft, now = Date.now()): { rules: AgentRules; errors: AgentErrors } {
+  const errors: AgentErrors = {};
+  const money = (field: "perRequest" | "approvalAbove") => {
+    const v = d[field].trim();
+    if (!v) return null;
+    if (MONEY.test(v) && Number(v) > 0) return toMicro(v);
+    errors[field] = "An amount in USDC, such as 0.05";
+    return null;
+  };
+  const rate = d.ratePerMin.trim();
+  const ratePerMin = rate ? Number(rate) : null;
+  if (rate && !(Number.isInteger(ratePerMin) && ratePerMin! >= 1 && ratePerMin! <= 600)) errors.ratePerMin = "A whole number from 1 to 600";
+  let expiresAt: number | null = null;
+  const day = d.expires.trim();
+  if (day) {
+    const t = DAY.test(day) ? Date.parse(`${day}T00:00:00Z`) : NaN;
+    if (Number.isNaN(t)) errors.expires = "A date, such as 2027-01-31";
+    else if (t + DAY_MS <= now) errors.expires = "A day from today on";
+    else expiresAt = t + DAY_MS;
+  }
+  const providers = [...new Set(d.providers.split(",").map((p) => p.trim()).filter(Boolean))];
+  if (providers.some((p) => p.length > 100)) errors.providers = "Names or ids of at most 100 characters";
+  const minTier = (TIERS as readonly string[]).includes(d.minTier) ? (d.minTier as AgentRules["min_tier"]) : null;
+  return {
+    rules: {
+      request_cap_micro: money("perRequest"),
+      approval_above_micro: money("approvalAbove"),
+      rate_limit_per_min: errors.ratePerMin ? null : ratePerMin,
+      expires_at: expiresAt,
+      min_tier: minTier,
+      allowed_providers: providers.length ? providers : null,
+    },
+    errors,
+  };
+}
+
+export function agentDraftOf(r: Partial<AgentRules>): AgentDraft {
+  return {
+    perRequest: fromMicroText(r.request_cap_micro),
+    approvalAbove: fromMicroText(r.approval_above_micro),
+    ratePerMin: r.rate_limit_per_min ? String(r.rate_limit_per_min) : "",
+    // The stored moment is 00:00 UTC after the last day.
+    expires: r.expires_at ? new Date(r.expires_at - DAY_MS).toISOString().slice(0, 10) : "",
+    minTier: r.min_tier ?? "",
+    providers: (r.allowed_providers ?? []).join(", "),
+  };
+}
+
+const amount = (micro: string) => fromMicroText(micro).replace(/^(\d+\.\d)$/, "$10");
+
+/** The rules in words, one line each. */
+export function agentRulesText(r: Partial<AgentRules>): string[] {
+  return [
+    ...(r.request_cap_micro ? [`${amount(r.request_cap_micro)} USDC a request`] : []),
+    ...(r.approval_above_micro ? [`asks you above ${amount(r.approval_above_micro)} USDC`] : []),
+    ...(r.rate_limit_per_min ? [`${r.rate_limit_per_min} requests a minute`] : []),
+    ...(r.min_tier ? [`${r.min_tier} tier or above`] : []),
+    ...(r.allowed_providers?.length ? [r.allowed_providers.length === 1 ? `only ${r.allowed_providers[0]}` : `${r.allowed_providers.length} providers`] : []),
+    ...(r.expires_at ? [`until ${new Date(r.expires_at - DAY_MS).toISOString().slice(0, 10)}`] : []),
+  ];
+}
+
+export type AgentState = "running" | "paused" | "expired" | "stopped" | "revoked";
+
+/** Whether an agent can spend now, as its owner reads it. */
+export function agentState(k: Pick<ApiKeyRow, "revoked_at" | "paused" | "expires_at">, stoppedAt: number | null, now: number): AgentState {
+  if (k.revoked_at) return "revoked";
+  if (stoppedAt) return "stopped";
+  if (k.paused) return "paused";
+  if (k.expires_at && now >= k.expires_at) return "expired";
+  return "running";
+}
+
+/** A refusal code in a few words, for the spend log. */
+export const REFUSAL_WORDS: Record<string, string> = {
+  agent_revoked: "Key revoked",
+  agents_stopped: "All agents stopped",
+  agent_paused: "Paused",
+  agent_expired: "Expired",
+  model_not_allowed: "Model not allowed",
+  provider_not_allowed: "Provider not allowed",
+  tier_not_allowed: "Tier too low",
+  price_above_key_limit: "Over the price limit",
+  request_cap: "Over the per-request cap",
+  approval_required: "Waiting for your approval",
+  approval_invalid: "Approval not usable",
+  agent_rate_limit: "Over the rate limit",
+  key_total_cap: "Total cap reached",
+  key_spend_cap: "Daily cap reached",
+  daily_spend_cap: "Account's daily cap reached",
+  insufficient_balance: "Credits ran out",
+};
+export const refusalWords = (code: string) => REFUSAL_WORDS[code] ?? code;

@@ -337,7 +337,7 @@ export interface ApiUsageRow {
 }
 
 /** `GET /v1/keys` row. */
-export interface ApiKeyRow extends Partial<KeyRules> {
+export interface ApiKeyRow extends Partial<KeyRules>, Partial<AgentRules> {
   prefix: string;
   name: string;
   created_at: number;
@@ -348,6 +348,53 @@ export interface ApiKeyRow extends Partial<KeyRules> {
   spent_total_micro?: string;
   daily_left_micro?: string | null;
   total_left_micro?: string | null;
+  /** The owner paused it (docs/agent-wallets.md). */
+  paused?: boolean;
+  paused_at?: number | null;
+  /** Requests refused by its rules since 00:00 UTC. */
+  refusals_today?: number;
+}
+
+/** The agent wallet rules beyond the caps, models and price (docs/agent-wallets.md); null means no rule. */
+export interface AgentRules {
+  /** The most one request may cost, micro-USDC. */
+  request_cap_micro: string | null;
+  /** Above this a request waits for the owner's approval, micro-USDC. */
+  approval_above_micro: string | null;
+  rate_limit_per_min: number | null;
+  /** Unix ms after which the key is refused. */
+  expires_at: number | null;
+  min_tier: "signed" | "metered" | "audited" | "re-executed" | null;
+  /** Provider names or ids. */
+  allowed_providers: string[] | null;
+}
+
+/** `GET /v1/keys`: the keys and the account's kill switch. */
+export interface ApiAgents {
+  keys: ApiKeyRow[];
+  stoppedAt: number | null;
+}
+
+/** `GET /v1/keys/{prefix}/activity`: one agent's spend log, newest first. */
+export interface ApiAgentActivity {
+  key: ApiKeyRow;
+  requests: { id: string; created_at: number; model: string; provider: string | null; status: string; billed_micro: string; prompt_tokens: number | null; completion_tokens: number | null; tier: string | null; receipt_hash: string | null; error: string | null }[];
+  refusals: { id: string; created_at: number; code: string; rule: string | null; model: string | null; needed_micro: string | null; message: string }[];
+  approvals: ApiApproval[];
+}
+
+/** An agent's request above its approval threshold. */
+export interface ApiApproval {
+  id: string;
+  key_prefix?: string | null;
+  key_name?: string | null;
+  created_at: number;
+  status: "pending" | "approved" | "denied" | "used" | "expired";
+  model: string;
+  needed_micro: string;
+  decided_at: number | null;
+  used_at: number | null;
+  expires_at: number;
 }
 
 /** A key's spending rules, as `POST` and `PATCH /v1/keys` take them; null means no rule. */
@@ -362,7 +409,7 @@ export interface KeyRules {
 }
 
 /** `POST /v1/keys`. */
-export interface ApiNewKey extends Partial<KeyRules> {
+export interface ApiNewKey extends Partial<KeyRules>, Partial<AgentRules> {
   key: string;
   prefix: string;
   name: string;

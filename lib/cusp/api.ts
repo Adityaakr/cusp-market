@@ -18,6 +18,10 @@ import type {
   ApiGeneration,
   ApiKeyRow,
   KeyRules,
+  AgentRules,
+  ApiAgents,
+  ApiAgentActivity,
+  ApiApproval,
   ApiModel,
   ApiNetworkLedger,
   ApiNetworkStats,
@@ -332,6 +336,48 @@ export class CuspApi {
   signout(session: string): Promise<{ signed_out: string }> {
     if (!this.baseUrl) throw new SampleOnlyError("Signing out");
     return this.request<{ signed_out: string }>("/v1/auth/signout", { method: "POST", token: session });
+  }
+
+  /* ---------- agent wallets (docs/agent-wallets.md) ---------- */
+
+  /** The keys with their rules and spend, and whether the owner stopped every agent. */
+  async agents(session: string | null): Promise<Sourced<ApiAgents>> {
+    if (!this.baseUrl) return { data: { keys: clone(fx.keys), stoppedAt: null }, source: "sample" };
+    const r = await this.request<{ data: ApiKeyRow[]; agents_stopped_at?: number | null }>("/v1/keys", { token: session });
+    return { data: { keys: r.data, stoppedAt: r.agents_stopped_at ?? null }, source: "live" };
+  }
+
+  createAgent(session: string, name: string, rules: Partial<KeyRules & AgentRules>): Promise<ApiNewKey> {
+    if (!this.baseUrl) throw new SampleOnlyError("Creating an agent");
+    return this.request<ApiNewKey>("/v1/keys", { method: "POST", token: session, body: JSON.stringify({ name, ...rules }) });
+  }
+
+  /** Changes an agent's rules or pauses it. A pause takes effect at once. */
+  updateAgent(session: string, prefix: string, patch: Partial<KeyRules & AgentRules> & { paused?: boolean }): Promise<ApiKeyRow> {
+    if (!this.baseUrl) throw new SampleOnlyError("Changing an agent");
+    return this.request<ApiKeyRow>(`/v1/keys/${encodeURIComponent(prefix)}`, { method: "PATCH", token: session, body: JSON.stringify(patch) });
+  }
+
+  async agentActivity(session: string | null, prefix: string): Promise<Sourced<ApiAgentActivity | null>> {
+    if (!this.baseUrl) return { data: null, source: "sample" };
+    return { data: await this.request<ApiAgentActivity>(`/v1/keys/${encodeURIComponent(prefix)}/activity?limit=50`, { token: session }), source: "live" };
+  }
+
+  /** The account-wide kill switch: every key stops at once, until resumed. */
+  setAgentsStopped(session: string, stopped: boolean): Promise<{ agents_stopped_at: number | null }> {
+    if (!this.baseUrl) throw new SampleOnlyError(stopped ? "Stopping agents" : "Resuming agents");
+    return this.request(`/v1/agents/${stopped ? "stop" : "resume"}`, { method: "POST", token: session });
+  }
+
+  async approvals(session: string | null): Promise<Sourced<ApiApproval[]>> {
+    if (!this.baseUrl) return { data: [], source: "sample" };
+    const r = await this.request<{ data: ApiApproval[] }>("/v1/approvals?status=pending", { token: session });
+    return { data: r.data, source: "live" };
+  }
+
+  decideApproval(session: string, id: string, approve: boolean): Promise<ApiApproval> {
+    if (!this.baseUrl) throw new SampleOnlyError("Deciding an approval");
+    return this.request<ApiApproval>(`/v1/approvals/${encodeURIComponent(id)}/${approve ? "approve" : "deny"}`, { method: "POST", token: session });
   }
 
   revokeKey(session: string, prefix: string): Promise<{ revoked: string }> {
