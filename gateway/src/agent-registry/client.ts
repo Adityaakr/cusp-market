@@ -24,6 +24,7 @@ import {
   type ProviderCard,
   type RegistryEvent,
 } from "@cusp/sdk/agent-registry";
+import { agentAccount, parseRegistration } from "@cusp/sdk/agent-onchain";
 
 export type RegistryCluster = "devnet" | "localnet";
 
@@ -162,6 +163,13 @@ export class AgentRegistryClient {
     })) as { signature: string; success: boolean; error?: string; feedbackIndex?: bigint };
     if (!r.success) throw new Error(`giveFeedback failed: ${r.error}`);
     return { signature: r.signature, plan, feedbackIndex: r.feedbackIndex ?? null };
+  }
+
+  /** The wallet that owns an entry now, or null when there is no entry at this address. */
+  async ownerOf(asset: string): Promise<string | null> {
+    await this.guard();
+    const a = await withRetry(() => this.connection.getAccountInfo(new PublicKey(agentAccount(asset, this.registryProgram)), "confirmed"));
+    return a && a.owner.toBase58() === this.registryProgram ? (parseRegistration(asset, [a.data])?.owner ?? null) : null;
   }
 
   /** Feedback and revocation events for one agent, from the transactions that touched its asset. */

@@ -4,6 +4,8 @@
  *   tsx src/agent-registry/cli.ts scenario --cluster localnet|devnet --rpc URL --keys DIR [--out FILE] [--logs FILE] [--airdrop]
  *   tsx src/agent-registry/cli.ts mirror-scores --cluster localnet|devnet --rpc URL --keys DIR --scores FILE --assets FILE
  *        [--endpoint URL] [--gateway URL] [--out FILE]
+ *   CUSP_ADMIN_TOKEN=... tsx src/agent-registry/cli.ts mirror-referrals --cluster localnet|devnet --rpc URL --keys DIR
+ *        --gateway URL [--public-url URL] [--endpoint URL]
  *   tsx src/agent-registry/cli.ts read --cluster localnet|devnet --rpc URL --asset ASSET --attestors K1,K2
  *        [--owner OWNER --receipt-signers R1,R2] [--provider CUSP_PROVIDER --save FILE]
  *
@@ -18,6 +20,11 @@
  *
  * `mirror-scores` writes the day's scores (the file `cusp-verifier score --out` writes) as attestor feedback, one per
  * leaf whose provider has an 8004 agent in --assets ({ "<cusp provider>": "<asset>" }); DIR holds attestor.json.
+ *
+ * `mirror-referrals` writes one `cusp.referral` record on the referrer's entry for each counted referral the gateway
+ * lists (GET /v1/referrals/records) that has none yet and whose referrer linked an entry, then tells the gateway its
+ * signature. The entry must still belong to the referrer on chain. A record already on chain is reported, not written
+ * again. --public-url: where the gateway serves outcome files, when the record's URI should point at one.
  *
  * `read` prints one agent's reading. With --owner and --receipt-signers (the provider's CUSP account, as read from
  * the CUSP program) it also runs the owner and agent-wallet checks; --save stores it under --provider in the file the
@@ -35,10 +42,11 @@ import { Keypair, LAMPORTS_PER_SOL, PublicKey } from "@solana/web3.js";
 import { computeSealHash, createSealParams } from "8004-solana";
 import { signingKeyFromSecret, signReceipt, sha256Hex, type ServeReceipt } from "@cusp/sdk";
 import { CuspV2Pdas as CuspPdas } from "@cusp/sdk/program";
-import { deliveryOutcome, outcomeHash, type CuspOutcome, type NewFeedbackEvent, type ProviderCard } from "@cusp/sdk/agent-registry";
+import { deliveryOutcome, outcomeHash, outcomeUri, type CuspOutcome, type NewFeedbackEvent, type ProviderCard } from "@cusp/sdk/agent-registry";
 
 import { flags, need } from "../shared/http";
 import { AgentRegistryClient, withRetry, type RegistryCluster } from "./client";
+import { mirrorReferrals, type ReferralRecord } from "./referrals";
 import { settlementOutcome } from "./outcomes";
 import { saveReading } from "./readings";
 import { leafProves, mirroredScores, scoreFeedback, type MirroredLeaf } from "./score";
@@ -250,6 +258,31 @@ async function main() {
     process.stdout.write(text);
     return;
   }
+  if (cmd === "mirror-referrals") {
+    const c = client(f);
+    await c.guard();
+    const token = process.env.CUSP_ADMIN_TOKEN;
+    if (!token) throw new Error("CUSP_ADMIN_TOKEN is needed to tell the gateway about each record");
+    const base = need(f, "gateway").replace(/\/$/, "");
+    const call = async (path: string, body?: unknown) => {
+      const r = await fetch(`${base}${path}`, body ? { method: "POST", headers: { authorization: `Bearer ${token}`, "content-type": "application/json" }, body: JSON.stringify(body) } : {});
+      if (!r.ok) throw new Error(`${path}: HTTP ${r.status} ${(await r.text()).slice(0, 200)}`);
+      return r.json();
+    };
+    const { data } = (await call("/v1/referrals/records")) as { data: ReferralRecord[] };
+    const attestor = loadKey(need(f, "keys"), "attestor");
+    const out = await mirrorReferrals(data, {
+      attestor: attestor.publicKey.toBase58(),
+      ownerOf: (asset) => c.ownerOf(asset),
+      events: (asset) => c.events(asset),
+      write: async (asset, outcome) => (await c.writeOutcome(attestor, asset, outcome, f.endpoint ?? "https://api.cusp.fi/v1", f["public-url"])).signature,
+      uri: (outcome) => outcomeUri(outcome, f["public-url"]),
+      // The gateway checks the signature on chain itself, and may see it a little later.
+      report: (body) => withRetry(() => call("/v1/admin/referrals/records", body).catch((e: Error) => Promise.reject(/not_confirmed/.test(e.message) ? new Error(`429 ${e.message}`) : e))),
+    });
+    process.stdout.write(json({ cluster: c.opts.cluster, attestor: attestor.publicKey.toBase58(), records: out }) + "\n");
+    return;
+  }
   if (cmd === "read") {
     const provider = f.owner ? { owner: f.owner, receiptSigners: (f["receipt-signers"] ?? "").split(",").filter(Boolean) } : undefined;
     const reading = await client(f).read(need(f, "asset"), need(f, "attestors").split(","), provider);
@@ -257,7 +290,7 @@ async function main() {
     process.stdout.write(json(reading) + "\n");
     return;
   }
-  process.stderr.write("usage: cli.ts scenario|mirror-scores|read ... (see the header of src/agent-registry/cli.ts)\n");
+  process.stderr.write("usage: cli.ts scenario|mirror-scores|mirror-referrals|read ... (see the header of src/agent-registry/cli.ts)\n");
   process.exit(2);
 }
 
