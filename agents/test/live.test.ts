@@ -50,8 +50,11 @@ test("live: MCP server over stdio lists models and runs a checked chat", { skip 
   await client.connect(transport);
   try {
     const tools = (await client.listTools()).tools.map((t) => t.name).sort();
-    assert.deepEqual(tools, ["cusp_account", "cusp_chat", "cusp_endpoints", "cusp_models", "cusp_receipt"]);
+    for (const t of ["cusp_account", "cusp_budget", "cusp_chat", "cusp_endpoints", "cusp_models", "cusp_providers", "cusp_quote", "cusp_receipt", "cusp_verify_receipt"]) assert.ok(tools.includes(t), `${t} is offered with a key`);
     const out = (r: unknown) => JSON.parse((r as { content: { text: string }[] }).content[0]!.text);
+    const budget = out(await client.callTool({ name: "cusp_budget", arguments: {} }));
+    assert.equal(budget.local.maxTokensPerRequest, 64);
+    assert.ok(budget.refusals.model_not_allowed, "the refusal codes are listed");
     assert.ok(out(await client.callTool({ name: "cusp_models", arguments: {} })).some((m: { id: string }) => m.id === model));
     const r = out(await client.callTool({ name: "cusp_chat", arguments: { model, messages: ask("Say hello in three words.") } }));
     assert.equal(r.receiptOk, true, JSON.stringify(r.failedChecks));

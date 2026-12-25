@@ -104,7 +104,13 @@ test("mcp-remote: the free tools, a quote and the refusals, with no key", { skip
   assert.equal(init.body.result.serverInfo.name, "cusp");
   const list = await rpc("tools/list", {});
   const names = (list.body.result.tools as { name: string }[]).map((t) => t.name).sort();
-  assert.deepEqual(names, ["cusp_endpoints", "cusp_models", "cusp_quote", "cusp_receipt", "cusp_top_up", "cusp_verify_receipt"]);
+  for (const t of ["cusp_endpoints", "cusp_models", "cusp_quote", "cusp_receipt", "cusp_top_up", "cusp_verify_receipt"]) assert.ok(names.includes(t), `${t} is offered without a key`);
+  for (const t of ["cusp_chat", "cusp_account", "cusp_budget"]) assert.ok(!names.includes(t), `${t} needs a key`);
+  if (names.includes("cusp_providers")) {
+    const providers = await call("cusp_providers", {});
+    assert.equal(providers.isError, false, providers.text);
+    assert.ok(providers.data.some((p: { online: boolean }) => p.online), "a provider is online");
+  }
   const models = await call("cusp_models", {});
   assert.equal(models.isError, false, models.text);
   shared.model = await liveModel();
