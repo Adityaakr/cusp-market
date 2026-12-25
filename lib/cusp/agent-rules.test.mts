@@ -47,6 +47,9 @@ test("an agent's state: revoked, stopped, paused, expired or running, in that or
   assert.equal(agentState({ ...k, paused: true }, NOW - 1, NOW), "stopped");
   assert.equal(agentState({ ...k, expires_at: NOW }, null, NOW), "expired");
   assert.equal(agentState({ ...k, revoked_at: 1 }, NOW - 1, NOW), "revoked");
+  assert.equal(agentState({ ...k, onchain: { state: "active" } }, null, NOW), "running");
+  assert.equal(agentState({ ...k, onchain: { state: "policy_hash_mismatch" } }, null, NOW), "held", "nothing it sends is served until the rules are signed");
+  assert.equal(agentState({ ...k, onchain: { state: "revoked" } }, null, NOW), "revoked", "revoked on Solana only");
   assert.equal(refusalWords("request_cap"), "Over the per-request cap");
   assert.equal(refusalWords("something_new"), "something_new");
 });

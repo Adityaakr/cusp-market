@@ -126,14 +126,16 @@ export function rulesSentence(r: Partial<KeyRules> & Partial<AgentRules>, nameOf
   return `${text[0]!.toUpperCase()}${text.slice(1)}.`;
 }
 
-export type AgentState = "running" | "paused" | "expired" | "stopped" | "revoked";
+export type AgentState = "running" | "paused" | "expired" | "stopped" | "revoked" | "held";
 
 /** Whether an agent can spend now, as its owner reads it. */
-export function agentState(k: Pick<ApiKeyRow, "revoked_at" | "paused" | "expires_at">, stoppedAt: number | null, now: number): AgentState {
-  if (k.revoked_at) return "revoked";
+export function agentState(k: Pick<ApiKeyRow, "revoked_at" | "paused" | "expires_at"> & { onchain?: { state: string } | null }, stoppedAt: number | null, now: number): AgentState {
+  if (k.revoked_at || k.onchain?.state === "revoked") return "revoked";
   if (stoppedAt) return "stopped";
   if (k.paused) return "paused";
   if (k.expires_at && now >= k.expires_at) return "expired";
+  // Its rules changed and are not signed on Solana yet: every request is refused until they are.
+  if (k.onchain?.state === "policy_hash_mismatch") return "held";
   return "running";
 }
 

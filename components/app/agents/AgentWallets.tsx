@@ -29,6 +29,7 @@ const STATE_TAG: Record<AgentState, { status: string; label: string }> = {
   expired: { status: "unregistered", label: "expired" },
   stopped: { status: "suspended", label: "stopped" },
   revoked: { status: "unregistered", label: "revoked" },
+  held: { status: "probation", label: "on hold" },
 };
 
 export function AgentWallets({ models }: { models: ApiModel[] | null }) {
