@@ -223,7 +223,12 @@ const READ_KEYS = Object.values(AGENT_KEYS);
 export const registrationAccounts = (agent: string, programId = AGENT_REGISTRY_8004_DEVNET): string[] => [agentAccount(agent, programId), ...READ_KEYS.map((k) => agentMetadataAccount(agent, k, programId))];
 
 class Cursor {
-  constructor(private readonly b: Uint8Array, private at: number) {}
+  private readonly b: Uint8Array;
+  private at: number;
+  constructor(b: Uint8Array, at: number) {
+    this.b = b;
+    this.at = at;
+  }
   take(n: number): Uint8Array {
     if (this.at + n > this.b.length) throw new Error("registry account is truncated");
     const out = this.b.subarray(this.at, this.at + n);

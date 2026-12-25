@@ -6,7 +6,7 @@
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, test } from "node:test";
 
-import { AGENT_KEYS, agentAccount, agentMetadataAccount, MAINNET_GENESIS_HASH, registryRootConfig } from "@cusp/sdk/agent-onchain";
+import { AGENT_KEYS, agentAccount, agentMetadataAccount, MAINNET_GENESIS_HASH, policyHash, registryRootConfig } from "@cusp/sdk/agent-onchain";
 import { Hono } from "hono";
 import { Keypair, Transaction } from "@solana/web3.js";
 
@@ -14,7 +14,7 @@ import { ApiError, errorResponse } from "../src/errors";
 import type { Env } from "../src/env";
 import { assertNotMainnet, checkRegistration, hashOfPolicy, READING_MS, READING_STALE_MS, RegistrationReader } from "../src/keys/onchain";
 import { readOutcomes, registerOnchainRoutes } from "../src/keys/onchain-routes";
-import { EMPTY_ROW, policyOf, type KeyPolicy } from "../src/keys/policy";
+import { EMPTY_ROW, policyOf, type KeyPolicy, type PolicyRow } from "../src/keys/policy";
 import { ChannelSessionCore } from "../src/payments/channel-session";
 import { JsonRpc } from "../src/payments/solana";
 import { MemoryStorage } from "../src/payments/storage";
@@ -170,6 +170,18 @@ test("the public record carries the rules its hash can be checked against, and n
   assert.deepEqual([json.spend.receipts, json.spend.receipts_micro, json.receipts.length], [1, "120", 1]);
   assert.ok(!JSON.stringify(json).includes("h-k1"), "the key's hash stays private");
   assert.equal((await g.call(`/v1/agents/${AGENT}/card.json`)).json.registrations[0].agentId, AGENT);
+});
+
+test("the hash can be recomputed from the public rules, whichever rules are set", async () => {
+  const g = gateway();
+  await g.key("k1");
+  await g.db.prepare("UPDATE api_keys SET max_price = '{\"prompt\":0.1,\"completion\":null}', backup_model = 'qwen/qwen3-4b', request_cap_micro = '10', approval_above_micro = '5', rate_limit_per_min = 6, expires_at = 4000000000000, min_tier = 'metered', allowed_providers = '[\"b\",\"a\"]', total_cap_micro = '9' WHERE prefix = 'k1'").run();
+  const row = (await g.db.prepare("SELECT * FROM api_keys").first<PolicyRow>())!;
+  land(hashOfPolicy(policyOf(row)));
+  await g.call("/v1/keys/k1/onchain/confirm", { agent_key: AGENT });
+  const { json } = await g.call(`/v1/agents/${AGENT}`);
+  assert.equal(Object.values(json.rules).filter((v) => v === null).length, 0);
+  assert.equal(policyHash(json.rules), json.registry.onchain_policy_hash);
 });
 
 test("mainnet is refused before anything is built or read", async () => {

@@ -10,7 +10,7 @@
  *
  * The owner needs about 0.1 SOL and 1 of the settlement mint. CUSP_IT_AGENTS keeps the agents' keys, outside the
  * repository. Optional: CUSP_IT_RPC (default the public devnet RPC), CUSP_IT_OUT (evidence JSON, public values only),
- * CUSP_E2E_PORT. It refuses any cluster but devnet and a local validator, which scripts/agent-registry.sh --buyers
+ * CUSP_E2E_PORT, CUSP_IT_CLOSE=1 (close the budget at the end on devnet too). It refuses any cluster but devnet and a local validator, which scripts/agent-registry.sh --buyers
  * starts with the same programs; there the owner is funded by the run (CUSP_IT_MINT).
  */
 import assert from "node:assert/strict";
@@ -21,12 +21,13 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { ed25519 } from "@noble/curves/ed25519";
-import { Connection, Keypair, Transaction } from "@solana/web3.js";
+import { Connection, Keypair, PublicKey, sendAndConfirmTransaction, SystemProgram, Transaction } from "@solana/web3.js";
 import { AGENT_REGISTRY_8004_DEVNET, MAINNET_GENESIS_HASH, parseRegistration, policyHash, registrationAccounts, type AgentPolicy } from "@cusp/sdk/agent-onchain";
 import { encodeBase58 } from "@cusp/sdk/base58";
 import { seedFromSecretKey } from "@cusp/sdk/receipt-v1";
 import { CuspSession } from "@cusp/sdk/session";
 
+import { TREASURY_OWNER } from "../../src/payments/channels";
 import { signRequest } from "../../src/payments/request-auth";
 import { associatedTokenAddress, createAtaIdempotentIx, JsonRpc, keySigner, sendAndConfirm } from "../../src/payments/solana";
 import { startSimNode } from "../e2e/node-sim";
@@ -53,6 +54,9 @@ async function fundLocally(owner: Keypair, mint: string): Promise<void> {
   const rpc = new JsonRpc(RPC);
   const key = keySigner(owner.secretKey.slice(0, 32));
   await rpc.confirm(await rpc.requestAirdrop(key.publicKey, 1e9));
+  // Where a closed channel pays out: these accounts exist on devnet.
+  const vault = /"PAYMENTS_VAULT": "(\w+)"/.exec(readFileSync(join(API_DIR, "wrangler.jsonc"), "utf8"))![1]!;
+  await sendAndConfirm(rpc, key, [TREASURY_OWNER.mainnet, vault].map((o) => createAtaIdempotentIx(key.publicKey, o, mint)));
   await sendAndConfirm(rpc, key, [createAtaIdempotentIx(key.publicKey, key.publicKey, mint), mintToIx(mint, associatedTokenAddress(mint, key.publicKey), key.publicKey, 5_000_000n)]);
 }
 
@@ -88,6 +92,8 @@ async function main(): Promise<void> {
     LIFECYCLE_KEY: seed(lifecycle),
     OPERATOR_KEY: seed(operator),
     SOLANA_RPC_URL: RPC,
+    // The local validator runs the mainnet build of the channels program, which has its own treasury compiled in.
+    ...(local ? { PC_TREASURY_OWNER: TREASURY_OWNER.mainnet } : {}),
     HOUSE_PROVIDERS: JSON.stringify([{ provider: house.publicKey.toBase58(), name: "cusp-house", operator: "cusp", status: "active", signers: [node.publicKey.toBase58()], offers: { [QWEN]: { priceIn: "50000", priceOut: "150000", priceCached: "25000", version: 1 } } }]),
   };
   const dev = spawn("npx", ["wrangler", "dev", "--local", "--port", String(PORT), "--ip", "127.0.0.1", "--persist-to", persist, ...Object.entries(vars).flatMap(([k, v]) => ["--var", `${k}:${v}`])], { cwd: API_DIR, env: { ...process.env, CI: "1" }, stdio: ["ignore", "pipe", "pipe"] });
@@ -138,7 +144,7 @@ async function main(): Promise<void> {
     const a = await register("research-agent", rules);
     assert.equal(a.view.onchain.state, "active");
     // Read straight from devnet, without the gateway.
-    const read = async (agent: string) => parseRegistration(agent, (await conn.getMultipleAccountsInfo(registrationAccounts(agent).map((x) => new (owner.publicKey.constructor as any)(x)))).map((x) => (x ? Uint8Array.from(x.data) : null)));
+    const read = async (agent: string) => parseRegistration(agent, (await conn.getMultipleAccountsInfo(registrationAccounts(agent).map((x) => new PublicKey(x)))).map((x) => (x ? Uint8Array.from(x.data) : null)));
     const reg = await read(a.agent_key);
     assert.deepEqual([reg?.owner, reg?.role, reg?.agentKey, reg?.policyHash], [owner.publicKey.toBase58(), "buyer", a.agent_key, policyHash(rules)]);
     step("agent registered on the Solana Agent Registry", { agent: a.agent_key, registry_account: a.view.onchain.registry_account, policy_hash: reg?.policyHash, tx: explorer("tx", a.signature), explorer: explorer("address", a.agent_key) });
@@ -227,6 +233,24 @@ async function main(): Promise<void> {
     assert.equal(policyHash(pub.rules), pub.registry.onchain_policy_hash);
     assert.equal((await fetch(`${BASE}/v1/agents/${a.agent_key}/outcomes`).then((r) => r.json() as Promise<Json>)).count, 0);
     step("the public record matches the receipts and the chain", { receipts: pub.spend.receipts, spent_micro: pub.spend.total_micro, channel_spent_micro: pub.registry.channel.spent_micro });
+
+    // On devnet the budget stays open, as the example to look at, unless CUSP_IT_CLOSE is set.
+    if (local || process.env.CUSP_IT_CLOSE) {
+      // The owner takes back what the agent did not spend. CUSP pays the fee, so its throwaway key needs a little SOL.
+      const feeTx = new Transaction().add(SystemProgram.transfer({ fromPubkey: owner.publicKey, toPubkey: lifecycle.publicKey, lamports: 10_000_000 }));
+      await sendAndConfirmTransaction(conn, feeTx, [owner], { commitment: "confirmed" });
+      const ata = new PublicKey(associatedTokenAddress(funded.onchain.channel.mint, owner.publicKey.toBase58()));
+      const held = async () => BigInt((await conn.getTokenAccountBalance(ata, "confirmed")).value.amount);
+      const before = await held();
+      const spentThere = BigInt(pub.registry.channel.spent_micro);
+      assert.equal((await asOwner("/v1/account/channel/close", { channel: fund.channel })).closed, true);
+      const back = (await held()) - before;
+      // A session buyer's last answer is served ahead of its voucher, so CUSP can claim up to that much less than was spent.
+      assert.ok(back >= BigInt(DEPOSIT) - spentThere && back <= BigInt(DEPOSIT), `returned ${back}`);
+      const after = (await asOwner(`${a.at}/confirm`)).onchain.channel;
+      assert.notEqual(after?.status, "open");
+      step("the budget closed and the rest returned to the owner", { returned_micro: back.toString(), status: after?.status });
+    }
 
     // A second agent, revoked: here at once, then on chain for good.
     const b = await register("revoked-agent", { request_cap_micro: "5000" });
