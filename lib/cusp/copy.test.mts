@@ -49,6 +49,7 @@ const SITE = [
   // The agents hub's own machine files.
   "public/agents.md",
   "public/agents/developers.md",
+  "public/agents/quickstart.md",
   "public/skills/cusp",
   "public/skills/cusp-provider",
 ];

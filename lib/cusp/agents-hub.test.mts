@@ -17,6 +17,7 @@ const read = (p: string) => readFileSync(`${ROOT}/${p}`, "utf8");
 const hub = read("components/agents-hub/hub.ts");
 const entry = read("public/agents.md");
 const agentsMd = read("public/agents/developers.md");
+const quickstart = read("public/agents/quickstart.md");
 const skill = read("public/skills/cusp/SKILL.md");
 const llms = read("public/llms.txt");
 const core = read("sdk/src/mcp.ts");
@@ -44,7 +45,7 @@ test("every agent file points at the same MCP endpoint", () => {
 });
 
 test("agent files carry no network-stage wording, no test USDC and no OpenAI in prose", () => {
-  for (const [name, text] of [["agents.md", entry], ["developers.md", agentsMd], ["SKILL.md", skill]] as const) {
+  for (const [name, text] of [["agents.md", entry], ["developers.md", agentsMd], ["SKILL.md", skill], ["quickstart.md", quickstart]] as const) {
     assert.doesNotMatch(text, /devnet|testnet|test (?:tokens?|usdc|credits?)/i, name);
     assert.doesNotMatch(text, /\bOpenAI\b/, name);
     assert.doesNotMatch(text, /open[- ]source/i, name);

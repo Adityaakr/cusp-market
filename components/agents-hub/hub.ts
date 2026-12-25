@@ -165,12 +165,14 @@ export type Tool = { name: string; does: string; needs: "nothing" | "key" | "wal
 export const tools: Tool[] = [
   { name: "cusp_models", does: "Live models with the cheapest price, endpoint count and tiers", needs: "nothing" },
   { name: "cusp_endpoints", does: "Every provider endpoint for a model: price, tier, score, speed", needs: "nothing" },
+  { name: "cusp_providers", does: "Every provider in the directory and whether it is online now, by model", needs: "nothing" },
   { name: "cusp_quote", does: "What a request costs before it is sent, and every way to pay for it", needs: "nothing" },
   { name: "cusp_verify_receipt", does: "Checks a receipt's signature and the gateway's countersignature", needs: "nothing" },
   { name: "cusp_receipt", does: "A past request's receipt, anchor proof and audit", needs: "nothing" },
   { name: "cusp_top_up", does: "How to add credits: daily faucet, deposit address, pay per request", needs: "nothing" },
   { name: "cusp_chat", does: "One chat completion, its receipt checked against what was sent and received", needs: "key" },
   { name: "cusp_account", does: "Credits available, held and spent, with the key's rules and what is left under them", needs: "key" },
+  { name: "cusp_budget", does: "What the key may still spend, under which rules, and every refusal code with what would pass", needs: "key" },
   { name: "cusp_chat_x402", does: "One chat paid per request from the agent's own wallet, no key", needs: "wallet" },
 ];
 

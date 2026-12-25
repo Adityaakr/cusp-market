@@ -100,16 +100,19 @@ less than 1) and prints `CUSP_API_KEY=cusp_sk_...` on stdout. Use it only for te
 |---|---|---|
 | `cusp_models` | Live models: cheapest price (USDC per 1M tokens, fees included), endpoint count, tiers | nothing |
 | `cusp_endpoints` | Every provider endpoint for a model: price, quantization, context, tier, score, speed | nothing |
+| `cusp_providers` | Every provider in the directory, online first: status, models, score; optional `model` filter | nothing |
 | `cusp_quote` | The most a request can cost before it is sent, and every way to pay it (x402 terms) | nothing |
 | `cusp_verify_receipt` | Checks a receipt's signature and the gateway's countersignature (by `requestId`, or a `cusp` object) | nothing |
 | `cusp_receipt` | A past request's receipt, countersignature, anchor proof and audit | nothing |
 | `cusp_top_up` | How to add credits: daily faucet, deposit address and mints, pay per request | nothing |
-| `cusp_chat` | One chat completion with its receipt checked; takes `provider` preferences | key |
+| `cusp_chat` | One chat completion with its receipt checked; takes `provider` preferences and `thinking: false`; returns `receiptUrl` and `budgetLeftMicro` | key |
 | `cusp_account` | Credits available, held and spent, with the key's rules and what is left under them | key |
+| `cusp_budget` | What the key may still spend (`leftMicro`), its rules and what is left under each, the server's own limits, and every refusal code with its rule and what would pass | key |
 | `cusp_chat_x402` | One chat paid per request from the agent's own wallet (local stdio server only) | wallet |
 
-A turn: `cusp_models` → (`cusp_endpoints` when the choice matters) → `cusp_quote` → `cusp_chat` → read `receiptOk`
-→ report model, provider, tier and cost.
+A turn: `cusp_models` → (`cusp_endpoints` when the choice matters) → `cusp_budget` → `cusp_quote` → `cusp_chat` →
+read `receiptOk` → report model, provider, tier and cost. The whole loop, with a key capped by its owner and four agent
+frameworks: https://cusp.fi/agents/quickstart.md.
 
 ## 3. Call the API directly
 
@@ -143,7 +146,9 @@ The owner sets them at https://cusp.fi/app/keys, or with a wallet session throug
 
 `GET /v1/account` with the key returns them under `key`, with `spent_today_micro`, `spent_total_micro`,
 `daily_left_micro` and `total_left_micro`. Answers to a key with a cap carry `cusp-key-daily-left-micro` and
-`cusp-key-total-left-micro` headers.
+`cusp-key-total-left-micro` headers. Every answer paid from credits or a channel also carries `cusp-funds-left-micro`
+(what the credits or channel have left), `cusp-budget-left-micro` (the least of that and each cap: what the key may
+still spend) and `cusp-receipt-url` (where its receipt is kept).
 
 ### Ways to pay
 

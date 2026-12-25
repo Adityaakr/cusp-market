@@ -39,8 +39,9 @@ gemini mcp add --transport http cusp https://api.cusp.fi/mcp --header "Authoriza
 { "mcpServers": { "cusp": { "type": "http", "url": "https://api.cusp.fi/mcp", "headers": { "Authorization": "Bearer cusp_sk_..." } } } }
 ```
 
-Tools: `cusp_models`, `cusp_endpoints`, `cusp_quote`, `cusp_verify_receipt`, `cusp_receipt`, `cusp_top_up` (no key);
-`cusp_chat`, `cusp_account` (key); `cusp_chat_x402` (local stdio server with a wallet).
+Tools: `cusp_models`, `cusp_endpoints`, `cusp_providers`, `cusp_quote`, `cusp_verify_receipt`, `cusp_receipt`,
+`cusp_top_up` (no key); `cusp_chat`, `cusp_account`, `cusp_budget` (key); `cusp_chat_x402` (local stdio server with a
+wallet). An agent on a budget, end to end: https://cusp.fi/agents/quickstart.md.
 
 ## Live status (JSON)
 
@@ -56,6 +57,7 @@ Tools: `cusp_models`, `cusp_endpoints`, `cusp_quote`, `cusp_verify_receipt`, `cu
 
 | File | What |
 |---|---|
+| https://cusp.fi/agents/quickstart.md | An agent on a budget in five steps: capped key, connect, check the budget, run, check the receipt; four agent frameworks |
 | https://cusp.fi/agents/developers.md | Buying inference: setup, MCP, skill, x402, sessions, credits, receipts, errors |
 | https://cusp.fi/agents/providers.md | Running a node: setup, paths, admission, staking, earnings, stop, errors |
 | https://cusp.fi/skills/cusp/SKILL.md | The developer path as an agent skill |
