@@ -4,7 +4,7 @@ import { test } from "node:test";
 
 import { estimate } from "../src/routing/expected";
 import { cachedTokensFor, PREFIX_BLOCK_CHARS, prefixKeys, promptText, RecentPrefixes, SESSION_DEPTH, sessionKey, sessionKeyOf } from "../src/routing/prefix";
-import { effectiveMaxTokens, routeEndpoints, type Endpoint } from "../src/routing/route";
+import { effectiveMaxTokens, firstTokenMs, routeEndpoints, type Endpoint } from "../src/routing/route";
 
 const price = { priceIn: 50_000n, priceOut: 150_000n, priceCached: 25_000n };
 const fees = { feeBps: 200, devShareBps: 100, royaltyBps: 0 };
@@ -161,4 +161,34 @@ test("routing: busy nodes are a last resort, least loaded first, when nothing is
   const free = ep({ provider: "C", signer: "c", capacity: 4, inflight: 1 });
   const s = routeEndpoints([fullA, free], undefined, prompt, fees);
   assert.deepEqual(s.endpoints.map((e) => e.signer), ["c"], "a free node is always preferred");
+});
+
+test("routing: the endpoint that starts answering sooner gets most of the traffic, the slower one backs it up", () => {
+  const cloud = ep({ provider: "Cloud", signer: "cloud", operator: "cusp", ttftP50Ms: 270 });
+  const mac = ep({ provider: "Mac", signer: "mac", operator: "cusp", ttftP50Ms: 1050 });
+  const short = { ...needs, contextNeeded: 200, promptTokens: 20 };
+  let seed = 7;
+  const rand = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  let fast = 0;
+  for (let i = 0; i < 2000; i++) {
+    const r = routeEndpoints([mac, cloud], {}, short, fees, rand);
+    assert.equal(r.endpoints.length, 2, "the other one is still there to fail over to");
+    if (r.endpoints[0]!.signer === "cloud") fast++;
+  }
+  assert.ok(fast > 1800 && fast < 2000, `about 94% to the faster one, got ${fast / 20}%`);
+  // Held by the verifier, it gets nothing however fast it is; its backup answers.
+  const held = routeEndpoints([mac, { ...cloud, held: "failed verification" }], {}, short, fees, rand);
+  assert.deepEqual(held.endpoints.map((e) => e.signer), ["mac"]);
+});
+
+test("routing: measured first-token times beat the estimate, and an unmeasured endpoint counts as its peers' middle one", () => {
+  const short = { ...needs, contextNeeded: 200, promptTokens: 20 };
+  const cold = ep({ provider: "A", signer: "a", ttftP50Ms: 6500, prefillTps: 9000 });
+  const quick = ep({ provider: "B", signer: "b", ttftP50Ms: 300, prefillTps: 1000 });
+  assert.deepEqual(routeEndpoints([cold, quick], { sort: "latency" }, short, fees).endpoints.map((e) => e.signer), ["b", "a"]);
+  const est = routeEndpoints([cold, quick], {}, short, fees).estimates;
+  const fresh = ep({ provider: "C", signer: "c", ttftP50Ms: null });
+  const first = firstTokenMs([cold, quick, fresh], (e) => est.get(e.signer) ?? est.get("b")!);
+  assert.equal(first.get("a"), 6500);
+  assert.equal(first.get("c"), 300);
 });

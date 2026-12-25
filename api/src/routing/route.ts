@@ -113,6 +113,18 @@ export interface RouteResult {
 export const AFFINITY_SLACK = 1.25;
 export const SESSION_SLACK = 1.5;
 
+/**
+ * What a buyer should expect to wait for the first token on an endpoint: its measured median or the estimate for this
+ * prompt, whichever is longer. A node can prefill fast and still start slowly (a queue in its engine, a cold model),
+ * and only its measured times show that. An endpoint nobody has measured is taken to be as fast as its peers' middle
+ * one, so a new node neither wins nor loses the draw for being new.
+ */
+export function firstTokenMs(eps: Endpoint[], est: (e: Endpoint) => Estimate): Map<string, number> {
+  const seen = eps.filter((e) => e.ttftP50Ms !== null && e.ttftP50Ms > 0).map((e) => Math.max(e.ttftP50Ms!, est(e).ttftMs)).sort((a, b) => a - b);
+  const typical = seen.length ? seen[Math.floor((seen.length - 1) / 2)]! : 0;
+  return new Map(eps.map((e) => [e.signer, Math.max(1, est(e).ttftMs, e.ttftP50Ms && e.ttftP50Ms > 0 ? e.ttftP50Ms : typical)]));
+}
+
 /** max_price is in USD per 1M tokens (OpenRouter's unit); offers are micro-USDC per 1M. */
 const usdPerM = (micro: bigint) => Number(micro) / 1e6;
 
@@ -177,7 +189,10 @@ export function routeEndpoints(all: Endpoint[], prefs: ProviderPrefs | undefined
   let ordered: Endpoint[];
   if (p.sort === "price") ordered = [...pool].sort((a, b) => blended(a) - blended(b) || reputation(b) - reputation(a));
   else if (p.sort === "throughput") ordered = [...pool].sort((a, b) => est(a).decodeMs - est(b).decodeMs);
-  else if (p.sort === "latency") ordered = [...pool].sort((a, b) => est(a).ttftMs - est(b).ttftMs);
+  else if (p.sort === "latency") {
+    const first = firstTokenMs(pool, est);
+    ordered = [...pool].sort((a, b) => first.get(a.signer)! - first.get(b.signer)! || est(a).ttftMs - est(b).ttftMs);
+  }
   else ordered = affinityOrder(pool, est, depth, rand);
 
   if (p.order?.length) {
@@ -205,7 +220,10 @@ export function affinityOrder(eps: Endpoint[], est: (e: Endpoint) => Estimate, d
     .filter((e) => !sticky.includes(e) && depth(e) > 0 && depth(e) < SESSION_DEPTH && est(e).totalMs <= fastest * AFFINITY_SLACK)
     .sort((a, b) => depth(b) - depth(a) || est(a).totalMs - est(b).totalMs);
   const rest = eps.filter((e) => !sticky.includes(e) && !warm.includes(e));
-  return [...sticky, ...warm, ...weightedOrder(rest, rand, (e) => fastest / Math.max(1, est(e).totalMs))];
+  const first = firstTokenMs(eps, est);
+  const soonest = Math.min(...first.values());
+  // First-token time counts squared: twice as slow to start is a quarter of the traffic, before the total is counted.
+  return [...sticky, ...warm, ...weightedOrder(rest, rand, (e) => (fastest / Math.max(1, est(e).totalMs)) * (soonest / first.get(e.signer)!) ** 2)];
 }
 
 /**
@@ -215,20 +233,23 @@ export function affinityOrder(eps: Endpoint[], est: (e: Endpoint) => Estimate, d
  */
 export const STARTER_WEIGHT = 1.25;
 
+/** The least a slow endpoint's speed cuts its share to: it stays a backup that is still measured now and then. */
+export const MIN_SPEED = 0.02;
+
 /** Score times the verifier's standing weight (verifier/standing.ts). */
 export const reputation = (e: Endpoint): number => Math.max(0.01, e.scoreBps / 10_000) * (e.weight ?? 1);
 
 /**
  * A weighted draw without replacement. Weight is reputation (score × verifier standing) × (cheapest blended price / price)² × speed (fastest expected
- * total / this endpoint's), so fast, cheap, reliable endpoints get most traffic while others still get some (to keep
- * their measurements fresh). Independent operators win ties against CUSP's house nodes, and invited providers short of
+ * total / this endpoint's, times the square of the same ratio for the first token), so the fastest healthy endpoint gets
+ * most traffic and slower ones stand by as its backups, with enough requests to keep their measurements fresh. Independent operators win ties against CUSP's house nodes, and invited providers short of
  * their first requests win ties against the rest.
  */
 export function weightedOrder(eps: Endpoint[], rand: () => number, speed: (e: Endpoint) => number = () => 1): Endpoint[] {
   if (eps.length <= 1) return [...eps];
   const blended = (e: Endpoint) => Math.max(1, Number(e.price.priceIn) + 3 * Number(e.price.priceOut));
   const cheapest = Math.min(...eps.map(blended));
-  const pool = eps.map((e) => ({ e, w: reputation(e) * (cheapest / blended(e)) ** 2 * (e.operator === "independent" ? 1.25 : 1) * (e.starter && !e.held && (e.weight ?? 1) >= 1 ? STARTER_WEIGHT : 1) * (1 - e.inflight / Math.max(1, e.capacity) / 2) * Math.max(0.05, speed(e)) }));
+  const pool = eps.map((e) => ({ e, w: reputation(e) * (cheapest / blended(e)) ** 2 * (e.operator === "independent" ? 1.25 : 1) * (e.starter && !e.held && (e.weight ?? 1) >= 1 ? STARTER_WEIGHT : 1) * (1 - e.inflight / Math.max(1, e.capacity) / 2) * Math.max(MIN_SPEED, speed(e)) }));
   const out: Endpoint[] = [];
   while (pool.length) {
     const total = pool.reduce((s, x) => s + x.w, 0);
