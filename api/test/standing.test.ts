@@ -7,7 +7,7 @@ import { publicKeyOf } from "@cusp/sdk/receipt-v1";
 import { toEndpoint, type EndpointRow } from "../src/directory/endpoints";
 import { routeEndpoints, weightedOrder, type Endpoint } from "../src/routing/route";
 import { DAY_MS, routedSince } from "../src/verifier/probation-cap";
-import { loadStandings, REDUCED_WEIGHT, standingOf, withStanding } from "../src/verifier/standing";
+import { readStandings, REDUCED_WEIGHT, standingOf, withStanding } from "../src/verifier/standing";
 import { d1 } from "./support/d1";
 
 const ROOT = "1234edc75ddd5342b8b8ad34ab2e7fb9ccf9be34e9ccf9fddf52113681a7dbd6";
@@ -39,7 +39,7 @@ const report = (kind: string, provider: string, at: number, body: Record<string,
 const spend = (provider: string, micro: number, at = NOW - 1000, account = "buyer") =>
   db.prepare("INSERT INTO requests (id, account, provider, model, status, billed_micro, created_at) VALUES (?, ?, ?, ?, 'ok', ?, ?)").bind(`q${++n}`, account, provider, MODEL, String(micro), at).run();
 const rows = async () => (await db.prepare("SELECT * FROM endpoints ORDER BY signer").all<EndpointRow>()).results;
-const endpoints = async (verifierBuyer = false) => withStanding(await rows(), toEndpoint, await loadStandings(db, [VERIFIER], NOW, true), verifierBuyer);
+const endpoints = async (verifierBuyer = false) => withStanding(await rows(), toEndpoint, await readStandings(db, [VERIFIER], NOW), verifierBuyer);
 const of = (eps: Endpoint[], node: string) => eps.find((e) => e.signer === node)!;
 
 test("with no verifier result and no spend, every endpoint routes at full weight", async () => {
@@ -49,7 +49,7 @@ test("with no verifier result and no spend, every endpoint routes at full weight
 
 test("a failing flag in the latest endpoint report takes the endpoint out of routing, with the reason; a later clean report brings it back", async () => {
   await report("endpoint", A, NOW - 5000, { tier: "metered", flags: ["canary_band"], fixes: { canary_band: "Serve the pinned weights." } });
-  const st = (await loadStandings(db, [VERIFIER], NOW, true)).of({ provider: A, signer: NODE_A, model: MODEL, manifest_root: ROOT });
+  const st = (await readStandings(db, [VERIFIER], NOW)).of({ provider: A, signer: NODE_A, model: MODEL, manifest_root: ROOT });
   assert.equal(st.held?.code, "failed_verification");
   assert.match(st.reason!, /answers to test prompts fell outside the reference band\. Serve the pinned weights\./);
   const r = routeEndpoints(await endpoints(), undefined, needs, fees);
@@ -67,9 +67,9 @@ test("a suspect endpoint and a node whose latest admission failed route at a qua
   let eps = await endpoints();
   assert.equal(of(eps, NODE_A).weight, REDUCED_WEIGHT);
   assert.equal(of(eps, NODE_B).weight, REDUCED_WEIGHT);
-  assert.match((await loadStandings(db, [VERIFIER], NOW, true)).of({ provider: B, signer: NODE_B, model: MODEL, manifest_root: ROOT }).reason!, /latest admission failed \(token parity\)/);
+  assert.match((await readStandings(db, [VERIFIER], NOW)).of({ provider: B, signer: NODE_B, model: MODEL, manifest_root: ROOT }).reason!, /latest admission failed \(token parity\)/);
   // Another node of the same provider is judged on its own admission.
-  assert.equal((await loadStandings(db, [VERIFIER], NOW, true)).of({ provider: B, signer: addr(99), model: MODEL, manifest_root: ROOT }).weight, 1);
+  assert.equal((await readStandings(db, [VERIFIER], NOW)).of({ provider: B, signer: addr(99), model: MODEL, manifest_root: ROOT }).weight, 1);
 
   await report("admission", B, NOW - 1000, { signer: NODE_B, passed: true, checks: [] });
   eps = await endpoints();
@@ -86,7 +86,7 @@ test("a provider on probation is routed up to 20 × its stake a day, counted fro
   eps = await endpoints();
   assert.equal(of(eps, NODE_A).held, "probation cap");
   assert.equal(of(eps, NODE_H).held, undefined);
-  const st = (await loadStandings(db, [VERIFIER], NOW, true)).of({ provider: A, signer: NODE_A, model: MODEL, manifest_root: ROOT });
+  const st = (await readStandings(db, [VERIFIER], NOW)).of({ provider: A, signer: NODE_A, model: MODEL, manifest_root: ROOT });
   assert.deepEqual(st.probation_cap, { cap_micro: "200000000", spent_today_micro: "200000000" });
   assert.match(st.reason!, /routed 200 of its 200 USDC cap today \(20 × stake\); routing resumes at 00:00 UTC/);
   const r = routeEndpoints(eps, undefined, needs, fees);
@@ -99,7 +99,7 @@ test("a provider on probation is routed up to 20 × its stake a day, counted fro
 test("the verifier's own test requests take nothing from a provider's probation cap", async () => {
   await spend(A, 150_000_000);
   await spend(A, 250_000_000, NOW - 1000, VERIFIER);
-  const st = (await loadStandings(db, [VERIFIER], NOW, true)).of({ provider: A, signer: NODE_A, model: MODEL, manifest_root: ROOT });
+  const st = (await readStandings(db, [VERIFIER], NOW)).of({ provider: A, signer: NODE_A, model: MODEL, manifest_root: ROOT });
   assert.equal(st.held, null);
   assert.deepEqual(st.probation_cap, { cap_micro: "200000000", spent_today_micro: "150000000" });
   assert.equal(await routedSince(db, A, [VERIFIER], NOW - DAY_MS / 2), 150_000_000n);

@@ -16,7 +16,7 @@ import { registerReferralRoutes } from "../src/referrals/routes";
 import { accrueOne, accrueReferrals, cuspFeeBps, dueLines, payableBefore, planPayouts, split } from "../src/referrals/rewards";
 import { refreshReferrals } from "../src/referrals/rules";
 import { operatorQueue, recruiters } from "../src/referrals/standing";
-import { loadStarters, withStarters } from "../src/referrals/starters";
+import { readStarters, withStarters } from "../src/referrals/starters";
 import { routeEndpoints, STARTER_WEIGHT, weightedOrder, type Endpoint } from "../src/routing/route";
 import { d1 } from "./support/d1";
 
@@ -457,11 +457,11 @@ test("the cron marks providers short of their first requests, and only until the
   await invite(CAT);
   await chain(CAT, "active");
   await refreshReferrals(db, { ...env, REFERRAL_MIN_REQUESTS: "2" });
-  assert.deepEqual([...(await loadStarters(db, 0, true))], [BOB]);
+  assert.deepEqual([...(await readStarters(db))], [BOB]);
   await serve(BOB);
   await serve(BOB);
   await refreshReferrals(db, { ...env, REFERRAL_MIN_REQUESTS: "2" });
-  assert.equal((await loadStarters(db, 0, true)).size, 0);
+  assert.equal((await readStarters(db)).size, 0);
 });
 
 test("starter priority tips a near tie and nothing more", () => {

@@ -655,8 +655,12 @@ when the gateway holds `OPERATOR_KEY`; otherwise `api/scripts/referral-payout.ts
   figures: the median time to first token over the whole network (`ttft`) and on the provider and model serving now
   with the lowest one (`fastest_route`), each with its request count `n` and `window`: `24h` with at least 200 timed
   requests that day, else `7d`, else `all` when 7 days hold fewer than 5. A route needs 5 requests to be named. The time
-  is the one in the provider's signed receipt, from receiving the request to its first token. `/v1/status` has them
-  under `first_token`.
+  is the one in the provider's signed receipt, from receiving the request to its first token. `end_to_end` is the
+  median over the same requests by the gateway's clock, from the request reaching it to the first token it relayed, so
+  the gateway's own time is in it (the buyer's own network is not). `/v1/status` has them under `first_token`.
+- Every answer carries a `Server-Timing` header: `gateway` is the time from the request reaching the gateway to its
+  node having it, and the other entries are the steps of that time, which partly overlap (`key`, `directory`, `hold`,
+  `relay`; `failed_node` for a node that was tried and did not answer).
 - Speed is measured over the requests of people using CUSP. CUSP's own (release checks, the verifier, live tests, demo
   runs) are marked `internal`, by account (`POST /v1/admin/internal-accounts`) or by the request itself
   (`x-cusp-traffic: internal`), and left out. They were served, so they stay in the request and token counts.

@@ -67,6 +67,17 @@ test("flagging an account takes its past and new requests out of the figures, an
   assert.equal((await ttftMedian(d1, null)).n, 10, "the keep-warm request stays out");
 });
 
+test("end to end is the same requests by the gateway's clock, beside the provider's figure and never instead of it", async () => {
+  const { db, d1 } = database();
+  for (const ttft of [100, 200, 300, 400, 500]) add(db, { ttft, ago: 1000 });
+  db.exec("UPDATE requests SET gw_ttft_ms = ttft_ms + 250");
+  add(db, { ttft: 50, ago: 1000, traffic: "internal" });
+  db.exec("UPDATE requests SET gw_ttft_ms = 60 WHERE traffic = 'internal'");
+  const s = await speedOf(d1, { now: NOW });
+  assert.deepEqual(s.network, { p50_ms: 300, n: 5, window: "7d" });
+  assert.deepEqual(s.end_to_end, { p50_ms: 550, n: 5, window: "7d" });
+});
+
 test("only `internal` is taken from the header: a buyer cannot mark a request keep-warm", () => {
   assert.equal(trafficHeader(new Headers({ "x-cusp-traffic": "Internal" })), "internal");
   assert.equal(trafficHeader(new Headers({ "x-cusp-traffic": "warm" })), undefined);
@@ -75,7 +86,7 @@ test("only `internal` is taken from the header: a buyer cannot mark a request ke
 
 test("the window is the last day once it has enough requests, else 7 days, else all time, and the figure says which", async () => {
   const { db, d1 } = database();
-  assert.deepEqual(await speedOf(d1, { now: NOW }), { network: { p50_ms: null, n: 0, window: "all" }, fastest_route: null });
+  assert.deepEqual(await speedOf(d1, { now: NOW }), { network: { p50_ms: null, n: 0, window: "all" }, fastest_route: null, end_to_end: { p50_ms: null, n: 0, window: "all" } });
   for (let i = 0; i < MIN_SAMPLE; i++) add(db, { ttft: 900, ago: 30 * DAY });
   assert.deepEqual((await speedOf(d1, { now: NOW })).network, { p50_ms: 900, n: MIN_SAMPLE, window: "all" });
   for (let i = 0; i < 20; i++) add(db, { ttft: 500, ago: 3 * DAY });

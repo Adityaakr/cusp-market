@@ -1,4 +1,5 @@
 /** Directory reads from D1 (docs/spec.md section 11). Rows are written by ProviderConnection objects and the verifier. */
+import { RefreshingCache, type Later } from "../cache";
 import type { Endpoint, Tier } from "../routing/route";
 
 export interface EndpointRow {
@@ -85,15 +86,11 @@ export function toEndpoint(r: EndpointRow): Endpoint {
  */
 export const STALE_MS = 12 * 60_000;
 
-let cache: { at: number; rows: EndpointRow[] } | null = null;
-const CACHE_MS = 3_000;
+const cache = new RefreshingCache<EndpointRow[]>({ ttlMs: 3_000, refreshMs: 1_500 });
 
 /** Every model's endpoints that can take a request now: a request may fall back to another model (routing/models.ts). */
-export async function liveEndpoints(db: D1Database, now = Date.now()): Promise<EndpointRow[]> {
-  if (cache && now - cache.at < CACHE_MS) return cache.rows;
-  const { results } = await db.prepare("SELECT * FROM endpoints WHERE connected = 1 AND routable = 1 AND phase = 'ready' AND last_seen > ?").bind(now - STALE_MS).all<EndpointRow>();
-  cache = { at: now, rows: results };
-  return results;
+export function liveEndpoints(db: D1Database, later?: Later): Promise<EndpointRow[]> {
+  return cache.get("live", async () => (await db.prepare("SELECT * FROM endpoints WHERE connected = 1 AND routable = 1 AND phase = 'ready' AND last_seen > ?").bind(Date.now() - STALE_MS).all<EndpointRow>()).results, later);
 }
 
 export async function allEndpoints(db: D1Database, opts: { model?: string; provider?: string; includeOffline?: boolean } = {}): Promise<EndpointRow[]> {

@@ -10,6 +10,7 @@ import { cors } from "hono/cors";
 import { z } from "zod";
 
 import { isPubkey, issueSession, looksLikeApiKey, makeChallenge, newApiKey, readSession, sha256Hex, signinOrigin, SIGNIN_TTL_SECS, verifySignin } from "./auth/tokens";
+import { RefreshingCache, type Later } from "./cache";
 import { loadingEta, planView, readPlans, recordShed, updateCapacity } from "./capacity/service";
 import { communityModel, communityView, deadlineMs, listCommunity, nameProblem, namedCommunity } from "./catalog/community";
 import { CATALOG, findModel, type CatalogModel } from "./catalog/models";
@@ -235,8 +236,10 @@ interface KeyRow {
   channels: string[];
 }
 /** Keys seen by this isolate; null for one that does not exist. A key revoked or edited elsewhere changes within the lifetime. */
-const keyCache = new BoundedCache<KeyRow | null>(10_000);
 const KEY_CACHE_MS = 30_000;
+const keyCache = new RefreshingCache<KeyRow | null>({ ttlMs: KEY_CACHE_MS, refreshMs: KEY_CACHE_MS / 2, max: 10_000 });
+/** Keep work running after the answer is sent. */
+const laterOf = (c: Context<App>): Later => (p) => c.executionCtx.waitUntil(p);
 /** "Last used" on a key is written at most this often. */
 const KEY_USED_MS = 5 * 60_000;
 
@@ -278,11 +281,8 @@ const heldToChain = (c: Context<App>, hash: string, key: KeyRow): Promise<KeyRow
   checkRegistration(key, {
     reader: registrations,
     rpc: () => registryRpc(c.env, 1),
-    fresh: async () => {
-      const k = (await loadKey(c, "k.hash = ?", hash))?.key ?? null;
-      keyCache.set(hash, k, KEY_CACHE_MS);
-      return k;
-    },
+    fresh: () => keyCache.read(hash, async () => (await loadKey(c, "k.hash = ?", hash))?.key ?? null),
+    later: laterOf(c),
   });
 
 /**
@@ -311,11 +311,7 @@ async function authenticate(c: Context<App>): Promise<{ account: string; keyHash
   }
   if (!looksLikeApiKey(token)) throw unauthorized();
   const hash = await sha256Hex(token);
-  let row = keyCache.get(hash);
-  if (row === undefined) {
-    row = (await loadKey(c, "k.hash = ?", hash))?.key ?? null;
-    keyCache.set(hash, row, KEY_CACHE_MS);
-  }
+  const row = await keyCache.get(hash, async () => (await loadKey(c, "k.hash = ?", hash))?.key ?? null, laterOf(c));
   if (!row) throw unauthorized();
   return { account: row.account, keyHash: hash, key: row };
 }
@@ -1081,6 +1077,8 @@ const recentPrefixes = new RecentPrefixes();
 
 /** Models tried for one request before giving up. */
 const MAX_MODELS_TRIED = 3;
+/** A body up to this size is read before the key is known; a larger one waits for it. */
+const EARLY_BODY_BYTES = 64 * 1024;
 
 /** Deepest warm prefix-index depth per signer for these keys, from this isolate and from D1. */
 async function prefixLookup(env: Env, model: string, keys: PrefixKey[]): Promise<Map<string, number>> {
@@ -1123,14 +1121,35 @@ app.post("/v1/chat/completions", async (c) => {
   const signed = !paysAtDoor && !headers.get("authorization") && headers.has(AUTH_HEADER);
   const mode: "account" | "session" | "door" = isSessionRequest(headers) ? "session" : paysAtDoor || !(signed || headers.get("authorization")) ? "door" : "account";
   const engine = mode === "account" ? null : paymentEngine(c.env);
+  // What routing needs from the database, read while the key is looked up: every trip there costs the same, however much
+  // it brings, so the first request in a while waits for one trip instead of four. A refusal leaves the reads to finish
+  // for the next request.
+  const later = laterOf(c);
+  const directory = spans.time("directory", () => Promise.all([liveEndpoints(c.env.DB, later), loadStandings(c.env.DB, verifierAccounts(c.env), later), loadStarters(c.env.DB, later)]));
+  later(directory.catch(() => undefined));
   const door = mode === "door" ? frontDoor(c.env, new URL(c.req.url), engine!) : null;
   if (mode === "door" && !door) throw unauthorized("send an API key (Authorization: Bearer cusp_sk_...); pay-per-request is not enabled on this gateway");
   const channel = mode === "session" ? (headers.get(CHANNEL_HEADER) ?? "") : null;
+  /** The body, parsed, with the community models it names: catalogue models need no read. */
+  const readRequest = async (text: string) => {
+    let raw: Record<string, unknown>;
+    try {
+      raw = JSON.parse(text) as Record<string, unknown>;
+    } catch {
+      throw badRequest("invalid_json", "body is not valid JSON");
+    }
+    if (!raw || typeof raw !== "object" || Array.isArray(raw)) throw badRequest("invalid_body", "body must be a JSON object");
+    return { text, raw, named: await namedCommunity(c.env.DB, [raw.model, ...(Array.isArray(raw.models) ? raw.models : [])], (id) => !!findModel(id)) };
+  };
   const byNetwork = async () => {
     if (c.env.RATE_LIMITER && !(await c.env.RATE_LIMITER.limit({ key: `door:${clientIp(c)}` })).success) throw rateLimited();
   };
   // A signature covers the body, so a signed request is limited by network until its body is read and checked: who it
   // names is only a claim.
+  // A small body is read while the key is looked up, with the community models it names. Whatever is wrong with it is
+  // said in its turn, after the key's own refusals.
+  const early = mode === "account" && !signed && Number(headers.get("content-length") ?? Infinity) <= EARLY_BODY_BYTES ? readBody(c.req.raw, EARLY_BODY_BYTES).then(readRequest) : null;
+  early?.catch(() => undefined);
   const bearerAuth = mode === "account" && !signed ? await spans.time("key", () => authenticate(c)) : null;
   if (!bearerAuth) await byNetwork();
   const body = bearerAuth ? null : await spans.time("body", () => readBody(c.req.raw, MAX_BODY_BYTES));
@@ -1159,16 +1178,8 @@ app.post("/v1/chat/completions", async (c) => {
     key = await spans.time("chain", () => heldToChain(c, keyHash, registered));
     checkState(key.policy, acceptedAt, key.stoppedAt);
   }
-  const text = body ?? (await spans.time("body", () => readBody(c.req.raw, MAX_BODY_BYTES)));
-  let raw: Record<string, unknown>;
-  try {
-    raw = JSON.parse(text) as Record<string, unknown>;
-  } catch {
-    throw badRequest("invalid_json", "body is not valid JSON");
-  }
-  if (!raw || typeof raw !== "object" || Array.isArray(raw)) throw badRequest("invalid_body", "body must be a JSON object");
+  const { text, raw, named } = await spans.time("body", async () => early ?? readRequest(body ?? (await readBody(c.req.raw, MAX_BODY_BYTES))));
   // Which models may answer, in order: the ones named, then (unless opted out) the closest live ones (routing/models.ts).
-  const named = await spans.time("community", () => namedCommunity(c.env.DB, [raw.model, ...(Array.isArray(raw.models) ? raw.models : [])], (id) => !!findModel(id)));
   const find = (id: string): CatalogModel | undefined => findModel(id) ?? named.get(id.trim().toLowerCase());
   const catalog = named.size ? [...CATALOG, ...named.values()] : CATALOG;
   const want = askedModels(raw, find);
@@ -1186,7 +1197,8 @@ app.post("/v1/chat/completions", async (c) => {
   const f = feesOf(c.env);
   // The verifier's results and the probation cap (verifier/standing.ts); its own canaries are never held back.
   const verifierBuyer = !!auth && verifierAccounts(c.env).includes(auth.account);
-  const allEndpoints = withStarters(withStanding(await spans.time("endpoints", () => liveEndpoints(c.env.DB)), toEndpoint, await spans.time("standing", () => loadStandings(c.env.DB, verifierAccounts(c.env))), verifierBuyer), await spans.time("starters", () => loadStarters(c.env.DB)));
+  const [liveRows, standings, starters] = await directory;
+  const allEndpoints = withStarters(withStanding(liveRows, toEndpoint, standings, verifierBuyer), starters);
   // The key's provider and tier rules narrow the endpoints before routing; its price limit rides on the request's.
   const endpoints = policy?.allowedProviders || policy?.minTier ? allEndpoints.filter((e) => endpointAllowed(policy, e)) : allEndpoints;
   const usable = catalogFor(policy, catalog);
@@ -1587,6 +1599,8 @@ app.get("/v1/network/stats", async (c) => {
       models_listed: CATALOG.length,
       ttft: speed.network,
       fastest_route: speed.fastest_route,
+      // The same requests timed through the gateway: its own time before the provider had the request is in it.
+      end_to_end: speed.end_to_end,
       house_providers: houseProviders(c.env).length,
     },
     200,

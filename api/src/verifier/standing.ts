@@ -12,6 +12,7 @@
  * The router multiplies an endpoint's weight by its score as before. Requests from the verifier's own accounts are
  * never held back (its canaries must still reach a provider to see it recover) and take nothing from the cap.
  */
+import { RefreshingCache, type Later } from "../cache";
 import type { EndpointRow } from "../directory/endpoints";
 import type { Endpoint } from "../routing/route";
 
@@ -112,46 +113,49 @@ const parse = <T>(s: string): T | null => {
 };
 
 const DAY = 86_400_000;
-const CACHE_MS = 15_000;
-let cache: { at: number; value: Standings } | null = null;
+const cache = new RefreshingCache<Standings>({ ttlMs: 15_000, refreshMs: 7_500 });
 
 export interface Standings {
   of(r: Pick<EndpointRow, "provider" | "signer" | "model" | "manifest_root">): Standing;
 }
 
-/** Every endpoint's standing, from four reads, cached for 15 s per isolate (`fresh` skips the cache). */
-export async function loadStandings(db: D1Database, verifierAccounts: string[], now = Date.now(), fresh = false): Promise<Standings> {
-  if (!fresh && cache && now - cache.at < CACHE_MS) return cache.value;
+/** Every endpoint's standing, at most 15 s old. */
+export const loadStandings = (db: D1Database, verifierAccounts: string[], later?: Later): Promise<Standings> => cache.get("all", () => readStandings(db, verifierAccounts), later);
+
+/** Every endpoint's standing from the database: four reads in one round trip. */
+export async function readStandings(db: D1Database, verifierAccounts: string[], now = Date.now()): Promise<Standings> {
   const midnight = Math.floor(now / DAY) * DAY;
-  const [eps, adm, chain, spend] = await Promise.all([
+  const [eps, adm, chain, spend] = (await db.batch([
     db
       .prepare(
         `SELECT provider, model, manifest_root, body FROM verifier_reports v
           WHERE kind = 'endpoint' AND at = (SELECT MAX(at) FROM verifier_reports w WHERE w.kind = 'endpoint' AND w.provider = v.provider AND w.model IS v.model AND w.manifest_root IS v.manifest_root)`,
-      )
-      .all<{ provider: string; model: string; manifest_root: string; body: string }>(),
+      ),
     db
       .prepare(
         `SELECT provider, model, manifest_root, json_extract(body, '$.signer') AS signer, body FROM verifier_reports v
           WHERE kind = 'admission' AND at = (SELECT MAX(at) FROM verifier_reports w WHERE w.kind = 'admission' AND w.provider = v.provider AND w.model IS v.model AND w.manifest_root IS v.manifest_root
                                                 AND json_extract(w.body, '$.signer') IS json_extract(v.body, '$.signer'))`,
-      )
-      .all<{ provider: string; model: string; manifest_root: string; signer: string | null; body: string }>(),
-    db.prepare("SELECT provider, status, stake_micro FROM chain_providers").all<{ provider: string; status: string; stake_micro: string | null }>(),
+      ),
+    db.prepare("SELECT provider, status, stake_micro FROM chain_providers"),
     db
       .prepare(
         `SELECT provider, COALESCE(SUM(CAST(billed_micro AS INTEGER)), 0) AS spent FROM requests
           WHERE created_at >= ? AND provider IN (SELECT provider FROM chain_providers WHERE status IN ('registered', 'probation'))
             AND account NOT IN (SELECT value FROM json_each(?)) GROUP BY provider`,
       )
-      .bind(midnight, JSON.stringify(verifierAccounts))
-      .all<{ provider: string; spent: number }>(),
-  ]);
+      .bind(midnight, JSON.stringify(verifierAccounts)),
+  ])) as unknown as [
+    { results: { provider: string; model: string; manifest_root: string; body: string }[] },
+    { results: { provider: string; model: string; manifest_root: string; signer: string | null; body: string }[] },
+    { results: { provider: string; status: string; stake_micro: string | null }[] },
+    { results: { provider: string; spent: number }[] },
+  ];
   const endpoint = new Map(eps.results.map((r) => [`${r.provider}|${r.model}|${r.manifest_root}`, parse<EndpointReportBody>(r.body)]));
   const admission = new Map(adm.results.map((r) => [`${r.provider}|${r.signer}|${r.model}|${r.manifest_root}`, parse<AdmissionReportBody>(r.body)]));
   const chainOf = new Map(chain.results.map((r) => [r.provider, { status: r.status, stakeMicro: r.stake_micro }]));
   const spent = new Map(spend.results.map((r) => [r.provider, BigInt(Math.round(Number(r.spent)))]));
-  const value: Standings = {
+  return {
     of: (r) =>
       standingOf({
         endpoint: endpoint.get(`${r.provider}|${r.model}|${r.manifest_root}`) ?? null,
@@ -160,8 +164,6 @@ export async function loadStandings(db: D1Database, verifierAccounts: string[], 
         spentTodayMicro: spent.get(r.provider) ?? 0n,
       }),
   };
-  cache = { at: now, value };
-  return value;
 }
 
 /**

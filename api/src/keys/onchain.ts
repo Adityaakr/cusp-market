@@ -24,6 +24,7 @@ import type { Ix } from "@cusp/sdk/provider-tx";
 import { unsignedTransaction } from "../account-channels";
 import type { Env } from "../env";
 import { ApiError } from "../errors";
+import type { Later } from "../cache";
 import { BoundedCache } from "../http";
 import { JsonRpc, type SolanaRpc } from "../payments/solana";
 import { AGENTS_PAGE, policyView, type KeyPolicy } from "./policy";
@@ -128,6 +129,15 @@ export class RegistrationReader {
     }
   }
 
+  private readonly refreshing = new Set<string>();
+
+  /** Read the registration again behind a request once `r` is past half its life, so the next one does not wait for Solana. */
+  refreshAhead(agent: string, r: Reading, rpc: () => Promise<Pick<SolanaRpc, "getMultipleAccounts">>, later: Later, now = Date.now()): void {
+    if (now - r.at <= READING_MS / 2 || this.refreshing.has(agent)) return;
+    this.refreshing.add(agent);
+    later(this.get(agent, rpc, READING_MS / 2, now).catch(() => undefined).finally(() => this.refreshing.delete(agent)));
+  }
+
   put(agent: string, r: Reading): void {
     this.cache.set(agent, r, READING_STALE_MS, r.at);
   }
@@ -165,11 +175,12 @@ export interface RegisteredKey {
  * the rules it runs under. Before refusing, both sides are read again, because the owner may have changed the rules
  * and signed them a moment ago while this isolate still holds the old ones. Returns the key to run the request under.
  */
-export async function checkRegistration<K extends RegisteredKey>(key: K, d: { reader: RegistrationReader; rpc: () => Promise<Pick<SolanaRpc, "getMultipleAccounts">>; fresh: () => Promise<K | null>; now?: number }): Promise<K> {
+export async function checkRegistration<K extends RegisteredKey>(key: K, d: { reader: RegistrationReader; rpc: () => Promise<Pick<SolanaRpc, "getMultipleAccounts">>; fresh: () => Promise<K | null>; now?: number; later?: Later }): Promise<K> {
   const agent = key.agentKey;
   if (!agent) return key;
   const problemOf = (k: K, r: AgentRegistration | null) => registrationProblem(r, { agent, owner: k.account, policyHash: hashOfPolicy(k.policy) });
   const first = await d.reader.get(agent, d.rpc, READING_MS, d.now);
+  if (d.later) d.reader.refreshAhead(agent, first, d.rpc, d.later, d.now);
   if (!problemOf(key, first.registration)) return key;
   const [again, latest] = await Promise.all([d.reader.get(agent, d.rpc, 0, d.now), d.fresh()]);
   const k = latest ?? key;

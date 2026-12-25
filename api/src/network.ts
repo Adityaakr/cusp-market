@@ -66,22 +66,31 @@ export interface Speed {
   network: { p50_ms: number | null; n: number; window: SpeedWindow };
   /** The provider and model with the lowest median among those serving now; null when none has MIN_SAMPLE requests. */
   fastest_route: { model: string; provider: string; name: string; p50_ms: number; n: number; window: SpeedWindow } | null;
+  /**
+   * Through the gateway: from a request reaching it to the first token it relayed, so its own time and the trip to the
+   * provider are in it, and any node that was tried first. By the gateway's clock; the buyer's own network is not in it.
+   */
+  end_to_end: { p50_ms: number | null; n: number; window: SpeedWindow };
 }
 
+/** The provider's signed time to first token, or the gateway's own (requests.gw_ttft_ms). */
+type TimedBy = "ttft_ms" | "gw_ttft_ms";
+
 /** An answered request with a time to first token, from somebody using CUSP (src/traffic.ts); `all` adds CUSP's own checks. Never a keep-warm request. */
-const timed = (all: boolean) => `status = 'ok' AND ttft_ms IS NOT NULL AND ${all ? "traffic IS NOT 'warm'" : "traffic IS NULL"}`;
+const timed = (all: boolean, by: TimedBy = "ttft_ms") => `status = 'ok' AND ${by} IS NOT NULL AND ${all ? "traffic IS NOT 'warm'" : "traffic IS NULL"}`;
 
 /**
  * The median time to first token of answered requests since `since` (all time when null), straight from D1. The middle
  * one or two rows are read by offset, so no row list leaves the database.
  */
-export async function ttftMedian(db: D1Database, since: number | null, opts: { all?: boolean } = {}): Promise<{ p50_ms: number | null; n: number }> {
-  const where = `${timed(!!opts.all)}${since === null ? "" : " AND created_at > ?"}`;
+export async function ttftMedian(db: D1Database, since: number | null, opts: { all?: boolean; by?: TimedBy } = {}): Promise<{ p50_ms: number | null; n: number }> {
+  const by = opts.by ?? "ttft_ms";
+  const where = `${timed(!!opts.all, by)}${since === null ? "" : " AND created_at > ?"}`;
   const bind = since === null ? [] : [since];
   const n = (await db.prepare(`SELECT COUNT(*) AS n FROM requests WHERE ${where}`).bind(...bind).first<{ n: number }>())?.n ?? 0;
   if (!n) return { p50_ms: null, n: 0 };
-  const mid = await db.prepare(`SELECT ttft_ms FROM requests WHERE ${where} ORDER BY ttft_ms LIMIT ? OFFSET ?`).bind(...bind, n % 2 ? 1 : 2, Math.floor((n - 1) / 2)).all<{ ttft_ms: number }>();
-  const xs = mid.results.map((r) => r.ttft_ms);
+  const mid = await db.prepare(`SELECT ${by} AS ms FROM requests WHERE ${where} ORDER BY ${by} LIMIT ? OFFSET ?`).bind(...bind, n % 2 ? 1 : 2, Math.floor((n - 1) / 2)).all<{ ms: number }>();
+  const xs = mid.results.map((r) => r.ms);
   return { p50_ms: xs.length ? Math.round(xs.reduce((a, b) => a + b, 0) / xs.length) : null, n };
 }
 
@@ -111,15 +120,20 @@ export async function speedOf(db: D1Database, opts: { all?: boolean; now?: numbe
   const all = !!opts.all;
   const day = now - 86_400_000;
   const week = now - 7 * 86_400_000;
-  const today = await ttftMedian(db, day, { all });
-  const network = today.n >= DAY_SAMPLE ? { ...today, window: "24h" as const } : await ttftMedian(db, week, { all }).then(async (w) => (w.n >= MIN_SAMPLE ? { ...w, window: "7d" as const } : { ...(await ttftMedian(db, null, { all })), window: "all" as const }));
+  const over = async (by: TimedBy) => {
+    const today = await ttftMedian(db, day, { all, by });
+    if (today.n >= DAY_SAMPLE) return { ...today, window: "24h" as const };
+    const w = await ttftMedian(db, week, { all, by });
+    return w.n >= MIN_SAMPLE ? { ...w, window: "7d" as const } : { ...(await ttftMedian(db, null, { all, by })), window: "all" as const };
+  };
+  const [network, end_to_end] = await Promise.all([over("ttft_ms"), over("gw_ttft_ms")]);
   const fastest = async (since: number | null, window: SpeedWindow) => {
     const r = (await routeMedians(db, since, all, now)).find((x) => x.n >= MIN_SAMPLE);
     return r ? { ...r, window } : null;
   };
   // Routes start from the network's window, and widen when no route has enough requests in it.
   const route = (network.window === "24h" ? await fastest(day, "24h") : null) ?? (network.window !== "all" ? await fastest(week, "7d") : null) ?? (await fastest(null, "all"));
-  return { network, fastest_route: route };
+  return { network, fastest_route: route, end_to_end };
 }
 
 /** What one logged request adds to the all-time counters (migration 0016). */

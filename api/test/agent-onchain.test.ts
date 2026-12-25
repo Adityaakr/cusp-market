@@ -272,3 +272,21 @@ test("what an agent spent elsewhere counts against its caps on this ledger", asy
   const ok = await hold("3", "150", { keyDailyMicro: "500", keyTotalMicro: "1000" });
   assert.deepEqual(ok.ok && ok.key, { todayMicro: "300", totalMicro: "700", heldMicro: "200" });
 });
+
+test("a registration past half its life is read again behind the request, once however many requests there are", async () => {
+  land(hashOfPolicy(rules()));
+  const reader = new RegistrationReader();
+  const t = Date.now();
+  let reads = 0;
+  const slow = async () => (reads++, rpc());
+  const later: Promise<unknown>[] = [];
+  const at = (now: number) => checkRegistration({ account: OWNER, agentKey: AGENT, policy: rules() }, { reader, rpc: slow, fresh: async () => null, now, later: (p) => later.push(p) });
+  await at(t);
+  await at(t + 1_000);
+  assert.deepEqual([reads, later.length], [1, 0]);
+  await Promise.all([at(t + READING_MS / 2 + 1), at(t + READING_MS / 2 + 1)]);
+  await Promise.all(later);
+  assert.deepEqual([reads, later.length], [2, 1]);
+  await at(t + READING_MS + 1);
+  assert.equal(reads, 2, "the refreshed reading serves past the first one's end");
+});
