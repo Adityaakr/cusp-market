@@ -56,6 +56,8 @@ export interface Env {
   VERIFIER_KEYS?: string;
   /** Accounts the verifier buys its canaries from (comma-separated): not organic traffic. */
   VERIFIER_ACCOUNTS?: string;
+  /** Correct requests from real buyers an invited provider serves before its referral counts (default 100). */
+  REFERRAL_MIN_REQUESTS?: string;
   /** This gateway's public URL (anchor leaf-file URIs; the cron has no request to read it from). */
   PUBLIC_API_URL?: string;
   CLUSTER?: string;
