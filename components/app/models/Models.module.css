@@ -137,7 +137,7 @@
   color: var(--ink-3);
 }
 
-.reason {
-  font-size: var(--fs-app-caption);
-  color: var(--ink-3);
+/* An engine name is one word: never broken inside. */
+.engine {
+  overflow-wrap: normal;
 }

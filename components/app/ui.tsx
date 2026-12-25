@@ -17,6 +17,7 @@ function Badge(props: ComponentProps<typeof SiteBadge>) {
   return <SiteBadge {...props} className={cx(props.className, styles.badgeTheme, styles[`badge-${tone}`])} />;
 }
 import type { Source } from "@/lib/cusp/api";
+import { routeState } from "@/lib/cusp/route-state";
 import { rulerLanes } from "@/lib/cusp/ruler";
 import { tierHref, tierInfo } from "@/lib/cusp/tiers";
 import styles from "./ui.module.css";
@@ -144,9 +145,12 @@ export function Stat({
   value,
   format,
   hint,
+  words = false,
 }: {
   label: string;
   value: number | string | null | undefined;
+  /** The value is words, not a figure: smaller, and it wraps instead of being cut. */
+  words?: boolean;
   format?: (n: number) => string;
   hint?: ReactNode;
   i?: number;
@@ -154,7 +158,7 @@ export function Stat({
   return (
     <div className={styles.stat}>
       <span className={styles.statLabel}>{label}</span>
-      <span className={styles.statValue}>
+      <span className={cx(styles.statValue, words && styles.statWords)}>
         {value == null ? (
           <Skeleton w={90} h={26} />
         ) : typeof value === "number" && format ? (
@@ -213,6 +217,28 @@ export function StatusTag({ status, label }: { status: string; label?: string })
       {label ?? status}
     </Badge>
   );
+}
+
+/** Whether an endpoint gets traffic: green only when it does. */
+export function RouteTag({ e }: { e: Parameters<typeof routeState>[0] }) {
+  const s = routeState(e);
+  return (
+    <Badge variant="tag" tone={s.tone} mono>
+      {s.label}
+    </Badge>
+  );
+}
+
+/** Why an endpoint gets no traffic: its own full-width row under the endpoint's, so a long reason wraps and never widens the table. */
+export function RouteReasonRow({ e, cols }: { e: Parameters<typeof routeState>[0]; cols: number }) {
+  const { reason } = routeState(e);
+  return reason ? (
+    <tr className={styles.reasonRow}>
+      <td colSpan={cols}>
+        <p>{reason}</p>
+      </td>
+    </tr>
+  ) : null;
 }
 
 /** A code sample with a copy button. */

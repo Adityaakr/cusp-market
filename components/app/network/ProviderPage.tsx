@@ -5,11 +5,12 @@
  * and speed, the verifier's admission checks, and incidents. Fields the gateway does not serve yet say so.
  */
 import Link from "next/link";
+import { Fragment } from "react";
 import { ApiError } from "@/lib/cusp/api";
 import { communityOnly, standing } from "@/lib/cusp/onboarding";
 import { addr, dateTime, microUsdc, ms, num, perM, score, tps } from "@/lib/cusp/format";
 import { useCopy, useQuery } from "../api";
-import { Empty, ErrorNote, MiniButton, MiniLink, PageHeader, Panel, Skeleton, SourceTag, Stat, StatGrid, StatusTag, TierTag, ui } from "../ui";
+import { Empty, ErrorNote, MiniButton, MiniLink, PageHeader, Panel, RouteReasonRow, RouteTag, Skeleton, SourceTag, Stat, StatGrid, StatusTag, TierTag, ui } from "../ui";
 import pages from "../pages.module.css";
 import { AdmissionReports } from "../provider/AdmissionReports";
 import { ReferralsPanel } from "../provider/Referrals";
@@ -63,6 +64,7 @@ export function ProviderPage() {
         <StatGrid cols={4}>
           <Stat
             label="Status"
+            words
             value={d ? (online ? (place?.label ?? d.status) : "offline") : null}
             hint={d ? <StatusTag status={online ? (d.status === "active" ? "active" : "probation") : "suspended"} label={online ? "online" : "no node connected"} /> : undefined}
           />
@@ -83,7 +85,7 @@ export function ProviderPage() {
               <Empty title="No endpoints">This provider does not offer a model right now.</Empty>
             </div>
           ) : (
-            <div className={ui.tableWrap}>
+            <div className={`${ui.tableWrap} ${ui.fit}`}>
               <table className={ui.table}>
                 <thead>
                   <tr>
@@ -99,30 +101,33 @@ export function ProviderPage() {
                 </thead>
                 <tbody>
                   {eps.map((e) => (
-                    <tr key={`${e.node}-${e.model}`}>
-                      <td>
-                        <Link className={ui.rowLink} href={`/app/models/${e.model}`}>
-                          <span className={ui.cellStack}>
-                            <span>{e.model}</span>
-                            <span className={ui.cellSub}>
-                              {e.quantization}, {e.engine ?? "engine not reported"}
-                              {e.gpu_class ? `, ${e.gpu_class}` : ""}
+                    <Fragment key={`${e.node}-${e.model}`}>
+                      <tr>
+                        <td data-wide>
+                          <Link className={ui.rowLink} href={`/app/models/${e.model}`}>
+                            <span className={ui.cellStack}>
+                              <span>{e.model}</span>
+                              <span className={ui.cellSub}>
+                                {e.quantization}, {e.engine ?? "engine not reported"}
+                                {e.gpu_class ? `, ${e.gpu_class}` : ""}
+                              </span>
                             </span>
-                          </span>
-                        </Link>
-                      </td>
-                      <td className={ui.num}>{e.pricing ? `${perM(e.pricing.prompt)} / ${perM(e.pricing.completion)}` : "—"}</td>
-                      <td>
-                        <TierTag tier={e.tier} />
-                      </td>
-                      <td className={ui.num}>{score(e.score_bps)}</td>
-                      <td className={ui.num}>{ms(e.ttft_p50_ms)}</td>
-                      <td className={ui.num}>{tps(e.tps_p50)}</td>
-                      <td className={ui.num}>{e.uptime_7d == null ? "—" : `${(e.uptime_7d * 100).toFixed(1)}%`}</td>
-                      <td>
-                        <StatusTag status={e.routable ? "active" : e.connected ? e.status : "suspended"} label={e.routable ? "routable" : e.connected ? (e.reason ?? e.status) : "offline"} />
-                      </td>
-                    </tr>
+                          </Link>
+                        </td>
+                        <td data-label="In / out per 1M" className={ui.num}>{e.pricing ? `${perM(e.pricing.prompt)} / ${perM(e.pricing.completion)}` : "—"}</td>
+                        <td data-label="Tier">
+                          <TierTag tier={e.tier} />
+                        </td>
+                        <td data-label="Score" className={ui.num}>{score(e.score_bps)}</td>
+                        <td data-label="First token p50" className={ui.num}>{ms(e.ttft_p50_ms)}</td>
+                        <td data-label="Speed" className={ui.num}>{tps(e.tps_p50)}</td>
+                        <td data-label="Uptime 7d" className={ui.num}>{e.uptime_7d == null ? "—" : `${(e.uptime_7d * 100).toFixed(1)}%`}</td>
+                        <td data-label="Status">
+                          <RouteTag e={e} />
+                        </td>
+                      </tr>
+                      <RouteReasonRow e={e} cols={8} />
+                    </Fragment>
                   ))}
                 </tbody>
               </table>

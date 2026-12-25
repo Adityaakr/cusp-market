@@ -6,14 +6,14 @@
  * community model shows its file instead: who published it, its fingerprint and how fast it ran on their machine.
  */
 import Link from "next/link";
-import { useState } from "react";
+import { Fragment, useState } from "react";
 import { priceSplit } from "@/lib/cusp/api";
 import type { ApiEndpoint, ApiModel } from "@/lib/cusp/api-types";
 import { BUILD_API_URL } from "@/lib/cusp/config";
 import { addr, contextLen, dateTime, gigabytes, hexShort, ms, pct, perM, plainDescription, score, speedWords, tps } from "@/lib/cusp/format";
 import { useApi, useCopy, useQuery } from "../api";
 import { Snippets } from "../overview/Snippets";
-import { CodeBlock, Empty, ErrorNote, KV, MiniLink, PageHeader, Panel, Segmented, Skeleton, SourceTag, StatusTag, TierTag, cx, ui } from "../ui";
+import { CodeBlock, Empty, ErrorNote, KV, MiniLink, PageHeader, Panel, RouteReasonRow, RouteTag, Segmented, Skeleton, SourceTag, TierTag, cx, ui } from "../ui";
 import pages from "../pages.module.css";
 import { useRouteId } from "../useRouteId";
 import styles from "./Models.module.css";
@@ -127,7 +127,7 @@ export function ModelView() {
               )}
             </div>
           ) : (
-            <div className={ui.tableWrap}>
+            <div className={`${ui.tableWrap} ${ui.fit}`}>
               <table className={ui.table}>
                 <thead>
                   <tr>
@@ -145,53 +145,53 @@ export function ModelView() {
                 </thead>
                 <tbody>
                   {rows.map((e) => (
-                    <tr key={`${e.provider}-${e.node}`} className={cx(!e.routable && styles.offline)}>
-                      <td>
-                        <Link className={ui.rowLink} href={`/app/providers/${e.provider}`}>
+                    <Fragment key={`${e.provider}-${e.node}`}>
+                      <tr className={cx(!e.routable && styles.offline)}>
+                        <td data-wide>
+                          <Link className={ui.rowLink} href={`/app/providers/${e.provider}`}>
+                            <span className={ui.cellStack}>
+                              <span>{e.name}</span>
+                              <span className={ui.cellSub}>
+                                {addr(e.provider, 4)}
+                                {e.operator === "cusp" ? (
+                                  <>
+                                    <span className={ui.vrule} aria-hidden="true" />
+                                    run by CUSP
+                                  </>
+                                ) : null}
+                              </span>
+                            </span>
+                          </Link>
+                        </td>
+                        <td data-label="In / out per 1M">
+                          <Split e={e} />
+                        </td>
+                        <td data-label="Build">
                           <span className={ui.cellStack}>
-                            <span>{e.name}</span>
-                            <span className={ui.cellSub}>
-                              {addr(e.provider, 4)}
-                              {e.operator === "cusp" ? (
-                                <>
-                                  <span className={ui.vrule} aria-hidden="true" />
-                                  run by CUSP
-                                </>
-                              ) : null}
+                            <span className={ui.mono}>{e.quantization}</span>
+                            <span className={cx(ui.cellSub, styles.engine)}>
+                              {e.engine ?? "engine not reported"}
+                              {e.gpu_class ? `, ${e.gpu_class}` : ""}
                             </span>
                           </span>
-                        </Link>
-                      </td>
-                      <td>
-                        <Split e={e} />
-                      </td>
-                      <td>
-                        <span className={ui.cellStack}>
-                          <span className={ui.mono}>{e.quantization}</span>
-                          <span className={ui.cellSub}>
-                            {e.engine ?? "engine not reported"}
-                            {e.gpu_class ? `, ${e.gpu_class}` : ""}
+                        </td>
+                        <td data-label="Context" className={ui.num}>{contextLen(e.context_length)}</td>
+                        <td data-label="Tier">
+                          <span className={ui.cellStack}>
+                            <TierTag tier={e.tier} />
+                            {anyCoverage ? <span className={ui.cellSub}>{e.tier_coverage ?? "coverage not reported"}</span> : null}
                           </span>
-                        </span>
-                      </td>
-                      <td className={ui.num}>{contextLen(e.context_length)}</td>
-                      <td>
-                        <span className={ui.cellStack}>
-                          <TierTag tier={e.tier} />
-                          {anyCoverage ? <span className={ui.cellSub}>{e.tier_coverage ?? "coverage not reported"}</span> : null}
-                        </span>
-                      </td>
-                      <td className={ui.num}>{score(e.score_bps)}</td>
-                      <td className={ui.num}>{anyUptime ? pct(e.uptime_7d ?? null) : <span className={ui.muted} title="The gateway does not report uptime yet">—</span>}</td>
-                      <td className={ui.num}>{ms(e.ttft_p50_ms)}</td>
-                      <td className={ui.num}>{tps(e.tps_p50)}</td>
-                      <td>
-                        <span className={ui.cellStack}>
-                          <StatusTag status={e.routable ? "active" : e.status} label={e.routable ? "routable" : e.connected ? e.status : "offline"} />
-                          {e.reason ? <span className={styles.reason}>{e.reason}</span> : null}
-                        </span>
-                      </td>
-                    </tr>
+                        </td>
+                        <td data-label="Score" className={ui.num}>{score(e.score_bps)}</td>
+                        <td data-label="Uptime 7d" className={ui.num}>{anyUptime ? pct(e.uptime_7d ?? null) : <span className={ui.muted} title="The gateway does not report uptime yet">—</span>}</td>
+                        <td data-label="TTFT p50" className={ui.num}>{ms(e.ttft_p50_ms)}</td>
+                        <td data-label="Speed" className={ui.num}>{tps(e.tps_p50)}</td>
+                        <td data-label="Status">
+                          <RouteTag e={e} />
+                        </td>
+                      </tr>
+                      <RouteReasonRow e={e} cols={10} />
+                    </Fragment>
                   ))}
                 </tbody>
               </table>

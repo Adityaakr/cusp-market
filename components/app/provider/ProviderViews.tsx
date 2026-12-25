@@ -6,13 +6,13 @@
  * the node, which holds the keys) and Referrals.
  */
 import Link from "next/link";
-import { useMemo, type ReactNode } from "react";
+import { Fragment, useMemo, type ReactNode } from "react";
 import type { ApiProviderActivity, ApiProviderDetail } from "@/lib/cusp/api-types";
 import { earnedWhere } from "@/lib/cusp/earnings";
 import { communityOnly, standing } from "@/lib/cusp/onboarding";
 import { addr, day, hexShort, microUsdc, ms, num, perM, relTime, score, speedWords, tps } from "@/lib/cusp/format";
 import { Updated, useCopy, useNow, useQuery } from "../api";
-import { CodeBlock, Empty, ErrorNote, MiniLink, PageHeader, Panel, Skeleton, SourceTag, Stat, StatGrid, StatusTag, TierTag, ui } from "../ui";
+import { CodeBlock, Empty, ErrorNote, MiniLink, PageHeader, Panel, RouteReasonRow, RouteTag, Skeleton, SourceTag, Stat, StatGrid, StatusTag, TierTag, ui } from "../ui";
 import { AdmissionReports } from "./AdmissionReports";
 import { ConnectNode } from "./ConnectNode";
 import { NextSteps } from "./NextSteps";
@@ -189,7 +189,7 @@ function EndpointsPanel({ d, mine }: { d: ApiProviderDetail; mine: boolean }) {
           <Empty title="No endpoint yet">Endpoints appear when a node connects with a model that matches one of your offers.</Empty>
         </div>
       ) : (
-        <div className={ui.tableWrap}>
+        <div className={`${ui.tableWrap} ${ui.fit}`}>
           <table className={ui.table}>
             <thead>
               <tr>
@@ -204,29 +204,29 @@ function EndpointsPanel({ d, mine }: { d: ApiProviderDetail; mine: boolean }) {
             </thead>
             <tbody>
               {d.endpoints.map((e) => (
-                <tr key={`${e.node}-${e.model}`}>
-                  <td>
-                    <Link className={ui.rowLink} href={`/app/models/${e.model}`}>
-                      <span className={ui.cellStack}>
-                        <span>{e.model}</span>
-                        <span className={ui.cellSub}>{e.quantization}</span>
-                      </span>
-                    </Link>
-                  </td>
-                  <td className={ui.mono}>{e.pricing ? `${perM(e.pricing.provider_prompt)} / ${perM(e.pricing.provider_completion)}` : "No offer"}</td>
-                  <td>
-                    <TierTag tier={e.tier} />
-                  </td>
-                  <td className={ui.num}>{score(e.score_bps)}</td>
-                  <td className={ui.num}>{ms(e.ttft_p50_ms)}</td>
-                  <td className={ui.num}>{tps(e.tps_p50)}</td>
-                  <td>
-                    <span className={ui.cellStack}>
-                      <StatusTag status={e.routable ? "active" : e.status} label={e.routable ? "routable" : e.connected ? e.status : "offline"} />
-                      {e.reason ? <span className={ui.cellSub}>{e.reason}</span> : null}
-                    </span>
-                  </td>
-                </tr>
+                <Fragment key={`${e.node}-${e.model}`}>
+                  <tr>
+                    <td data-wide>
+                      <Link className={ui.rowLink} href={`/app/models/${e.model}`}>
+                        <span className={ui.cellStack}>
+                          <span>{e.model}</span>
+                          <span className={ui.cellSub}>{e.quantization}</span>
+                        </span>
+                      </Link>
+                    </td>
+                    <td data-label="In / out per 1M" className={ui.mono}>{e.pricing ? `${perM(e.pricing.provider_prompt)} / ${perM(e.pricing.provider_completion)}` : "No offer"}</td>
+                    <td data-label="Tier">
+                      <TierTag tier={e.tier} />
+                    </td>
+                    <td data-label="Score" className={ui.num}>{score(e.score_bps)}</td>
+                    <td data-label="TTFT p50" className={ui.num}>{ms(e.ttft_p50_ms)}</td>
+                    <td data-label="Speed" className={ui.num}>{tps(e.tps_p50)}</td>
+                    <td data-label="Status">
+                      <RouteTag e={e} />
+                    </td>
+                  </tr>
+                  <RouteReasonRow e={e} cols={7} />
+                </Fragment>
               ))}
             </tbody>
           </table>
