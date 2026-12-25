@@ -20,6 +20,7 @@ test("every subcommand has a help page, and the overview names it", () => {
     assert.match(helpFor(c, D) ?? "", new RegExp(`^cusp-node ${c === "admission" ? "checks" : c}: .+\\n\\nUsage: cusp-node`), c);
     if (c !== "admission") assert.match(helpOverview(D), new RegExp(`^  ${c} `, "m"), c);
   }
+  for (const text of [helpOverview(D), ...COMMANDS.map((c) => helpFor(c, D) ?? "")]) assert.doesNotMatch(text, /devnet|testnet|test USDC/i);
   assert.equal(helpFor("nope", D), null);
   assert.equal(helpFor("constructor", D), null);
   assert.deepEqual([["register", "--help"], ["settle", "-h"], ["register", "--price-in", "--help"], ["start"], ["x", "--", "--help"]].map(wantsHelp), [true, true, true, false, false]);

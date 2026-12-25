@@ -2,7 +2,7 @@
 
 You are a coding agent. A person (the owner) wants their machine, or a GPU they rent, to serve open models on CUSP and earn the price they post per request. This guide takes you from nothing to a connected, checked node. Every command is non-interactive; most print one JSON object with `--json`. Each step says what to run, what success looks like, how to verify it, and what to do on failure.
 
-Guide for cusp-node 0.1.5 or later. Also served at https://cusp.fi/provider.md and as an Agent Skill at https://cusp.fi/skills/cusp-provider/SKILL.md.
+Guide for cusp-node 0.1.6 or later. Also served at https://cusp.fi/provider.md and as an Agent Skill at https://cusp.fi/skills/cusp-provider/SKILL.md.
 
 ## Safety contract
 
@@ -34,7 +34,7 @@ curl -fsSL https://cusp.fi/install.sh | CUSP_NO_QUICKSTART=1 CUSP_NO_MODIFY_PATH
 $N version
 ```
 
-Success: exit 0, the installer prints `checksum and signature verified`, and `version` prints 0.1.5 or later (an older node: `$N update`). It installs into `~/.cusp` only (no sudo). `CUSP_NO_MODIFY_PATH=1` leaves the owner's shell startup files alone, so the installer warns that `~/.cusp/bin` is not on `PATH`: expected, keep using `$N`. Without it, the installer adds one marked line (`# cusp-node`) to the shell startup file.
+Success: exit 0, the installer prints `checksum and signature verified`, and `version` prints 0.1.6 or later (an older node: `$N update`). It installs into `~/.cusp` only (no sudo). `CUSP_NO_MODIFY_PATH=1` leaves the owner's shell startup files alone, so the installer warns that `~/.cusp/bin` is not on `PATH`: expected, keep using `$N`. Without it, the installer adds one marked line (`# cusp-node`) to the shell startup file.
 
 On failure: see the error table. Native Windows is not supported; use WSL.
 

@@ -162,7 +162,7 @@
     {
       "id": 4,
       "type": "stat",
-      "title": "Unsettled vouchers (devnet test USDC)",
+      "title": "Unsettled vouchers (USDC)",
       "description": "",
       "gridPos": {
         "x": 18,

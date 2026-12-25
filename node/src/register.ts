@@ -43,7 +43,7 @@ export async function assertDevnet(conn: Connection, allowLocal = false): Promis
   const g = await conn.getGenesisHash();
   if (g === DEVNET_GENESIS_HASH) return;
   if (allowLocal && g !== MAINNET_GENESIS_HASH) return;
-  throw new Error(`the RPC is not devnet (genesis ${g}); CUSP runs on devnet only`);
+  throw new Error(`this RPC is not on the network CUSP runs on (genesis ${g}); leave out --rpc to use the right one`);
 }
 
 export interface Step {

@@ -50,7 +50,7 @@ export interface QuickstartOptions {
   as?: string;
 }
 
-export const QUICKSTART_HELP = `cusp-node quickstart: set up and start a CUSP provider node in one run (devnet)
+export const QUICKSTART_HELP = `cusp-node quickstart: set up and start a CUSP provider node in one run
 
 Options:
   --yes              take every default without asking (also when there is no terminal)
@@ -256,7 +256,7 @@ export async function quickstart(opts: QuickstartOptions, realDeps: QuickstartDe
   const { ui, cli, home } = deps;
   const identity = deps.identity ?? readIdentity;
 
-  ui.say(`CUSP provider node quickstart (Solana devnet)${opts.dryRun ? ": dry run, nothing on this machine changes" : ""}`);
+  ui.say(`CUSP provider node quickstart${opts.dryRun ? ": dry run, nothing on this machine changes" : ""}`);
 
   ui.step("1/6 This machine");
   const hw = await deps.detect();
@@ -548,9 +548,10 @@ export async function quickstart(opts: QuickstartOptions, realDeps: QuickstartDe
   ui.ok(`serving ${id.models.join(", ") || "no catalogue model"}`);
   ui.ok(`keys are in ${home}. Back them up with \`cusp-node backup\` or the desktop app: losing the provider wallet loses its stake and earnings.`);
 
-  ui.step("4/6 Register on devnet (optional now)");
+  ui.step("4/6 Register on Solana (optional now)");
   ui.say(published ? "    A model published under your own name needs no admission: once registered and priced, buyers can ask for it." : "    Unregistered nodes connect and get admission canaries, so you can see results before staking.");
-  ui.say("    Registering stakes 10 USDC and posts your prices on the CUSP devnet program; then buyers' traffic is routed.");
+  ui.say("    Registering stakes 10 USDC and posts your prices on the CUSP program; then buyers' traffic is routed.");
+  ui.say("    These coins have no money value: the Provider page at https://cusp.fi/app/provider sends you some. Never use SOL or USDC you paid for.");
   const help = (await cli.captured(["help"], 10_000)).stdout;
   if (!/\bregister\b/.test(help)) {
     ui.ok("this cusp-node build has no `register` yet; the node runs unregistered until it does");

@@ -67,10 +67,10 @@ const OFFER = `  --model ID          Only this model (repeatable; default: every
   --close             Close the offer instead of pricing it
 `;
 
-const RPC = `  --rpc URL           Solana RPC (default: config rpc, $CUSP_RPC, or the public devnet endpoint)
+const RPC = `  --rpc URL           Solana RPC (default: config rpc, $CUSP_RPC, or the public endpoint of the network CUSP runs on)
 `;
 
-const CLUSTER = `  --cluster NAME      devnet (default) | localnet-mainnet-binary (a local validator running the mainnet program build)
+const CLUSTER = `  --cluster NAME      Only for tests: localnet-mainnet-binary, a local validator running the mainnet program build
 `;
 
 const SETTLE = `  --fee-payer PATH    Keypair that pays the fee (default: the provider authority from init)
@@ -79,7 +79,7 @@ const SETTLE = `  --fee-payer PATH    Keypair that pays the fee (default: the pr
 
 const WITHDRAW = `  --to PUBKEY         The wallet to send to (required)
   --amount USDC       How much, e.g. 1.5, or all (default: all)
-  --mint PUBKEY       Token mint (default: the gateway's leg-2 mint, else devnet USDC)
+  --mint PUBKEY       Token mint (default: the gateway's leg-2 mint, else Circle USDC)
 `;
 
 const LOGIN = `  --keypair PATH      A Solana keypair file: the node can then register, settle and withdraw
@@ -87,7 +87,7 @@ const LOGIN = `  --keypair PATH      A Solana keypair file: the node can then re
   --register          With --keypair: register right after (takes the register options too)
 `;
 
-export const helpOverview = (d: HelpDefaults): string => `cusp-node ${NODE_VERSION}: run a CUSP provider node (devnet)
+export const helpOverview = (d: HelpDefaults): string => `cusp-node ${NODE_VERSION}: run a CUSP provider node
 
 Usage: cusp-node <command> [options]       cusp-node <command> --help shows one command
 
@@ -97,9 +97,9 @@ Commands
   restart     Restart the running node: requests in flight finish first (a login service is restarted as one)
   status      Show connection, models, in-flight requests, today's requests and earnings
   earnings    Show leg-2 vouchers received from the gateway (--chain: compare with the channel accounts)
-  settle      Settle and distribute the latest leg-2 vouchers on devnet (permissionless; you pay the fee)
+  settle      Settle and distribute the latest leg-2 vouchers on Solana (permissionless; you pay the fee)
   withdraw    Send USDC from the provider authority to another wallet (--to PUBKEY [--amount 1.5])
-  register    Register this provider on the CUSP program (devnet): stake, this node's receipt key, an offer per model
+  register    Register this provider on the CUSP program: stake, this node's receipt key, an offer per model
   offer       Re-price (a new offer version) or --close the offers
   stake       add <USDC> | unstake <USDC> (starts unbonding) | withdraw (after unbonding)
   checks      Admission and canary results from the verifier, with what to fix
@@ -165,7 +165,7 @@ Usage: cusp-node earnings [--json] [--chain [--rpc URL]]
 
   --chain             Compare each voucher with its payment channel account
 `,
-  settle: () => `settle: settle and distribute the latest leg-2 vouchers on devnet
+  settle: () => `settle: settle and distribute the latest leg-2 vouchers on Solana
 
 Usage: cusp-node settle [options]
 
@@ -179,7 +179,7 @@ Usage: cusp-node withdraw --to <wallet> [options]
 Sends a transaction. The node must hold the provider wallet's key; otherwise withdraw from the wallet itself.
 
 ${WITHDRAW}${RPC}${CLUSTER}`,
-  register: () => `register: register this provider on the CUSP program (devnet)
+  register: () => `register: register this provider on the CUSP program
 
 Usage: cusp-node register --price-in <USDC> --price-out <USDC> [options]
 

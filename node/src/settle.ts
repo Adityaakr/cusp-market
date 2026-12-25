@@ -71,7 +71,7 @@ export interface SettleOptions {
 export async function assertNotMainnet(conn: Connection, cluster: Cluster): Promise<void> {
   const genesis = await conn.getGenesisHash();
   if (genesis === MAINNET_GENESIS_HASH) throw new Error("refusing to settle: this RPC is Solana mainnet, where CUSP does not run");
-  if (cluster === "devnet" && genesis !== DEVNET_GENESIS) throw new Error(`the RPC is not devnet (genesis ${genesis}); pass --cluster localnet-mainnet-binary for a local validator`);
+  if (cluster === "devnet" && genesis !== DEVNET_GENESIS) throw new Error(`this RPC is not on the network CUSP runs on (genesis ${genesis}); leave out --rpc to use the right one, or pass --cluster localnet-mainnet-binary for a local validator`);
 }
 
 export async function settleAll(o: SettleOptions): Promise<SettleResult[]> {

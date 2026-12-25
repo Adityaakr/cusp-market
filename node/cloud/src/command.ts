@@ -21,7 +21,7 @@ import { CLOUDS } from "./providers";
 import { buildSpec, GPU_IMAGE, type LaunchSpec } from "./spec";
 import { DEFAULT_CONTEXT, sizeFor } from "./sizing";
 
-export const CLOUD_HELP = `cusp-node cloud: run a CUSP provider node on a rented GPU (devnet)
+export const CLOUD_HELP = `cusp-node cloud: run a CUSP provider node on a rented GPU
 
   cloud gpus [--model M] [--provider P]     which GPUs fit each model, how many chats, and what they cost
   cloud up --provider P --gpu G [options]   rent a GPU and start a node on it (asks before it spends)
@@ -215,7 +215,7 @@ async function up(d: Deps, args: Args): Promise<number> {
     if (quote.usdPerHour === null && args.has("yes")) throw new Error(`${p.label} gives no price to check against --max-price, so --yes is refused; run it without --yes`);
     if (guess !== null && guess > maxPrice) throw new Error(`${money(guess)} an hour is above --max-price ${money(maxPrice)}`);
   }
-  ui.warn(`This spends real money at ${p.label}. The node earns devnet test USDC, which is worth nothing.`);
+  ui.warn(`This spends real money at ${p.label}. The coins the node earns have no money value.`);
   if (!args.has("yes")) {
     if (!ui.interactive) throw new Error("not a terminal, so nobody can confirm: add --yes and --max-price USD");
     if (!(await ui.confirm(`Start ${count === 1 ? names[0] : `${count} nodes`}?`, false))) {
@@ -257,7 +257,7 @@ async function up(d: Deps, args: Args): Promise<number> {
   }
   ui.say("\n  The node connects within a minute or two and reports \"loading\" until the model is in memory. The first start");
   ui.say("  downloads the weights and can take 10 minutes or more.");
-  ui.say("  Until these receipt keys are registered for your provider on devnet, the gateway sends them test prompts only.");
+  ui.say("  Until these receipt keys are registered for your provider on Solana, the gateway sends them test prompts only.");
   ui.say("  See them: cusp-node cloud list     Stop paying: cusp-node cloud down <name>");
   return 0;
 }
