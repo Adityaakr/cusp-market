@@ -165,3 +165,13 @@ test("the routes answer GET by id and POST with an id or a receipt, and refuse b
   assert.equal((await app.request("/v1/receipts/verify", { method: "POST", body: JSON.stringify({}) }, env)).status, 400);
   assert.equal((await app.request("/v1/receipts/verify", { method: "POST", body: "x".repeat(600_000) }, env)).status, 413);
 });
+
+test("for CUSP's own node the key check says it is one of CUSP's listed keys, not that it is on Solana", async () => {
+  const { env } = await setup();
+  const house = { ...env, HOUSE_PROVIDERS: JSON.stringify([{ provider: PROVIDER, name: "cusp-house", operator: "cusp", status: "active", signers: [publicKeyOf(providerKey)], offers: {} }]) } as unknown as Env;
+  const v = await verifyAnswer(house, { requestId: ID });
+  const c = v.checks.find((x) => x.id === "registered")!;
+  assert.equal(c.status, "pass");
+  assert.equal(c.label, "The key is one of CUSP's own");
+  assert.match(c.says, /not registered on Solana/);
+});

@@ -55,12 +55,12 @@ export interface VerifyAnswer {
   evidence: AnswerEvidence | null;
 }
 
-/** The provider's receipt keys: from config for a house provider, else as last synced from Solana. */
-async function signersOf(env: Env, provider: string): Promise<string[] | null> {
+/** The provider's receipt keys: from config for one of CUSP's own (house) providers, else as last synced from Solana. */
+async function signersOf(env: Env, provider: string): Promise<{ signers: string[]; house: boolean } | null> {
   const house = houseProviders(env).find((p) => p.provider === provider);
-  if (house) return house.signers;
+  if (house) return { signers: house.signers, house: true };
   const chain = await chainProvider(env.DB, provider).catch(() => null);
-  return chain ? chain.signers : null;
+  return chain ? { signers: chain.signers, house: false } : null;
 }
 
 /** The root in the hour's anchor account on Solana; null when there is none, undefined when Solana could not be read. */
@@ -165,15 +165,20 @@ export async function verifyAnswer(env: Env, input: { requestId?: string; receip
 
   if (row?.receipt_hash) evidence.anchor = evidence.anchor ?? (await anchorFor(env.DB, row.created_at, row.receipt_hash));
   const r = evidence.receipt.receipt;
+  const keys = await signersOf(env, r.provider);
   const opts: VerifyOptions = {
     request,
-    registeredSigners: await signersOf(env, r.provider),
+    registeredSigners: keys?.signers ?? null,
     gatewayKey: env.GATEWAY_KEY ? publicKeyOf(hexSeed(env.GATEWAY_KEY)) : null,
     anchoredRoot: evidence.anchor ? await rootOnChain(env, evidence.anchor.epoch) : undefined,
   };
   const v = verify(evidence, response, opts);
   const checks = v.checks.map((c) => {
     if (c.id === "registered" && c.status === "skip") return { ...c, says: "Not checked: CUSP has not seen this provider registered on Solana." };
+    if (c.id === "registered" && keys?.house) {
+      // CUSP's own nodes are listed in the gateway's config, not registered on Solana: say so, not more.
+      return { ...c, label: "The key is one of CUSP's own", says: c.status === "pass" ? "This provider is CUSP's own node, and this is one of the receipt keys CUSP lists for it. Its keys are not registered on Solana." : "The key is not one of the receipt keys CUSP lists for its own node." };
+    }
     if (!stored || (c.id !== "request" && c.id !== "response") || c.status === "skip") return c;
     const what = c.id === "request" ? "request" : "answer";
     return {

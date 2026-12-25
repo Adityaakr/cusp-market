@@ -21,6 +21,7 @@
     "./x402": "./src/x402.ts",
     "./receipt-v1": "./src/receipt-v1.ts",
     "./receipt-verify": "./src/receipt-verify.ts",
+    "./receipt-cli": "./src/receipt-cli.ts",
     "./node-protocol": "./src/node-protocol.ts",
     "./canonical": "./src/canonical.ts",
     "./base58": "./src/base58.ts",

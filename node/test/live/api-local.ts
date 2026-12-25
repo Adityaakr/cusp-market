@@ -21,7 +21,9 @@ import { fileURLToPath } from "node:url";
 import { ed25519 } from "@noble/curves/ed25519";
 
 import { encodeBase58 } from "@cusp/sdk/base58";
-import { receiptV1Hash, verifyCountersignature, verifyReceiptV1, type Countersignature, type SignedReceiptV1 } from "@cusp/sdk/receipt-v1";
+import { receiptV1Hash, verifyCountersignature, verifyReceiptV1, type Countersignature, type SignedReceiptV1, type TimingStatement } from "@cusp/sdk/receipt-v1";
+import { verify, type AnswerCheck } from "@cusp/sdk/receipt-verify";
+import { run as receiptCli } from "@cusp/sdk/receipt-cli";
 
 import { Assembler } from "../../src/assemble";
 import { parsePrometheus } from "../../src/engine-stats";
@@ -71,8 +73,10 @@ function run(args: string[], cwd = NODE_DIR): Promise<{ code: number | null; out
 }
 
 interface Meta {
+  requestId: string;
   receipt: SignedReceiptV1;
   countersignature: Countersignature;
+  timingStatement?: TimingStatement | null;
   costMicro: string;
   tier: string;
   checks: { name: string; ok: boolean }[];
@@ -195,13 +199,44 @@ async function main(): Promise<void> {
         const usageOk = !!usage && usage.prompt_tokens === m.receipt.receipt.promptTokens && usage.completion_tokens === m.receipt.receipt.completionTokens;
         const failed = [...v.checks.filter((c) => !c.ok).map((c) => c.name), ...(cs ? [] : ["countersignature"]), ...(usageOk ? [] : ["usage"]), ...(m.tier === "signed" ? [] : [`tier ${m.tier}`])];
         rows.push({ i, ok: failed.length === 0, promptTokens: m.receipt.receipt.promptTokens, completionTokens: m.receipt.receipt.completionTokens, costMicro: m.costMicro, failed });
-        if (i === 0) results.sampleReceipt = { receipt: m.receipt, countersignature: m.countersignature, gatewayChecks: m.checks, answer: r.asm.assembled() };
+        if (i === 0) results.sampleReceipt = { requestId: m.requestId, receipt: m.receipt, countersignature: m.countersignature, timingStatement: m.timingStatement, gatewayChecks: m.checks, answer: r.asm.assembled() };
       }
     };
     await Promise.all(Array.from({ length: CONCURRENCY }, () => worker()));
     const bad = rows.filter((r) => !r.ok);
     assert.equal(bad.length, 0, JSON.stringify(bad.slice(0, 5)));
     step(`${N} streamed requests, every receipt checked in the client`, { n: rows.length, allOk: true, billedMicro: rows.reduce((s, r) => s + BigInt(r.costMicro), 0n).toString(), tokens: rows.reduce((s, r) => s + r.promptTokens + r.completionTokens, 0) });
+
+    // 5b. Signed timing and the public check: the SDK's verify on the answer as the client got it (both clocks), then
+    // POST /v1/receipts/verify by id and with the receipt pasted, a tampered paste, and the cusp-receipt CLI.
+    {
+      const s = results.sampleReceipt as { requestId: string; receipt: SignedReceiptV1; countersignature: Countersignature; timingStatement: TimingStatement | null; answer: unknown };
+      const gatewayKey = encodeBase58(ed25519.getPublicKey(gatewaySeed));
+      const local = verify({ ...s, provider: cfg.provider, model, tier: "signed" }, s.answer, { registeredSigners: [signerB58], gatewayKey });
+      const st = (checks: AnswerCheck[], id: string) => checks.find((c) => c.id === id)?.status;
+      assert.equal(local.ok, true, JSON.stringify(local.checks.filter((c) => c.status === "fail")));
+      for (const id of ["signature", "registered", "response", "timing", "countersignature", "gateway-timing", "timing-fits"]) assert.equal(st(local.checks, id), "pass", `client verify: ${id}`);
+      const byId = (await (await fetch(`${BASE}/v1/receipts/verify`, { method: "POST", body: JSON.stringify({ request_id: s.requestId }) })).json()) as { ok: boolean; checks: AnswerCheck[]; evidence: unknown };
+      assert.equal(byId.ok, true, JSON.stringify(byId.checks.filter((c) => c.status === "fail")));
+      for (const id of ["signature", "registered", "request", "response", "timing", "gateway-timing", "timing-fits"]) assert.equal(st(byId.checks, id), "pass", `endpoint by id: ${id}`);
+      assert.equal(verify(byId.evidence).ok, true, "the endpoint's evidence verifies again in the client");
+      const gen = (await (await fetch(`${BASE}/v1/generation?id=${s.requestId}`)).json()) as { timing_statement: TimingStatement | null };
+      assert.equal(gen.timing_statement?.receiptHash, receiptV1Hash(s.receipt.receipt), "GET /v1/generation carries the timing statement");
+      const pasted = (await (await fetch(`${BASE}/v1/receipts/verify`, { method: "POST", body: JSON.stringify({ receipt: s.receipt, response: s.answer }) })).json()) as { ok: boolean; checks: AnswerCheck[] };
+      assert.equal(pasted.ok, true, JSON.stringify(pasted.checks.filter((c) => c.status === "fail")));
+      assert.equal(st(pasted.checks, "recorded"), "pass");
+      const t = s.receipt.receipt.timing!;
+      const forged = { ...s.receipt, receipt: { ...s.receipt.receipt, timing: { ...t, firstTokenAt: t.firstTokenAt! - 5 }, ttftMs: s.receipt.receipt.ttftMs - 5 } };
+      const bad = (await (await fetch(`${BASE}/v1/receipts/verify`, { method: "POST", body: JSON.stringify({ receipt: forged }) })).json()) as { ok: boolean; checks: AnswerCheck[] };
+      assert.equal(bad.ok, false);
+      assert.equal(st(bad.checks, "signature"), "fail");
+      assert.equal(st(bad.checks, "recorded"), "fail");
+      const cliOut: string[] = [];
+      const code = await receiptCli(["verify", s.requestId, "--api", BASE, "--gateway"], (x) => cliOut.push(x));
+      assert.equal(code, 0, cliOut.join("\n"));
+      results.receiptCheck = { clientVerify: local.checks, endpointById: byId.checks, tamperedPaste: bad.checks.filter((c) => c.status === "fail"), cli: cliOut.join("\n") };
+      step("signed timing on both clocks, and the public check by id, by paste and by CLI", { timing: t, gatewayTiming: s.timingStatement, tamperedFails: bad.checks.filter((c) => c.status === "fail").map((c) => c.id) });
+    }
 
     // 6. A client that walks away mid-stream: the gateway sends cancel, the node aborts the engine request.
     if (fake) fake.o.delayMs = 40;

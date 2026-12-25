@@ -149,6 +149,7 @@ export function startSimNode(o: SimOptions): SimNode {
     inflight.set(f.id, ac);
     const started = Date.now();
     let ttft = 0;
+    let lastAt = 0;
     const asm = new StreamAssembler();
     let batch: string[] = [];
     let lastFlush = Date.now();
@@ -159,7 +160,10 @@ export function startSimNode(o: SimOptions): SimNode {
     };
     try {
       for await (const chunk of engineStream(o.engine, { ...f.body, model: model.engineModel }, ac.signal)) {
-        if (asm.push(chunk) && !ttft) ttft = Date.now() - started;
+        if (asm.push(chunk)) {
+          lastAt = Date.now();
+          if (!ttft) ttft = Math.max(1, lastAt - started);
+        }
         batch.push(JSON.stringify(chunk));
         if (batch.length >= 16 || Date.now() - lastFlush > 50) flush();
       }
@@ -190,6 +194,8 @@ export function startSimNode(o: SimOptions): SimNode {
         finishReason: asm.finishReason,
         ttftMs: ttft,
         latencyMs: Date.now() - started,
+        // Signed timing, as @cusp/node signs it: received, first and last token, by this machine's clock.
+        timing: { receivedAt: started, firstTokenAt: ttft ? started + ttft : null, lastTokenAt: ttft ? Math.max(lastAt, started + ttft) : null },
         servedAt: Date.now(),
         offerVersion: f.offerVersion,
         nonce: randomNonceHex(),
