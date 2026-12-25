@@ -52,7 +52,7 @@ export function StatusView() {
                 hint={overall ? <StatusTag status={overall === "operational" ? "ok" : overall === "degraded" ? "probation" : "error"} label={overall} /> : undefined}
               />
               <Stat label="Requests, last hour" value={d ? (lh?.n == null ? "—" : num(lh.n)) : null} hint={lh?.n ? `${pct(lh.ok != null ? lh.ok / lh.n : null)} answered` : undefined} />
-              <Stat label={p50 == null && lh?.ttft_ms != null ? "Avg. first token, last hour" : "Median first token, last hour"} value={d ? ms(p50 ?? lh?.ttft_ms ?? null) : null} hint={p50 == null && lh?.ttft_ms != null ? "Average across requests" : "Median across answered requests"} />
+              <Stat label={p50 == null && lh?.ttft_ms != null ? "Avg. first token, last hour" : "Median first token, last hour"} value={d ? ms(p50 ?? lh?.ttft_ms ?? null) : null} hint={p50 == null && lh?.ttft_ms != null ? "Average across requests" : "People’s own requests; CUSP’s checks are left out"} />
               <Stat label="Report took" value={d ? ms(d.checked_in_ms) : null} hint="Time the gateway spent checking itself" />
             </StatGrid>
             <LastHourRuler />

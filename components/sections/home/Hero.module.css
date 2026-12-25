@@ -533,7 +533,7 @@
   bottom: -14px;
   width: 2px;
   margin-left: -1px;
-  background: var(--cusp-signal);
+  background: var(--cusp-ok);
   transform-origin: 50% 100%;
   animation: draw var(--cusp-dur-slow) var(--cusp-ease-out) both;
 }
@@ -548,8 +548,18 @@
   font-weight: var(--cusp-mark-weight);
   font-style: italic;
   font-size: 15px;
-  color: var(--cusp-signal);
+  color: var(--cusp-ok);
   font-variant-numeric: tabular-nums;
+}
+
+/* Above a second (lib/cusp/speed.ts) the figure takes the signal red. */
+.finish[data-slow],
+.legendFinish[data-slow] {
+  background: var(--cusp-signal);
+}
+
+.finish[data-slow] b {
+  color: var(--cusp-signal);
 }
 
 /* Near or past the end of the scale the figure sits left of the line, inside the ruler. */
@@ -582,7 +592,8 @@
   display: inline-block;
   width: 2px;
   height: 10px;
-  background: var(--cusp-signal);
+  flex: none;
+  background: var(--cusp-ok);
 }
 
 .legendMark {
@@ -629,7 +640,11 @@
   color: var(--cusp-ink);
 }
 
-.stats div:nth-child(2) dd {
+.stats dd.speed {
+  color: var(--cusp-ok);
+}
+
+.stats dd.speed[data-slow] {
   color: var(--cusp-signal);
 }
 

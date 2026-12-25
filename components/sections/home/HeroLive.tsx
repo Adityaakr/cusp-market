@@ -1,9 +1,10 @@
 "use client";
 
 /**
- * The live network as a timing sheet. A millisecond scale runs left to right from 0 to 1,000 ms; the red finish line
- * is the network's median time to first token (answered requests, last 24 hours, or all time when that is empty), the
- * same value as the red tile, and each live endpoint's own median is marked under the scale. Beside it: requests and
+ * The live network as a timing sheet. A millisecond scale runs left to right from 0 to 1,000 ms; the finish line is
+ * the median time to first token on the fastest route serving now, the same value as its tile: green, and red only
+ * above a second. The route, its window and its request count are named, the whole network's median is in the tooltip
+ * and on /status, and each live endpoint's own median is marked under the scale. Beside it: requests and
  * tokens served all time, and providers registered on chain with how many are online now, all from GET
  * /v1/network/stats. Space is reserved for every value, so nothing moves when data arrives.
  */
@@ -18,6 +19,9 @@ export function HeroLive() {
   const ft = live.firstToken;
   const ttft = ft?.ms ?? null;
   const net = live.network;
+  const slow = ft?.slow || undefined;
+  // The finish line would run through a scale number this close to it, so that number steps aside.
+  const covered = (t: number) => ttft !== null && t > 0 && t < MAX && Math.abs(t - ttft) < 25;
   const pos = (ms: number) => `${(Math.min(ms, MAX) / MAX) * 100}%`;
   const ready = live.state === "ready";
   const fig = (v: number | null | undefined) => (ready && v !== null && v !== undefined ? v.toLocaleString("en-US") : "–");
@@ -25,9 +29,9 @@ export function HeroLive() {
 
   return (
     <div className={styles.live} data-state={live.state}>
-      <figure className={styles.ruler}>
+      <figure className={styles.ruler} title={ready ? ft?.detail : undefined}>
         <figcaption className={styles.rulerHead}>
-          <span>Median time to first token, live network{ready && ft ? `, ${ft.label}` : ""}</span>
+          <span>{ft?.title ?? "Fastest route, median first token"}{ready && ft ? `, ${ft.window}` : ""}</span>
           <span className={styles.rulerState}>
             {live.state === "loading" ? "Reading the gateway…" : live.state === "error" ? "Gateway unreachable" : "Live"}
           </span>
@@ -42,7 +46,7 @@ export function HeroLive() {
               data-edge={t === MAX ? "end" : undefined}
               style={{ left: pos(t) }}
             >
-              {t % 250 === 0 ? <b>{t === 0 ? "0" : t === MAX ? "1,000 ms" : t}</b> : null}
+              {t % 250 === 0 && !covered(t) ? <b>{t === 0 ? "0" : t === MAX ? "1,000 ms" : t}</b> : null}
             </span>
           ))}
           {live.endpoints
@@ -51,7 +55,7 @@ export function HeroLive() {
               <span key={e.model + e.node} className={styles.mark} style={{ left: pos(e.ttftMs as number) }} />
             ))}
           {ttft !== null ? (
-            <span className={styles.finish} style={{ left: pos(ttft) }} data-end={ttft > MAX * 0.85 || undefined}>
+            <span className={styles.finish} style={{ left: pos(ttft) }} data-end={ttft > MAX * 0.85 || undefined} data-slow={slow}>
               <b>
                 {ttft.toLocaleString("en-US")}
                 <small> ms</small>
@@ -60,8 +64,8 @@ export function HeroLive() {
           ) : null}
         </div>
         <p className={styles.legend}>
-          <span className={styles.legendFinish} aria-hidden="true" /> network median
-          <span className={styles.legendMark} aria-hidden="true" /> one endpoint’s median
+          <span className={styles.legendFinish} data-slow={slow} aria-hidden="true" /> {ft ? (ft.route ?? "whole network") : "fastest route"}, timed at the provider
+          <span className={styles.legendMark} aria-hidden="true" /> one endpoint, recent requests
         </p>
       </figure>
 
@@ -70,12 +74,12 @@ export function HeroLive() {
           <dt>Requests served, all time</dt>
           {ready && !net ? <dd className={styles.quiet}>Not available</dd> : <dd>{big(net?.requestsServed)}</dd>}
         </div>
-        <div>
-          <dt>Median first token, {ft?.short ?? "24h"}</dt>
+        <div title={ready ? ft?.detail : undefined}>
+          <dt>{ft?.title ?? "Fastest route, median first token"}{ft ? `, ${ft.windowShort}` : ""}</dt>
           {ready && ttft === null ? (
             <dd className={styles.quiet}>Not measured yet</dd>
           ) : (
-            <dd>
+            <dd className={styles.speed} data-slow={slow}>
               {fig(ttft)}
               <small>ms</small>
             </dd>

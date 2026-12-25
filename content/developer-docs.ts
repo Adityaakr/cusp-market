@@ -120,7 +120,7 @@ export const developerDocs: Doc[] = [
             ["`POST /v1/credits/deposit`", "Credit a sent top-up from `{ signature }`", "key or session"],
             ["`GET /v1/account/deposits`", "Past top-ups, newest first", "key or session"],
             ["`GET /v1/status`", "Components, live endpoints per model, the last hour", "nothing"],
-            ["`GET /v1/network/stats`", "Requests, tokens and supply, all time and 24 hours", "nothing"],
+            ["`GET /v1/network/stats`", "Requests, tokens, supply, and time to first token (network and fastest route)", "nothing"],
           ],
         },
       },

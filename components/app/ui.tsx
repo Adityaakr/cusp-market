@@ -614,7 +614,7 @@ export function splitTime(msValue: number): string {
 const RULER_LANE_PX = 18;
 
 
-export function TimingRuler({ marks, label, caption }: { marks: { at: number; label: string; finish?: boolean }[]; label: string; caption?: ReactNode }) {
+export function TimingRuler({ marks, label, caption }: { marks: { at: number; label: string; finish?: boolean; slow?: boolean }[]; label: string; caption?: ReactNode }) {
   const valid = marks.filter((m) => Number.isFinite(m.at) && m.at >= 0).sort((a, b) => a.at - b.at);
   const scaleRef = useRef<HTMLDivElement>(null);
   const [lanes, setLanes] = useState<Record<string, number>>({});
@@ -682,6 +682,7 @@ export function TimingRuler({ marks, label, caption }: { marks: { at: number; la
             <span
               key={m.label}
               className={cx(styles.rulerMark, m.finish && styles.rulerFinish)}
+              data-speed={m.slow === undefined ? undefined : m.slow ? "slow" : "ok"}
               style={{ left: pos(m.at), zIndex: m.finish ? 5 : 4 - lane, ...(lane ? { "--lane": lane } : {}) } as CSSProperties}
               data-lane={lane || undefined}
               data-flip={m.at / max > 0.55 || undefined}

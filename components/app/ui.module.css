@@ -1398,6 +1398,15 @@ html[data-app-theme="dark"] .miniSolid {
   font-weight: 600;
 }
 
+/* A network speed figure is green while it is healthy (lib/cusp/speed.ts); a single request's finish keeps the signal. */
+.rulerFinish[data-speed="ok"] {
+  background: var(--cusp-ok);
+}
+
+.rulerFinish[data-speed="ok"] b {
+  color: var(--cusp-ok);
+}
+
 @keyframes markIn {
   from {
     transform: scaleY(0);

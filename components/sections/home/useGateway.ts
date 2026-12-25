@@ -6,6 +6,8 @@
  * gateway does not answer, sections show their empty state.
  */
 import { useEffect, useState } from "react";
+import type { ApiFirstToken } from "@/lib/cusp/api-types";
+import { speedFigure, type SpeedFigure } from "@/lib/cusp/speed";
 import { apiBase } from "@/lib/site";
 
 export type LiveEndpoint = {
@@ -47,19 +49,13 @@ export type Network = {
   modelsListed: number;
 };
 
-/**
- * Time to first token for the ruler, the stat tile and the chip: the gateway's median over answered requests in the
- * last 24 hours, or all time when that is empty. An older gateway without it: the median of the online endpoints'
- * own medians. Null when there is no measurement.
- */
-export type FirstToken = { ms: number; kind: "median"; label: string; short: string };
-
 export type Live = {
   state: "loading" | "ready" | "error";
   status: string;
   /** Null when the gateway's stats could not be read (the tiles say so instead of showing a number). */
   network: Network | null;
-  firstToken: FirstToken | null;
+  /** Null when nothing has been measured. */
+  firstToken: SpeedFigure | null;
   models: LiveModel[];
   endpoints: LiveEndpoint[];
 };
@@ -119,14 +115,8 @@ type RawStats = {
   live?: { providers?: number | null; endpoints?: number | null };
   providers?: { registered_on_chain?: number | null };
   models_listed?: number;
-  ttft?: { p50_ms?: number | null; n?: number; window?: "24h" | "all" };
-};
-
-const median = (xs: number[]) => {
-  const s = [...xs].sort((a, b) => a - b);
-  if (!s.length) return null;
-  const m = Math.floor(s.length / 2);
-  return s.length % 2 ? s[m]! : (s[m - 1]! + s[m]!) / 2;
+  ttft?: ApiFirstToken["network"];
+  fastest_route?: ApiFirstToken["fastest_route"];
 };
 
 async function load(): Promise<Live> {
@@ -181,18 +171,9 @@ async function load(): Promise<Live> {
         }
       : null;
 
-  // One median for the ruler, the tile and the chip, straight from the gateway's requests.
-  let firstToken: FirstToken | null = null;
-  const p50 = num(stats?.ttft?.p50_ms);
-  if (p50 !== null) {
-    const all = stats?.ttft?.window === "all";
-    firstToken = { ms: Math.round(p50), kind: "median", label: all ? "all time" : "last 24 hours", short: all ? "all time" : "24h" };
-  } else if (!stats?.ttft) {
-    const perNode = new Map<string, number>();
-    for (const e of endpoints) if (e.connected && e.ttftMs !== null) perNode.set(e.node || e.provider, e.ttftMs);
-    const m = median([...perNode.values()]);
-    if (m !== null) firstToken = { ms: Math.round(m), kind: "median", label: "recent requests", short: "recent" };
-  }
+  // One figure for the ruler and the tile, straight from the gateway: the fastest route serving now (lib/cusp/speed.ts).
+  const names = new Map(rows.map((m) => [m.id, m.name]));
+  const firstToken = speedFigure({ network: stats?.ttft, fastest_route: stats?.fastest_route }, (id) => names.get(id) ?? id);
 
   return { state: "ready", status: status.status, network, firstToken, models: rows, endpoints };
 }

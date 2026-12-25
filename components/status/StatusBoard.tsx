@@ -7,6 +7,8 @@
  */
 import { useEffect, useState } from "react";
 import { ms, num } from "@/lib/cusp/format";
+import type { ApiFirstToken } from "@/lib/cusp/api-types";
+import { speedFigure, windowLabel } from "@/lib/cusp/speed";
 import { apiBase } from "@/lib/site";
 import styles from "./StatusBoard.module.css";
 
@@ -15,6 +17,7 @@ type Status = {
   components: Record<string, string>;
   models: { model: string; endpoints: number }[];
   last_hour: { n: number; ok: number | null; ttft_ms: number | null; ttft_p50_ms?: number | null } | null;
+  first_token?: ApiFirstToken;
   checked_in_ms: number;
 };
 
@@ -87,6 +90,9 @@ export function StatusBoard() {
   const state = error ? "bad" : data ? tone(data.status) : "warn";
   const headline = error ? "The API cannot be reached" : data ? overall[data.status] : "Checking…";
   const lh = data?.last_hour;
+  const speed = data?.first_token;
+  const lead = speedFigure(speed);
+  const net = speed?.network;
 
   return (
     <div className={styles.board}>
@@ -125,6 +131,19 @@ export function StatusBoard() {
           {!data ? <li className={styles.row}>…</li> : null}
         </ul>
       </section>
+
+      {!data || speed ? (
+        <section className={styles.group} aria-labelledby="status-speed">
+          <h2 id="status-speed" className={styles.h}>Time to first token</h2>
+          <dl className={styles.stats}>
+            <Figure label={lead ? `${lead.title}, ${lead.window}` : "Fastest route, median first token"} value={data ? (lead ? ms(lead.ms) : "–") : "…"} />
+            <Figure label="Requests it is over" value={data ? (lead ? num(lead.n) : "–") : "…"} />
+            <Figure label={net?.p50_ms != null ? `Whole network, median, ${windowLabel(net.window)}` : "Whole network, median"} value={data ? (net?.p50_ms != null ? ms(net.p50_ms) : "–") : "…"} />
+            <Figure label="Requests it is over" value={data ? (net ? num(net.n) : "–") : "…"} />
+          </dl>
+          {lead ? <p className={styles.foot}>{lead.route ? `Fastest route now: ${lead.route}. ` : ""}Timed at the provider, from receiving a request to its first token. CUSP’s own checks are left out.</p> : null}
+        </section>
+      ) : null}
 
       <section className={styles.group} aria-labelledby="status-traffic">
         <h2 id="status-traffic" className={styles.h}>Last hour</h2>

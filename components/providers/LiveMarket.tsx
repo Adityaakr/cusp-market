@@ -15,7 +15,7 @@ export function LiveTotals() {
     { label: "Providers online now", value: n ? n.providersOnline.toLocaleString("en-US") : null },
     { label: "Providers registered", value: n && n.onChain !== null ? n.onChain.toLocaleString("en-US") : null },
     { label: "Requests served", value: n ? compact(n.requestsServed) : null },
-    { label: "Median first token", value: live.firstToken ? `${live.firstToken.ms.toLocaleString("en-US")} ms` : null },
+    { label: live.firstToken ? `${live.firstToken.title}, ${live.firstToken.windowShort}` : "Fastest route, median first token", value: live.firstToken ? `${live.firstToken.ms.toLocaleString("en-US")} ms` : null },
   ];
   return (
     <dl className={styles.totals} aria-busy={live.state === "loading"}>
