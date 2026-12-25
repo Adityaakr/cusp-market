@@ -39,8 +39,9 @@ import { checkDeposit, DEPOSIT_MAX_MICRO, DEPOSIT_MIN_MICRO, explorerTx, type Pa
 import { payoutMintOf } from "./payments/ops";
 import { RpcError } from "./payments/solana";
 import { isFrontDoorRequest } from "./payments/front-door";
-import { CHANNEL_HEADER, isSessionRequest, sessionRequest } from "./payments/session-mode";
-import type { Hold, HoldResult, KeySpend } from "./payments/types";
+import { AUTH_HEADER, parseRequestAuth, verifyRequestAuth } from "./payments/request-auth";
+import { CHANNEL_HEADER, isSessionRequest, sessionRequest, type SessionRequest } from "./payments/session-mode";
+import type { Hold, HoldResult, KeySpend, SpendCaps } from "./payments/types";
 import { RESERVATION_GRACE_MS, reservationId } from "./verifier/probation-cap";
 import { loadStandings, usdc, withStanding, type Standings } from "./verifier/standing";
 import {
@@ -75,6 +76,8 @@ import {
   type KeyPolicy,
   type PolicyRow,
 } from "./keys/policy";
+import { checkRegistration, RegistrationReader, registryRpc } from "./keys/onchain";
+import { channelsOf, ONCHAIN_COLUMNS, onchainView, registerOnchainRoutes, type OnchainRow } from "./keys/onchain-routes";
 import { anchorDeps, anchorFor, anchorReceipts, latestAnchors, leafFile } from "./anchor/receipts";
 import { AGENT_HEADERS, answerHeaders } from "./agent-headers";
 import { registerRoyaltyRoutes } from "./royalty/routes";
@@ -224,6 +227,10 @@ interface KeyRow {
   policy: KeyPolicy;
   /** The account's kill switch: unix ms since every key of the account was stopped, or null. */
   stoppedAt: number | null;
+  /** The agent's public key once its owner registered it on Solana (src/keys/onchain.ts). */
+  agentKey: string | null;
+  /** The payment channels that key signs for. */
+  channels: string[];
 }
 /** Keys seen by this isolate; null for one that does not exist. A key revoked or edited elsewhere changes within the lifetime. */
 const keyCache = new BoundedCache<KeyRow | null>(10_000);
@@ -244,6 +251,54 @@ const bearer = (c: Context<App>) => {
   return h.startsWith("Bearer ") ? h.slice(7).trim() : "";
 };
 
+/**
+ * A key from the database, by its hash or by its agent's public key. A revoked key is not found by its hash; by its
+ * public key it is refused, because that key can still sign for a channel.
+ */
+async function loadKey(c: Context<App>, where: "k.hash = ?" | "k.agent_key = ?", value: string): Promise<{ hash: string; key: KeyRow } | null> {
+  const r = await c.env.DB.prepare(
+    `SELECT k.hash, k.account, k.prefix, k.name, k.last_used_at, k.agent_key, k.revoked_at, (SELECT group_concat(h.channel) FROM agent_channels h WHERE h.key_hash = k.hash) AS channels, ${POLICY_COLUMN_LIST.map((col) => `k.${col}`).join(", ")}, a.agents_stopped_at FROM api_keys k LEFT JOIN accounts a ON a.id = k.account WHERE ${where}`,
+  )
+    .bind(value)
+    .first<PolicyRow & { hash: string; account: string; prefix: string; name: string; last_used_at: number | null; agent_key: string | null; revoked_at: number | null; channels: string | null; agents_stopped_at: number | null }>();
+  if (r?.revoked_at && where === "k.agent_key = ?") throw new ApiError(401, "authentication_error", "agent_revoked", "the owner revoked this agent; it cannot be used again", { rule: "revoked" });
+  if (!r || r.revoked_at) return null;
+  const now = Date.now();
+  if ((r.last_used_at ?? 0) < now - KEY_USED_MS) c.executionCtx.waitUntil(c.env.DB.prepare("UPDATE api_keys SET last_used_at = ? WHERE hash = ?").bind(now, r.hash).run());
+  return { hash: r.hash, key: { account: r.account, prefix: r.prefix, name: r.name, policy: policyOf(r), stoppedAt: r.agents_stopped_at ?? null, agentKey: r.agent_key, channels: r.channels?.split(",") ?? [] } };
+}
+
+/** What the chain says about registered agents, as this isolate last read it. */
+const registrations = new RegistrationReader();
+
+/** The key a request runs under, after a registered agent was held to its registration on Solana. */
+const heldToChain = (c: Context<App>, hash: string, key: KeyRow): Promise<KeyRow> =>
+  checkRegistration(key, {
+    reader: registrations,
+    rpc: () => registryRpc(c.env, 1),
+    fresh: async () => {
+      const k = (await loadKey(c, "k.hash = ?", hash))?.key ?? null;
+      keyCache.set(hash, k, KEY_CACHE_MS);
+      return k;
+    },
+  });
+
+/**
+ * A request signed by a registered agent's key and paid from its owner's credits: `x-cusp-auth` over the method, path
+ * and body with the agent's public key as owner, and no API key. Read from the database every time, so a pause or a
+ * revocation needs no cache to expire.
+ */
+async function authenticateSigned(c: Context<App>, body: string): Promise<{ account: string; keyHash: string; key: KeyRow }> {
+  const header = c.req.header(AUTH_HEADER);
+  const signer = parseRequestAuth(header)?.signer ?? "";
+  const auth = verifyRequestAuth(header, { method: c.req.method, path: new URL(c.req.url).pathname, owner: signer, channel: null, body });
+  if (!auth.ok) throw unauthorized(auth.reason);
+  const found = await loadKey(c, "k.agent_key = ?", auth.signer);
+  if (!found) throw new ApiError(401, "authentication_error", "agent_not_registered", `${auth.signer} is not an active agent registered on Solana; its owner can register it on ${AGENTS_PAGE}`);
+  if (!(await ledger(c.env, found.key.account).useNonce(found.key.account, auth.signer, auth.nonce))) throw new ApiError(401, "authentication_error", "replayed", "this x-cusp-auth nonce was already used");
+  return { account: found.key.account, keyHash: found.hash, key: found.key };
+}
+
 async function authenticate(c: Context<App>): Promise<{ account: string; keyHash: string | null; key: KeyRow | null }> {
   const token = bearer(c);
   if (!token) throw unauthorized();
@@ -256,12 +311,7 @@ async function authenticate(c: Context<App>): Promise<{ account: string; keyHash
   const hash = await sha256Hex(token);
   let row = keyCache.get(hash);
   if (row === undefined) {
-    const r = await c.env.DB.prepare(`SELECT k.account, k.prefix, k.name, k.last_used_at, ${POLICY_COLUMN_LIST.map((col) => `k.${col}`).join(", ")}, a.agents_stopped_at FROM api_keys k LEFT JOIN accounts a ON a.id = k.account WHERE k.hash = ? AND k.revoked_at IS NULL`)
-      .bind(hash)
-      .first<PolicyRow & { account: string; prefix: string; name: string; last_used_at: number | null; agents_stopped_at: number | null }>();
-    const now = Date.now();
-    if (r && (r.last_used_at ?? 0) < now - KEY_USED_MS) c.executionCtx.waitUntil(c.env.DB.prepare("UPDATE api_keys SET last_used_at = ? WHERE hash = ?").bind(now, hash).run());
-    row = r ? { account: r.account, prefix: r.prefix, name: r.name, policy: policyOf(r), stoppedAt: r.agents_stopped_at ?? null } : null;
+    row = (await loadKey(c, "k.hash = ?", hash))?.key ?? null;
     keyCache.set(hash, row, KEY_CACHE_MS);
   }
   if (!row) throw unauthorized();
@@ -326,8 +376,23 @@ app.post("/v1/auth/signout", async (c) => {
 /** How the ledger names a key: enough of its hash to be unique in one account. */
 const ledgerKey = (hash: string) => hash.slice(0, 16);
 
-/** What each key spent today and in total, by hash. Totals from before the ledger kept them are read from the records once. */
+const plus = (a: KeySpend, b: KeySpend): KeySpend => ({ todayMicro: (BigInt(a.todayMicro) + BigInt(b.todayMicro)).toString(), totalMicro: (BigInt(a.totalMicro) + BigInt(b.totalMicro)).toString(), heldMicro: (BigInt(a.heldMicro) + BigInt(b.heldMicro)).toString() });
+
+/** What an agent's key spent on the channels it signs for. */
+async function channelSpend(env: Env, hash: string, channels: string[]): Promise<KeySpend> {
+  const id = ledgerKey(hash);
+  const each = await Promise.all(channels.map(async (ch) => (await env.LEDGER.get(env.LEDGER.idFromName(`chan:${ch}`)).keySpend(ch, [id], `chan:${ch}`))[id]!));
+  return each.reduce<KeySpend>(plus, { todayMicro: "0", totalMicro: "0", heldMicro: "0" });
+}
+
+/** What each key spent today and in total, by hash, from credits and from the channels it signs for. */
 async function keySpends(env: Env, account: string, hashes: string[]): Promise<Map<string, KeySpend>> {
+  const [credits, channels] = await Promise.all([creditSpends(env, account, hashes), channelsOf(env.DB, hashes)]);
+  return new Map(await Promise.all([...credits].map(async ([h, s]) => [h, plus(s, await channelSpend(env, h, channels.filter((x) => x.key_hash === h).map((x) => x.channel)))] as const)));
+}
+
+/** What each key spent of the account's credits. Totals from before the ledger kept them are read from the records once. */
+async function creditSpends(env: Env, account: string, hashes: string[]): Promise<Map<string, KeySpend>> {
   if (!hashes.length) return new Map();
   const led = ledger(env, account);
   const ids = hashes.map(ledgerKey);
@@ -350,16 +415,17 @@ const spendView = (p: KeyPolicy, s: KeySpend) => ({
   total_left_micro: leftMicro(p.totalCapMicro, BigInt(s.totalMicro) + BigInt(s.heldMicro)),
 });
 
-type KeyListRow = PolicyRow & { hash: string; prefix: string; name: string; created_at: number; revoked_at: number | null; last_used_at: number | null };
+type KeyListRow = PolicyRow & OnchainRow & { hash: string; prefix: string; name: string; created_at: number; revoked_at: number | null; last_used_at: number | null };
 
 async function keyViews(env: Env, account: string, rows: KeyListRow[]) {
   const live = rows.filter((r) => !r.revoked_at).map((r) => r.hash);
-  const [spent, refused] = await Promise.all([keySpends(env, account, live), refusalsToday(env, account)]);
-  return rows.map((r) => {
+  const [spent, refused, channels] = await Promise.all([keySpends(env, account, live), refusalsToday(env, account), channelsOf(env.DB, rows.filter((r) => r.agent_key).map((r) => r.hash))]);
+  const onchain = await Promise.all(rows.map((r) => onchainView(env, r, channels.filter((x) => x.key_hash === r.hash))));
+  return rows.map((r, i) => {
     const policy = policyOf(r);
     const s = spent.get(r.hash);
     // The hash stays here: it is what the gateway looks a key up by.
-    return { prefix: r.prefix, name: r.name, created_at: r.created_at, revoked_at: r.revoked_at, last_used_at: r.last_used_at, ...policyView(policy), ...(s ? spendView(policy, s) : {}), refusals_today: refused.get(r.hash) ?? 0 };
+    return { prefix: r.prefix, name: r.name, created_at: r.created_at, revoked_at: r.revoked_at, last_used_at: r.last_used_at, ...policyView(policy), ...(s ? spendView(policy, s) : {}), refusals_today: refused.get(r.hash) ?? 0, onchain: onchain[i] };
   });
 }
 
@@ -373,7 +439,7 @@ async function refusalsToday(env: Env, account: string): Promise<Map<string, num
 
 const stoppedAt = async (env: Env, account: string) => (await env.DB.prepare("SELECT agents_stopped_at FROM accounts WHERE id = ?").bind(account).first<{ agents_stopped_at: number | null }>())?.agents_stopped_at ?? null;
 
-const KEY_SELECT = `SELECT hash, prefix, name, created_at, revoked_at, last_used_at, ${POLICY_COLUMNS} FROM api_keys`;
+const KEY_SELECT = `SELECT hash, prefix, name, created_at, revoked_at, last_used_at, ${ONCHAIN_COLUMNS}, ${POLICY_COLUMNS} FROM api_keys`;
 
 app.get("/v1/keys", async (c) => {
   const account = await session(c);
@@ -440,6 +506,17 @@ app.delete("/v1/keys/:prefix", async (c) => {
   return c.json({ revoked: c.req.param("prefix") });
 });
 
+registerOnchainRoutes(app, {
+  session,
+  reader: registrations,
+  changed: () => keyCache.clear(),
+  view: async (env, account, prefix) => {
+    const row = await env.DB.prepare(`${KEY_SELECT} WHERE account = ? AND prefix = ?`).bind(account, prefix).first<KeyListRow>();
+    return row ? (await keyViews(env, account, [row]))[0] : null;
+  },
+  spend: async (env, account, hash) => (await keySpends(env, account, [hash])).get(hash)!,
+});
+
 /* ---------- agent wallets: spend log, kill switch, approvals (docs/agent-wallets.md) ---------- */
 
 const pageLimit = (c: Context<App>) => {
@@ -455,7 +532,7 @@ app.get("/v1/keys/:prefix/activity", async (c) => {
   const k = await c.env.DB.prepare(`${KEY_SELECT} WHERE account = ? AND prefix = ?`).bind(account, c.req.param("prefix")).first<KeyListRow>();
   if (!k) throw notFound("key_not_found", "no key with that prefix");
   const [requests, refusals, approvals, view] = await Promise.all([
-    c.env.DB.prepare("SELECT id, created_at, model, provider, status, billed_micro, prompt_tokens, completion_tokens, tier, receipt_hash, error FROM requests WHERE account = ? AND key_hash = ? ORDER BY created_at DESC LIMIT ?").bind(account, k.hash, limit).all(),
+    c.env.DB.prepare("SELECT id, created_at, model, provider, status, billed_micro, prompt_tokens, completion_tokens, tier, receipt_hash, error FROM requests WHERE key_hash = ? ORDER BY created_at DESC LIMIT ?").bind(k.hash, limit).all(),
     c.env.DB.prepare("SELECT id, created_at, code, rule, model, needed_micro, message FROM agent_refusals WHERE key_hash = ? AND account = ? ORDER BY created_at DESC LIMIT ?").bind(k.hash, account, limit).all(),
     c.env.DB.prepare("SELECT id, created_at, status, model, needed_micro, decided_at, used_at, expires_at FROM agent_approvals WHERE key_hash = ? AND account = ? ORDER BY created_at DESC LIMIT ?").bind(k.hash, account, limit).all<{ status: string; used_at: number | null; expires_at: number }>(),
     keyViews(c.env, account, [k]),
@@ -981,9 +1058,10 @@ async function prefixRecord(env: Env, model: string, keys: PrefixKey[], signer: 
 }
 
 /**
- * Chat completions. Three ways to pay (docs/spec.md section 7):
+ * Chat completions. Four ways to pay (docs/spec.md section 7):
  *   - an API key or app session: the account's credits or operator channel, billed by the node's object;
  *   - session mode (`x-cusp-channel`, `x-cusp-voucher`, `x-cusp-auth`): the buyer's own channel, receipt before voucher;
+ *   - an agent's own signature (`x-cusp-auth` with no key): its owner's credits, as with its API key;
  *   - no key at all: the 402 front door (x402 `exact` / `batch-settlement`, MPP `session`), pay per request.
  *
  * Two levels of failover before the first token: another provider of the same model, then another model.
@@ -991,21 +1069,44 @@ async function prefixRecord(env: Env, model: string, keys: PrefixKey[], signer: 
 app.post("/v1/chat/completions", async (c) => {
   const acceptedAt = Date.now();
   const headers = c.req.raw.headers;
-  const mode: "account" | "session" | "door" = isSessionRequest(headers) ? "session" : isFrontDoorRequest(headers) || !headers.get("authorization") ? "door" : "account";
+  const paysAtDoor = isFrontDoorRequest(headers);
+  const signed = !paysAtDoor && !headers.get("authorization") && headers.has(AUTH_HEADER);
+  const mode: "account" | "session" | "door" = isSessionRequest(headers) ? "session" : paysAtDoor || !(signed || headers.get("authorization")) ? "door" : "account";
   const engine = mode === "account" ? null : paymentEngine(c.env);
   const door = mode === "door" ? frontDoor(c.env, new URL(c.req.url), engine!) : null;
   if (mode === "door" && !door) throw unauthorized("send an API key (Authorization: Bearer cusp_sk_...); pay-per-request is not enabled on this gateway");
-  const auth = mode === "account" ? await authenticate(c) : null;
   const channel = mode === "session" ? (headers.get(CHANNEL_HEADER) ?? "") : null;
-  // Session mode is limited by network until its signature is checked: the channel in the header is only a claim.
-  if (c.env.RATE_LIMITER && !(await c.env.RATE_LIMITER.limit({ key: auth ? (auth.keyHash ?? auth.account) : `door:${clientIp(c)}` })).success) throw rateLimited();
+  const byNetwork = async () => {
+    if (c.env.RATE_LIMITER && !(await c.env.RATE_LIMITER.limit({ key: `door:${clientIp(c)}` })).success) throw rateLimited();
+  };
+  // A signature covers the body, so a signed request is limited by network until its body is read and checked: who it
+  // names is only a claim.
+  const bearerAuth = mode === "account" && !signed ? await authenticate(c) : null;
+  if (!bearerAuth) await byNetwork();
+  const body = bearerAuth ? null : await readBody(c.req.raw, MAX_BODY_BYTES);
+  let paying: Extract<SessionRequest, { ok: true }> | null = null;
+  if (mode === "session") {
+    const sr = await sessionRequest(headers, "POST", new URL(c.req.url).pathname, body!, engine!);
+    if (!sr.ok) throw new ApiError(sr.status, sr.status === 402 ? "insufficient_balance" : sr.status === 401 ? "authentication_error" : "invalid_request_error", sr.code, sr.message);
+    paying = sr;
+  }
+  const auth = mode === "account" ? (bearerAuth ?? (await authenticateSigned(c, body!))) : null;
+  if (auth && c.env.RATE_LIMITER && !(await c.env.RATE_LIMITER.limit({ key: auth.keyHash ?? auth.account })).success) throw rateLimited();
   if (auth && c.env.ACCOUNT_LIMITER && !(await c.env.ACCOUNT_LIMITER.limit({ key: `acct:${auth.account}` })).success) throw rateLimited("rate limit exceeded for this account, over all its keys");
   // An agent key (docs/agent-wallets.md): its refusals go in its spend log, and a stopped, paused or expired one goes no
-  // further.
-  const agent: AgentRef | null = auth?.key && auth.keyHash ? { account: auth.account, keyHash: auth.keyHash, model: null } : null;
+  // further. A channel signed for by a registered agent is that agent paying, under the same rules.
+  const found = paying ? await loadKey(c, "k.agent_key = ?", paying.signer) : null;
+  const keyHash = found?.hash ?? auth?.keyHash ?? null;
+  let key = found?.key ?? auth?.key ?? null;
+  const agent: AgentRef | null = key && keyHash ? { account: key.account, keyHash, model: null } : null;
   if (agent) c.set("agent", agent);
-  if (auth?.key) checkState(auth.key.policy, acceptedAt, auth.key.stoppedAt);
-  const text = await readBody(c.req.raw, MAX_BODY_BYTES);
+  if (key) checkState(key.policy, acceptedAt, key.stoppedAt);
+  // One registered on Solana runs only under the rules its owner signed there (keys/onchain.ts).
+  if (key?.agentKey && keyHash) {
+    key = await heldToChain(c, keyHash, key);
+    checkState(key.policy, acceptedAt, key.stoppedAt);
+  }
+  const text = body ?? (await readBody(c.req.raw, MAX_BODY_BYTES));
   let raw: Record<string, unknown>;
   try {
     raw = JSON.parse(text) as Record<string, unknown>;
@@ -1021,7 +1122,7 @@ app.post("/v1/chat/completions", async (c) => {
   const requested = want.asked[0]!;
   if (agent) agent.model = requested;
   // The API key's own rules: which models may answer, the most it pays, and its backup (keys/policy.ts).
-  const policy = auth?.key?.policy ?? null;
+  const policy = key?.policy ?? null;
   checkModels(policy, want);
   const asSent = prepareChat(raw, find(requested) ?? CATALOG[0]!, randomU32(), maxOutputOf(want.asked, catalog));
   const base = policy?.maxPrice ? { ...asSent, prefs: withKeyPrice(asSent.prefs, policy.maxPrice) } : asSent;
@@ -1265,39 +1366,54 @@ app.post("/v1/chat/completions", async (c) => {
     });
   }
 
-  if (mode === "session") {
-    const sr = await sessionRequest(headers, "POST", new URL(c.req.url).pathname, text, engine!);
-    if (!sr.ok) throw new ApiError(sr.status, sr.status === 402 ? "insufficient_balance" : sr.status === 401 ? "authentication_error" : "invalid_request_error", sr.code, sr.message);
+  /** The key's own limits for a hold, with what it spent through its other ledgers when a cap needs it. */
+  const keyCaps = async (first: boolean, elsewhere: () => Promise<KeySpend | null>): Promise<SpendCaps> => {
+    if (!keyHash) return {};
+    const away = policy?.dailyCapMicro || policy?.totalCapMicro ? await elsewhere() : null;
+    return { key: ledgerKey(keyHash), keyDailyMicro: policy?.dailyCapMicro, keyTotalMicro: policy?.totalCapMicro, keyRatePerMin: first ? policy?.ratePerMin : null, ...(away ? { keyElsewhere: away } : {}) };
+  };
+  /** A hold refused by the key's own rules or switches, as the ledger object saw them at this moment (docs/agent-wallets.md). */
+  const keyRefusal = (h: Extract<HoldResult, { ok: false }>): ApiError | null => {
+    const left = { needed_micro: h.neededMicro, left_micro: h.availableMicro };
+    if (h.code === "agent_revoked") return new ApiError(401, "authentication_error", "agent_revoked", `${h.reason}; it cannot be used again`, { rule: "revoked" });
+    if (h.code === "agents_stopped") return new ApiError(403, "permission_error", "agents_stopped", `${h.reason}; nothing is spent until they resume them on ${AGENTS_PAGE}`, { rule: "agents_stopped", stopped_at: h.at ?? null });
+    if (h.code === "agent_paused") return new ApiError(403, "permission_error", "agent_paused", `${h.reason}; nothing is spent until they resume it on ${AGENTS_PAGE}`, { rule: "paused", paused_at: h.at ?? null });
+    if (h.code === "agent_rate_limit") return new ApiError(429, "rate_limit_error", "agent_rate_limit", h.reason ?? "this API key's rate limit was reached", { rule: "rate_limit_per_min", limit: policy?.ratePerMin ?? null, retry_after_s: h.retryAfterS ?? 60 });
+    if (h.code === "key_total_cap") return new ApiError(403, "permission_error", "key_total_cap", `${h.reason}. This cap does not reset; the key's owner can raise it on https://cusp.fi/app/keys`, { rule: "total_cap_micro", cap_micro: policy?.totalCapMicro, ...left });
+    if (h.code === "key_cap") return new ApiError(429, "rate_limit_error", "key_spend_cap", `${h.reason}; the cap resets at 00:00 UTC`, { rule: "daily_cap_micro", cap_micro: policy?.dailyCapMicro, ...left });
+    return null;
+  };
+
+  if (paying) {
+    const sr = paying;
     // By signer too: whether this key is the channel's own is only known at the hold, and a stranger must not use up the
     // channel's limit.
     if (c.env.RATE_LIMITER && !(await c.env.RATE_LIMITER.limit({ key: `chan:${channel}:${sr.signer}` })).success) throw rateLimited();
     return serve(
-      (requestId, worst) => engine!.hold(sr.account, requestId, worst),
+      async (requestId, worst, first) => {
+        const caps = await keyCaps(first, async () => plus((await creditSpends(c.env, key!.account, [keyHash!])).get(keyHash!)!, await channelSpend(c.env, keyHash!, key!.channels.filter((x) => x !== channel))));
+        const h = await engine!.hold(sr.account, requestId, worst, keyHash ? { caps } : {});
+        // A channel opened for this agent without the app: its spend counts for the agent from the first request.
+        if (h.ok && keyHash && !key!.channels.includes(channel!)) await c.env.DB.prepare("INSERT OR IGNORE INTO agent_channels (channel, key_hash, account, created_at) VALUES (?, ?, ?, ?)").bind(channel, keyHash, key!.account, Date.now()).run();
+        return h;
+      },
       (h) => engine!.release(h),
-      { account: channel!, keyHash: null, ledgerName: `chan:${channel}` },
-      (h, m) => paymentRequired(`this request may cost up to ${micro(m.worst)} USDC${onModel(m)}; the channel can cover ${micro(h.availableMicro)}${h.reason ? ` (${h.reason})` : ""}`, { needed_micro: h.neededMicro, available_micro: h.availableMicro }),
+      { account: channel!, keyHash, ledgerName: `chan:${channel}` },
+      (h, m) => keyRefusal(h) ?? paymentRequired(`this request may cost up to ${micro(m.worst)} USDC${onModel(m)}; the channel can cover ${micro(h.availableMicro)}${h.reason ? ` (${h.reason})` : ""}`, { needed_micro: h.neededMicro, available_micro: h.availableMicro }),
     );
   }
 
-  const { account, keyHash } = auth!;
+  const { account } = auth!;
   const led = ledger(c.env, account);
   return serve(
-    (requestId, worst, first) =>
-      led.hold(account, requestId, worst.toString(), {
-        caps: { dailyMicro: c.env.DAILY_SPEND_CAP_MICRO ?? "1000000", ...(keyHash ? { key: ledgerKey(keyHash), keyDailyMicro: policy?.dailyCapMicro, keyTotalMicro: policy?.totalCapMicro, keyRatePerMin: first ? policy?.ratePerMin : null } : {}) },
-      }),
+    async (requestId, worst, first) =>
+      led.hold(account, requestId, worst.toString(), { caps: { dailyMicro: c.env.DAILY_SPEND_CAP_MICRO ?? "1000000", ...(await keyCaps(first, async () => (key!.channels.length ? channelSpend(c.env, keyHash!, key!.channels) : null))) } }),
     (h) => led.release(h),
     { account, keyHash },
     (h, m) => {
-      const left = { needed_micro: h.neededMicro, left_micro: h.availableMicro };
-      // The owner's switches, as the ledger object saw them at this moment (docs/agent-wallets.md).
-      if (h.code === "agent_revoked") return new ApiError(401, "authentication_error", "agent_revoked", `${h.reason}; it cannot be used again`, { rule: "revoked" });
-      if (h.code === "agents_stopped") return new ApiError(403, "permission_error", "agents_stopped", `${h.reason}; nothing is spent until they resume them on ${AGENTS_PAGE}`, { rule: "agents_stopped", stopped_at: h.at ?? null });
-      if (h.code === "agent_paused") return new ApiError(403, "permission_error", "agent_paused", `${h.reason}; nothing is spent until they resume it on ${AGENTS_PAGE}`, { rule: "paused", paused_at: h.at ?? null });
-      if (h.code === "agent_rate_limit") return new ApiError(429, "rate_limit_error", "agent_rate_limit", h.reason ?? "this API key's rate limit was reached", { rule: "rate_limit_per_min", limit: policy?.ratePerMin ?? null, retry_after_s: h.retryAfterS ?? 60 });
-      if (h.code === "key_total_cap") return new ApiError(403, "permission_error", "key_total_cap", `${h.reason}. This cap does not reset; the key's owner can raise it on https://cusp.fi/app/keys`, { rule: "total_cap_micro", cap_micro: policy?.totalCapMicro, ...left });
-      if (h.code === "key_cap") return new ApiError(429, "rate_limit_error", "key_spend_cap", `${h.reason}; the cap resets at 00:00 UTC`, { rule: "daily_cap_micro", cap_micro: policy?.dailyCapMicro, ...left });
-      if (h.code === "daily_cap") return new ApiError(429, "rate_limit_error", "daily_spend_cap", `${h.reason}; the cap resets at 00:00 UTC`, left);
+      const own = keyRefusal(h);
+      if (own) return own;
+      if (h.code === "daily_cap") return new ApiError(429, "rate_limit_error", "daily_spend_cap", `${h.reason}; the cap resets at 00:00 UTC`, { needed_micro: h.neededMicro, left_micro: h.availableMicro });
       return paymentRequired(`this request may cost up to ${micro(m.worst)} USDC${onModel(m)}; ${micro(h.availableMicro)} is available. Add credits: claim daily credits on https://cusp.fi/app/credits (POST /v1/credits/faucet with your wallet session), or pay per request with no key (x402)`, { needed_micro: h.neededMicro, available_micro: h.availableMicro, top_up: "https://cusp.fi/app/credits", faucet: "/v1/credits/faucet" });
     },
   );

@@ -68,7 +68,7 @@ class Reader {
   }
   pubkey = () => encodeBase58(this.take(32));
   bytes32 = () => bytesToHex(this.take(32));
-  u8 = () => this.take(1)[0];
+  u8 = () => this.take(1)[0]!;
   bool = () => this.u8() !== 0;
   u16 = () => this.view(2).getUint16(0, true);
   u64 = () => this.view(8).getBigUint64(0, true);
@@ -164,7 +164,7 @@ export function registryEventsFromLogs(logs: readonly string[], programId: strin
   for (const line of logs) {
     const inv = INVOKE.exec(line);
     if (inv) {
-      stack.push(inv[1]);
+      stack.push(inv[1]!);
       continue;
     }
     const ex = EXIT.exec(line);
