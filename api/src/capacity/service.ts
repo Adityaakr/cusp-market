@@ -2,6 +2,7 @@
 import { CATALOG } from "../catalog/models";
 import { STALE_MS } from "../directory/endpoints";
 import type { Env } from "../env";
+import { keepWarm } from "./keep-warm";
 import { median, planCapacity, readyInSecs, type CapacityPlan, type Load } from "./plan";
 
 const MIN = 60_000;
@@ -40,7 +41,7 @@ export async function loadingEta(db: D1Database, model: string, now = Date.now()
 
 export async function updateCapacity(env: Env, now = Date.now()): Promise<StoredPlan[]> {
   const db = env.DB;
-  const loads = (from: number, to: number) => db.prepare("SELECT model, COUNT(*) AS n, SUM(latency_ms) AS busy FROM requests WHERE created_at >= ? AND created_at < ? GROUP BY model").bind(from, to);
+  const loads = (from: number, to: number) => db.prepare("SELECT model, COUNT(*) AS n, SUM(latency_ms) AS busy FROM requests WHERE created_at >= ? AND created_at < ? AND traffic IS NOT 'warm' GROUP BY model").bind(from, to);
   const recentMinute = Math.floor((now - RECENT_MS) / MIN);
   const [recent, yesterday, lastWeek, day, shed, nodes, prev] = await db.batch<unknown>([
     loads(now - RECENT_MS, now),
@@ -59,6 +60,7 @@ export async function updateCapacity(env: Env, now = Date.now()): Promise<Stored
   const plans: StoredPlan[] = [];
   const stmts: D1PreparedStatement[] = [db.prepare("DELETE FROM capacity_shed WHERE minute < ?").bind(recentMinute - 60)];
   const warm: { signer: string; model: string }[] = [];
+  const pool: { signer: string; model: string }[] = [];
   for (const { id: model } of CATALOG) {
     const mine = (nodes!.results as NodeRow[]).filter((n) => n.model === model);
     const ready = mine.filter((n) => n.phase === "ready");
@@ -80,6 +82,8 @@ export async function updateCapacity(env: Env, now = Date.now()): Promise<Stored
     stmts.push(
       db.prepare("INSERT INTO capacity_plan (model, desired_nodes, raised_at, plan, updated_at) VALUES (?1, ?2, ?3, ?4, ?5) ON CONFLICT (model) DO UPDATE SET desired_nodes = ?2, raised_at = ?3, plan = ?4, updated_at = ?5").bind(model, plan.desiredNodes, raisedAt, JSON.stringify(plan), now),
     );
+    // A model with a node ready keeps one answering quickly even after a day without requests.
+    for (const n of ready.slice(0, Math.max(1, plan.desiredNodes))) pool.push({ signer: n.signer, model });
     // Only Ollama unloads an idle model; the other engines hold theirs for as long as they run.
     for (const n of ready.filter((x) => x.engine === "ollama").slice(0, plan.desiredNodes)) warm.push({ signer: n.signer, model });
   }
@@ -89,6 +93,7 @@ export async function updateCapacity(env: Env, now = Date.now()): Promise<Stored
       env.PROVIDERS.get(env.PROVIDERS.idFromName(w.signer)).fetch(`https://provider/warm?signer=${w.signer}`, { method: "POST", body: JSON.stringify({ model: w.model, until: now + WARM_FOR_MS }) }),
     ),
   );
+  await keepWarm(env, pool, now).catch((e: unknown) => console.log(`keep warm: ${String(e)}`));
   return plans;
 }
 

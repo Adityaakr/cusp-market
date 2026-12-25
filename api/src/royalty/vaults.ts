@@ -23,6 +23,7 @@ import { canonicalJson } from "@cusp/sdk/canonical";
 
 import type { Env } from "../env";
 import { hexSeed } from "../env";
+import { verifierAccounts } from "../referrals/rules";
 import { anchorEpochIx, anchorPda, anchoredRoot, CUSP_V2_PROGRAM } from "../anchor/receipts";
 import { associatedTokenAddress, buildTransaction, concat, findProgramAddress, JsonRpc, keySigner, MAX_TX_BYTES, TOKEN_PROGRAM, u32le, u64le, type Instruction, type SolanaRpc, type TxSigner } from "../payments/solana";
 
@@ -500,7 +501,7 @@ export function fundDeps(env: Env, baseUrl: string): FundDeps {
     rpc: e.SOLANA_RPC_URL ? new JsonRpc(e.SOLANA_RPC_URL) : null,
     operator: env.OPERATOR_KEY ? keySigner(hexSeed(env.OPERATOR_KEY).seed) : null,
     baseUrl,
-    exclude: new Set((env.VERIFIER_ACCOUNTS ?? "").split(",").map((s) => s.trim()).filter(Boolean)),
+    exclude: new Set(verifierAccounts(env)),
     programId: e.CUSP_PROGRAM_ID ?? CUSP_V2_PROGRAM,
   };
 }

@@ -22,6 +22,7 @@ import { ApiError, badRequest, notFound } from "../errors";
 import { readBody } from "../http";
 import { decodeProvider, providerAddress, syncRegistry, type RegistryEnv } from "../chain/registry";
 import { isPubkey } from "../auth/tokens";
+import { verifierAccounts } from "../referrals/rules";
 import { TIERS } from "../routing/route";
 import { fromBase64, JsonRpc } from "../payments/solana";
 import { checkStatusTx } from "./status-tx";
@@ -244,7 +245,7 @@ export function registerVerifierRoutes<E extends { Bindings: Env }>(app: Hono<E>
     const [account, { blockhash }, traffic] = await Promise.all([
       rpc.getAccountInfo(providerAddress(provider, env.CUSP_PROGRAM_ID)),
       rpc.getLatestBlockhash(),
-      organicTraffic(env.DB, provider, (env.VERIFIER_ACCOUNTS ?? "").split(",").map((s) => s.trim()).filter(Boolean)),
+      organicTraffic(env.DB, provider, verifierAccounts(env)),
     ]);
     if (!account) throw notFound("provider_not_found", "no such provider on chain");
     const p = decodeProvider(account.data);

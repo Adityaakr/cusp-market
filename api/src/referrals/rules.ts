@@ -38,7 +38,10 @@ export function minRequests(env: { REFERRAL_MIN_REQUESTS?: string }): number {
   return Number.isInteger(n) && n > 0 ? n : DEFAULT_MIN_REQUESTS;
 }
 
-export const verifierAccounts = (env: { VERIFIER_ACCOUNTS?: string }): string[] => (env.VERIFIER_ACCOUNTS ?? "").split(",").map((s) => s.trim()).filter(Boolean);
+/** The account keep-warm requests are logged under (capacity/keep-warm.ts). Not a wallet, so nobody can sign in as it. */
+export const WARM_ACCOUNT = "cusp:warm";
+/** The accounts CUSP itself tests and warms nodes from: never organic traffic, whatever is being counted. */
+export const verifierAccounts = (env: { VERIFIER_ACCOUNTS?: string }): string[] => [...(env.VERIFIER_ACCOUNTS ?? "").split(",").map((s) => s.trim()).filter(Boolean), WARM_ACCOUNT];
 
 export type Exclusion = "same_network" | "same_node" | "shared_funds";
 
