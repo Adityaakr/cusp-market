@@ -1532,7 +1532,7 @@ registerOnboardingRoutes(app, { session, ipHash, houseProviders: houseSet });
 
 /* ---------- provider referrals (src/referrals) ---------- */
 
-registerReferralRoutes(app, { session, ipHash, admin: requireAdmin, houseProviders: houseSet });
+registerReferralRoutes(app, { session, ipHash, admin: requireAdmin, houseProviders: (env) => new Set(houseProviders(env).filter((h) => h.operator === "cusp").map((h) => h.provider)) });
 
 /* ---------- network and status ---------- */
 

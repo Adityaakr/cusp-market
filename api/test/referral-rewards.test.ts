@@ -199,6 +199,22 @@ test("work left out does not bring the threshold closer, and a buyer nobody can 
   assert.ok((await state(BOB))!.started_at);
 });
 
+test("a buyer nobody can place does not hold up the others, however much it buys", async () => {
+  await invite(BOB);
+  await chain(BOB, "active");
+  // More of the unknown buyer's requests than one page holds, all older than the known buyer's.
+  for (let i = 0; i < 520; i++) await serve(BOB, { account: CAT, at: T0 - DAY + i });
+  const id = await serve(BOB, { at: T0 });
+  money[CAT] = 10n ** 12n;
+  const known = origins.funders;
+  origins.funders = async (w) => (w === CAT ? null : known(w));
+  assert.equal(await accrue(BOB, T0 + 5000), 1);
+  assert.equal((await work(id))!.left_out, null);
+  origins.funders = known;
+  assert.equal(await accrue(BOB, T0 + 9000), 500);
+  assert.equal(await accrue(BOB, T0 + 9001), 20);
+});
+
 test("one owner on both sides stops everything and takes it all back", async () => {
   await graduate();
   const id = await serve(BOB, { at: T0 + 1000 });
@@ -406,6 +422,17 @@ test("a wallet's funders are who sent its first SOL and its USDC, without shared
   assert.deepEqual(await readFunders(rpc, BUYER, [MINT], new Set()), [CAT]);
 });
 
+test("being paid by CUSP does not make two providers look like one owner", async () => {
+  // The payout script's wallet, which this gateway was never told about, paid both of them.
+  const usdc = moved([FUNDER, ADA], [10, 10], [5, 10], [[FUNDER, "100", "40"], [ADA, "0", "60"]]);
+  const rpc = { call: async (m: string, [a]: unknown[]) => (m === "getTransaction" ? usdc : a === associatedTokenAddress(MINT, ADA) ? [{ signature: "s-payout", err: null }] : []) } as unknown as JsonRpc;
+  const read = async () => (await chainOrigins({ db, rpc, mints: [MINT], ours: [] }).funders(ADA))!;
+  assert.deepEqual(await read(), [FUNDER], "any other sender is a funder");
+  await db.prepare("DELETE FROM wallet_origins").run();
+  await db.prepare("INSERT INTO referral_payouts (id, payee, day, amount_micro, signature, created_at) VALUES ('p', ?, 1, 60, 's-payout', 1)").bind(ADA).run();
+  assert.deepEqual(await read(), []);
+});
+
 test("accounts, pay-per-request payers and channels are told apart; free credits are not money paid in", async () => {
   await db.prepare("INSERT INTO accounts (id, created_at) VALUES (?, 1)").bind(BUYER).run();
   await db.prepare("INSERT INTO deposits (signature, account, mint, amount_micro, created_at, credited_at) VALUES ('d1', ?1, 'm', '500', 1, 1), ('d2', ?1, 'm', '900', 1, NULL)").bind(BUYER).run();
@@ -416,6 +443,8 @@ test("accounts, pay-per-request payers and channels are told apart; free credits
   await db.prepare("INSERT INTO wallet_origins (wallet, funders, checked_at) VALUES (?, ?, 1)").bind(FUNDER, JSON.stringify([CAT])).run();
   const again = chainOrigins({ db, rpc: null, mints: [], ours: [] });
   assert.deepEqual(await again.buyer(FUNDER, ADA), { wallets: [CAT, ADA], ownMoney: true });
+  const recorded = chainOrigins({ db, rpc: null, mints: [], ours: [], channelPayer: async () => BUYER });
+  assert.deepEqual(await recorded.buyer(addr(50), null), { wallets: [BUYER], ownMoney: true }, "the payer kept at attach needs no chain read");
   assert.equal(await o.paidIn(BUYER), 540n);
   assert.equal(await o.funders(BUYER), null, "no chain to ask");
 });

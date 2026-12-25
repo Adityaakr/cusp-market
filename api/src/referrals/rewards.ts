@@ -27,6 +27,8 @@ const E4 = 10_000n;
 /** Referrals looked at per cron run, longest-waiting first, and requests taken in per referral. */
 const PER_RUN = 2;
 const ROWS = 500;
+/** Reads per referral and run: a page full of buyers nobody can place yet is read again without them. */
+const PAGES = 3;
 /** Unchecked requests older than this will not be checked any more: the verifier's feed keeps bodies for 7 days. */
 const CHECK_WINDOW_MS = 14 * DAY_MS;
 /** Wait this long past UTC midnight, as the developer share job does. */
@@ -124,18 +126,22 @@ export async function accrueOne(d: AccrueDeps, ref: Pick<ReferralRow, "invitee" 
   // Whose money a buyer spends can only be judged once both sides' own funders are known.
   if (!mine || !theirs) return 0;
 
-  const { results } = await db
-    .prepare(
-      `SELECT r.id, r.account, k.account AS key_owner, r.created_at, r.billed_micro, r.provider_micro, r.prompt_tokens, r.completion_tokens, r.offer
-         FROM requests r LEFT JOIN api_keys k ON k.hash = r.key_hash
-        WHERE r.provider = ?1 AND r.created_at >= ?2 AND r.status = 'ok' AND CAST(r.billed_micro AS INTEGER) > 0
-          AND r.id IN (SELECT json_extract(body, '$.requestId') FROM verifier_reports WHERE provider = ?1 AND kind = 'audit' AND json_extract(body, '$.method') = 'recount' AND json_extract(body, '$.ok') = 1 AND at >= ?2)
-          AND r.id NOT IN (SELECT json_extract(body, '$.requestId') FROM verifier_reports WHERE provider = ?1 AND (kind = 'credit' OR (kind = 'audit' AND json_extract(body, '$.ok') = 0)) AND json_extract(body, '$.requestId') IS NOT NULL)
-          AND r.id NOT IN (SELECT request_id FROM referral_work WHERE invitee = ?1)
-        ORDER BY r.created_at LIMIT ${ROWS}`,
-    )
-    .bind(invitee, Math.max(ref.claimed_at, now - CHECK_WINDOW_MS))
-    .all<{ id: string; account: string; key_owner: string | null; created_at: number; billed_micro: string; provider_micro: string; prompt_tokens: number | null; completion_tokens: number | null; offer: string | null }>();
+  /** Buyers whose wallets or funders are not known yet: their requests wait, and must not hold up anyone else's. */
+  const waiting = new Set<string>();
+  const page = () =>
+    db
+      .prepare(
+        `SELECT r.id, r.account, k.account AS key_owner, r.created_at, r.billed_micro, r.provider_micro, r.prompt_tokens, r.completion_tokens, r.offer
+           FROM requests r LEFT JOIN api_keys k ON k.hash = r.key_hash
+          WHERE r.provider = ?1 AND r.created_at >= ?2 AND r.status = 'ok' AND CAST(r.billed_micro AS INTEGER) > 0
+            AND r.id IN (SELECT json_extract(body, '$.requestId') FROM verifier_reports WHERE provider = ?1 AND kind = 'audit' AND json_extract(body, '$.method') = 'recount' AND json_extract(body, '$.ok') = 1 AND at >= ?2)
+            AND r.id NOT IN (SELECT json_extract(body, '$.requestId') FROM verifier_reports WHERE provider = ?1 AND (kind = 'credit' OR (kind = 'audit' AND json_extract(body, '$.ok') = 0)) AND json_extract(body, '$.requestId') IS NOT NULL)
+            AND r.id NOT IN (SELECT request_id FROM referral_work WHERE invitee = ?1)
+            AND r.account NOT IN (SELECT value FROM json_each(?3))
+          ORDER BY r.created_at LIMIT ${ROWS}`,
+      )
+      .bind(invitee, Math.max(ref.claimed_at, now - CHECK_WINDOW_MS), JSON.stringify([...waiting]))
+      .all<{ id: string; account: string; key_owner: string | null; created_at: number; billed_micro: string; provider_micro: string; prompt_tokens: number | null; completion_tokens: number | null; offer: string | null }>();
 
   const verifiers = new Set(verifierAccounts(d.env));
   const sides = new Set([referrer, invitee]);
@@ -146,52 +152,65 @@ export async function accrueOne(d: AccrueDeps, ref: Pick<ReferralRow, "invitee" 
     .all<{ ip_hash: string }>();
   const networks = JSON.stringify(nets.map((n) => n.ip_hash));
 
-  /** The verdict on a buyer: why nothing it buys counts, or how much more of its spend can (null: no limit). */
-  const verdicts = new Map<string, Promise<{ why: LeftOut | null; left: bigint | null } | "unknown">>();
-  const judge = async (account: string, keyOwner: string | null): Promise<{ why: LeftOut | null; left: bigint | null } | "unknown"> => {
-    const no = (why: LeftOut) => ({ why, left: null });
+  /** How much more of an account's spend is its own money. Not set for one that only ever spends its own. */
+  const own = new Map<string, bigint>();
+  /** The verdict on a buyer: why nothing it buys counts, or null when it does. */
+  const verdicts = new Map<string, Promise<{ why: LeftOut | null } | "unknown">>();
+  const judge = async (account: string, keyOwner: string | null): Promise<{ why: LeftOut | null } | "unknown"> => {
+    const no = (why: LeftOut) => ({ why });
     if (verifiers.has(account)) return no("verifier");
     const b = await origins.buyer(account, keyOwner);
     if (!b) return "unknown";
     if (b.wallets.some((w) => sides.has(w))) return no("own_wallet");
     if (b.wallets.length && (await db.prepare(`SELECT 1 FROM accounts WHERE id IN (SELECT value FROM json_each(?)) AND ip_hash IN (SELECT value FROM json_each(?)) LIMIT 1`).bind(JSON.stringify(b.wallets), networks).first())) return no("same_network");
-    let left: bigint | null = null;
-    if (!b.ownMoney) {
+    if (!b.ownMoney && !own.has(account)) {
       const used = await db.prepare("SELECT COALESCE(SUM(billed_micro), 0) AS n FROM referral_work WHERE account = ? AND left_out IS NULL").bind(account).first<{ n: number }>();
-      left = (await origins.paidIn(account)) - BigInt(used?.n ?? 0);
-      // Nothing paid in: no need to look at the chain.
-      if (left <= 0n) return no("free_credits");
+      own.set(account, (await origins.paidIn(account)) - BigInt(used?.n ?? 0));
     }
+    // Nothing paid in: no need to look at the chain.
+    if ((own.get(account) ?? 1n) <= 0n) return no("free_credits");
     for (const w of b.wallets) {
       const from = await origins.funders(w);
       if (!from) return "unknown";
       if (from.some((f) => funds.has(f)) || mine.includes(w) || theirs.includes(w)) return no("shared_funds");
     }
-    return { why: null, left };
+    return { why: null };
   };
 
   const rows: Record<string, string | number | null>[] = [];
-  for (const r of results) {
-    const key = `${r.account}|${r.key_owner ?? ""}`;
-    if (!verdicts.has(key)) verdicts.set(key, judge(r.account, r.key_owner));
-    const v = await verdicts.get(key)!;
-    if (v === "unknown") continue; // looked at again on a later run
-    const billed = BigInt(r.billed_micro);
-    const basis = BigInt(r.provider_micro || "0");
-    let why = v.why;
-    if (!why && v.left !== null) {
-      if (billed > v.left) why = "free_credits";
-      else v.left -= billed;
+  const taken = new Set<string>();
+  for (let n = 0; n < PAGES; n++) {
+    const { results } = await page();
+    const before = waiting.size;
+    for (const r of results) {
+      if (taken.has(r.id)) continue;
+      const key = `${r.account}|${r.key_owner ?? ""}`;
+      if (!verdicts.has(key)) verdicts.set(key, judge(r.account, r.key_owner));
+      const v = await verdicts.get(key)!;
+      if (v === "unknown") {
+        waiting.add(r.account); // looked at again on a later run
+        continue;
+      }
+      taken.add(r.id);
+      const billed = BigInt(r.billed_micro);
+      const basis = BigInt(r.provider_micro || "0");
+      let why = v.why;
+      const left = own.get(r.account);
+      if (!why && left !== undefined) {
+        if (billed > left) why = "free_credits";
+        else own.set(r.account, left - billed);
+      }
+      const fee = (basis * BigInt(cuspFeeBps(r.offer)) + E4 - 1n) / E4;
+      const at = r.created_at;
+      const pay = why
+        ? { share: 0n, rebate: 0n }
+        : split(basis, fee, {
+            share: s.started_at !== null && at >= s.started_at && at < s.ends_at! ? cfg.shareBps : 0,
+            rebate: s.active_at !== null && at >= s.active_at && at < s.active_at + cfg.rebateDays * DAY_MS ? cfg.rebateBps : 0,
+          });
+      rows.push({ id: r.id, account: r.account, at, tokens: (r.prompt_tokens ?? 0) + (r.completion_tokens ?? 0), billed: Number(billed), basis: Number(basis), fee: Number(fee), share: Number(pay.share), rebate: Number(pay.rebate), why });
     }
-    const fee = (basis * BigInt(cuspFeeBps(r.offer)) + E4 - 1n) / E4;
-    const at = r.created_at;
-    const pay = why
-      ? { share: 0n, rebate: 0n }
-      : split(basis, fee, {
-          share: s.started_at !== null && at >= s.started_at && at < s.ends_at! ? cfg.shareBps : 0,
-          rebate: s.active_at !== null && at >= s.active_at && at < s.active_at + cfg.rebateDays * DAY_MS ? cfg.rebateBps : 0,
-        });
-    rows.push({ id: r.id, account: r.account, at, tokens: (r.prompt_tokens ?? 0) + (r.completion_tokens ?? 0), billed: Number(billed), basis: Number(basis), fee: Number(fee), share: Number(pay.share), rebate: Number(pay.rebate), why });
+    if (results.length < ROWS || waiting.size === before) break;
   }
   if (rows.length)
     await db

@@ -22,8 +22,9 @@ const DAY = 86_400_000;
 const RECHECK_MS = DAY;
 const SIG_PAGE = 1000;
 const MAX_PAGES = 2;
-/** Recent payment-mint transfers looked at per mint. */
+/** Recent payment-mint transfers looked at per mint, out of this many signatures. */
 const RECENT = 4;
+const RECENT_PAGE = 25;
 
 export interface Buyer {
   /** Every wallet behind the account: the payer and, for an agent's key, its owner. */
@@ -78,7 +79,8 @@ export function tokenSenders(tx: Tx, wallet: string, mint: string): string[] {
   return [...by].filter(([o, d]) => o !== wallet && d < 0n).map(([o]) => o);
 }
 
-export async function readFunders(rpc: Rpc, wallet: string, mints: string[], ours: Set<string>): Promise<string[]> {
+/** `ours`: CUSP's wallets. `payouts`: signatures of referral payouts, which come from CUSP whoever sent them. */
+export async function readFunders(rpc: Rpc, wallet: string, mints: string[], ours: Set<string>, payouts: Set<string> = new Set()): Promise<string[]> {
   const sigs = (address: string, limit: number, before?: string) => rpc.call<SigInfo[]>("getSignaturesForAddress", [address, { limit, ...(before ? { before } : {}) }]);
   const tx = (signature: string) => rpc.call<Tx | null>("getTransaction", [signature, { encoding: "jsonParsed", maxSupportedTransactionVersion: 0, commitment: "confirmed" }]);
   const found = new Set<string>();
@@ -95,7 +97,7 @@ export async function readFunders(rpc: Rpc, wallet: string, mints: string[], our
     }
     before = last!.signature;
   }
-  for (const mint of mints) for (const s of await sigs(associatedTokenAddress(mint, wallet), RECENT)) if (!s.err) for (const o of tokenSenders((await tx(s.signature)) ?? { meta: null, transaction: { message: { accountKeys: [] } } }, wallet, mint)) found.add(o);
+  for (const mint of mints) for (const s of (await sigs(associatedTokenAddress(mint, wallet), RECENT_PAGE)).filter((s) => !s.err && !payouts.has(s.signature)).slice(0, RECENT)) for (const o of tokenSenders((await tx(s.signature)) ?? { meta: null, transaction: { message: { accountKeys: [] } } }, wallet, mint)) found.add(o);
   const out: string[] = [];
   // A funder everyone shares says nothing about ownership.
   for (const f of found) if (!ours.has(f) && (await sigs(f, SIG_PAGE)).length < SIG_PAGE) out.push(f);
@@ -106,7 +108,7 @@ export async function readFunders(rpc: Rpc, wallet: string, mints: string[], our
  * Origins from the gateway's records and the chain, remembered in `wallet_origins`. At most `lookups` wallets are read
  * from chain per run; the rest are unknown until a later one, and their requests wait.
  */
-export function chainOrigins(o: { db: D1Database; rpc: Rpc | null; mints: string[]; ours: string[]; channelSpent?: (account: string) => Promise<bigint>; now?: number; lookups?: number }): Origins {
+export function chainOrigins(o: { db: D1Database; rpc: Rpc | null; mints: string[]; ours: string[]; channelSpent?: (account: string) => Promise<bigint>; channelPayer?: (channel: string) => Promise<string | null>; now?: number; lookups?: number }): Origins {
   const now = o.now ?? Date.now();
   const ours = new Set(o.ours);
   let left = o.lookups ?? 1;
@@ -137,8 +139,9 @@ export function chainOrigins(o: { db: D1Database; rpc: Rpc | null; mints: string
       if (account.startsWith("x402:")) return { wallets: [account.slice(5)], ownMoney: true };
       if (!isAddress(account)) return { wallets: [], ownMoney: false };
       if (await o.db.prepare("SELECT 1 FROM accounts WHERE id = ?").bind(account).first()) return { wallets: [account], ownMoney: false };
-      // A payment channel: the payer is on chain, and never changes.
-      const payer = await once(account, () =>
+      // A payment channel: its payer never changes. The gateway keeps it from when the channel was attached; otherwise the chain says.
+      const kept = await o.channelPayer?.(account).catch(() => null);
+      const payer = kept ? [kept] : await once(account, () =>
         cached(account, Infinity, async (rpc) => {
           const a = await rpc.getAccountInfo(account);
           return a && a.owner === PAYMENT_CHANNELS_PROGRAM ? [decodeChannel(a.data).payer] : null;
@@ -146,7 +149,10 @@ export function chainOrigins(o: { db: D1Database; rpc: Rpc | null; mints: string
       );
       return payer?.[0] ? { wallets: [...new Set([payer[0], ...(keyOwner ? [keyOwner] : [])])], ownMoney: true } : null;
     },
-    funders: (wallet) => once(wallet, () => cached(wallet, RECHECK_MS, (rpc) => readFunders(rpc, wallet, o.mints, ours))),
+    funders: (wallet) => once(wallet, () => cached(wallet, RECHECK_MS, async (rpc) => {
+        const { results } = await o.db.prepare("SELECT signature FROM referral_payouts WHERE payee = ? AND signature IS NOT NULL").bind(wallet).all<{ signature: string }>();
+        return readFunders(rpc, wallet, o.mints, ours, new Set(results.map((r) => r.signature)));
+      })),
     async paidIn(account) {
       const r = await o.db.prepare("SELECT COALESCE(SUM(CAST(amount_micro AS INTEGER)), 0) AS n FROM deposits WHERE account = ? AND credited_at IS NOT NULL").bind(account).first<{ n: number }>();
       return BigInt(r?.n ?? 0) + ((await o.channelSpent?.(account).catch(() => 0n)) ?? 0n);

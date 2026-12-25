@@ -18,12 +18,14 @@ function ours(env: JobEnv): string[] {
 
 export function originsFor(env: Env, now?: number, lookups?: number): Origins {
   const e = env as JobEnv;
+  const channel = async (account: string) => (await env.LEDGER.get(env.LEDGER.idFromName(account)).view(account)).channel;
   return chainOrigins({
     db: env.DB,
     rpc: e.SOLANA_RPC_URL ? new JsonRpc(e.SOLANA_RPC_URL, { retries: 1 }) : null,
     mints: paymentMints(e),
     ours: ours(e),
-    channelSpent: async (account) => BigInt((await env.LEDGER.get(env.LEDGER.idFromName(account)).view(account)).channel?.spentMicro ?? "0"),
+    channelSpent: async (account) => BigInt((await channel(account))?.spentMicro ?? "0"),
+    channelPayer: async (account) => (await channel(account))?.payer ?? null,
     now,
     lookups,
   });
