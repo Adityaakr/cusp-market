@@ -371,11 +371,14 @@ export function MiniButton({
   type = "button",
   busy,
   title,
+  danger,
 }: {
   children: ReactNode;
   onClick?: () => void;
   disabled?: boolean;
   solid?: boolean;
+  /** Cannot be undone: red text. */
+  danger?: boolean;
   type?: "button" | "submit";
   busy?: boolean;
   title?: string;
@@ -383,7 +386,7 @@ export function MiniButton({
   return (
     <button
       type={type}
-      className={cx(styles.mini, solid && styles.miniSolid)}
+      className={cx(styles.mini, solid && styles.miniSolid, danger && styles.miniDanger)}
       onClick={onClick}
       disabled={disabled || busy}
       title={title}

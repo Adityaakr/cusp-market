@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { agentDraftOf, agentRulesText, agentState, NO_AGENT_RULES, readAgentDraft, refusalWords } from "./agent-rules.ts";
+import { agentDraftOf, agentState, NO_AGENT_RULES, readAgentDraft, refusalWords, ruleChips } from "./agent-rules.ts";
 
 const NOW = Date.UTC(2026, 11, 25, 12);
 
@@ -23,16 +23,21 @@ test("a bad value is an error, not a missing rule", () => {
   assert.equal(readAgentDraft({ ...NO_AGENT_RULES, minTier: "gold" }, NOW).rules.min_tier, null);
 });
 
-test("rules read in words, one line each", () => {
-  assert.deepEqual(agentRulesText({ request_cap_micro: "50000", approval_above_micro: "20000", rate_limit_per_min: 30, min_tier: "audited", allowed_providers: ["cusp-house"], expires_at: Date.UTC(2027, 1, 1) }), [
-    "0.05 USDC a request",
-    "asks you above 0.02 USDC",
-    "30 requests a minute",
-    "audited tier or above",
-    "only cusp-house",
-    "until 2027-01-31",
+test("rules read as short labels, the budget first, with the names behind a count", () => {
+  const rules = { daily_cap_micro: "500000", total_cap_micro: "1000000", request_cap_micro: "1000", approval_above_micro: "400", rate_limit_per_min: 30, allowed_models: ["a/one", "b/two"], min_tier: "signed" as const, allowed_providers: ["cusp-house"], expires_at: Date.UTC(2027, 1, 1) };
+  assert.deepEqual(ruleChips(rules, (id) => id.toUpperCase()), [
+    { label: "Daily", value: "0.50 USDC" },
+    { label: "Total", value: "1 USDC" },
+    { label: "Per request", value: "0.001 USDC" },
+    { label: "Approval above", value: "0.0004 USDC" },
+    { label: "Rate", value: "30/min" },
+    { label: "Models", value: "2", names: "A/ONE, B/TWO" },
+    { label: "Tier", value: "signed+" },
+    { label: "Provider", value: "cusp-house" },
+    { label: "Until", value: "2027-01-31" },
   ]);
-  assert.deepEqual(agentRulesText({}), []);
+  assert.deepEqual(ruleChips({ allowed_models: ["a/one"], min_tier: "re-executed" }), [{ label: "Model", value: "a/one" }, { label: "Tier", value: "re-executed" }]);
+  assert.deepEqual(ruleChips({}), []);
 });
 
 test("an agent's state: revoked, stopped, paused, expired or running, in that order", () => {

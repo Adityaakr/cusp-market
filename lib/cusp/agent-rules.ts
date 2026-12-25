@@ -3,8 +3,8 @@
  * threshold, a rate limit, an expiry, a minimum tier and allowed providers. As the /app/agents form edits them and as
  * the gateway takes them; the gateway enforces them, request by request. Also the refusal codes in words.
  */
-import type { AgentRules, ApiKeyRow } from "./api-types";
-import { fromMicroText, toMicro } from "./key-rules";
+import type { AgentRules, ApiKeyRow, KeyRules } from "./api-types";
+import { fromMicroText, priceLimitText, toMicro } from "./key-rules";
 
 export const TIERS = ["signed", "metered", "audited", "re-executed"] as const;
 
@@ -79,15 +79,30 @@ export function agentDraftOf(r: Partial<AgentRules>): AgentDraft {
 
 const amount = (micro: string) => fromMicroText(micro).replace(/^(\d+\.\d)$/, "$10");
 
-/** The rules in words, one line each. */
-export function agentRulesText(r: Partial<AgentRules>): string[] {
+/** One rule as a short label. `names` spells out a count, for when there is room. */
+export interface RuleChip {
+  label: string;
+  value: string;
+  names?: string;
+}
+
+/** Every rule of an agent as short labels, the budget first. */
+export function ruleChips(r: Partial<KeyRules> & Partial<AgentRules>, nameOf: (id: string) => string = (id) => id): RuleChip[] {
+  const money = (label: string, micro: string | null | undefined): RuleChip[] => (micro ? [{ label, value: `${amount(micro)} USDC` }] : []);
+  const list = (label: string, xs: string[] | null | undefined): RuleChip[] =>
+    !xs?.length ? [] : xs.length === 1 ? [{ label, value: xs[0]! }] : [{ label: `${label}s`, value: String(xs.length), names: xs.join(", ") }];
   return [
-    ...(r.request_cap_micro ? [`${amount(r.request_cap_micro)} USDC a request`] : []),
-    ...(r.approval_above_micro ? [`asks you above ${amount(r.approval_above_micro)} USDC`] : []),
-    ...(r.rate_limit_per_min ? [`${r.rate_limit_per_min} requests a minute`] : []),
-    ...(r.min_tier ? [`${r.min_tier} tier or above`] : []),
-    ...(r.allowed_providers?.length ? [r.allowed_providers.length === 1 ? `only ${r.allowed_providers[0]}` : `${r.allowed_providers.length} providers`] : []),
-    ...(r.expires_at ? [`until ${new Date(r.expires_at - DAY_MS).toISOString().slice(0, 10)}`] : []),
+    ...money("Daily", r.daily_cap_micro),
+    ...money("Total", r.total_cap_micro),
+    ...money("Per request", r.request_cap_micro),
+    ...money("Approval above", r.approval_above_micro),
+    ...(r.rate_limit_per_min ? [{ label: "Rate", value: `${r.rate_limit_per_min}/min` }] : []),
+    ...list("Model", r.allowed_models?.map(nameOf)),
+    ...(r.min_tier ? [{ label: "Tier", value: r.min_tier === "re-executed" ? r.min_tier : `${r.min_tier}+` }] : []),
+    ...list("Provider", r.allowed_providers),
+    ...(r.max_price ? [{ label: "Price up to", value: `${priceLimitText(r.max_price)} per 1M` }] : []),
+    ...(r.backup_model ? [{ label: "Backup", value: nameOf(r.backup_model) }] : []),
+    ...(r.expires_at ? [{ label: "Until", value: new Date(r.expires_at - DAY_MS).toISOString().slice(0, 10) }] : []),
   ];
 }
 

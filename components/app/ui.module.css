@@ -1496,3 +1496,78 @@ html[data-app-theme="dark"] .miniSolid {
     display: none;
   }
 }
+
+/* An action that cannot be undone: red words on the plain button. */
+.miniDanger:not(:disabled) {
+  color: var(--cusp-red-700, #b4232a);
+}
+
+:global(html[data-app-theme="dark"]) .miniDanger:not(:disabled) {
+  color: var(--neg);
+}
+
+/*
+ * A table that always fits its box: cells wrap, and where the box is narrow each row becomes a block with every figure
+ * under its column's name (`data-label`). Nothing scrolls sideways.
+ */
+.fit {
+  container-type: inline-size;
+}
+
+.fit .table td {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+@container (max-width: 700px) {
+  .fit .table,
+  .fit .table tbody {
+    display: block;
+  }
+
+  .fit .table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .fit .table tr {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px 16px;
+    padding: 16px;
+    border-bottom: 1px solid var(--line);
+  }
+
+  .fit .table tbody tr:last-child {
+    border-bottom: 0;
+  }
+
+  .fit .table td,
+  .fit .table td:first-child,
+  .fit .table td:last-child {
+    display: block;
+    min-width: 0;
+    padding: 0;
+    border: 0;
+    text-align: left !important;
+  }
+
+  .fit .table td[data-wide],
+  .fit .table td[colspan] {
+    grid-column: 1 / -1;
+  }
+
+  .fit .table td[data-label]::before {
+    content: attr(data-label);
+    display: block;
+    margin-bottom: 4px;
+    font-family: var(--font-mono);
+    font-size: 11px;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--ink-3);
+  }
+}

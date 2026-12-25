@@ -8,15 +8,16 @@
 import Link from "next/link";
 import { useState, type FormEvent } from "react";
 import { RulesEditor } from "@/components/developers/RulesEditor";
-import { agentDraftOf, agentRulesText, agentState, NO_AGENT_RULES, readAgentDraft, refusalWords, TIERS, type AgentDraft, type AgentErrors, type AgentState } from "@/lib/cusp/agent-rules";
+import { agentDraftOf, agentState, NO_AGENT_RULES, readAgentDraft, refusalWords, ruleChips, TIERS, type AgentDraft, type AgentErrors, type AgentState } from "@/lib/cusp/agent-rules";
 import type { ApiAgentActivity, ApiApproval, ApiKeyRow, ApiModel, ApiNewKey } from "@/lib/cusp/api-types";
-import { dateTime, microUsdc, relTime } from "@/lib/cusp/format";
-import { draftOf, NO_RULES, readDraft, rulesText, setRules, type RulesDraft } from "@/lib/cusp/key-rules";
+import { credits, dateTime, microUsdc, relTime } from "@/lib/cusp/format";
+import { draftOf, NO_RULES, readDraft, setRules, type RulesDraft } from "@/lib/cusp/key-rules";
 import { KeyReveal } from "../account/KeyReveal";
 import { useAction, useApi, useNow, useQuery } from "../api";
-import { ActionButton, Empty, ErrorNote, Field, Input, MiniButton, Panel, Select, Skeleton, StatusTag, ui } from "../ui";
+import { ActionButton, Empty, ErrorNote, Field, Input, Meter, MiniButton, Panel, Select, Skeleton, StatusTag, ui } from "../ui";
 import account from "../account/Account.module.css";
 import pages from "../pages.module.css";
+import styles from "./AgentWallets.module.css";
 
 const nameIn = (models: ApiModel[] | null) => (id: string) => models?.find((m) => m.id === id)?.name ?? id;
 
@@ -34,14 +35,12 @@ export function AgentWallets({ models }: { models: ApiModel[] | null }) {
   const token = session?.token ?? null;
   const agents = useQuery((a) => a.agents(token), [token], { refreshMs: 15_000 });
   const approvals = useQuery((a) => a.approvals(token), [token], { refreshMs: 10_000 });
-  const [log, setLog] = useState<string | null>(null);
   const [created, setCreated] = useState<ApiNewKey | null>(null);
   const reload = () => {
     agents.reload();
     approvals.reload();
   };
   const sample = agents.source === "sample";
-  const logged = agents.data?.keys.find((k) => k.prefix === log);
 
   return (
     <>
@@ -63,16 +62,10 @@ export function AgentWallets({ models }: { models: ApiModel[] | null }) {
               <Skeleton h={18} />
             </div>
           ) : (
-            <AgentTable keys={agents.data.keys} stoppedAt={agents.data.stoppedAt} models={models} sample={sample} log={log} onLog={setLog} onChanged={reload} />
+            <AgentList keys={agents.data.keys} stoppedAt={agents.data.stoppedAt} models={models} sample={sample} onChanged={reload} />
           )}
         </Panel>
       </section>
-
-      {logged ? (
-        <section className={pages.section}>
-          <SpendLog row={logged} models={models} onClose={() => setLog(null)} />
-        </section>
-      ) : null}
 
       <section className={pages.section}>
         <Panel title="Create an agent" subtitle="Name it and set its budget. Every rule is optional; you can change them, pause the agent or revoke it at any time.">
@@ -107,58 +100,40 @@ function Approvals({ rows, onDone }: { rows: ApiApproval[]; onDone: () => void }
     if (await run(a.id, () => api.decideApproval(session!.token, a.id, approve), approve ? "Approved: the agent can send that request once" : "Denied")) onDone();
   }
   return (
-    <div style={{ padding: 16, borderBottom: "1px solid var(--line)" }}>
-      <p className={account.revealName} style={{ marginBottom: 8 }}>
-        Waiting for your approval
-      </p>
-      <div className={ui.tableWrap}>
-        <table className={ui.table}>
-          <thead>
-            <tr>
-              <th>Agent</th>
-              <th>Model</th>
-              <th>May cost up to</th>
-              <th>Asked</th>
-              <th>
-                <span className="sr-only">Decide</span>
-              </th>
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map((a) => (
-              <tr key={a.id}>
-                <td>{a.key_name ?? a.key_prefix ?? "agent"}</td>
-                <td className={ui.mono}>{a.model}</td>
-                <td>{microUsdc(a.needed_micro)}</td>
-                <td className={ui.muted}>
-                  {relTime(a.created_at, now)}, open until {dateTime(a.expires_at)}
-                </td>
-                <td className={account.actions}>
-                  <span className={pages.actionsCell}>
-                    <MiniButton solid busy={pending === a.id} onClick={() => void decide(a, true)}>
-                      Approve
-                    </MiniButton>
-                    <MiniButton disabled={pending === a.id} onClick={() => void decide(a, false)}>
-                      Deny
-                    </MiniButton>
-                  </span>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+    <div className={styles.asks}>
+      <p className={styles.openTitle}>Waiting for your approval</p>
+      {rows.map((a) => (
+        <div className={styles.ask} key={a.id}>
+          <div className={styles.askText}>
+            <span>
+              <b>{a.key_name ?? a.key_prefix ?? "agent"}</b> asks to spend up to {microUsdc(a.needed_micro)} on <span className={ui.mono}>{a.model}</span>
+            </span>
+            <span className={styles.left}>
+              Asked {relTime(Math.min(a.created_at, now - 1), now)}, open until {dateTime(a.expires_at)}
+            </span>
+          </div>
+          <div className={styles.actions}>
+            <MiniButton solid busy={pending === a.id} onClick={() => void decide(a, true)}>
+              Approve
+            </MiniButton>
+            <MiniButton disabled={pending === a.id} onClick={() => void decide(a, false)}>
+              Deny
+            </MiniButton>
+          </div>
+        </div>
+      ))}
     </div>
   );
 }
 
-function AgentTable({ keys, stoppedAt, models, sample, log, onLog, onChanged }: { keys: ApiKeyRow[]; stoppedAt: number | null; models: ApiModel[] | null; sample: boolean; log: string | null; onLog: (p: string | null) => void; onChanged: () => void }) {
+type AgentPane = { prefix: string; show: "log" | "rules" } | null;
+
+function AgentList({ keys, stoppedAt, models, sample, onChanged }: { keys: ApiKeyRow[]; stoppedAt: number | null; models: ApiModel[] | null; sample: boolean; onChanged: () => void }) {
   const { api, session } = useApi();
   const { run, pending } = useAction();
   const now = useNow(30_000);
-  const [editing, setEditing] = useState<string | null>(null);
+  const [pane, setPane] = useState<AgentPane>(null);
   const active = keys.filter((k) => !k.revoked_at);
-  const edited = active.find((k) => k.prefix === editing);
 
   async function pause(k: ApiKeyRow, paused: boolean) {
     if (await run(`p:${k.prefix}`, () => api.updateAgent(session!.token, k.prefix, { paused }), paused ? `${k.name} paused: its requests are refused from now` : `${k.name} resumed`)) onChanged();
@@ -166,7 +141,7 @@ function AgentTable({ keys, stoppedAt, models, sample, log, onLog, onChanged }: 
   async function revoke(k: ApiKeyRow) {
     if (!window.confirm(`Revoke ${k.name} (${k.prefix}…)? Its key stops working at once and cannot be used again.`)) return;
     if (await run(`r:${k.prefix}`, () => api.revokeKey(session!.token, k.prefix), `${k.name} revoked`)) {
-      if (log === k.prefix) onLog(null);
+      if (pane?.prefix === k.prefix) setPane(null);
       onChanged();
     }
   }
@@ -178,78 +153,101 @@ function AgentTable({ keys, stoppedAt, models, sample, log, onLog, onChanged }: 
       </div>
     );
   return (
-    <>
-      {edited ? <EditAgent key={edited.prefix} row={edited} models={models} onClose={() => setEditing(null)} onSaved={onChanged} /> : null}
-      <div className={ui.tableWrap}>
-        <table className={ui.table}>
-          <thead>
-            <tr>
-              <th>Agent</th>
-              <th>State</th>
-              <th>Rules</th>
-              <th>Spent</th>
-              <th>Refused today</th>
-              <th>Last used</th>
-              <th>
-                <span className="sr-only">Actions</span>
-              </th>
-            </tr>
-          </thead>
-          <tbody>
-            {active.map((k) => {
-              const state = agentState(k, stoppedAt, now);
-              const words = [...rulesText(k, nameIn(models)), ...agentRulesText(k)];
-              return (
-                <tr key={k.prefix}>
-                  <td>
-                    <span className={ui.cellStack}>
-                      <span>{k.name}</span>
-                      <span className={`${ui.cellSub} ${ui.mono}`}>{k.prefix}…</span>
-                    </span>
-                  </td>
-                  <td>
-                    <StatusTag status={STATE_TAG[state].status} label={STATE_TAG[state].label} />
-                  </td>
-                  <td>
-                    <span className={account.rulesCell}>{words.length ? words.map((w) => <span key={w}>{w}</span>) : <span className={ui.muted}>none</span>}</span>
-                  </td>
-                  <td>
-                    {k.spent_total_micro === undefined ? (
-                      <span className={ui.muted}>—</span>
-                    ) : (
-                      <span className={ui.cellStack}>
-                        <span>
-                          {microUsdc(k.spent_today_micro)} today{k.daily_left_micro != null ? `, ${microUsdc(k.daily_left_micro)} left` : ""}
-                        </span>
-                        <span className={ui.cellSub}>
-                          {microUsdc(k.spent_total_micro)} in total{k.total_left_micro != null ? `, ${microUsdc(k.total_left_micro)} left` : ""}
-                        </span>
-                      </span>
-                    )}
-                  </td>
-                  <td className={k.refusals_today ? undefined : ui.muted}>{k.refusals_today ?? 0}</td>
-                  <td className={ui.muted}>{k.last_used_at ? relTime(k.last_used_at, now) : "No record"}</td>
-                  <td className={account.actions}>
-                    <span className={pages.actionsCell}>
-                      <MiniButton onClick={() => onLog(log === k.prefix ? null : k.prefix)}>{log === k.prefix ? "Hide log" : "Spend log"}</MiniButton>
-                      <MiniButton busy={pending === `p:${k.prefix}`} disabled={sample} onClick={() => void pause(k, !k.paused)}>
-                        {k.paused ? "Resume" : "Pause"}
-                      </MiniButton>
-                      <MiniButton disabled={sample} onClick={() => setEditing(editing === k.prefix ? null : k.prefix)}>
-                        Edit rules
-                      </MiniButton>
-                      <MiniButton busy={pending === `r:${k.prefix}`} disabled={sample} onClick={() => void revoke(k)}>
-                        Revoke
-                      </MiniButton>
-                    </span>
-                  </td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
-      </div>
-    </>
+    <ul className={styles.list}>
+      {active.map((k) => {
+        const tag = STATE_TAG[agentState(k, stoppedAt, now)];
+        const show = pane?.prefix === k.prefix ? pane.show : null;
+        const toggle = (what: "log" | "rules") => setPane(show === what ? null : { prefix: k.prefix, show: what });
+        return (
+          <li key={k.prefix} className={styles.agent}>
+            <div className={styles.head}>
+              <div className={styles.who}>
+                <div className={styles.nameRow}>
+                  <h3 className={styles.name}>{k.name}</h3>
+                  <StatusTag status={tag.status} label={tag.label} />
+                </div>
+                <span className={styles.key}>{k.prefix}…</span>
+              </div>
+              <div className={styles.actions} role="group" aria-label={`Actions for ${k.name}`}>
+                <MiniButton onClick={() => toggle("log")}>{show === "log" ? "Hide log" : "Spend log"}</MiniButton>
+                <MiniButton busy={pending === `p:${k.prefix}`} disabled={sample} onClick={() => void pause(k, !k.paused)}>
+                  {k.paused ? "Resume" : "Pause"}
+                </MiniButton>
+                <MiniButton disabled={sample} onClick={() => toggle("rules")}>
+                  Edit rules
+                </MiniButton>
+                <MiniButton danger busy={pending === `r:${k.prefix}`} disabled={sample} onClick={() => void revoke(k)}>
+                  Revoke
+                </MiniButton>
+              </div>
+            </div>
+            <div className={styles.figures}>
+              <Spend label="Spent today" spent={k.spent_today_micro} cap={k.daily_cap_micro} left={k.daily_left_micro} none="No daily cap" />
+              <Spend label="Spent in total" spent={k.spent_total_micro} cap={k.total_cap_micro} left={k.total_left_micro} none="No total cap" />
+              <div className={styles.figure}>
+                <span className={styles.label}>Refused today</span>
+                <span className={styles.value}>{k.refusals_today ?? 0}</span>
+              </div>
+              <div className={styles.figure}>
+                <span className={styles.label}>Last used</span>
+                <span className={styles.value}>{k.last_used_at ? relTime(Math.min(k.last_used_at, now - 1), now) : "No record"}</span>
+              </div>
+            </div>
+            <Rules row={k} models={models} />
+            {show === "rules" ? <EditAgent row={k} models={models} onClose={() => setPane(null)} onSaved={onChanged} /> : null}
+            {show === "log" ? <SpendLog row={k} models={models} onClose={() => setPane(null)} /> : null}
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+/** Spent against its cap, to the micro-USDC: agents spend in amounts that would round away. */
+function Spend({ label, spent, cap, left, none }: { label: string; spent?: string; cap?: string | null; left?: string | null; none: string }) {
+  const of = (micro: string) => credits(Number(micro) / 1e6, { unit: false });
+  return (
+    <div className={`${styles.figure} ${styles.spend}`}>
+      <span className={styles.label}>{label}</span>
+      {spent === undefined ? (
+        <span className={styles.left}>No record</span>
+      ) : (
+        <>
+          <span className={styles.value}>
+            {of(spent)} <span>{cap ? `of ${of(cap)} USDC` : "USDC"}</span>
+          </span>
+          {cap ? <Meter label={`${label}, of its cap`} value={Number(spent)} max={Number(cap)} /> : null}
+          <span className={styles.left}>{cap ? (left != null ? `${of(left)} USDC left` : "") : none}</span>
+        </>
+      )}
+    </div>
+  );
+}
+
+const CHIPS = 6;
+
+function Rules({ row, models }: { row: ApiKeyRow; models: ApiModel[] | null }) {
+  const [all, setAll] = useState(false);
+  const chips = ruleChips(row, nameIn(models));
+  if (!chips.length) return <p className={styles.left}>No rules: only your account&apos;s own limits apply.</p>;
+  // One rule left over is shown rather than folded away.
+  const more = chips.length > CHIPS + 1 ? chips.length - CHIPS : 0;
+  const folds = more > 0 || chips.some((c) => c.names);
+  return (
+    <ul className={styles.rules} aria-label={`Rules of ${row.name}`}>
+      {(all || !more ? chips : chips.slice(0, CHIPS)).map((c) => (
+        <li key={c.label} className={styles.rule}>
+          <span>{c.label}</span> {all && c.names ? c.names : c.value}
+        </li>
+      ))}
+      {folds ? (
+        <li>
+          <button type="button" className={styles.more} aria-expanded={all} onClick={() => setAll(!all)}>
+            {all ? "Show less" : more > 0 ? `+${more} more` : "Show names"}
+          </button>
+        </li>
+      ) : null}
+    </ul>
   );
 }
 
@@ -354,7 +352,7 @@ function EditAgent({ row, models, onClose, onSaved }: { row: ApiKeyRow; models: 
   }
 
   return (
-    <form className={account.editPanel} onSubmit={save} aria-label={`Rules of ${row.name}`}>
+    <form className={styles.open} style={{ padding: 20 }} onSubmit={save} aria-label={`Rules of ${row.name}`}>
       <div className={account.editBox}>
         <p className={account.revealName}>
           Rules of {row.name} <span className={account.rulesHint}>{row.prefix}…</span>
@@ -378,7 +376,14 @@ function SpendLog({ row, models, onClose }: { row: ApiKeyRow; models: ApiModel[]
   const now = useNow(30_000);
   const name = nameIn(models);
   return (
-    <Panel title={`Spend log: ${row.name}`} subtitle="Every request with what it cost and its receipt, and every request its rules refused. Newest first." actions={<MiniButton onClick={onClose}>Close</MiniButton>} flush>
+    <section className={styles.open} aria-label={`Spend log of ${row.name}`}>
+      <div className={styles.openHead}>
+        <div>
+          <p className={styles.openTitle}>Spend log</p>
+          <p className={styles.left}>Every request with what it cost and its receipt, and every request its rules refused. Newest first.</p>
+        </div>
+        <MiniButton onClick={onClose}>Close</MiniButton>
+      </div>
       {q.error ? (
         <div style={{ padding: 16 }}>
           <ErrorNote error={q.error} onRetry={q.reload} />
@@ -394,14 +399,14 @@ function SpendLog({ row, models, onClose }: { row: ApiKeyRow; models: ApiModel[]
       ) : (
         <LogTables data={q.data} now={now} name={name} />
       )}
-    </Panel>
+    </section>
   );
 }
 
 function LogTables({ data, now, name }: { data: ApiAgentActivity; now: number; name: (id: string) => string }) {
   return (
     <div style={{ display: "grid", gap: 0 }}>
-      <div className={ui.tableWrap}>
+      <div className={ui.fit}>
         <table className={ui.table}>
           <thead>
             <tr>
@@ -422,7 +427,7 @@ function LogTables({ data, now, name }: { data: ApiAgentActivity; now: number; n
             ) : (
               data.requests.map((r) => (
                 <tr key={r.id}>
-                  <td>
+                  <td data-label="Request">
                     <span className={ui.cellStack}>
                       {r.receipt_hash ? (
                         <Link className={ui.linkish} href={`/app/receipts/${r.id}`}>
@@ -434,19 +439,19 @@ function LogTables({ data, now, name }: { data: ApiAgentActivity; now: number; n
                       <span className={ui.cellSub}>{relTime(r.created_at, now)}</span>
                     </span>
                   </td>
-                  <td>{name(r.model)}</td>
-                  <td>
+                  <td data-label="Model">{name(r.model)}</td>
+                  <td data-label="Result">
                     <StatusTag status={r.status === "ok" ? "ok" : "error"} label={r.status === "ok" ? "answered" : r.status} />
                   </td>
-                  <td className={ui.muted}>{r.prompt_tokens != null ? `${r.prompt_tokens} in, ${r.completion_tokens ?? 0} out` : "—"}</td>
-                  <td>{microUsdc(r.billed_micro)}</td>
+                  <td data-label="Tokens" className={ui.muted}>{r.prompt_tokens != null ? `${r.prompt_tokens} in, ${r.completion_tokens ?? 0} out` : "—"}</td>
+                  <td data-label="Cost">{microUsdc(r.billed_micro)}</td>
                 </tr>
               ))
             )}
           </tbody>
         </table>
       </div>
-      <div className={ui.tableWrap}>
+      <div className={ui.fit}>
         <table className={ui.table}>
           <thead>
             <tr>
@@ -465,14 +470,14 @@ function LogTables({ data, now, name }: { data: ApiAgentActivity; now: number; n
             ) : (
               data.refusals.map((r) => (
                 <tr key={r.id}>
-                  <td>
+                  <td data-label="Refused">
                     <span className={ui.cellStack}>
                       <span>{refusalWords(r.code)}</span>
                       <span className={ui.cellSub}>{relTime(r.created_at, now)}</span>
                     </span>
                   </td>
-                  <td className={ui.mono}>{r.rule ?? r.code}</td>
-                  <td style={{ whiteSpace: "normal" }} className={ui.muted}>
+                  <td data-label="Rule" className={ui.mono}>{r.rule ?? r.code}</td>
+                  <td data-label="Why" data-wide className={ui.muted}>
                     {r.message}
                   </td>
                 </tr>
@@ -482,7 +487,7 @@ function LogTables({ data, now, name }: { data: ApiAgentActivity; now: number; n
         </table>
       </div>
       {data.approvals.length ? (
-        <div className={ui.tableWrap}>
+        <div className={ui.fit}>
           <table className={ui.table}>
             <thead>
               <tr>
@@ -495,10 +500,10 @@ function LogTables({ data, now, name }: { data: ApiAgentActivity; now: number; n
             <tbody>
               {data.approvals.map((a) => (
                 <tr key={a.id}>
-                  <td className={ui.muted}>{relTime(a.created_at, now)}</td>
-                  <td>{name(a.model)}</td>
-                  <td>{microUsdc(a.needed_micro)}</td>
-                  <td>{a.status}</td>
+                  <td data-label="Approval" className={ui.muted}>{relTime(a.created_at, now)}</td>
+                  <td data-label="Model">{name(a.model)}</td>
+                  <td data-label="Up to">{microUsdc(a.needed_micro)}</td>
+                  <td data-label="State">{a.status}</td>
                 </tr>
               ))}
             </tbody>
