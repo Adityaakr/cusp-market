@@ -37,6 +37,8 @@ async function main(): Promise<void> {
   const ch = await json<{ message: string; token: string }>("/v1/auth/challenge", { method: "POST", body: JSON.stringify({ wallet: wallet.publicKey.toBase58() }) });
   const signature = encodeBase58(ed25519.sign(new TextEncoder().encode(ch.message), wallet.secretKey.slice(0, 32)));
   const signin = await json<{ session: string; balance: { creditsMicro: string } }>("/v1/auth/verify", { method: "POST", body: JSON.stringify({ ...ch, signature }) });
+  // Starter credits go to the first few new wallets per network per day; after that a new user claims from the faucet.
+  if (signin.balance.creditsMicro === "0") await json("/v1/credits/faucet", { method: "POST", headers: { authorization: `Bearer ${signin.session}` } });
   const { key } = await json<{ key: string }>("/v1/keys", { method: "POST", headers: { authorization: `Bearer ${signin.session}` }, body: JSON.stringify({ name: "smoke" }) });
   console.log(`signed in ${wallet.publicKey.toBase58().slice(0, 8)}…, starter credits ${signin.balance.creditsMicro} micro-USDC`);
 
@@ -46,7 +48,7 @@ async function main(): Promise<void> {
   let failed = 0;
   for (const model of live) {
     const t0 = Date.now();
-    const r = await fetch(`${base}/v1/chat/completions`, { method: "POST", headers: { authorization: `Bearer ${key}`, "content-type": "application/json", "x-cusp-traffic": "internal" }, body: JSON.stringify({ model, messages: [{ role: "user", content: prompt }], stream: true, max_tokens: 200, fallbacks: false }) });
+    const r = await fetch(`${base}/v1/chat/completions`, { method: "POST", headers: { authorization: `Bearer ${key}`, "content-type": "application/json", "x-cusp-traffic": "internal" }, body: JSON.stringify({ model, messages: [{ role: "user", content: prompt }], stream: true, max_tokens: 600, fallbacks: false }) });
     if (!r.ok) {
       failed++;
       results.push({ model, error: `HTTP ${r.status} ${await r.text()}` });
@@ -56,12 +58,16 @@ async function main(): Promise<void> {
     let answer = "";
     let meta: Meta | null = null;
     let ttft = 0;
+    let thought = 0;
+    let finish = "";
     for (const block of (await r.text()).split("\n\n")) {
       const d = block.replace(/^data:\s*/, "").trim();
       if (!d || d === "[DONE]") continue;
-      const c = JSON.parse(d) as { choices?: { delta?: { content?: string } }[]; cusp?: Meta };
+      const c = JSON.parse(d) as { choices?: { delta?: { content?: string; reasoning?: string; reasoning_content?: string }; finish_reason?: string | null }[]; cusp?: Meta };
       if (c.cusp) meta = c.cusp;
       const piece = c.choices?.[0]?.delta?.content ?? "";
+      thought += (c.choices?.[0]?.delta?.reasoning ?? c.choices?.[0]?.delta?.reasoning_content ?? "").length;
+      finish = c.choices?.[0]?.finish_reason ?? finish;
       if (piece && !ttft) ttft = Date.now() - t0;
       answer += piece;
     }
@@ -71,7 +77,7 @@ async function main(): Promise<void> {
     if (!ok) failed++;
     const rc = meta?.receipt?.receipt;
     results.push({ model, ok, answer: answer.trim(), tier: meta?.tier, costMicro: meta?.costMicro, servedVia: rc?.servedVia, upstream: rc?.upstream, engine: rc?.engine, tokens: rc ? [rc.promptTokens, rc.completionTokens] : null, totalMs: Date.now() - t0, receipt: meta?.receipt, countersignature: meta?.countersignature, gatewayChecks: meta?.checks });
-    console.log(`${ok ? "✓" : "✗"} ${model} via ${rc?.servedVia === "upstream" ? rc.upstream : (rc?.engine ?? "?")} · ${meta?.tier} · ${meta?.costMicro} micro-USDC · ${Date.now() - t0} ms\n    ${answer.trim().slice(0, 240)}`);
+    console.log(`${ok ? "✓" : "✗"} ${model} via ${rc?.servedVia === "upstream" ? rc.upstream : (rc?.engine ?? "?")} · ${meta?.tier} · ${meta?.costMicro} micro-USDC · ${Date.now() - t0} ms\n    ${answer.trim().slice(0, 240) || `no answer text: finish ${finish}, ${thought} characters of thinking`}`);
   }
   const account = await json<{ balance: Record<string, string> }>("/v1/account", { headers: { authorization: `Bearer ${key}` } });
   console.log(`balance after: ${account.balance.creditsMicro} micro-USDC, spent ${account.balance.spentMicro}`);
