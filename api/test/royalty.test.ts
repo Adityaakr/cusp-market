@@ -3,7 +3,9 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
 import { ed25519 } from "@noble/curves/ed25519";
+import { sha256 } from "@noble/hashes/sha256";
 import { encodeBase58 } from "@cusp/sdk/base58";
+import { canonicalJson } from "@cusp/sdk/canonical";
 
 import { anchorPda, ANCHOR_EPOCH_DISCRIMINATOR } from "../src/anchor/receipts";
 import { buildTransaction, decodeTransaction, fromBase64, keySigner, MAX_TX_BYTES, type AccountInfo } from "../src/payments/solana";
@@ -42,6 +44,7 @@ const sdk = (await import(sdkMerklePath)) as {
   merkleRoot(leaves: Uint8Array[]): Uint8Array;
   merkleProof(leaves: Uint8Array[], leaf: Uint8Array): Uint8Array[];
   usageLeafBytes(root: string, epoch: number, amount: bigint): Uint8Array;
+  verifyProof(root: Uint8Array, leaf: Uint8Array, proof: Uint8Array[]): boolean;
 };
 const hex = (b: Uint8Array) => Buffer.from(b).toString("hex");
 const root = (n: number) => hex(new Uint8Array(32).fill(n));
@@ -90,8 +93,22 @@ test("usage tree and leaves match the program SDK's Merkle rules; the leaf file 
   assert.equal(usageProof(20_811, entries, root(250)), null);
   const day = { epoch: 20_811, devShareBps: 100, entries, totalMicro: entries.reduce((a, e) => a + e.amountMicro, 0n) };
   const file = usageLeafFile(day);
-  assert.deepEqual(parseUsageLeafFile(file), day);
+  assert.deepEqual(parseUsageLeafFile(file), { epoch: day.epoch, entries: day.entries, totalMicro: day.totalMicro });
   assert.equal(usageLeafFile(parseUsageLeafFile(file)), file, "the stored file rebuilds byte for byte");
+  // The verifier's cusp.usage/1 file (verifier/src/chain/fund.ts): canonical JSON, entries in leaf-hash order, each
+  // with its leaf bytes, hash and a proof that checks against the root.
+  const j = JSON.parse(file) as { schema: string; epoch: number; root: string; totalMicro: string; entries: { manifestRoot: string; amountMicro: string; requests: number; bytes: string; hash: string; proof: string[] }[] };
+  assert.equal(file, canonicalJson(j));
+  assert.deepEqual(Object.keys(j), ["entries", "epoch", "root", "schema", "totalMicro"]);
+  assert.equal(j.schema, "cusp.usage/1");
+  assert.equal(j.root, usageRoot(20_811, entries));
+  assert.equal(j.totalMicro, String(day.totalMicro));
+  assert.deepEqual(j.entries.map((e) => e.hash), [...j.entries.map((e) => e.hash)].sort());
+  for (const e of j.entries) {
+    assert.deepEqual(Object.keys(e), ["amountMicro", "bytes", "hash", "manifestRoot", "proof", "requests"]);
+    assert.equal(e.hash, hex(sha256(Buffer.concat([Buffer.of(0), Buffer.from(e.bytes, "hex")]))));
+    assert.equal(sdk.verifyProof(Buffer.from(j.root, "hex"), Buffer.from(e.bytes, "hex"), e.proof.map((x) => Buffer.from(x, "hex"))), true);
+  }
 });
 
 test("fund_dev_vaults instruction: IDL discriminator, account order, Borsh args; a full chunk fits one transaction", async () => {
@@ -274,9 +291,8 @@ test("daily job: anchors the day's usage root, funds each vault by exactly its s
   assert.equal(a!.count, 2);
   assert.equal(a!.uri, `https://api.example/v1/anchors/usage/${DAY}.json`);
   assert.equal(a!.signature, "sig1");
-  const { sha256 } = await import("@noble/hashes/sha256");
   assert.equal(hex(sha256(new TextEncoder().encode(a!.leaves))), a!.leaves_hash);
-  assert.equal(parseUsageLeafFile(a!.leaves).devShareBps, 100);
+  assert.equal(parseUsageLeafFile(a!.leaves).totalMicro, shareA + shareB);
 
   // Done: the next runs send nothing.
   assert.deepEqual(await fundDevVaults({ ...deps, now: AFTER + 300_000 }), []);

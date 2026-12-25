@@ -19,6 +19,7 @@
  */
 import { sha256 } from "@noble/hashes/sha256";
 import { encodeBase58 } from "@cusp/sdk/base58";
+import { canonicalJson } from "@cusp/sdk/canonical";
 
 import type { Env } from "../env";
 import { hexSeed } from "../env";
@@ -41,7 +42,7 @@ const LOOKBACK_DAYS = 7;
 /** Entries per `fund_dev_vaults` transaction (two accounts each); a test keeps a full one under the size limit. */
 export const PER_TX = 8;
 const BPS = 10_000n;
-export const LEAF_RULE = "sha256(0x00 || 'cusp.usage.v1' || manifest_root || epoch u64 || amount u64)";
+export const USAGE_FILE_SCHEMA = "cusp.usage/1";
 
 const enc = new TextEncoder();
 const hex = (b: Uint8Array) => Array.from(b, (x) => x.toString(16).padStart(2, "0")).join("");
@@ -150,21 +151,32 @@ export function usageProof(epoch: number, entries: UsageEntry[], manifestRoot: s
   return proof;
 }
 
-/** The published leaf file: deterministic bytes, so the anchor's `leaves_hash` can be checked by anyone. */
-export function usageLeafFile(day: Pick<UsageDay, "epoch" | "devShareBps" | "entries" | "totalMicro">): string {
-  return JSON.stringify({
-    kind: "usage",
-    epoch: day.epoch,
-    leaf: LEAF_RULE,
-    devShareBps: day.devShareBps,
-    totalMicro: day.totalMicro.toString(),
-    entries: day.entries.map((e) => ({ manifestRoot: e.manifestRoot, amountMicro: e.amountMicro.toString(), requests: e.requests })),
+/** The usage report of a day: root, total and each entry with its leaf bytes, hash and proof (verifier/src/api/contract.ts). */
+export function usageReport(day: Pick<UsageDay, "epoch" | "entries">): { epoch: number; root: string; totalMicro: string; entries: { manifestRoot: string; amountMicro: string; requests: number; bytes: string; hash: string; proof: string[] }[] } {
+  const r = usageRoot(day.epoch, day.entries);
+  const entries = day.entries.map((e) => {
+    const bytes = usageLeafBytes(e.manifestRoot, day.epoch, e.amountMicro);
+    return { manifestRoot: e.manifestRoot, amountMicro: e.amountMicro.toString(), requests: e.requests, bytes: hex(bytes), hash: hex(leafHash(bytes)), proof: usageProof(day.epoch, day.entries, e.manifestRoot)! };
   });
+  return { epoch: day.epoch, root: r, totalMicro: day.entries.reduce((a, e) => a + e.amountMicro, 0n).toString(), entries };
 }
 
-export function parseUsageLeafFile(text: string): { epoch: number; devShareBps: number; entries: UsageEntry[]; totalMicro: bigint } {
-  const j = JSON.parse(text) as { epoch: number; devShareBps: number; totalMicro: string; entries: { manifestRoot: string; amountMicro: string; requests: number }[] };
-  return { epoch: j.epoch, devShareBps: j.devShareBps, totalMicro: BigInt(j.totalMicro), entries: j.entries.map((e) => ({ manifestRoot: e.manifestRoot, amountMicro: BigInt(e.amountMicro), requests: e.requests })) };
+/**
+ * The published leaf file: canonical JSON of the usage report with entries in leaf-hash order, byte for byte what the
+ * verifier's `fund-dev-vaults` publishes (verifier/src/chain/fund.ts `usageLeafFile`), so the anchor's `leaves_hash`
+ * is the same whichever of the two posted it, and anyone can check it.
+ */
+export function usageLeafFile(day: Pick<UsageDay, "epoch" | "entries">): string {
+  const u = usageReport(day);
+  const entries = [...u.entries].sort((a, b) => (a.hash < b.hash ? -1 : a.hash > b.hash ? 1 : 0));
+  return canonicalJson({ schema: USAGE_FILE_SCHEMA, epoch: u.epoch, root: u.root, totalMicro: u.totalMicro, entries });
+}
+
+/** The entries of a stored leaf file, in manifest order (the order they are funded in). */
+export function parseUsageLeafFile(text: string): { epoch: number; entries: UsageEntry[]; totalMicro: bigint } {
+  const j = JSON.parse(text) as { epoch: number; totalMicro: string; entries: { manifestRoot: string; amountMicro: string; requests: number }[] };
+  const entries = j.entries.map((e) => ({ manifestRoot: e.manifestRoot, amountMicro: BigInt(e.amountMicro), requests: e.requests })).sort((a, b) => (a.manifestRoot < b.manifestRoot ? -1 : a.manifestRoot > b.manifestRoot ? 1 : 0));
+  return { epoch: j.epoch, totalMicro: BigInt(j.totalMicro), entries };
 }
 
 /* ---------- accounts (program v2 Borsh layouts, after the 8-byte discriminator) ---------- */
@@ -399,8 +411,8 @@ export async function fundDay(d: FundDeps, epoch: number, now: number): Promise<
       const vaults = await d.rpc.getMultipleAccounts(roots.map((r) => devVaultPda(r, programId)));
       const registered = new Set(roots.filter((_, i) => vaults[i] && hasDisc(vaults[i]!.data, DISC.devVault)));
       const day = usageDay(rows, epoch, config.devShareBps, { exclude: d.exclude, registered: (r) => registered.has(r) });
-      const file = usageLeafFile(day);
       const root = day.entries.length ? usageRoot(epoch, day.entries) : null;
+      const file = root ? usageLeafFile(day) : canonicalJson({ schema: USAGE_FILE_SCHEMA, epoch, root: "", totalMicro: "0", entries: [] });
       const uri = `${d.baseUrl.replace(/\/+$/, "")}/v1/anchors/usage/${epoch}.json`;
       // A day with nothing payable is recorded as done ('none'), so it is not computed again.
       await d.db
