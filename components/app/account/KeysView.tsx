@@ -7,7 +7,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import { RulesEditor } from "@/components/developers/RulesEditor";
 import type { ApiKeyRow, ApiModel, ApiNewKey } from "@/lib/cusp/api-types";
 import { BUILD_API_URL } from "@/lib/cusp/config";
-import { dateTime, microUsdc, relTime } from "@/lib/cusp/format";
+import { dateTime, microUsdc, agoTime } from "@/lib/cusp/format";
 import { draftOf, NO_RULES, readDraft, rulesFromHash, rulesText, setRules, type RulesDraft } from "@/lib/cusp/key-rules";
 import { CodePanel } from "../agents/CodePanel";
 import { useAction, useApi, useCopy, useNow, useQuery } from "../api";
@@ -237,7 +237,7 @@ function KeyTable({ keys, models, sample, onRevoked }: { keys: ApiKeyRow[]; mode
                         </span>
                       )}
                     </td>
-                    <td className={ui.muted}>{k.last_used_at ? relTime(k.last_used_at, now) : "No record"}</td>
+                    <td className={ui.muted}>{k.last_used_at ? agoTime(k.last_used_at, now) : "No record"}</td>
                     <td className={ui.muted}>{dateTime(k.created_at)}</td>
                     <td className={styles.actions}>
                       {off ? (

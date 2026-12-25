@@ -116,6 +116,9 @@ export function relTime(at: number, now: number): string {
   return d >= 0 ? `in ${s}` : `${s} ago`;
 }
 
+/** relTime for something that already happened: the server's clock can run a little ahead of the browser's. */
+export const agoTime = (at: number, now: number): string => relTime(Math.min(at, now - 1000), now);
+
 export function dateTime(at: number): string {
   return new Date(at).toLocaleString("en-US", { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
 }

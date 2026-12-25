@@ -8,7 +8,7 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import type { ApiAccount } from "@/lib/cusp/api-types";
 import { canClaim, coinName } from "@/lib/cusp/credits";
-import { microCredits, microUsdc, relTime, tokens } from "@/lib/cusp/format";
+import { microCredits, microUsdc, agoTime, tokens } from "@/lib/cusp/format";
 import { Updated, useApi, useNow, useQuery } from "../api";
 import { SignInGate } from "../SignInGate";
 import { Empty, ErrorNote, KV, MiniLink, PageHeader, Panel, Skeleton, SourceTag, Stat, StatGrid, StatusTag, ui } from "../ui";
@@ -150,7 +150,7 @@ function CreditsBody() {
                   <tbody>
                     {rows.map((r) => (
                       <tr key={r.key}>
-                        <td className={ui.muted}>{relTime(Math.min(r.at, now - 1000), now)}</td>
+                        <td className={ui.muted}>{agoTime(r.at, now)}</td>
                         <td>
                           <span className={ui.cellStack}>
                             {r.what}

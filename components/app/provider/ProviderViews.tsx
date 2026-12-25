@@ -10,7 +10,7 @@ import { Fragment, useMemo, type ReactNode } from "react";
 import type { ApiProviderActivity, ApiProviderDetail } from "@/lib/cusp/api-types";
 import { earnedWhere } from "@/lib/cusp/earnings";
 import { communityOnly, standing } from "@/lib/cusp/onboarding";
-import { addr, day, hexShort, microUsdc, ms, num, perM, relTime, score, speedWords, tps } from "@/lib/cusp/format";
+import { addr, day, hexShort, microUsdc, ms, num, perM, agoTime, relTime, score, speedWords, tps } from "@/lib/cusp/format";
 import { Updated, useCopy, useNow, useQuery } from "../api";
 import { CodeBlock, Empty, ErrorNote, MiniLink, PageHeader, Panel, RouteReasonRow, RouteTag, Skeleton, SourceTag, Stat, StatGrid, StatusTag, TierTag, ui } from "../ui";
 import { AdmissionReports } from "./AdmissionReports";
@@ -170,7 +170,7 @@ function ErrorList({ a, now }: { a: ApiProviderActivity; now: number }) {
           <div className={styles.errorHead}>
             <StatusTag status="error" label={e.code} />
             <span className={ui.muted}>
-              {e.model}<span className={ui.vrule} aria-hidden="true" />{relTime(e.at, now)}
+              {e.model}<span className={ui.vrule} aria-hidden="true" />{agoTime(e.at, now)}
             </span>
           </div>
           <p>{e.message}</p>
@@ -301,7 +301,7 @@ function NodesBody({ ctx }: { ctx: ProviderCtx }) {
                       <td className={ui.num}>
                         {n.in_flight} / {n.capacity}
                       </td>
-                      <td className={ui.num}>{relTime(n.last_seen, now)}</td>
+                      <td className={ui.num}>{agoTime(n.last_seen, now)}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -464,7 +464,7 @@ function EarningsBody({ ctx }: { ctx: ProviderCtx }) {
                           <td className={ui.num}>{microUsdc(v.cumulativeMicro)}</td>
                           <td className={ui.num}>{microUsdc(v.settledMicro)}</td>
                           <td className={ui.num}>{microUsdc(Number(v.cumulativeMicro) - Number(v.settledMicro))}</td>
-                          <td className={ui.num}>{v.issued_at ? relTime(v.issued_at, now) : "—"}</td>
+                          <td className={ui.num}>{v.issued_at ? agoTime(v.issued_at, now) : "—"}</td>
                         </tr>
                       ))}
                     </tbody>

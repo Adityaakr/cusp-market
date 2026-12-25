@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { anchorPeriod, credits, dateTime, microCredits, microUsdc } from "./format.ts";
+import { agoTime, anchorPeriod, credits, dateTime, microCredits, microUsdc, relTime } from "./format.ts";
 
 test("a credit balance is never rounded, so a small spend shows", () => {
   // 5 USDC topped up, then two playground requests billed 17 and 112 micro-USDC.
@@ -23,4 +23,9 @@ test("a daily anchor shows its day, not its day number read as an hour", () => {
   assert.equal(anchorPeriod("usage", at / 86_400_000), "Dec 24, whole day UTC");
   assert.equal(anchorPeriod("score", at / 86_400_000), "Dec 24, whole day UTC");
   assert.equal(anchorPeriod("receipts", at / 3_600_000), dateTime(at));
+});
+
+test("something that happened never reads as still to come, even when the server's clock is ahead", () => {
+  assert.deepEqual([0, 900, -900, -120_000].map((d) => agoTime(1e12 + d, 1e12)), ["just now", "just now", "just now", "2m ago"]);
+  assert.equal(relTime(1e12 + 120_000, 1e12), "in 2m");
 });

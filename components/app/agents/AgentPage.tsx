@@ -12,7 +12,7 @@ import { ruleChips } from "@/lib/cusp/agent-rules";
 import { ApiError } from "@/lib/cusp/api";
 import type { ApiAgentOutcomes, ApiAgentRecord } from "@/lib/cusp/api-types";
 import { explorerUrl } from "@/lib/cusp/config";
-import { addr, credits, dateTime, num, relTime } from "@/lib/cusp/format";
+import { addr, credits, dateTime, num, agoTime } from "@/lib/cusp/format";
 import { useAction, useCopy, useNow, useQuery } from "../api";
 import { Empty, ErrorNote, KV, MiniButton, MiniLink, PageHeader, Panel, Skeleton, SourceTag, Stat, StatGrid, StatusTag, ui } from "../ui";
 import pages from "../pages.module.css";
@@ -181,7 +181,7 @@ function Receipts({ d }: { d: ApiAgentRecord }) {
                   <Link className={ui.linkish} href={`/app/receipts/${r.id}`}>
                     Receipt
                   </Link>
-                  <span className={ui.cellSub}>{relTime(Math.min(r.created_at, now - 1), now)}</span>
+                  <span className={ui.cellSub}>{agoTime(r.created_at, now)}</span>
                 </span>
               </td>
               <td data-label="Model">{r.model}</td>

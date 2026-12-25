@@ -8,7 +8,7 @@
 import { useId, useState, type FormEvent } from "react";
 import { askAboveFor, decidedText, exactUsdc, groupApprovals, readAllowance, requestsText, type ApprovalGroup } from "@/lib/cusp/approvals";
 import type { ApiApproval, ApiKeyRow, ApiModel } from "@/lib/cusp/api-types";
-import { dateTime, relTime } from "@/lib/cusp/format";
+import { dateTime, agoTime, relTime } from "@/lib/cusp/format";
 import { useAction, useApi, useNow } from "../api";
 import { Field, Input, MiniButton } from "../ui";
 import formStyles from "./AgentForm.module.css";
@@ -140,7 +140,7 @@ function Group({ g, row, models, now, busy, pending, onDecide, onSimilar, onDone
                   Up to {exactUsdc(a.needed_micro)} on {models?.find((m) => m.id === a.model)?.name ?? a.model}
                 </span>
                 <span className={styles.left}>
-                  Asked {relTime(Math.min(a.created_at, now - 1), now)}, open until {untilOf(a.expires_at, now)}
+                  Asked {agoTime(a.created_at, now)}, open until {untilOf(a.expires_at, now)}
                 </span>
                 <span className={styles.left} hidden={!!row?.onchain}>
                   Stopping similar raises what it asks above{row?.approval_above_micro ? ` from ${exactUsdc(row.approval_above_micro, { unit: false })}` : ""} to {exactUsdc(askAboveFor(a.needed_micro))}

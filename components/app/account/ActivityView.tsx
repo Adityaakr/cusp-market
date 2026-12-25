@@ -4,7 +4,7 @@
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import type { ApiUsageRow } from "@/lib/cusp/api-types";
-import { addr, microUsdc, ms, num, relTime, tokens } from "@/lib/cusp/format";
+import { addr, microUsdc, ms, num, agoTime, tokens } from "@/lib/cusp/format";
 import { Updated, useApi, useNow, useQuery } from "../api";
 import { SignInGate } from "../SignInGate";
 import { cx, Empty, ErrorNote, MiniButton, MiniLink, PageHeader, Panel, Skeleton, SourceTag, Stat, StatGrid, StatusTag, TierTag, ui } from "../ui";
@@ -121,7 +121,7 @@ function ActivityBody() {
                   {rows.map((u) => (
                     <tr key={u.id}>
                       <td className={ui.muted} title={new Date(u.created_at).toISOString()}>
-                        {relTime(u.created_at, now)}
+                        {agoTime(u.created_at, now)}
                       </td>
                       <td>
                         <Link className={ui.rowLink} href={`/app/models/${u.model}`}>

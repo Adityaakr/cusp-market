@@ -11,7 +11,7 @@ import { ONCHAIN_TAG } from "@/lib/cusp/agent-onchain";
 import { agentState, refusalWords, ruleChips, type AgentState } from "@/lib/cusp/agent-rules";
 import type { ApiAgentActivity, ApiKeyRow, ApiModel } from "@/lib/cusp/api-types";
 import { approvalWords, exactUsdc } from "@/lib/cusp/approvals";
-import { credits, microUsdc, relTime } from "@/lib/cusp/format";
+import { credits, microUsdc, agoTime } from "@/lib/cusp/format";
 import { useAction, useApi, useNow, useQuery } from "../api";
 import { Empty, ErrorNote, Meter, MiniButton, Panel, Skeleton, StatusTag, ui } from "../ui";
 import pages from "../pages.module.css";
@@ -179,7 +179,7 @@ function AgentList({ keys, stoppedAt, models, sample, goTo, onArrived, onChanged
               </div>
               <div className={styles.figure}>
                 <span className={styles.label}>Last used</span>
-                <span className={styles.value}>{k.last_used_at ? relTime(Math.min(k.last_used_at, now - 1), now) : "No record"}</span>
+                <span className={styles.value}>{k.last_used_at ? agoTime(k.last_used_at, now) : "No record"}</span>
               </div>
             </div>
             {k.allowance && k.allowance.expires_at > now ? <RunningAllowance row={k} now={now} onDone={onChanged} /> : null}
@@ -324,7 +324,7 @@ function LogTables({ data, now, name }: { data: ApiAgentActivity; now: number; n
                       ) : (
                         <span className={ui.muted}>No receipt</span>
                       )}
-                      <span className={ui.cellSub}>{relTime(r.created_at, now)}</span>
+                      <span className={ui.cellSub}>{agoTime(r.created_at, now)}</span>
                     </span>
                   </td>
                   <td data-label="Model">{name(r.model)}</td>
@@ -361,7 +361,7 @@ function LogTables({ data, now, name }: { data: ApiAgentActivity; now: number; n
                   <td data-label="Refused">
                     <span className={ui.cellStack}>
                       <span>{refusalWords(r.code)}</span>
-                      <span className={ui.cellSub}>{relTime(r.created_at, now)}</span>
+                      <span className={ui.cellSub}>{agoTime(r.created_at, now)}</span>
                     </span>
                   </td>
                   <td data-label="Rule" className={ui.mono}>{r.rule ?? r.code}</td>
@@ -388,7 +388,7 @@ function LogTables({ data, now, name }: { data: ApiAgentActivity; now: number; n
             <tbody>
               {data.approvals.map((a) => (
                 <tr key={a.id}>
-                  <td data-label="Approval" className={ui.muted}>{relTime(a.created_at, now)}</td>
+                  <td data-label="Approval" className={ui.muted}>{agoTime(a.created_at, now)}</td>
                   <td data-label="Model">{name(a.model)}</td>
                   <td data-label="Up to">{exactUsdc(a.needed_micro)}</td>
                   <td data-label="State">{approvalWords(a)}</td>
