@@ -1,7 +1,7 @@
 /**
  * Built for agents (a CUSP section the template does not have, placed after "one api"): how AI agents use CUSP on
- * their own, and how every part of it is readable by machines: the "Change one line, get a receipt" card (steps, a
- * code window per client and the cusp object as a receipt) over a Features-style tile grid.
+ * their own, and how every part of it is readable by machines: the "Change one line, get a receipt" card (steps
+ * beside a code window per client) over a Features-style tile grid.
  *
  * Status rule: "Available" works against the public API today; "Building" is being built now; "Planned" is not
  * started. Nothing here claims a mainnet launch.
