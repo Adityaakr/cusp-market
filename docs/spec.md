@@ -304,7 +304,10 @@ and manifest, and the latest admission report per node, from `verifier_reports`.
 - The daily usage root holds, per manifest, the developer share (`dev_share_bps` plus royalty) of independent-buyer
   spend. Each request's share is rounded up on its own, as the gateway billed it. A credited request counts at its
   recounted usage. The verifier's canary accounts, and any account named as a provider's or developer's own, accrue
-  nothing. The verifier posts it as report kind `usage`, and `fund_dev_vaults` moves exactly its total.
+  nothing. The gateway's cron computes it for each ended UTC day at the program's `dev_share_bps`
+  (api/src/royalty/vaults.ts), publishes the leaf file at `/v1/anchors/usage/{day}.json`, anchors it, and
+  `fund_dev_vaults` moves exactly its total; `cusp-verifier usage` and `fund-dev-vaults` produce the same file by
+  hand. `GET /v1/dev/vaults` reads each vault's balance from chain, with the funding history.
 
 **Verifier and api.** The verifier buys canaries like any buyer: ordinary API keys on ordinary accounts, with
 `provider: { only: [provider], allow_fallbacks: false }`. The node sees only the forwarded body, so it cannot tell
