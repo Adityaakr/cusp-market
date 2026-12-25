@@ -21,6 +21,7 @@ import { publicKeyOf } from "@cusp/sdk/receipt-v1";
 import { fees as feesOf, hexSeed, houseProviders, type Env } from "./env";
 import { builtinNode } from "./house/workers-ai";
 import { handleNodeVouchers, nodeVouchersDeps } from "./payments/node-vouchers";
+import { nearestThenPrimary, type Reads } from "./db";
 import { ApiError, badRequest, errorResponse, noProvider, notFound, paymentRequired, rateLimited, unauthorized } from "./errors";
 import { allowedOrigin, API_CSP, bearerIs, BoundedCache, clientNetwork, playgroundPage, readBody, readJson, SECURITY_HEADERS } from "./http";
 import { randomU32, ulid } from "./ids";
@@ -238,6 +239,13 @@ interface KeyRow {
 /** Keys seen by this isolate; null for one that does not exist. A key revoked or edited elsewhere changes within the lifetime. */
 const KEY_CACHE_MS = 30_000;
 const keyCache = new RefreshingCache<KeyRow | null>({ ttlMs: KEY_CACHE_MS, refreshMs: KEY_CACHE_MS / 2, max: 10_000 });
+/** When a key was last made to change through this isolate. */
+let keysChangedAt = 0;
+/** A key's rules or state changed: forget what is cached, here at once and in other isolates by KEY_CACHE_MS. */
+const keysChanged = () => {
+  keysChangedAt = Date.now();
+  keyCache.clear();
+};
 /** Keep work running after the answer is sent. */
 const laterOf = (c: Context<App>): Later => (p) => c.executionCtx.waitUntil(p);
 /** "Last used" on a key is written at most this often. */
@@ -260,8 +268,8 @@ const bearer = (c: Context<App>) => {
  * A key from the database, by its hash or by its agent's public key. A revoked key is not found by its hash; by its
  * public key it is refused, because that key can still sign for a channel.
  */
-async function loadKey(c: Context<App>, where: "k.hash = ?" | "k.agent_key = ?", value: string): Promise<{ hash: string; key: KeyRow } | null> {
-  const r = await c.env.DB.prepare(
+async function loadKey(c: Context<App>, where: "k.hash = ?" | "k.agent_key = ?", value: string, db: Reads = c.env.DB): Promise<{ hash: string; key: KeyRow } | null> {
+  const r = await db.prepare(
     `SELECT k.hash, k.account, k.prefix, k.name, k.last_used_at, k.agent_key, k.revoked_at, (SELECT group_concat(h.channel) FROM agent_channels h WHERE h.key_hash = k.hash) AS channels, ${POLICY_COLUMN_LIST.map((col) => `k.${col}`).join(", ")}, a.agents_stopped_at FROM api_keys k LEFT JOIN accounts a ON a.id = k.account WHERE ${where}`,
   )
     .bind(value)
@@ -311,7 +319,9 @@ async function authenticate(c: Context<App>): Promise<{ account: string; keyHash
   }
   if (!looksLikeApiKey(token)) throw unauthorized();
   const hash = await sha256Hex(token);
-  const row = await keyCache.get(hash, async () => (await loadKey(c, "k.hash = ?", hash))?.key ?? null, laterOf(c));
+  // Just after a key changed here, it is read where the change was written.
+  const read = Date.now() < keysChangedAt + KEY_CACHE_MS ? () => loadKey(c, "k.hash = ?", hash) : () => nearestThenPrimary(c.env.DB, (db) => loadKey(c, "k.hash = ?", hash, db));
+  const row = await keyCache.get(hash, async () => (await read())?.key ?? null, laterOf(c));
   if (!row) throw unauthorized();
   return { account: row.account, keyHash: hash, key: row };
 }
@@ -485,7 +495,7 @@ app.patch("/v1/keys/:prefix", async (c) => {
   const set: [string, string | number | null][] = [...(body.name ? [["name", body.name.slice(0, 64)] as [string, string]] : []), ...(Object.entries(cols) as [string, string | number | null][])];
   if (!set.length) throw badRequest("invalid_body", `nothing to change: send name, paused or one of ${POLICY_COLUMN_LIST.filter((k) => k !== "paused_at").join(", ")}`);
   const r = await c.env.DB.prepare(`UPDATE api_keys SET ${set.map(([k]) => `${k} = ?`).join(", ")} WHERE account = ? AND prefix = ? AND revoked_at IS NULL`).bind(...set.map(([, v]) => v), account, c.req.param("prefix")).run();
-  keyCache.clear();
+  keysChanged();
   if (!r.meta.changes) throw notFound("key_not_found", "no active key with that prefix");
   const row = await c.env.DB.prepare(`${KEY_SELECT} WHERE account = ? AND prefix = ? AND revoked_at IS NULL`).bind(account, c.req.param("prefix")).first<KeyListRow>();
   if (!row) throw notFound("key_not_found", "no active key with that prefix");
@@ -499,7 +509,7 @@ app.delete("/v1/keys/:prefix", async (c) => {
   const now = Date.now();
   const k = await c.env.DB.prepare("SELECT hash FROM api_keys WHERE account = ? AND prefix = ? AND revoked_at IS NULL").bind(account, c.req.param("prefix")).first<{ hash: string }>();
   const r = await c.env.DB.prepare("UPDATE api_keys SET revoked_at = ? WHERE account = ? AND prefix = ? AND revoked_at IS NULL").bind(now, account, c.req.param("prefix")).run();
-  keyCache.clear();
+  keysChanged();
   if (!r.meta.changes || !k) throw notFound("key_not_found", "no active key with that prefix");
   // The kill reaches the ledger object at once: requests on isolates that still cache the key are refused at the hold.
   await ledger(c.env, account).setKeyState(account, ledgerKey(k.hash), { revokedAt: now });
@@ -509,7 +519,7 @@ app.delete("/v1/keys/:prefix", async (c) => {
 registerOnchainRoutes(app, {
   session,
   reader: registrations,
-  changed: () => keyCache.clear(),
+  changed: keysChanged,
   view: async (env, account, prefix) => {
     const row = await env.DB.prepare(`${KEY_SELECT} WHERE account = ? AND prefix = ?`).bind(account, prefix).first<KeyListRow>();
     return row ? (await keyViews(env, account, [row]))[0] : null;
@@ -564,7 +574,7 @@ async function setStopped(c: Context<App>, on: boolean) {
   const account = await session(c);
   const at = on ? Date.now() : null;
   await c.env.DB.prepare("UPDATE accounts SET agents_stopped_at = ? WHERE id = ?").bind(at, account).run();
-  keyCache.clear();
+  keysChanged();
   await ledger(c.env, account).setKeyState(account, "*", { stoppedAt: at });
   return c.json({ account, agents_stopped_at: at });
 }
@@ -627,7 +637,7 @@ async function decide(c: Context<App>, decision: "approve" | "deny", askAbove?: 
     throw new ApiError(409, "invalid_request_error", "approval_decided", `this approval is ${status} and can no longer be ${decision === "approve" ? "approved" : "denied"}`, { status });
   }
   const raised = askAbove ? await raiseAskAbove(c.env.DB, account, asked.key_hash, BigInt(askAbove).toString()) : null;
-  if (raised) keyCache.clear();
+  if (raised) keysChanged();
   return c.json({ ...approvalView((await findApproval(c.env.DB, account, id))!, now), ...(askAbove ? { ask_above: raised } : {}) });
 }
 app.post("/v1/approvals/:id/approve", async (c) => decide(c, "approve", (await readJson(c.req.raw, approveBody)).ask_above_micro));

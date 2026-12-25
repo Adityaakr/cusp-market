@@ -13,6 +13,7 @@
  * never held back (its canaries must still reach a provider to see it recover) and take nothing from the cap.
  */
 import { RefreshingCache, type Later } from "../cache";
+import { nearest, type Reads } from "../db";
 import type { EndpointRow } from "../directory/endpoints";
 import type { Endpoint } from "../routing/route";
 
@@ -120,10 +121,10 @@ export interface Standings {
 }
 
 /** Every endpoint's standing, at most 15 s old. */
-export const loadStandings = (db: D1Database, verifierAccounts: string[], later?: Later): Promise<Standings> => cache.get("all", () => readStandings(db, verifierAccounts), later);
+export const loadStandings = (db: D1Database, verifierAccounts: string[], later?: Later): Promise<Standings> => cache.get("all", () => readStandings(nearest(db), verifierAccounts), later);
 
 /** Every endpoint's standing from the database: four reads in one round trip. */
-export async function readStandings(db: D1Database, verifierAccounts: string[], now = Date.now()): Promise<Standings> {
+export async function readStandings(db: Reads, verifierAccounts: string[], now = Date.now()): Promise<Standings> {
   const midnight = Math.floor(now / DAY) * DAY;
   const [eps, adm, chain, spend] = (await db.batch([
     db
