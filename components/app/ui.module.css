@@ -1210,8 +1210,10 @@ th.num {
     row-gap: 8px;
   }
 
+  /* Not clipped here: a clipped label lets its grid row shrink to nothing. */
   .statLabel {
     white-space: normal;
+    overflow: visible;
   }
 
   .statValue {
