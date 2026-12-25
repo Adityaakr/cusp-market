@@ -12,7 +12,10 @@ agent follows is `../public/agents/developers.md` (https://cusp.fi/agents/develo
    the bytes received. `receiptOk` and `failedChecks` say how it went.
 4. **Look up**: `generation(requestId)` returns any past request's receipt, and later its anchor proof and audit.
 
-Spend limits are enforced before a request is sent: `maxTokensPerRequest` (default 2048) and `budgetMicro`.
+Spend limits are enforced before a request is sent: `maxTokensPerRequest` (default 2048) and `budgetMicro`. The key's
+own rules (caps, allowed models, price limit) are enforced by the gateway before any money is held; `budget()` and the
+`cusp_budget` tool read them with what is left, and every answer carries `cusp-budget-left-micro` and
+`cusp-receipt-url`. The agent quickstart: `../public/agents/quickstart.md` (https://cusp.fi/agents/quickstart.md).
 
 | Surface | File | Entry point |
 |---|---|---|
@@ -20,6 +23,7 @@ Spend limits are enforced before a request is sent: `maxTokensPerRequest` (defau
 | MCP server (stdio) | `src/mcp/server.ts` | `npx tsx src/mcp/server.ts` with `CUSP_API_KEY` and/or `CUSP_WALLET` |
 | x402 reference agent | `examples/x402-agent.ts` over `../sdk/src/x402.ts` | `CUSP_WALLET=... npx tsx examples/x402-agent.ts --max-usdc 0.01 "question"` |
 | Solana Agent Kit plugin | `src/agent-kit/plugin.ts` | `createCuspPlugin({ baseUrl?, maxTokensPerRequest?, budgetMicro? })` |
+| Agent frameworks | `examples/frameworks/` | Claude Agent SDK, `@openai/agents`, LangGraph, Vercel AI SDK: each on a key capped by its owner, every receipt checked (`npm run langgraph -- --json`) |
 | pay.sh upstream | `src/pay/house-buyer.ts`, `../distribution/pay/cusp-gate.yml` | `pay gate api` in front of the house buyer |
 
 The pay.sh listing, the agent skill and the Solana MCP source entry live in `../distribution/`. The skill is also served
