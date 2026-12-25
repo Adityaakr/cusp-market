@@ -289,6 +289,8 @@ export interface KeyRules {
 export interface Approval {
   id: string;
   status: "pending" | "approved" | "denied" | "used" | "expired" | string;
+  /** Why: `not_approved_in_time`, `not_used_in_time`, `denied_by_owner`, `ask_above_raised` or `allowance` (both go through now); null when the status says it all. */
+  reason?: string | null;
   [extra: string]: unknown;
 }
 
@@ -317,6 +319,8 @@ export interface Account {
     spent_total_micro: string;
     daily_left_micro: string | null;
     total_left_micro: string | null;
+    /** What it may still spend above approval_above_micro without asking, until expires_at (unix ms); null when none is running. */
+    allowance?: { amount_micro: string; used_micro: string; left_micro: string; created_at: number; expires_at: number } | null;
   };
   [extra: string]: unknown;
 }

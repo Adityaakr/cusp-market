@@ -50,7 +50,7 @@ export interface Hold {
   channel?: string | null;
 }
 
-export type HoldCode = "payment_required" | "invalid_voucher" | "channel_closing" | "request_done" | "unknown_channel" | "channel_refused" | "daily_cap" | "key_cap" | "key_total_cap" | "agent_paused" | "agent_revoked" | "agents_stopped" | "agent_rate_limit";
+export type HoldCode = "payment_required" | "invalid_voucher" | "channel_closing" | "request_done" | "unknown_channel" | "channel_refused" | "daily_cap" | "key_cap" | "key_total_cap" | "agent_paused" | "agent_revoked" | "agents_stopped" | "agent_rate_limit" | "approval_required";
 
 /**
  * What the owner set on an API key (or on every key of the account, as `*`) that must take effect at once: the ledger
@@ -60,6 +60,19 @@ export interface KeyState {
   pausedAt?: number | null;
   revokedAt?: number | null;
   stoppedAt?: number | null;
+  allowance?: KeyAllowance | null;
+}
+
+/**
+ * What the owner lets a key spend for a while on requests that would otherwise ask them first. `usedMicro` is what those
+ * requests were billed. It lifts only the asking: every cap still binds.
+ */
+export interface KeyAllowance {
+  id: string;
+  amountMicro: string;
+  usedMicro: string;
+  createdAt: number;
+  expiresAt: number;
 }
 
 /** What one API key has spent, with what its requests in flight may still cost. Micro-USDC as decimal strings. */
@@ -67,6 +80,8 @@ export interface KeySpend {
   todayMicro: string;
   totalMicro: string;
   heldMicro: string;
+  /** The allowance running now, and what is left of it with its requests in flight counted. */
+  allowance?: KeyAllowance & { leftMicro: string };
 }
 
 /** Limits on what may be billed, counting requests still in flight. Micro-USDC as decimal strings. */
@@ -81,6 +96,8 @@ export interface SpendCaps {
   keyElsewhere?: KeySpend;
   /** Requests the key may start per rolling minute; this hold counts as one when it is taken. */
   keyRatePerMin?: number | null;
+  /** This request is above the key's ask-above amount and nobody approved it: only the key's allowance can cover it. */
+  keyNeedsAllowance?: boolean;
 }
 
 export type HoldResult =

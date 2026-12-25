@@ -15,6 +15,7 @@ import type { KeySpend } from "../payments/types";
 import { displayPrice, type Fees } from "../pricing";
 import { AUTO_MODEL, type AskedModels, type ModelChoice } from "../routing/models";
 import { TIERS, TIER_RANK, type Endpoint, type ProviderPrefs, type Tier } from "../routing/route";
+import type { ApprovalReason, ApprovalRow } from "./approvals";
 
 export interface MaxPrice {
   prompt?: number;
@@ -322,29 +323,25 @@ export function approvalRequired(id: string, thresholdMicro: string, neededMicro
   return new ApiError(403, "permission_error", "approval_required", `this request may cost up to ${usdcText(neededMicro)}, above the ${usdcText(thresholdMicro)} this agent may spend without its owner's approval. Approval ${id} is waiting on ${AGENTS_PAGE}; poll GET /v1/approvals/${id}, then send the same body again with ${APPROVAL_HEADER}: ${id}`, { rule: "approval_above_micro", approval_id: id, threshold_micro: thresholdMicro, needed_micro: neededMicro.toString(), expires_at: expiresAt, approve_url: AGENTS_PAGE });
 }
 
-export function approvalInvalid(id: string, status: string): ApiError {
-  return new ApiError(403, "permission_error", "approval_invalid", `approval ${id.slice(0, 40)} cannot be used for this request (${status}). Send the request without ${APPROVAL_HEADER} to ask again`, { rule: "approval_above_micro", approval_id: id.slice(0, 40), status });
+/** The approval a request named cannot be used for it. `reason` is for the agent to branch on, `status` for a person. */
+export function approvalInvalid(id: string, p: ApprovalProblem): ApiError {
+  const next = p.reason === "waiting" ? `Poll GET /v1/approvals/${id.slice(0, 40)} until it is approved` : `Send the request without ${APPROVAL_HEADER} to ask again`;
+  return new ApiError(403, "permission_error", "approval_invalid", `approval ${id.slice(0, 40)} cannot be used for this request (${p.status}). ${next}`, { rule: "approval_above_micro", approval_id: id.slice(0, 40), status: p.status, reason: p.reason });
 }
 
-/** What an approval row says about using it now for `bodyHash` at a worst case of `neededMicro`. */
-export interface ApprovalRow {
-  key_hash: string;
-  body_hash: string;
-  needed_micro: string;
+export interface ApprovalProblem {
   status: string;
-  used_at: number | null;
-  expires_at: number;
+  reason: ApprovalReason;
 }
 
-export function approvalProblem(a: ApprovalRow | null, keyHash: string, bodyHash: string, neededMicro: bigint, now: number): string | null {
-  if (!a || a.key_hash !== keyHash) return "unknown approval";
-  if (a.used_at) return "used";
-  if (now >= a.expires_at) return "expired";
-  if (a.status !== "approved") return a.status;
-  if (a.body_hash !== bodyHash) return "approved for a different request body";
-  if (neededMicro > BigInt(a.needed_micro)) return `approved up to ${a.needed_micro} micro-USDC, this request may cost ${neededMicro}`;
+/** What is wrong with using the approval `a` now for `bodyHash` at a worst case of `neededMicro`; null when nothing is. */
+export function approvalProblem(a: Pick<ApprovalRow, "key_hash" | "body_hash" | "needed_micro" | "status" | "used_at" | "expires_at"> | null, keyHash: string, bodyHash: string, neededMicro: bigint, now: number): ApprovalProblem | null {
+  if (!a || a.key_hash !== keyHash) return { status: "unknown approval", reason: "unknown_approval" };
+  if (a.used_at) return { status: "used", reason: "already_used" };
+  if (a.status === "denied") return { status: "denied", reason: "denied_by_owner" };
+  if (now >= a.expires_at) return a.status === "approved" ? { status: "expired: approved, but not used in time", reason: "not_used_in_time" } : { status: "expired: not approved in time", reason: "not_approved_in_time" };
+  if (a.body_hash !== bodyHash) return { status: `${a.status === "approved" ? "approved" : "asked"} for a different request body`, reason: "different_request" };
+  if (a.status !== "approved") return { status: a.status, reason: "waiting" };
+  if (neededMicro > BigInt(a.needed_micro)) return { status: `approved up to ${a.needed_micro} micro-USDC, this request may cost ${neededMicro}`, reason: "costs_more" };
   return null;
 }
-
-/** An approval's state as the API shows it. */
-export const approvalStatus = (a: { status: string; used_at: number | null; expires_at: number }, now: number) => (a.used_at ? "used" : a.status !== "denied" && now >= a.expires_at ? "expired" : a.status);

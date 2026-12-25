@@ -671,7 +671,8 @@ an edit reaches every gateway isolate within 30 seconds.
 A key with these rules is an agent wallet; `docs/agent-wallets.md` is the full contract (routes, every refusal code, the
 order of checks, approvals and the spend log). `POST /v1/agents/stop` and `/resume` stop and resume every key of the
 account; `GET /v1/keys/{prefix}/activity` is a key's spend log; `GET /v1/approvals` and `POST
-/v1/approvals/{id}/approve|deny` are the owner's approvals. Pause, revoke and stop reach the account's Durable Object at
+/v1/approvals/{id}/approve|deny` (several at once: `POST /v1/approvals/decide`) are the owner's approvals, and `POST
+/v1/keys/{prefix}/allowance` lets a key spend for a while without asking. Pause, revoke and stop reach the account's Durable Object at
 once, so they do not wait for the key cache.
 
 Caps count requests still running at the most they can cost, and are checked in the account's Durable Object, where

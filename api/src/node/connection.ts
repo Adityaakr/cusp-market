@@ -91,6 +91,8 @@ export interface ServeInput {
   hold?: Hold;
   /** The AccountLedger object holding the hold, when not named by `account` (session channels: `chan:<channel>`). */
   ledgerName?: string;
+  /** The hold is on the agent's own channel and draws on an allowance kept in its owner's ledger (docs/agent-wallets.md). */
+  allowance?: { account: string; key: string };
   /**
    * "external": the payment front door (x402 / MPP) holds and captures the buyer's money itself; this object only
    * checks the receipt, prices it (at most `ceilingMicro`), credits the provider and records the request.
@@ -822,8 +824,14 @@ export class ProviderConnection extends DurableObject<Env> {
     const a = this.link();
     const input = p.input;
     const ledger = this.env.LEDGER.get(this.env.LEDGER.idFromName(input.ledgerName ?? input.account));
+    /** One that fails stays counted at the most the request could cost. */
+    const settleAllowance = async (micro: string) => {
+      const a = input.allowance;
+      if (a) await this.env.LEDGER.get(this.env.LEDGER.idFromName(a.account)).settleAllowance(a.account, a.key, input.requestId, micro).catch((e) => console.error("allowance", input.requestId, String(e)));
+    };
     const release = async () => {
       if (input.hold) await ledger.release(input.hold);
+      await settleAllowance("0");
     };
     const nodeModel = a?.node.models.find(serves(input.model));
     const usage = p.assembler.usage;
@@ -861,6 +869,7 @@ export class ProviderConnection extends DurableObject<Env> {
           cap = { billedMicro: (cost.total < ceiling ? cost.total : ceiling).toString(), channel: null, cumulativeMicro: null };
         } else {
           cap = await ledger.capture(input.hold, cost.total.toString());
+          await settleAllowance(cap.billedMicro);
         }
         billed = BigInt(cap.billedMicro);
         providerShare = payableShare(cost.provider, cost.total, billed);

@@ -2,18 +2,20 @@
 
 /**
  * Agent wallets on /app/agents (docs/agent-wallets.md): the owner's agents with their rules, live spend and refusals;
- * approvals waiting for the owner; pause, resume, stop every agent, revoke; create an agent with its policy; and one
+ * approvals waiting for the owner (ApprovalQueue); pause, resume, stop every agent, revoke; create an agent with its policy; and one
  * agent's spend log. The gateway enforces every rule before it routes or holds anything; this page only sets and shows.
  */
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { agentState, refusalWords, ruleChips, type AgentState } from "@/lib/cusp/agent-rules";
-import type { ApiAgentActivity, ApiApproval, ApiKeyRow, ApiModel } from "@/lib/cusp/api-types";
-import { credits, dateTime, microUsdc, relTime } from "@/lib/cusp/format";
+import type { ApiAgentActivity, ApiKeyRow, ApiModel } from "@/lib/cusp/api-types";
+import { approvalWords, exactUsdc } from "@/lib/cusp/approvals";
+import { credits, microUsdc, relTime } from "@/lib/cusp/format";
 import { useAction, useApi, useNow, useQuery } from "../api";
 import { Empty, ErrorNote, Meter, MiniButton, Panel, Skeleton, StatusTag, ui } from "../ui";
 import pages from "../pages.module.css";
 import { CreateAgent, EditAgent } from "./AgentForm";
+import { AllowanceForm, ApprovalQueue, RunningAllowance } from "./ApprovalQueue";
 import styles from "./AgentWallets.module.css";
 
 const nameIn = (models: ApiModel[] | null) => (id: string) => models?.find((m) => m.id === id)?.name ?? id;
@@ -48,7 +50,7 @@ export function AgentWallets({ models }: { models: ApiModel[] | null }) {
           actions={agents.data ? <StopAll stoppedAt={agents.data.stoppedAt} disabled={sample} onDone={reload} /> : null}
           flush
         >
-          {approvals.data?.length ? <Approvals rows={approvals.data} onDone={reload} /> : null}
+          <ApprovalQueue rows={approvals.data ?? []} keys={agents.data?.keys ?? []} models={models} onDone={reload} />
           {agents.error ? (
             <div style={{ padding: 16 }}>
               <ErrorNote error={agents.error} onRetry={agents.reload} />
@@ -86,41 +88,7 @@ function StopAll({ stoppedAt, disabled, onDone }: { stoppedAt: number | null; di
   );
 }
 
-function Approvals({ rows, onDone }: { rows: ApiApproval[]; onDone: () => void }) {
-  const { api, session } = useApi();
-  const { run, pending } = useAction();
-  const now = useNow(30_000);
-  async function decide(a: ApiApproval, approve: boolean) {
-    if (await run(a.id, () => api.decideApproval(session!.token, a.id, approve), approve ? "Approved: the agent can send that request once" : "Denied")) onDone();
-  }
-  return (
-    <div className={styles.asks}>
-      <p className={styles.openTitle}>Waiting for your approval</p>
-      {rows.map((a) => (
-        <div className={styles.ask} key={a.id}>
-          <div className={styles.askText}>
-            <span>
-              <b>{a.key_name ?? a.key_prefix ?? "agent"}</b> asks to spend up to {microUsdc(a.needed_micro)} on <span className={ui.mono}>{a.model}</span>
-            </span>
-            <span className={styles.left}>
-              Asked {relTime(Math.min(a.created_at, now - 1), now)}, open until {dateTime(a.expires_at)}
-            </span>
-          </div>
-          <div className={styles.actions}>
-            <MiniButton solid busy={pending === a.id} onClick={() => void decide(a, true)}>
-              Approve
-            </MiniButton>
-            <MiniButton disabled={pending === a.id} onClick={() => void decide(a, false)}>
-              Deny
-            </MiniButton>
-          </div>
-        </div>
-      ))}
-    </div>
-  );
-}
-
-type AgentPane = { prefix: string; show: "log" | "rules" } | null;
+type AgentPane = { prefix: string; show: "log" | "rules" | "allowance" } | null;
 
 /** `goTo` brings one agent into view as soon as it is listed: where a person lands after making it. */
 function AgentList({ keys, stoppedAt, models, sample, goTo, onArrived, onChanged }: { keys: ApiKeyRow[]; stoppedAt: number | null; models: ApiModel[] | null; sample: boolean; goTo: string | null; onArrived: () => void; onChanged: () => void }) {
@@ -161,7 +129,7 @@ function AgentList({ keys, stoppedAt, models, sample, goTo, onArrived, onChanged
       {active.map((k) => {
         const tag = STATE_TAG[agentState(k, stoppedAt, now)];
         const show = pane?.prefix === k.prefix ? pane.show : null;
-        const toggle = (what: "log" | "rules") => setPane(show === what ? null : { prefix: k.prefix, show: what });
+        const toggle = (what: "log" | "rules" | "allowance") => setPane(show === what ? null : { prefix: k.prefix, show: what });
         return (
           <li key={k.prefix} className={styles.agent} data-agent={k.prefix} tabIndex={-1}>
             <div className={styles.head}>
@@ -180,6 +148,11 @@ function AgentList({ keys, stoppedAt, models, sample, goTo, onArrived, onChanged
                 <MiniButton disabled={sample} onClick={() => toggle("rules")}>
                   Edit rules
                 </MiniButton>
+                {k.approval_above_micro ? (
+                  <MiniButton disabled={sample} onClick={() => toggle("allowance")}>
+                    Allow for a while
+                  </MiniButton>
+                ) : null}
                 <MiniButton danger busy={pending === `r:${k.prefix}`} disabled={sample} onClick={() => void revoke(k)}>
                   Revoke
                 </MiniButton>
@@ -197,7 +170,13 @@ function AgentList({ keys, stoppedAt, models, sample, goTo, onArrived, onChanged
                 <span className={styles.value}>{k.last_used_at ? relTime(Math.min(k.last_used_at, now - 1), now) : "No record"}</span>
               </div>
             </div>
+            {k.allowance && k.allowance.expires_at > now ? <RunningAllowance row={k} now={now} onDone={onChanged} /> : null}
             <Rules row={k} models={models} />
+            {show === "allowance" ? (
+              <div className={`${styles.open} ${styles.editPane}`}>
+                <AllowanceForm row={k} onClose={() => setPane(null)} onDone={onChanged} />
+              </div>
+            ) : null}
             {show === "rules" ? <EditAgent className={`${styles.open} ${styles.editPane}`} row={k} models={models} onClose={() => setPane(null)} onSaved={onChanged} /> : null}
             {show === "log" ? <SpendLog row={k} models={models} onClose={() => setPane(null)} /> : null}
           </li>
@@ -387,8 +366,8 @@ function LogTables({ data, now, name }: { data: ApiAgentActivity; now: number; n
                 <tr key={a.id}>
                   <td data-label="Approval" className={ui.muted}>{relTime(a.created_at, now)}</td>
                   <td data-label="Model">{name(a.model)}</td>
-                  <td data-label="Up to">{microUsdc(a.needed_micro)}</td>
-                  <td data-label="State">{a.status}</td>
+                  <td data-label="Up to">{exactUsdc(a.needed_micro)}</td>
+                  <td data-label="State">{approvalWords(a)}</td>
                 </tr>
               ))}
             </tbody>

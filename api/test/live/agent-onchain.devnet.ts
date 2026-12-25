@@ -178,8 +178,8 @@ async function main(): Promise<void> {
     step("the per-request rule holds on the channel", String(over));
 
     // Changed rules are refused everywhere until the owner signs them.
-    const changed: AgentPolicy = { ...rules, daily_cap_micro: "150000" };
-    const edited = await asOwner(`/v1/keys/${a.prefix}`, { daily_cap_micro: changed.daily_cap_micro }, "PATCH");
+    const changed: AgentPolicy = { ...rules, daily_cap_micro: "150000", approval_above_micro: "20" };
+    const edited = await asOwner(`/v1/keys/${a.prefix}`, { daily_cap_micro: changed.daily_cap_micro, approval_above_micro: changed.approval_above_micro }, "PATCH");
     assert.equal(edited.onchain.state, "policy_hash_mismatch");
     for (const [name, r] of [["signed", await signed()], ["API key", await bearer()]] as const) {
       assert.deepEqual([r.status, r.json.error.code], [403, "policy_hash_mismatch"], name);
@@ -193,6 +193,31 @@ async function main(): Promise<void> {
     assert.equal((await bearer()).status, 200);
     assert.ok((await wallet.chat(chat)).check.ok);
     step("signed on chain, the new rules run", { tx: explorer("tx", updateTx), policy_hash: (await read(a.agent_key))?.policyHash });
+
+    // Above the ask-above amount the owner decides, on the channel too. Raising the amount would need their signature; an
+    // allowance does not, and is charged what the channel was billed.
+    const dear = { ...chat, max_tokens: 400 };
+    assert.match(String(await wallet.chat(dear).then(() => "answered", code)), /approval_required/);
+    const get = async (p: string) => (await post(p, undefined, { authorization: `Bearer ${session}` }, "GET")).json;
+    const waiting = (await get("/v1/approvals?status=pending")).data as Json[];
+    assert.equal(waiting.length, 1);
+    const similar = await post(`/v1/approvals/${waiting[0]!.id}/approve`, { ask_above_micro: "1000" }, { authorization: `Bearer ${session}` });
+    assert.deepEqual([similar.status, similar.json.error.code], [409, "rules_signed_onchain"]);
+    assert.equal((await get("/v1/approvals?status=pending")).data.length, 1, "still waiting");
+    const needed = BigInt(waiting[0]!.needed_micro);
+    await asOwner(`/v1/keys/${a.prefix}/allowance`, { amount_micro: (needed + 5n).toString(), minutes: 5 });
+    const allowed = await wallet.chat(dear);
+    assert.ok(allowed.check.ok);
+    assert.equal(allowed.cusp?.countersignature?.channel, fund.channel);
+    const allowance = async () => ((await get("/v1/keys")).data as Json[]).find((k) => k.prefix === a.prefix)!.allowance as Json;
+    for (let i = 0; i < 30 && (await allowance()).used_micro === "0"; i++) await new Promise((r) => setTimeout(r, 100));
+    const used = await allowance();
+    assert.deepEqual([used.used_micro, used.left_micro], [allowed.cusp?.costMicro, (needed + 5n - BigInt(allowed.cusp!.costMicro)).toString()]);
+    assert.equal((await get("/v1/approvals?status=pending")).data.length, 0);
+    const none = await asOwner(`/v1/keys/${a.prefix}/allowance`, undefined, "DELETE");
+    assert.deepEqual([none.allowance, none.onchain.state], [null, "active"], "an allowance is not a rule, so nothing needs signing");
+    assert.match(String(await wallet.chat(dear).then(() => "answered", code)), /approval_required/);
+    step("an allowance covers what the agent pays from its own channel", { allowance_micro: used.amount_micro, used_micro: used.used_micro });
 
     const log1 = await fetch(`${BASE}/v1/keys/${a.prefix}/activity`, { headers: { authorization: `Bearer ${session}` } }).then((r) => r.json() as Promise<Json>);
     assert.ok(log1.refusals.some((r: Json) => r.code === "policy_hash_mismatch"));

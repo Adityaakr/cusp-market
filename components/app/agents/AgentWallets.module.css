@@ -167,22 +167,32 @@
   color: var(--ink);
 }
 
-/* Requests waiting for the owner. */
+/* Requests waiting for the owner, one block per agent. */
 .asks {
-  padding: 16px 20px 4px;
+  container-type: inline-size;
   border-bottom: 1px solid var(--line);
 }
 
-.ask {
+.asksHead,
+.group,
+.notice {
+  padding: 16px 20px;
+}
+
+.asksHead,
+.groupHead,
+.ask,
+.notice,
+.running {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 12px 24px;
-  padding: 12px 0;
 }
 
-.ask + .ask {
+.group,
+.asksHead + .notice {
   border-top: 1px solid var(--line);
 }
 
@@ -193,6 +203,74 @@
   font-size: 14px;
   line-height: 1.45;
   overflow-wrap: anywhere;
+}
+
+.askList {
+  margin: 12px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ask {
+  padding: 12px 0;
+  border-top: 1px solid var(--line);
+}
+
+.ask:last-child {
+  padding-bottom: 0;
+}
+
+.toggle {
+  justify-self: start;
+  padding: 4px 0;
+  border: 0;
+  background: transparent;
+  font-family: inherit;
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--ink);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.toggle:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 1px;
+}
+
+.notice,
+.running {
+  background: var(--surface);
+}
+
+.running {
+  padding: 12px;
+  border: 1px solid var(--line);
+}
+
+.allow {
+  display: grid;
+  gap: 12px;
+}
+
+.groupAllow {
+  margin-top: 12px;
+  padding: 16px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+}
+
+.allowFields {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.allowFields > label {
+  flex: 1 1 180px;
+  max-width: 260px;
 }
 
 @container (max-width: 760px) {
@@ -211,10 +289,25 @@
     grid-template-columns: repeat(2, minmax(0, 1fr));
     width: 100%;
   }
+
+  /* In the queue one label is long: each button is as wide as its words need, and a row fills the width. */
+  .asks .actions {
+    display: flex;
+  }
+
+  .asks .actions > button {
+    flex: 1 1 auto;
+  }
+
+  .asks .actions .actions {
+    display: contents;
+  }
 }
 
 @media (max-width: 809.98px) {
-  .asks {
+  .asksHead,
+  .group,
+  .notice {
     padding-inline: 16px;
   }
 

@@ -46,11 +46,9 @@ import { RESERVATION_GRACE_MS, reservationId } from "./verifier/probation-cap";
 import { loadStandings, usdc, withStanding, type Standings } from "./verifier/standing";
 import {
   APPROVAL_HEADER,
-  APPROVAL_TTL_MS,
   approvalInvalid,
   approvalProblem,
   approvalRequired,
-  approvalStatus,
   catalogFor,
   checkModels,
   checkState,
@@ -71,13 +69,13 @@ import {
   rowValues,
   withKeyPrice,
   AGENTS_PAGE,
-  type ApprovalRow,
   type KeyBody,
   type KeyPolicy,
   type PolicyRow,
 } from "./keys/policy";
 import { checkRegistration, RegistrationReader, registryRpc } from "./keys/onchain";
 import { channelsOf, ONCHAIN_COLUMNS, onchainView, registerOnchainRoutes, type OnchainRow } from "./keys/onchain-routes";
+import { allowanceBody, approvalState, approvalView, approveBody, askOwner, checkAskAbove, closeAnswered, decideApprovals, decideBody, findApproval, listApprovals, raiseAskAbove } from "./keys/approvals";
 import { anchorDeps, anchorFor, anchorReceipts, latestAnchors, leafFile } from "./anchor/receipts";
 import { AGENT_HEADERS, answerHeaders } from "./agent-headers";
 import { registerRoyaltyRoutes } from "./royalty/routes";
@@ -376,7 +374,7 @@ app.post("/v1/auth/signout", async (c) => {
 /** How the ledger names a key: enough of its hash to be unique in one account. */
 const ledgerKey = (hash: string) => hash.slice(0, 16);
 
-const plus = (a: KeySpend, b: KeySpend): KeySpend => ({ todayMicro: (BigInt(a.todayMicro) + BigInt(b.todayMicro)).toString(), totalMicro: (BigInt(a.totalMicro) + BigInt(b.totalMicro)).toString(), heldMicro: (BigInt(a.heldMicro) + BigInt(b.heldMicro)).toString() });
+const plus = (a: KeySpend, b: KeySpend): KeySpend => ({ todayMicro: (BigInt(a.todayMicro) + BigInt(b.todayMicro)).toString(), totalMicro: (BigInt(a.totalMicro) + BigInt(b.totalMicro)).toString(), heldMicro: (BigInt(a.heldMicro) + BigInt(b.heldMicro)).toString(), ...(a.allowance ? { allowance: a.allowance } : {}) });
 
 /** What an agent's key spent on the channels it signs for. */
 async function channelSpend(env: Env, hash: string, channels: string[]): Promise<KeySpend> {
@@ -413,6 +411,8 @@ const spendView = (p: KeyPolicy, s: KeySpend) => ({
   spent_total_micro: s.totalMicro,
   daily_left_micro: leftMicro(p.dailyCapMicro, BigInt(s.todayMicro) + BigInt(s.heldMicro)),
   total_left_micro: leftMicro(p.totalCapMicro, BigInt(s.totalMicro) + BigInt(s.heldMicro)),
+  // What the owner lets it spend for a while without asking them; null when none is running.
+  allowance: s.allowance ? { amount_micro: s.allowance.amountMicro, used_micro: s.allowance.usedMicro, left_micro: s.allowance.leftMicro, created_at: s.allowance.createdAt, expires_at: s.allowance.expiresAt } : null,
 });
 
 type KeyListRow = PolicyRow & OnchainRow & { hash: string; prefix: string; name: string; created_at: number; revoked_at: number | null; last_used_at: number | null };
@@ -517,6 +517,22 @@ registerOnchainRoutes(app, {
   spend: async (env, account, hash) => (await keySpends(env, account, [hash])).get(hash)!,
 });
 
+/**
+ * Let an agent spend up to an amount for a while on requests above its ask-above amount, without asking. The ledger
+ * object keeps it, where holds are serialised; its caps still bind. A new one replaces the one running.
+ */
+async function setAllowance(c: Context<App>, body: z.infer<typeof allowanceBody> | null) {
+  const account = await session(c);
+  const row = await c.env.DB.prepare(`${KEY_SELECT} WHERE account = ? AND prefix = ? AND revoked_at IS NULL`).bind(account, c.req.param("prefix")).first<KeyListRow>();
+  if (!row) throw notFound("key_not_found", "no active key with that prefix");
+  if (body && !row.approval_above_micro) throw badRequest("no_ask_above", "this agent never asks for approval, so an allowance would change nothing; set approval_above_micro first");
+  const now = Date.now();
+  await ledger(c.env, account).setKeyState(account, ledgerKey(row.hash), { allowance: body && { id: ulid(), amountMicro: BigInt(body.amount_micro).toString(), usedMicro: "0", createdAt: now, expiresAt: now + body.minutes * 60_000 } });
+  return c.json((await keyViews(c.env, account, [row]))[0]);
+}
+app.post("/v1/keys/:prefix/allowance", async (c) => setAllowance(c, await readJson(c.req.raw, allowanceBody)));
+app.delete("/v1/keys/:prefix/allowance", (c) => setAllowance(c, null));
+
 /* ---------- agent wallets: spend log, kill switch, approvals (docs/agent-wallets.md) ---------- */
 
 const pageLimit = (c: Context<App>) => {
@@ -534,11 +550,13 @@ app.get("/v1/keys/:prefix/activity", async (c) => {
   const [requests, refusals, approvals, view] = await Promise.all([
     c.env.DB.prepare("SELECT id, created_at, model, provider, status, billed_micro, prompt_tokens, completion_tokens, tier, receipt_hash, error FROM requests WHERE key_hash = ? ORDER BY created_at DESC LIMIT ?").bind(k.hash, limit).all(),
     c.env.DB.prepare("SELECT id, created_at, code, rule, model, needed_micro, message FROM agent_refusals WHERE key_hash = ? AND account = ? ORDER BY created_at DESC LIMIT ?").bind(k.hash, account, limit).all(),
-    c.env.DB.prepare("SELECT id, created_at, status, model, needed_micro, decided_at, used_at, expires_at FROM agent_approvals WHERE key_hash = ? AND account = ? ORDER BY created_at DESC LIMIT ?").bind(k.hash, account, limit).all<{ status: string; used_at: number | null; expires_at: number }>(),
+    c.env.DB.prepare("SELECT id, created_at, status, model, needed_micro, decided_at, used_at, expires_at FROM agent_approvals WHERE key_hash = ? AND account = ? ORDER BY created_at DESC LIMIT ?").bind(k.hash, account, limit).all<{ status: string; needed_micro: string; used_at: number | null; expires_at: number }>(),
     keyViews(c.env, account, [k]),
   ]);
   const now = Date.now();
-  return c.json({ key: view[0], requests: requests.results, refusals: refusals.results, approvals: approvals.results.map((a) => ({ ...a, status: approvalStatus(a, now) })) });
+  const key = view[0]!;
+  const rules = { askAboveMicro: k.approval_above_micro ?? null, allowanceLeftMicro: "allowance" in key ? key.allowance?.left_micro : null };
+  return c.json({ key, requests: requests.results, refusals: refusals.results, approvals: approvals.results.map((a) => ({ ...a, ...approvalState(a, rules, now) })) });
 });
 
 /** The account's kill switch: every key stops at once (the ledger object refuses their holds), until resumed. */
@@ -553,40 +571,67 @@ async function setStopped(c: Context<App>, on: boolean) {
 app.post("/v1/agents/stop", (c) => setStopped(c, true));
 app.post("/v1/agents/resume", (c) => setStopped(c, false));
 
-type ApprovalListRow = { id: string; key_hash: string; created_at: number; status: string; model: string; needed_micro: string; decided_at: number | null; used_at: number | null; expires_at: number; prefix: string | null; name: string | null };
-const approvalView = (a: ApprovalListRow, now: number) => ({ id: a.id, key_prefix: a.prefix, key_name: a.name, created_at: a.created_at, status: approvalStatus(a, now), model: a.model, needed_micro: a.needed_micro, decided_at: a.decided_at, used_at: a.used_at, expires_at: a.expires_at });
-const APPROVAL_SELECT = "SELECT p.id, p.key_hash, p.created_at, p.status, p.model, p.needed_micro, p.decided_at, p.used_at, p.expires_at, k.prefix, k.name FROM agent_approvals p LEFT JOIN api_keys k ON k.hash = p.key_hash";
+/** What is left of the allowance of each of these keys, by hash; only keys with one running. */
+async function allowancesLeft(env: Env, account: string, hashes: string[]): Promise<Map<string, string>> {
+  if (!hashes.length) return new Map();
+  const spend = await ledger(env, account).keySpend(account, hashes.map(ledgerKey));
+  return new Map(hashes.flatMap((h) => (spend[ledgerKey(h)]?.allowance ? [[h, spend[ledgerKey(h)]!.allowance!.leftMicro] as const] : [])));
+}
 
-/** The owner's approval requests; `?status=pending` for the ones still waiting. */
+/** The owner's approval requests; `?status=pending` for the ones that still need them. */
 app.get("/v1/approvals", async (c) => {
   const account = await session(c);
   const now = Date.now();
   const pending = c.req.query("status") === "pending";
-  const { results } = await c.env.DB.prepare(`${APPROVAL_SELECT} WHERE p.account = ?${pending ? " AND p.status = 'pending' AND p.expires_at > ?" : ""} ORDER BY p.created_at DESC LIMIT ?`)
-    .bind(...(pending ? [account, now] : [account]), pageLimit(c))
-    .all<ApprovalListRow>();
-  return c.json({ data: results.map((a) => approvalView(a, now)) });
+  const rows = await listApprovals(c.env.DB, account, pending, pageLimit(c), now);
+  const left = await allowancesLeft(c.env, account, [...new Set(rows.filter((a) => a.status === "pending" && a.expires_at > now && !a.revoked_at).map((a) => a.key_hash))]);
+  const data = rows.map((a) => approvalView(a, now, left.get(a.key_hash)));
+  return c.json({ data: pending ? data.filter((a) => a.status === "pending") : data });
 });
 
 /** One approval: for its owner (wallet session), or for the agent key that asked for it, which polls it. */
 app.get("/v1/approvals/:id", async (c) => {
   const { account, keyHash } = await authenticate(c);
-  const a = await c.env.DB.prepare(`${APPROVAL_SELECT} WHERE p.id = ? AND p.account = ?`).bind(c.req.param("id"), account).first<ApprovalListRow>();
+  const a = await findApproval(c.env.DB, account, c.req.param("id"));
   if (!a || (keyHash && a.key_hash !== keyHash)) throw notFound("approval_not_found", "no approval with that id for this key");
-  return c.json(approvalView(a, Date.now()));
+  const left = a.status === "pending" ? await allowancesLeft(c.env, account, [a.key_hash]) : null;
+  return c.json(approvalView(a, Date.now(), left?.get(a.key_hash)));
 });
 
-async function decide(c: Context<App>, status: "approved" | "denied") {
+/** Decide several at once, by id. One that was already decided or ran out is skipped, with the state it is in. */
+app.post("/v1/approvals/decide", async (c) => {
+  const account = await session(c);
+  const { decision, ids } = await readJson(c.req.raw, decideBody);
+  const now = Date.now();
+  const decided = await decideApprovals(c.env.DB, account, ids, decision, now);
+  const skipped = await Promise.all(
+    ids.filter((id) => !decided.includes(id)).map(async (id) => {
+      const a = await findApproval(c.env.DB, account, id);
+      return a ? { id, ...approvalState(a, { askAboveMicro: a.ask_above }, now) } : { id, status: "unknown", reason: "unknown_approval" };
+    }),
+  );
+  return c.json({ decision, decided, skipped });
+});
+
+/** Decide one. Approving may also raise the agent's ask-above amount (`ask_above_micro`), so similar requests stop asking. */
+async function decide(c: Context<App>, decision: "approve" | "deny", askAbove?: string) {
   const account = await session(c);
   const now = Date.now();
-  const r = await c.env.DB.prepare("UPDATE agent_approvals SET status = ?, decided_at = ? WHERE id = ? AND account = ? AND status = 'pending' AND expires_at > ?").bind(status, now, c.req.param("id"), account, now).run();
-  const a = await c.env.DB.prepare(`${APPROVAL_SELECT} WHERE p.id = ? AND p.account = ?`).bind(c.req.param("id"), account).first<ApprovalListRow>();
-  if (!a) throw notFound("approval_not_found", "no approval with that id");
-  if (!r.meta.changes) throw new ApiError(409, "invalid_request_error", "approval_decided", `this approval is ${approvalStatus(a, now)} and can no longer be ${status}`, { status: approvalStatus(a, now) });
-  return c.json(approvalView(a, now));
+  const id = c.req.param("id")!;
+  const asked = await findApproval(c.env.DB, account, id);
+  if (!asked) throw notFound("approval_not_found", "no approval with that id");
+  // Before anything is decided, so a refusal leaves the request waiting.
+  if (askAbove) checkAskAbove(asked, askAbove);
+  if (!(await decideApprovals(c.env.DB, account, [id], decision, now)).length) {
+    const { status } = approvalView((await findApproval(c.env.DB, account, id)) ?? asked, now);
+    throw new ApiError(409, "invalid_request_error", "approval_decided", `this approval is ${status} and can no longer be ${decision === "approve" ? "approved" : "denied"}`, { status });
+  }
+  const raised = askAbove ? await raiseAskAbove(c.env.DB, account, asked.key_hash, BigInt(askAbove).toString()) : null;
+  if (raised) keyCache.clear();
+  return c.json({ ...approvalView((await findApproval(c.env.DB, account, id))!, now), ...(askAbove ? { ask_above: raised } : {}) });
 }
-app.post("/v1/approvals/:id/approve", (c) => decide(c, "approved"));
-app.post("/v1/approvals/:id/deny", (c) => decide(c, "denied"));
+app.post("/v1/approvals/:id/approve", async (c) => decide(c, "approve", (await readJson(c.req.raw, approveBody)).ask_above_micro));
+app.post("/v1/approvals/:id/deny", (c) => decide(c, "deny"));
 
 /* ---------- credit top-ups (src/deposits.ts) ---------- */
 
@@ -1175,7 +1220,7 @@ app.post("/v1/chat/completions", async (c) => {
   };
   type Candidates = Awaited<ReturnType<typeof candidatesOf>>;
 
-  type Pay = { requestId: string; account: string; keyHash: string | null; hold?: Hold; ledgerName?: string; external?: { ceilingMicro: bigint } };
+  type Pay = { requestId: string; account: string; keyHash: string | null; hold?: Hold; ledgerName?: string; external?: { ceilingMicro: bigint }; allowance?: ServeInput["allowance"] };
   /** What each model that was tried and did not answer said last, for the fallback reason and the final error. */
   const failed = new Map<string, { code: string; res: Response | null }>();
 
@@ -1201,6 +1246,7 @@ app.post("/v1/chat/completions", async (c) => {
         offer: { priceIn: e.price.priceIn.toString(), priceOut: e.price.priceOut.toString(), priceCached: e.price.priceCached.toString(), version: e.offerVersion },
         ...(pay.hold ? { hold: pay.hold } : {}),
         ...(pay.ledgerName ? { ledgerName: pay.ledgerName } : {}),
+        ...(pay.allowance ? { allowance: pay.allowance } : {}),
         ...(pay.external ? { billing: "external" as const, ceilingMicro: pay.external.ceilingMicro.toString() } : {}),
         created,
         deadlineMs: deadlineMs(model, e, mt),
@@ -1270,31 +1316,37 @@ app.post("/v1/chat/completions", async (c) => {
     return errorResponse(noProvider(`no provider answered: tried ${[...failed].map(([id, x]) => `${id} (${x.code})`).join(", ")}. Try again in a moment.`, { live_models: liveModels }));
   };
 
+  /** Whether the agent's owner must be asked about a request that may cost `worst` (docs/agent-wallets.md, "Approvals"). */
+  const asks = (worst: bigint) => !!agent && !!policy?.approvalAboveMicro && worst > BigInt(policy.approvalAboveMicro);
+  let hashed: Promise<string> | null = null;
+  const bodyHash = () => (hashed ??= sha256Hex(text));
+  const namedApproval = agent ? c.req.header(APPROVAL_HEADER)?.trim() || null : null;
   /**
-   * An agent key's approval for a request above its threshold (docs/agent-wallets.md): use the one the request names,
-   * once, or record a request for the owner and refuse. Returns the approval used, to give back if nothing answers.
+   * Use the approval the request names, once. Returns it, to give back if nothing answers; null when the request names
+   * none, or one still waiting, which an allowance may cover instead.
    */
   const useApproval = async (worst: bigint): Promise<string | null> => {
-    if (!agent || !policy?.approvalAboveMicro || worst <= BigInt(policy.approvalAboveMicro)) return null;
-    const bodyHash = await sha256Hex(text);
+    if (!namedApproval) return null;
     const now = Date.now();
-    const id = c.req.header(APPROVAL_HEADER)?.trim();
-    if (!id) {
-      // An agent asking again for the same body gets the request already waiting, not a new one.
-      const waiting = await c.env.DB.prepare("SELECT id, expires_at FROM agent_approvals WHERE key_hash = ? AND body_hash = ? AND status = 'pending' AND expires_at > ? AND CAST(needed_micro AS INTEGER) >= ? LIMIT 1").bind(agent.keyHash, bodyHash, now, Number(worst)).first<{ id: string; expires_at: number }>();
-      const asked = waiting ?? { id: `apr_${ulid()}`, expires_at: now + APPROVAL_TTL_MS };
-      if (!waiting)
-        await c.env.DB.prepare("INSERT INTO agent_approvals (id, account, key_hash, body_hash, model, needed_micro, status, created_at, expires_at) VALUES (?, ?, ?, ?, ?, ?, 'pending', ?, ?)")
-          .bind(asked.id, agent.account, agent.keyHash, bodyHash, agent.model ?? requested, worst.toString(), now, asked.expires_at)
-          .run();
-      throw approvalRequired(asked.id, policy.approvalAboveMicro, worst, asked.expires_at);
-    }
-    const row = await c.env.DB.prepare("SELECT key_hash, body_hash, needed_micro, status, used_at, expires_at FROM agent_approvals WHERE id = ?").bind(id.slice(0, 64)).first<ApprovalRow>();
-    const problem = approvalProblem(row, agent.keyHash, bodyHash, worst, now);
-    if (problem) throw approvalInvalid(id, problem);
-    const used = await c.env.DB.prepare("UPDATE agent_approvals SET used_at = ? WHERE id = ? AND used_at IS NULL").bind(now, id).run();
-    if (!used.meta.changes) throw approvalInvalid(id, "used");
-    return id;
+    const problem = approvalProblem(await findApproval(c.env.DB, agent!.account, namedApproval), agent!.keyHash, await bodyHash(), worst, now);
+    if (problem?.reason === "waiting") return null;
+    if (problem) throw approvalInvalid(namedApproval, problem);
+    const used = await c.env.DB.prepare("UPDATE agent_approvals SET used_at = ? WHERE id = ? AND used_at IS NULL").bind(now, namedApproval).run();
+    if (!used.meta.changes) throw approvalInvalid(namedApproval, { status: "used", reason: "already_used" });
+    return namedApproval;
+  };
+  /** Nobody approved it and no allowance covers it: put it to the owner, and refuse. */
+  const askFirst = async (worst: bigint): Promise<ApiError> => {
+    if (namedApproval) return approvalInvalid(namedApproval, { status: "pending", reason: "waiting" });
+    const asked = await askOwner(c.env.DB, { id: `apr_${ulid()}`, account: agent!.account, keyHash: agent!.keyHash, bodyHash: await bodyHash(), model: agent!.model ?? requested, worst }, Date.now());
+    return approvalRequired(asked.id, policy!.approvalAboveMicro!, worst, asked.expires_at);
+  };
+  /** Whether the owner raised the ask-above amount over `worst` since this isolate cached the key. */
+  const raisedSince = async (worst: bigint): Promise<boolean> => {
+    // One registered on Solana runs under the rules signed there, so a change counts once it is signed.
+    if (key?.agentKey) return false;
+    const k = await c.env.DB.prepare("SELECT approval_above_micro AS above FROM api_keys WHERE hash = ? AND revoked_at IS NULL").bind(agent!.keyHash).first<{ above: string | null }>();
+    return !!k && (k.above === null || worst <= BigInt(k.above));
   };
   const giveBack = (approval: string | null) => (approval ? c.env.DB.prepare("UPDATE agent_approvals SET used_at = NULL WHERE id = ?").bind(approval).run().then(() => undefined) : Promise.resolve());
 
@@ -1303,7 +1355,9 @@ app.post("/v1/chat/completions", async (c) => {
    * per-request cap drops the providers (and models) that could cost more; its approval threshold asks the owner first.
    * `first` is true for the request's first hold, which counts against the key's rate limit.
    */
-  const serve = async (hold: (requestId: string, worst: bigint, first: boolean) => Promise<HoldResult>, release: (h: Hold) => Promise<void>, who: { account: string; keyHash: string | null; ledgerName?: string }, refuse: (h: Extract<HoldResult, { ok: false }>, m: Candidates) => ApiError): Promise<Response> => {
+  /** The allowance is kept in the owner's ledger. A request paid from the agent's own channel is held in another one, so it draws on the allowance there. */
+  const drawn = paying && key && keyHash ? { account: key.account, key: ledgerKey(keyHash) } : null;
+  const serve = async (hold: (requestId: string, worst: bigint, first: boolean, needsAllowance: boolean) => Promise<HoldResult>, release: (h: Hold) => Promise<void>, who: { account: string; keyHash: string | null; ledgerName?: string }, refuse: (h: Extract<HoldResult, { ok: false }>, m: Candidates) => ApiError): Promise<Response> => {
     const cap = policy?.requestCapMicro ? BigInt(policy.requestCapMicro) : null;
     let overCap: bigint | null = null;
     let held1 = false;
@@ -1318,9 +1372,15 @@ app.post("/v1/chat/completions", async (c) => {
         }
         if (fits.length < m.list.length) m = { ...m, list: fits, worst: fits.reduce((mx, x) => (x.worst > mx ? x.worst : mx), 0n) };
       }
-      const approval = await useApproval(m.worst);
+      const ask = asks(m.worst);
+      const approval = ask ? await useApproval(m.worst) : null;
+      const unasked = ask && !approval;
       const requestId = ulid();
-      const held = await hold(requestId, m.worst, !held1);
+      let held = await hold(requestId, m.worst, !held1, unasked);
+      if (!held.ok && held.code === "approval_required") {
+        if (!(await raisedSince(m.worst))) throw await askFirst(m.worst);
+        held = await hold(requestId, m.worst, !held1, false);
+      }
       if (!held.ok) {
         await giveBack(approval);
         // A model that was reachable failed and the next one costs more than the buyer can cover: report the failure.
@@ -1328,8 +1388,9 @@ app.post("/v1/chat/completions", async (c) => {
         throw refuse(held, m);
       }
       held1 = true;
-      const res = await dispatch(m, { requestId, ...who, hold: held.hold }, i < choices.length - 1);
+      const res = await dispatch(m, { requestId, ...who, hold: held.hold, ...(unasked && drawn ? { allowance: drawn } : {}) }, i < choices.length - 1);
       if (res) {
+        if (res.ok && !approval && (unasked || namedApproval)) c.executionCtx.waitUntil(bodyHash().then((h) => closeAnswered(c.env.DB, agent!.keyHash, h, Date.now())).catch((e: unknown) => console.error("close approval", String(e))));
         const cost = res.ok ? res.headers.get("cusp-cost-micro") : "0";
         const caps = policy && held.key ? keyHeaders(policy, held.key, held.hold.amountMicro, cost) : {};
         const usage = { ...caps, ...answerHeaders({ origin: new URL(c.req.url).origin, requestId: res.headers.get("cusp-request-id"), holdMicro: held.hold.amountMicro, costMicro: cost, ...(held.fundsLeftMicro !== undefined ? { fundsLeftMicro: held.fundsLeftMicro } : {}), keyHeaders: caps }) };
@@ -1389,15 +1450,22 @@ app.post("/v1/chat/completions", async (c) => {
     // By signer too: whether this key is the channel's own is only known at the hold, and a stranger must not use up the
     // channel's limit.
     if (c.env.RATE_LIMITER && !(await c.env.RATE_LIMITER.limit({ key: `chan:${channel}:${sr.signer}` })).success) throw rateLimited();
+    const undraw = async (requestId: string) => void (drawn && (await ledger(c.env, drawn.account).settleAllowance(drawn.account, drawn.key, requestId, "0")));
     return serve(
-      async (requestId, worst, first) => {
+      async (requestId, worst, first, needsAllowance) => {
+        const draw = needsAllowance && drawn ? await ledger(c.env, drawn.account).drawAllowance(drawn.account, drawn.key, requestId, worst.toString()) : null;
+        if (draw && !draw.ok) return { ok: false, code: "approval_required", neededMicro: worst.toString(), availableMicro: draw.leftMicro };
         const caps = await keyCaps(first, async () => plus((await creditSpends(c.env, key!.account, [keyHash!])).get(keyHash!)!, await channelSpend(c.env, keyHash!, key!.channels.filter((x) => x !== channel))));
         const h = await engine!.hold(sr.account, requestId, worst, keyHash ? { caps } : {});
+        if (!h.ok && draw) await undraw(requestId);
         // A channel opened for this agent without the app: its spend counts for the agent from the first request.
         if (h.ok && keyHash && !key!.channels.includes(channel!)) await c.env.DB.prepare("INSERT OR IGNORE INTO agent_channels (channel, key_hash, account, created_at) VALUES (?, ?, ?, ?)").bind(channel, keyHash, key!.account, Date.now()).run();
         return h;
       },
-      (h) => engine!.release(h),
+      async (h) => {
+        await engine!.release(h);
+        if (policy?.approvalAboveMicro) await undraw(h.requestId);
+      },
       { account: channel!, keyHash, ledgerName: `chan:${channel}` },
       (h, m) => keyRefusal(h) ?? paymentRequired(`this request may cost up to ${micro(m.worst)} USDC${onModel(m)}; the channel can cover ${micro(h.availableMicro)}${h.reason ? ` (${h.reason})` : ""}`, { needed_micro: h.neededMicro, available_micro: h.availableMicro }),
     );
@@ -1406,8 +1474,8 @@ app.post("/v1/chat/completions", async (c) => {
   const { account } = auth!;
   const led = ledger(c.env, account);
   return serve(
-    async (requestId, worst, first) =>
-      led.hold(account, requestId, worst.toString(), { caps: { dailyMicro: c.env.DAILY_SPEND_CAP_MICRO ?? "1000000", ...(await keyCaps(first, async () => (key!.channels.length ? channelSpend(c.env, keyHash!, key!.channels) : null))) } }),
+    async (requestId, worst, first, needsAllowance) =>
+      led.hold(account, requestId, worst.toString(), { caps: { dailyMicro: c.env.DAILY_SPEND_CAP_MICRO ?? "1000000", ...(await keyCaps(first, async () => (key!.channels.length ? channelSpend(c.env, keyHash!, key!.channels) : null))), ...(needsAllowance ? { keyNeedsAllowance: true } : {}) } }),
     (h) => led.release(h),
     { account, keyHash },
     (h, m) => {

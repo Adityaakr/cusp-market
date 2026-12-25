@@ -139,7 +139,7 @@ export const REFUSALS: Record<string, { status: number; rule: string | null; nex
   price_above_key_limit: { status: 403, rule: "max_price", next: "error.cheapest is the cheapest offer; use it, or the owner raises max_price" },
   request_cap: { status: 403, rule: "request_cap_micro", next: "lower maxTokens or shorten the prompt until the worst case is under error.cap_micro" },
   approval_required: { status: 403, rule: "approval_above_micro", next: "tell the owner (error.approve_url); poll cusp_approval with error.approval_id; once approved resend the same request with approvalId" },
-  approval_invalid: { status: 403, rule: "approval_above_micro", next: "the approval was denied, used or expired: send the request again without approvalId to ask anew" },
+  approval_invalid: { status: 403, rule: "approval_above_micro", next: "see error.reason: waiting = keep polling cusp_approval; denied_by_owner = do not ask again for this; not_approved_in_time (nobody decided within the hour), not_used_in_time, already_used, different_request or costs_more = send the request without approvalId to ask anew" },
   agent_rate_limit: { status: 429, rule: "rate_limit_per_min", next: "wait error.retry_after_s seconds" },
   key_total_cap: { status: 403, rule: "total_cap_micro", next: "does not reset: stop and tell the owner" },
   key_spend_cap: { status: 429, rule: "daily_cap_micro", next: "wait for 00:00 UTC, or a cheaper request (error.left_micro is what is left)" },
@@ -174,6 +174,8 @@ export interface BudgetView {
     spentTotalMicro: string;
     dailyLeftMicro: string | null;
     totalLeftMicro: string | null;
+    /** Spend above approvalAboveMicro that needs no asking, until expiresAt (unix ms); every cap still applies. */
+    allowance: { leftMicro: string; expiresAt: number } | null;
   } | null;
   /** This buyer's (the MCP server's) own limits, set by whoever runs it. */
   local: { maxTokensPerRequest: number; budgetMicro: string | null; spentMicro: string; leftMicro: string | null };
@@ -421,7 +423,8 @@ export class CuspBuyer {
           expiresAt: k.expires_at ?? null,
           approvalAboveMicro: k.approval_above_micro ?? null,
           paused: k.paused ?? false,
-          spentTodayMicro: k.spent_today_micro, spentTotalMicro: k.spent_total_micro, dailyLeftMicro: k.daily_left_micro, totalLeftMicro: k.total_left_micro }
+          spentTodayMicro: k.spent_today_micro, spentTotalMicro: k.spent_total_micro, dailyLeftMicro: k.daily_left_micro, totalLeftMicro: k.total_left_micro,
+          allowance: k.allowance ? { leftMicro: k.allowance.left_micro, expiresAt: k.allowance.expires_at } : null }
       : null;
     const local = { maxTokensPerRequest: this.opts.maxTokensPerRequest ?? 2048, budgetMicro: this.opts.budgetMicro?.toString() ?? null, spentMicro: this.spent.toString(), leftMicro: this.localLeft() };
     return {

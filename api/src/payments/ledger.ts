@@ -132,6 +132,15 @@ export class AccountLedger extends DurableObject<PaymentsEnv> {
     await (await this.ready(account)).seedKeys(totals);
   }
 
+  /** Take from a key's allowance for a request paid from the agent's own channel, and settle what it was billed. */
+  async drawAllowance(account: string, key: string, requestId: string, amountMicro: string): Promise<{ ok: boolean; leftMicro: string }> {
+    return (await this.ready(account)).drawAllowance(key, requestId, amountMicro);
+  }
+
+  async settleAllowance(account: string, key: string, requestId: string, billedMicro: string): Promise<void> {
+    await (await this.ready(account)).settleAllowance(key, requestId, billedMicro);
+  }
+
   /** Pause, revoke or stop an API key (or `*`, all of them) at once: its next hold is refused. */
   async setKeyState(account: string, key: string, patch: KeyState): Promise<KeyState> {
     return (await this.ready(account)).setKeyState(key, patch);

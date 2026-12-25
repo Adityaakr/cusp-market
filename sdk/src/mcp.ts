@@ -182,7 +182,7 @@ export const CUSP_TOOLS: ToolSpec[] = [
   {
     name: "cusp_approval",
     title: "CUSP approval state",
-    description: "The state of an approval this key asked for when a request was above its owner's approval threshold (approval_required): pending, approved, denied, used or expired. Once approved, resend exactly the same cusp_chat request with approvalId; an approval is used once and expires an hour after it was asked for.",
+    description: "The state of an approval this key asked for when a request was above its owner's approval threshold (approval_required): status is pending, approved, denied, used or expired, and reason says why. Once approved, resend exactly the same cusp_chat request with approvalId; that includes reason ask_above_raised (the owner raised the threshold) and allowance (the owner lets this key spend for a while without asking; cusp_budget shows what is left and until when). denied_by_owner: do not ask again for the same thing. expired with not_approved_in_time: the owner did not decide within the hour; not_used_in_time: it was approved but not sent in time; for either, send the request without approvalId to ask again. An approval is used once.",
     inputSchema: { type: "object", properties: { approvalId: { type: "string" } }, required: ["approvalId"] },
     annotations: read,
     needs: "key",

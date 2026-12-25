@@ -14,6 +14,8 @@
  * - daily caps (account and API key) count live holds too, so parallel requests cannot pass them together;
  * - a key the owner paused, revoked or stopped (`setKeyState`) gets no hold from the moment it is set, and a key's
  *   rate limit counts the holds taken in the last minute;
+ * - an allowance covers a request only while it runs and only up to what is left with its live holds counted, so
+ *   parallel requests cannot pass it together; it never lifts a cap;
  * - in operator mode CUSP's operator key signs a cumulative voucher equal to `spent`, never above the deposit;
  * - in session mode the gateway spends only up to the highest voucher the buyer signed, and a new voucher is
  *   accepted only when it verifies against the channel's signer and does not go backwards.
@@ -22,7 +24,7 @@ import type { Ed25519Seed } from "@cusp/sdk/receipt-v1";
 
 import { formatUsdc, MICRO_PER_USDC } from "./money";
 import { Mutex, type PaymentStorage, useNonceIn } from "./storage";
-import type { BalanceView, Capture, ChannelVoucher, Hold, HoldResult, PaymentMode, QuoteResult, KeySpend, KeyState, SpendCaps } from "./types";
+import type { BalanceView, Capture, ChannelVoucher, Hold, HoldResult, PaymentMode, QuoteResult, KeyAllowance, KeySpend, KeyState, SpendCaps } from "./types";
 import { checkChannelVoucher, signChannelVoucher } from "./voucher";
 
 export type ChannelKind = "operator" | "session";
@@ -104,6 +106,14 @@ interface StoredHold {
   createdAt: number;
   /** The API key the request came with, for its daily cap. */
   key?: string;
+  /** The allowance it draws on, by id: one that replaced it is not charged for it. */
+  allowance?: string;
+}
+
+/** Part of an allowance taken by a request that is held on another ledger. */
+interface StoredDraw {
+  allowance: string;
+  amount: string;
 }
 
 /** What one API key was billed over its life. `whole` is false until spend from before this record existed is added. */
@@ -140,6 +150,8 @@ const DAY = "day";
 const KEY_TOTAL = "keytotal:";
 /** `KeyState` per key, and `*` for every key of the account. */
 const KEY_STATE = "keystate:";
+/** What a request paid on another ledger took from a key's allowance: `draw:<key>:<request>`. */
+const DRAW = "draw:";
 /** Unix ms of the holds a key took in the last minute, for its rate limit. */
 const KEY_RATE = "keyrate:";
 const RATE_WINDOW_MS = 60_000;
@@ -313,6 +325,10 @@ export class ChannelSessionCore {
       const keyId = opts.caps?.key;
       const stopped = keyId ? await this.keyStateRefusal(keyId) : null;
       if (stopped) return { ...refuse(stopped.code, stopped.reason, 0n), at: stopped.at };
+      const allowance = keyId && opts.caps?.keyNeedsAllowance ? await this.allowanceOf(keyId, holds) : null;
+      if (opts.caps?.keyNeedsAllowance && (!allowance || amount > big(allowance.leftMicro))) {
+        return refuse("approval_required", allowance ? `the key's allowance has ${formatUsdc(big(allowance.leftMicro))} USDC left` : "the key has no allowance running", big(allowance?.leftMicro ?? "0"));
+      }
       const recent = keyId && opts.caps?.keyRatePerMin ? ((await this.storage.get<number[]>(KEY_RATE + keyId)) ?? []).filter((t) => t > this.now() - RATE_WINDOW_MS) : null;
       if (recent && recent.length >= opts.caps!.keyRatePerMin!) {
         const retryAfterS = Math.max(1, Math.ceil((recent[0]! + RATE_WINDOW_MS - this.now()) / 1000));
@@ -324,7 +340,7 @@ export class ChannelSessionCore {
       const capped = opts.caps ? this.overCap(day!, keyTotal, holds, amount, opts.caps) : null;
       if (capped) return refuse(capped.code, capped.reason, capped.left);
       const credits = this.creditsAvailable(s, holds);
-      const extra = { ...(opts.flat ? { flat: true } : {}), ...(opts.caps?.key ? { key: opts.caps.key } : {}) };
+      const extra = { ...(opts.flat ? { flat: true } : {}), ...(opts.caps?.key ? { key: opts.caps.key } : {}), ...(allowance ? { allowance: allowance.id } : {}) };
       let rec: StoredHold;
       let left: bigint;
       if (credits >= amount && credits > 0n) {
@@ -390,11 +406,13 @@ export class ChannelSessionCore {
       const rec: StoredCapture = { mode: h.mode, billed: billed.toString(), channel: h.channel, cumulative: cumulative?.toString() ?? null, capped: actual > limit, voucher };
       const day = await this.today();
       day.total = (big(day.total) + billed).toString();
-      const keyTotals: Record<string, StoredKeyTotal> = {};
+      const keyTotals: Record<string, StoredKeyTotal | KeyState> = {};
       if (h.key) {
         day.keys[h.key] = (big(day.keys[h.key] ?? "0") + billed).toString();
         const t = await this.keyTotal(h.key);
         keyTotals[KEY_TOTAL + h.key] = { ...t, total: (big(t.total) + billed).toString() };
+        const st = h.allowance ? await this.storage.get<KeyState>(KEY_STATE + h.key) : undefined;
+        if (st?.allowance && st.allowance.id === h.allowance) keyTotals[KEY_STATE + h.key] = { ...st, allowance: { ...st.allowance, usedMicro: (big(st.allowance.usedMicro) + billed).toString() } };
       }
       // The charge and its capture record are written as one, so a crash can never leave a charge that a retry repeats.
       // A hold left behind by a crash just expires.
@@ -439,7 +457,8 @@ export class ChannelSessionCore {
       const out: Record<string, KeySpend & { whole: boolean }> = {};
       for (const k of keys) {
         const t = await this.keyTotal(k);
-        out[k] = { todayMicro: day.keys[k] ?? "0", totalMicro: t.total, heldMicro: heldBy(holds, k).toString(), whole: t.whole };
+        const allowance = await this.allowanceOf(k, holds);
+        out[k] = { todayMicro: day.keys[k] ?? "0", totalMicro: t.total, heldMicro: heldBy(holds, k).toString(), whole: t.whole, ...(allowance ? { allowance } : {}) };
       }
       return out;
     });
@@ -472,7 +491,46 @@ export class ChannelSessionCore {
     });
   }
 
+  /**
+   * Take `amount` from the key's allowance for a request held on another ledger: an agent paying from its own channel. It
+   * counts in full until `settleAllowance` says what was billed, and stays so if that never comes, so the allowance can
+   * end up under-spent but never over-spent.
+   */
+  drawAllowance(key: string, requestId: string, amountMicro: string): Promise<{ ok: boolean; leftMicro: string }> {
+    const amount = big(amountMicro);
+    return this.lock.run(async () => {
+      const id = `${DRAW}${key}:${requestId}`;
+      const a = await this.allowanceOf(key, await this.liveHolds());
+      if (await this.storage.get(id)) return { ok: true, leftMicro: a?.leftMicro ?? "0" };
+      for (const [k, d] of await this.storage.list<StoredDraw>({ prefix: `${DRAW}${key}:` })) if (d.allowance !== a?.id) await this.storage.delete(k);
+      if (!a || amount > big(a.leftMicro)) return { ok: false, leftMicro: a?.leftMicro ?? "0" };
+      await this.storage.put(id, { allowance: a.id, amount: amountMicro } satisfies StoredDraw);
+      return { ok: true, leftMicro: (big(a.leftMicro) - amount).toString() };
+    });
+  }
+
+  /** What a drawn request was billed, "0" when it was not. A second call changes nothing. */
+  settleAllowance(key: string, requestId: string, billedMicro: string): Promise<void> {
+    return this.lock.run(async () => {
+      const id = `${DRAW}${key}:${requestId}`;
+      const d = await this.storage.get<StoredDraw>(id);
+      if (!d) return;
+      const st = await this.storage.get<KeyState>(KEY_STATE + key);
+      if (st?.allowance?.id === d.allowance) await this.storage.put(KEY_STATE + key, { ...st, allowance: { ...st.allowance, usedMicro: (big(st.allowance.usedMicro) + big(billedMicro)).toString() } });
+      await this.storage.delete(id);
+    });
+  }
+
   // ---------------------------------------------------------------- internals
+
+  /** The key's allowance if it is still running, with what is left once its live holds are counted. */
+  private async allowanceOf(key: string, holds: StoredHold[]): Promise<(KeyAllowance & { leftMicro: string }) | null> {
+    const a = (await this.storage.get<KeyState>(KEY_STATE + key))?.allowance;
+    if (!a || this.now() >= a.expiresAt) return null;
+    const draws = [...(await this.storage.list<StoredDraw>({ prefix: `${DRAW}${key}:` })).values()];
+    const left = big(a.amountMicro) - big(a.usedMicro) - [...holds, ...draws].filter((h) => h.allowance === a.id).reduce((n, h) => n + big(h.amount), 0n);
+    return { ...a, leftMicro: (left > 0n ? left : 0n).toString() };
+  }
 
   /** Why the owner's switches refuse `key` right now, if they do. */
   private async keyStateRefusal(key: string): Promise<{ code: "agent_revoked" | "agents_stopped" | "agent_paused"; reason: string; at: number } | null> {

@@ -289,7 +289,7 @@ for (const m of await cusp.models()) {
             ["`cusp_chat`", "One chat completion, its receipt checked", "key"],
             ["`cusp_account`", "Credits available, held and spent", "key"],
             ["`cusp_budget`", "What the key may still spend, its owner's rules, and every refusal code", "key"],
-            ["`cusp_approval`", "Whether the owner has approved a request the key asked about", "key"],
+            ["`cusp_approval`", "Whether the owner has approved a request the key asked about, and why not", "key"],
             ["`cusp_chat_x402`", "One chat paid from the agent's own wallet", "a wallet, local server only"],
           ],
         },

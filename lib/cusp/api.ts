@@ -371,13 +371,29 @@ export class CuspApi {
 
   async approvals(session: string | null): Promise<Sourced<ApiApproval[]>> {
     if (!this.baseUrl) return { data: [], source: "sample" };
-    const r = await this.request<{ data: ApiApproval[] }>("/v1/approvals?status=pending", { token: session });
+    const r = await this.request<{ data: ApiApproval[] }>("/v1/approvals?status=pending&limit=200", { token: session });
     return { data: r.data, source: "live" };
   }
 
-  decideApproval(session: string, id: string, approve: boolean): Promise<ApiApproval> {
+  /** Decides the named requests, and returns how many were still waiting. */
+  async decideApprovals(session: string, ids: string[], decision: "approve" | "deny"): Promise<number> {
     if (!this.baseUrl) throw new SampleOnlyError("Deciding an approval");
-    return this.request<ApiApproval>(`/v1/approvals/${encodeURIComponent(id)}/${approve ? "approve" : "deny"}`, { method: "POST", token: session });
+    let decided = 0;
+    for (let i = 0; i < ids.length; i += 90) decided += (await this.request<{ decided: string[] }>("/v1/approvals/decide", { method: "POST", token: session, body: JSON.stringify({ decision, ids: ids.slice(i, i + 90) }) })).decided.length;
+    return decided;
+  }
+
+  /** Approves one and raises its agent's ask-above amount. `ask_above` is what changed, null when it was already as high. */
+  approveSimilar(session: string, id: string, askAboveMicro: string): Promise<ApiApproval & { ask_above: { previous_micro: string; micro: string } | null }> {
+    if (!this.baseUrl) throw new SampleOnlyError("Deciding an approval");
+    return this.request(`/v1/approvals/${encodeURIComponent(id)}/approve`, { method: "POST", token: session, body: JSON.stringify({ ask_above_micro: askAboveMicro }) });
+  }
+
+  /** Lets an agent spend up to an amount for some minutes without asking; null ends it. */
+  setAllowance(session: string, prefix: string, allowance: { amountMicro: string; minutes: number } | null): Promise<ApiKeyRow> {
+    if (!this.baseUrl) throw new SampleOnlyError("Changing an agent");
+    const path = `/v1/keys/${encodeURIComponent(prefix)}/allowance`;
+    return this.request<ApiKeyRow>(path, allowance ? { method: "POST", token: session, body: JSON.stringify({ amount_micro: allowance.amountMicro, minutes: allowance.minutes }) } : { method: "DELETE", token: session });
   }
 
   revokeKey(session: string, prefix: string): Promise<{ revoked: string }> {

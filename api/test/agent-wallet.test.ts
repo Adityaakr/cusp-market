@@ -10,9 +10,9 @@ import { CATALOG, findModel } from "../src/catalog/models";
 import { prepareChat } from "../src/chat/prepare";
 import { ApiError } from "../src/errors";
 import {
+  approvalInvalid,
   approvalProblem,
   approvalRequired,
-  approvalStatus,
   catalogFor,
   checkState,
   columnsOf,
@@ -133,19 +133,22 @@ test("a request over the per-request cap and one over the approval threshold are
 test("an approval is good once, for its own key and body, up to the worst case approved, until it expires", () => {
   const now = 1_000;
   const a = { key_hash: "k", body_hash: "b", needed_micro: "15000", status: "approved", used_at: null, expires_at: 2_000 };
-  assert.equal(approvalProblem(a, "k", "b", 15_000n, now), null);
-  assert.equal(approvalProblem(a, "k", "b", 14_000n, now), null, "a cheaper route is fine");
-  assert.match(approvalProblem(a, "k", "b", 15_001n, now)!, /approved up to 15000/);
-  assert.equal(approvalProblem(a, "other", "b", 1n, now), "unknown approval", "another key cannot use it");
-  assert.equal(approvalProblem(a, "k", "c", 1n, now), "approved for a different request body");
-  assert.equal(approvalProblem({ ...a, status: "pending" }, "k", "b", 1n, now), "pending");
-  assert.equal(approvalProblem({ ...a, status: "denied" }, "k", "b", 1n, now), "denied");
-  assert.equal(approvalProblem({ ...a, used_at: 900 }, "k", "b", 1n, now), "used");
-  assert.equal(approvalProblem(a, "k", "b", 1n, 2_000), "expired");
-  assert.equal(approvalProblem(null, "k", "b", 1n, now), "unknown approval");
-  assert.equal(approvalStatus({ status: "pending", used_at: null, expires_at: 2_000 }, 2_000), "expired");
-  assert.equal(approvalStatus({ status: "denied", used_at: null, expires_at: 2_000 }, 3_000), "denied");
-  assert.equal(approvalStatus({ status: "approved", used_at: 1_500, expires_at: 2_000 }, 3_000), "used");
+  const why = (row: typeof a | { used_at: number } | null, key = "k", body = "b", worst = 1n, at = now) => approvalProblem(row as never, key, body, worst, at)?.reason ?? null;
+  assert.equal(why(a, "k", "b", 15_000n), null);
+  assert.equal(why(a, "k", "b", 14_000n), null, "a cheaper route is fine");
+  assert.equal(why(a, "k", "b", 15_001n), "costs_more");
+  assert.equal(why(a, "other"), "unknown_approval", "another key cannot use it");
+  assert.equal(why(null), "unknown_approval");
+  assert.equal(why(a, "k", "c"), "different_request");
+  assert.equal(why({ ...a, status: "pending" }), "waiting");
+  assert.equal(why({ ...a, status: "pending" }, "k", "c"), "different_request");
+  assert.equal(why({ ...a, status: "denied" }), "denied_by_owner");
+  assert.equal(why({ ...a, used_at: 900 }), "already_used");
+  assert.equal(why(a, "k", "b", 1n, 2_000), "not_used_in_time");
+  assert.equal(why({ ...a, status: "pending" }, "k", "b", 1n, 2_000), "not_approved_in_time");
+  const err = approvalInvalid("apr_1", approvalProblem({ ...a, status: "pending" }, "k", "b", 1n, 2_000)!);
+  assert.deepEqual([err.status, err.code, err.extra.reason], [403, "approval_invalid", "not_approved_in_time"]);
+  assert.match(err.message, /not approved in time.*without x-cusp-approval to ask again/);
 });
 
 const code = (r: HoldResult) => (r.ok ? "ok" : r.code);
@@ -191,4 +194,93 @@ test("a key's rate limit counts the holds it took in the last minute, refuses wi
   assert.equal(code(await core.hold("5", "10", null, { caps: { ...caps, keyTotalMicro: "5" } })), "key_total_cap", "the first one left the window; this one is refused by the cap");
   assert.equal(code(await core.hold("6", "10", null, { caps })), "ok", "a refused hold is not counted");
   assert.equal(code(await core.hold("7", "10", null, { caps })), "agent_rate_limit");
+});
+
+test("an allowance covers requests the key would have to ask for, counts what is in flight, and never lifts a cap", async () => {
+  let now = 1_798_000_000_000;
+  const core = new ChannelSessionCore(new MemoryStorage(), { now: () => now });
+  await core.ensure("a");
+  await core.grantStarter("1000000");
+  const caps = { dailyMicro: "1000000", key: "k1", keyNeedsAllowance: true };
+  const spend = async () => (await core.keySpend(["k1"])).k1!.allowance;
+  assert.equal(code(await core.hold("0", "100", null, { caps })), "approval_required", "without one the owner is asked");
+  await core.setKeyState("k1", { allowance: { id: "A", amountMicro: "1000", usedMicro: "0", createdAt: now, expiresAt: now + 60_000 } });
+
+  // Together these would pass 1000, so only those that fit are let through.
+  const together = await Promise.all(["1", "2", "3"].map((id) => core.hold(id, "400", null, { caps })));
+  assert.deepEqual(together.map(code), ["ok", "ok", "approval_required"]);
+  assert.equal((await spend())!.leftMicro, "200");
+  assert.equal(code(await core.hold("other", "10", null, { caps: { ...caps, key: "k2" } })), "approval_required", "another key does not share it");
+  assert.equal(code(await core.hold("small", "400", null, { caps: { dailyMicro: "1000000", key: "k1" } })), "ok", "a request that needs no approval does not draw on it");
+  assert.equal((await spend())!.leftMicro, "200");
+
+  await core.capture("1", "150");
+  await core.release("2");
+  assert.deepEqual([(await spend())!.usedMicro, (await spend())!.leftMicro], ["150", "850"], "billed, not held, is what counts; a released hold is given back");
+
+  // The caps come after it and still refuse.
+  assert.equal(code(await core.hold("4", "800", null, { caps: { ...caps, keyDailyMicro: "600" } })), "key_cap");
+  assert.equal(code(await core.hold("5", "800", null, { caps: { ...caps, keyTotalMicro: "600" } })), "key_total_cap");
+  assert.equal((await spend())!.leftMicro, "850", "a request a cap refused does not draw on it");
+
+  // A new allowance is not charged for a request that began under the old one.
+  assert.equal(code(await core.hold("6", "300", null, { caps })), "ok");
+  await core.setKeyState("k1", { allowance: { id: "B", amountMicro: "500", usedMicro: "0", createdAt: now, expiresAt: now + 60_000 } });
+  await core.capture("6", "300");
+  assert.deepEqual([(await spend())!.usedMicro, (await spend())!.leftMicro], ["0", "500"]);
+
+  // Pausing the key beats it, and it survives the pause.
+  await core.setKeyState("k1", { pausedAt: 5 });
+  assert.equal(code(await core.hold("7", "10", null, { caps })), "agent_paused");
+  await core.setKeyState("k1", { pausedAt: null });
+  assert.equal(code(await core.hold("8", "10", null, { caps })), "ok");
+  await core.capture("8", "10");
+
+  // Over at its minute; a request already running is still billed.
+  assert.equal(code(await core.hold("9", "100", null, { caps })), "ok");
+  now += 60_000;
+  assert.equal(await spend(), undefined);
+  assert.equal(code(await core.hold("10", "10", null, { caps })), "approval_required");
+  const last = await core.capture("9", "100");
+  assert.equal(last.ok && last.billedMicro, "100");
+});
+
+test("ending an allowance takes effect at the next request", async () => {
+  const core = new ChannelSessionCore(new MemoryStorage(), { now: () => 1_000 });
+  await core.ensure("a");
+  await core.grantStarter("1000000");
+  const caps = { key: "k1", keyNeedsAllowance: true };
+  await core.setKeyState("k1", { allowance: { id: "A", amountMicro: "1000", usedMicro: "0", createdAt: 1_000, expiresAt: 9_000 } });
+  assert.equal(code(await core.hold("1", "10", null, { caps })), "ok");
+  await core.setKeyState("k1", { allowance: null });
+  assert.equal(code(await core.hold("2", "10", null, { caps })), "approval_required");
+});
+
+test("a request paid from the agent's own channel draws on the same allowance, and one never settled stays counted in full", async () => {
+  let now = 1_000;
+  const core = new ChannelSessionCore(new MemoryStorage(), { now: () => now });
+  await core.ensure("a");
+  await core.grantStarter("1000000");
+  const left = async () => (await core.keySpend(["k1"])).k1!.allowance?.leftMicro;
+  const give = (id: string, amountMicro: string) => core.setKeyState("k1", { allowance: { id, amountMicro, usedMicro: "0", createdAt: now, expiresAt: now + 60_000 } });
+  assert.equal((await core.drawAllowance("k1", "0", "10")).ok, false, "none running");
+  await give("A", "1000");
+  // Two ledgers at once: the channel's requests and the credits' cannot pass it together.
+  const took = await Promise.all([core.drawAllowance("k1", "c1", "400"), core.hold("h1", "400", null, { caps: { key: "k1", keyNeedsAllowance: true } }), core.drawAllowance("k1", "c2", "400")]);
+  assert.deepEqual(took.map((r) => r.ok), [true, true, false]);
+  assert.equal(await left(), "200");
+  assert.equal((await core.drawAllowance("k1", "c1", "400")).ok, true, "a replay takes nothing more");
+  assert.equal(await left(), "200");
+  await core.settleAllowance("k1", "c1", "150");
+  await core.settleAllowance("k1", "c1", "150");
+  assert.equal(await left(), "450", "charged once, at what was billed");
+  assert.equal((await core.drawAllowance("k1", "c3", "100")).ok, true);
+  await core.settleAllowance("k1", "c3", "0");
+  assert.equal(await left(), "450", "nothing billed, nothing taken");
+  assert.equal((await core.drawAllowance("k1", "lost", "300")).ok, true);
+  now += 59_000;
+  assert.equal(await left(), "150", "its result never came: still counted at the most it could cost");
+  await give("B", "500");
+  await core.settleAllowance("k1", "lost", "300");
+  assert.equal(await left(), "500", "a new allowance is not charged for the old one's requests");
 });

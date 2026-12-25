@@ -336,7 +336,7 @@ export const developerErrors: ErrorRow[] = [
   { code: "agent_expired", status: 403, means: "The key is past its end date.", fix: "The owner can move the date." },
   { code: "provider_not_allowed", status: 403, means: "No allowed provider serves this now.", fix: "Wait for one to come online, or the owner widens the list." },
   { code: "tier_not_allowed", status: 403, means: "No provider at the required tier serves this model.", fix: "error.best_tier is the best now. Try another model." },
-  { code: "approval_invalid", status: 403, means: "The approval was used, expired, or was for another request.", fix: "Send the request without it to ask again." },
+  { code: "approval_invalid", status: 403, means: "The approval cannot be used: error.reason says why, such as denied_by_owner or not_approved_in_time.", fix: "If denied, stop. Otherwise send the request without it to ask again." },
   { code: "daily_spend_cap", status: 429, means: "The account's own daily cap is reached.", fix: "Wait for 00:00 UTC." },
 ];
 

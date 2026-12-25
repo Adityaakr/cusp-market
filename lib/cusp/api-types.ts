@@ -353,6 +353,10 @@ export interface ApiKeyRow extends Partial<KeyRules>, Partial<AgentRules> {
   paused_at?: number | null;
   /** Requests refused by its rules since 00:00 UTC. */
   refusals_today?: number;
+  /** Set for an agent registered on Solana, whose rules its owner signs there. */
+  onchain?: { state: string } | null;
+  /** What it may still spend without asking its owner, while that lasts; null when none is running. */
+  allowance?: { amount_micro: string; used_micro: string; left_micro: string; created_at: number; expires_at: number } | null;
 }
 
 /** The agent wallet rules beyond the caps, models and price (docs/agent-wallets.md); null means no rule. */
@@ -390,6 +394,8 @@ export interface ApiApproval {
   key_name?: string | null;
   created_at: number;
   status: "pending" | "approved" | "denied" | "used" | "expired";
+  /** Why it is in that state, for example `not_approved_in_time`. */
+  reason?: string | null;
   model: string;
   needed_micro: string;
   decided_at: number | null;
