@@ -93,3 +93,99 @@
   font-size: var(--fs-app-small);
   color: var(--ink-2);
 }
+
+/* How referrals pay: three steps, then who gets what. */
+.steps,
+.columns {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr));
+  gap: 20px 28px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.steps h3 {
+  margin: 0 0 4px;
+  font-size: var(--fs-app-body, 14px);
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.steps p {
+  margin: 0;
+  font-size: var(--fs-app-small);
+  line-height: 1.5;
+  color: var(--ink-2);
+  text-wrap: pretty;
+}
+
+.columns {
+  margin-top: 20px;
+  padding-top: 20px;
+  border-top: 1px solid var(--line);
+}
+
+.columns h3 {
+  margin: 0 0 8px;
+}
+
+.split {
+  margin: 0;
+  font-size: var(--fs-app-small);
+}
+
+.split > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 5px 0;
+}
+
+.split dt {
+  color: var(--ink-2);
+}
+
+.split dd {
+  margin: 0;
+  white-space: nowrap;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+
+.perks {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--fs-app-small);
+  line-height: 1.5;
+  color: var(--ink-2);
+}
+
+.rules {
+  margin-top: 20px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+  font-size: var(--fs-app-small);
+  color: var(--ink-2);
+}
+
+.rules summary {
+  cursor: pointer;
+  font-weight: 500;
+  color: var(--ink);
+}
+
+.rules p {
+  max-width: 80ch;
+  margin: 8px 0 0;
+  line-height: 1.5;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}

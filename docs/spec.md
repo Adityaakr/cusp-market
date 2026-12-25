@@ -551,6 +551,49 @@ and the score is the same rounded to 0-100, so ATOM counts it. `feedbackFileHash
 reader checks the leaf against the anchored root and does not have to trust the attestor. The program's record is
 the authority; the mirror is for 8004 readers (`gateway/src/agent-registry/score.ts`).
 
+### Referral rewards (devnet)
+
+A referral (`api/src/referrals/rules.ts`) counts once the invited provider is past probation and has served 100 correct
+requests to real buyers. What it pays (`rewards.ts`, numbers in `config.ts`, served at `GET /v1/referrals/program`):
+
+| | |
+|---|---|
+| Referrer's share | 1% of the invited provider's earnings, for 180 days |
+| Starts | when that provider is past probation and has served 1,000,000 counted tokens; nothing for work before that |
+| Invited provider's rebate | 0.5% of its own earnings for the 30 days after probation: the same as a CUSP fee of 1.5% |
+| Paid from | CUSP's 2% fee. Per request, share plus rebate never pass the fee CUSP was paid on it. The provider's pay is untouched |
+| Cap | 1,000 USDC per referrer in any 30 days; the rest waits. Payouts under 0.01 USDC wait too |
+
+**What counts.** Each request the verifier recounted and passed is written once to `referral_work`, with its reward or
+the reason it was left out. Unchecked, failed and refunded requests earn nothing. A buyer has to be independent of both
+providers and spend its own money (`origins.ts`). A request is left out when:
+- the paying wallet, the API key's owner or the payment channel's payer is one of the two providers;
+- the buyer signed up from a network either of them used;
+- the buyer shares a funder with either: the wallet that sent its first SOL, or a recent sender of a payment mint. CUSP's
+  own wallets, and funders with 1,000 or more transactions (exchanges, public faucets), link nobody;
+- the spend is above what the buyer paid in: starter and faucet credits do not count;
+- the buyer is one of the verifier's accounts.
+
+While a buyer's funders cannot be read from chain, its requests wait. These checks are heuristics. Behind them, the
+arithmetic holds: one person who is buyer, provider and referrer pays 3% on top and gets at most 1.5% back.
+
+**Taking back.** Work refunded, or failing a later check, is voided and comes off the referrer's next payouts across all
+of its invites. When the verifier flags the provider, or it is suspended, its rewards stop for good and the last 7 days
+are voided. If the two providers turn out to share a network, a node or a funder, everything is voided.
+
+**Payout.** Work is paid once one full UTC day has passed after the day it was served, so re-execution results are in. A
+wallet gets one transfer a day, recorded with its lines (`referral_payouts`, `referral_payout_lines`). The signature is
+stored before the transaction is sent, and a new one is made only when the old one can no longer land. The cron pays
+when the gateway holds `OPERATOR_KEY`; otherwise `api/scripts/referral-payout.ts` does. Both refuse mainnet.
+
+**Other perks.**
+- The Recruiter badge, `GET /v1/referrals/leaderboard`, and first places in `GET /v1/referrals/queue`, the order in which
+  CUSP looks at independent providers for admission. The queue admits nobody by itself.
+- A `cusp.referral` record (value 1, no score) on the referrer's 8004 entry for each counted referral, written by
+  `gateway/src/agent-registry/cli.ts mirror-referrals` once the referrer linked its entry.
+- While an invited provider is on probation and short of its 100 requests, its weight in the router's draw is
+  multiplied by 1.25. A held endpoint is still dropped, one with a cut weight gets no lead, and the probation cap applies.
+
 ## 10. Public HTTP API (`api/`)
 
 **OpenAI-compatible**

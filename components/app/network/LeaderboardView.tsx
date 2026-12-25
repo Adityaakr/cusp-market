@@ -6,7 +6,7 @@ import { useMemo, useState } from "react";
 import { standing } from "@/lib/cusp/onboarding";
 import { addr, num, score } from "@/lib/cusp/format";
 import { useQuery } from "../api";
-import { Empty, ErrorNote, Input, Meter, PageHeader, Panel, Segmented, Skeleton, SourceTag, StatusTag, cx, ui } from "../ui";
+import { Empty, ErrorNote, Input, Meter, MiniLink, PageHeader, Panel, Segmented, Skeleton, SourceTag, StatusTag, cx, ui } from "../ui";
 import pages from "../pages.module.css";
 
 type Filter = "all" | "online";
@@ -36,6 +36,7 @@ export function LeaderboardView() {
         title="Leaderboard"
         tag={<SourceTag source={providers.source} />}
         description="Every provider on the network, ranked by score: how reliably it answers, how its checks went, and how fast it is. Routing prefers higher scores within your price limit."
+        actions={<MiniLink href="/app/leaderboard/referrals">Referrals leaderboard</MiniLink>}
       />
       <section className={pages.section}>
         <Panel

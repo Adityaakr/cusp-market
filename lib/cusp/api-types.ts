@@ -669,6 +669,80 @@ export interface ApiReferral {
   reason: string | null;
   counted_at: number | null;
   progress: { chain_status: string | null; probation_passed: boolean; correct_requests: number; needed: number; recent_fault: boolean };
+  /** What it has served and paid so far. Missing on a gateway from before referrals paid. */
+  rewards?: ApiReferralRewards;
+}
+
+/** `GET /v1/referrals/program`: what referrals pay (api/src/referrals/config.ts). */
+export interface ApiReferralProgram {
+  cluster: string;
+  /** How amounts are named on screen, e.g. "devnet USDC". */
+  currency: string;
+  correct_requests: number;
+  threshold_tokens: number;
+  share_bps: number;
+  share_days: number;
+  rebate_bps: number;
+  rebate_days: number;
+  /** CUSP's own fee, which both are paid from. */
+  fee_bps: number;
+  cap_micro: string;
+  cap_days: number;
+  min_payout_micro: string;
+  review_days: number;
+  flag_lookback_days: number;
+}
+
+export interface ApiReferralRewards {
+  /** Checked tokens served to independent buyers, against what starts the referrer's share. */
+  tokens: number;
+  threshold: number;
+  tokens_left_out: number;
+  started_at: number | null;
+  ends_at: number | null;
+  stopped_at: number | null;
+  stop_reason: string | null;
+  /** The referrer's share. */
+  earned_micro: string;
+  paid_micro: string;
+  /** The invited provider's own part of CUSP's fee, for its first days after probation. */
+  rebate: { from: number | null; until: number | null; earned_micro: string; paid_micro: string };
+  /** The record on the referrer's Solana Agent Registry entry. */
+  record: { asset: string; signature: string; at: number } | null;
+}
+
+export interface ApiReferralPayout {
+  /** UTC day number: work served before that day began. */
+  day: number;
+  amount_micro: string;
+  /** Null until the transfer is confirmed. */
+  signature: string | null;
+  paid_at: number | null;
+  lines: { provider: string; role: "referrer" | "invited"; tokens: number; basis_micro: string; amount_micro: string }[];
+}
+
+/** One row of `GET /v1/referrals/leaderboard`. */
+export interface ApiRecruiter {
+  rank: number;
+  provider: string;
+  name: string | null;
+  joined: number;
+  counted: number;
+  tokens: number;
+  paid_micro: string;
+}
+
+/** One row of `GET /v1/referrals/queue`. */
+export interface ApiQueuedOperator {
+  place: number;
+  provider: string;
+  name: string;
+  status: string;
+  stake_micro: string;
+  score_bps: number | null;
+  models: string[];
+  counted: number;
+  priority: boolean;
 }
 
 /** `GET /v1/providers/{provider}/referrals`. */
@@ -682,4 +756,12 @@ export interface ApiReferrals {
   invites: ApiReferral[];
   /** opened: networks that opened the invite link; joined: invited providers registered on chain; counted: met the bar. */
   totals: { opened: number; joined: number; counted: number };
+  /** The rest is missing on a gateway from before referrals paid. */
+  program?: ApiReferralProgram;
+  recruiter?: { rank: number; of: number; counted: number; tokens: number; priority: boolean } | null;
+  earned_micro?: string;
+  paid_micro?: string;
+  payouts?: ApiReferralPayout[];
+  /** Its own Solana Agent Registry entry, once linked. */
+  agent?: string | null;
 }

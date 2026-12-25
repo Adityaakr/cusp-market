@@ -27,7 +27,10 @@ import type {
   ApiNetworkStats,
   ApiNewKey,
   ApiOnboarding,
+  ApiQueuedOperator,
+  ApiRecruiter,
   ApiReferral,
+  ApiReferralProgram,
   ApiReferrals,
   ApiProviderDetail,
   ApiProviderLive,
@@ -241,6 +244,31 @@ export class CuspApi {
   /** A provider's invite code, who invited it and whom it invited. Null with no gateway, or one that does not serve referrals. */
   referrals(provider: string): Promise<Sourced<ApiReferrals | null>> {
     return this.read<ApiReferrals | null>(`/v1/providers/${encodeURIComponent(provider)}/referrals`, () => null);
+  }
+
+  /** What referrals pay. Null with no gateway, or one from before they paid. */
+  async referralProgram(): Promise<Sourced<ApiReferralProgram | null>> {
+    try {
+      return await this.read<ApiReferralProgram | null>("/v1/referrals/program", () => null);
+    } catch (e) {
+      if (e instanceof ApiError && e.status < 500) return { data: null, source: "live" };
+      throw e;
+    }
+  }
+
+  /** Providers whose invites counted, ranked. */
+  recruiters(): Promise<Sourced<{ data: ApiRecruiter[]; total: number }>> {
+    return this.read("/v1/referrals/leaderboard", () => ({ data: [], total: 0 }));
+  }
+
+  /** Independent providers in the order CUSP looks at them for admission as invited operators. */
+  operatorQueue(): Promise<Sourced<{ data: ApiQueuedOperator[] }>> {
+    return this.read("/v1/referrals/queue", () => ({ data: [] }));
+  }
+
+  /** Links the provider's own Solana Agent Registry entry; the gateway checks on chain that its wallet owns it. */
+  linkAgent(session: string, provider: string, asset: string): Promise<{ provider: string; asset: string }> {
+    return this.request(`/v1/providers/${encodeURIComponent(provider)}/agent`, { method: "POST", token: session, body: JSON.stringify({ asset }) });
   }
 
   /** Makes the provider's invite code if it has none; returns it either way. */

@@ -176,6 +176,9 @@ cusp-node settle --fee-payer <keypair file>   # pay out to your wallet`,
       },
       { p: "Settling pays the provider wallet directly, whenever you like. The fee payer is any small keypair with some SOL for the network fee; it never receives the earnings. If the node made its own wallet instead of linking yours, leave `--fee-payer` out and move the money with `cusp-node withdraw --to <address>`." },
       { p: "Failed and empty answers earn nothing. [Earnings](/app/provider/earnings) shows today, the last 7 days, what is unsettled and what was withheld." },
+      { h: "Invite another provider" },
+      { p: "Your invite link is on [Referrals](/app/provider/referrals). When a provider you invited has finished probation and served 1,000,000 checked tokens to independent buyers, you get 1% of what it earns from then on, for 180 days. It is paid daily to your provider wallet out of CUSP's 2% fee, so it takes nothing from the other provider. That provider gets 0.5% of its own earnings back for its first 30 days after probation. That page shows the current numbers and the network and currency they are paid in." },
+      { p: "Purchases by either of you, by anyone sharing your wallet, network or source of funds, or with free credits do not count. Refunded or flagged work is taken back from later payouts." },
       { h: "Leaving" },
       {
         code: `cusp-node service stop                        # finish current requests, take no more

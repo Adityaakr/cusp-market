@@ -16,7 +16,7 @@ import { CodeBlock, Empty, ErrorNote, MiniLink, PageHeader, Panel, RouteReasonRo
 import { AdmissionReports } from "./AdmissionReports";
 import { ConnectNode } from "./ConnectNode";
 import { NextSteps } from "./NextSteps";
-import { InviteCapture, ReferralsBody, ReferralsLine } from "./Referrals";
+import { InviteCapture, ReferralsBody, ReferralsIntro, ReferralsLine } from "./Referrals";
 import { PricesPanel } from "./Registration";
 import { BACKSTOP_MS, NotAProvider, ProviderFrame, type ProviderCtx } from "./useProvider";
 import pages from "../pages.module.css";
@@ -482,13 +482,14 @@ function EarningsBody({ ctx }: { ctx: ProviderCtx }) {
 /* ---------- Referrals ---------- */
 
 export function ProviderReferralsView() {
-  const description = "Invite other providers, and see how far each one is from counting.";
+  const description = "Invite other providers, follow how far each one is, and see what you were paid.";
   return (
     <ProviderFrame
       none={(reason, authority) => (
         <>
-          <Header title="Referrals" description={description} />
-          <NotAProvider reason={reason} authority={authority} />
+          <Header title="Referrals" description="Bring another provider to CUSP and get a share of CUSP's fee on what it serves." />
+          <InviteCapture />
+          <ReferralsIntro signedIn={reason === "not-registered" && !!authority} />
         </>
       )}
     >

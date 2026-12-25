@@ -13,7 +13,7 @@ import { useCopy, useQuery } from "../api";
 import { Empty, ErrorNote, MiniButton, MiniLink, PageHeader, Panel, RouteReasonRow, RouteTag, Skeleton, SourceTag, Stat, StatGrid, StatusTag, TierTag, ui } from "../ui";
 import pages from "../pages.module.css";
 import { AdmissionReports } from "../provider/AdmissionReports";
-import { ReferralsPanel } from "../provider/Referrals";
+import { RecruiterTags, ReferralsPanel } from "../provider/Referrals";
 import { BACKSTOP_MS, useLive } from "../provider/useProvider";
 import { useRouteId } from "../useRouteId";
 
@@ -55,6 +55,7 @@ export function ProviderPage() {
             <span className={ui.mono}>{addr(id, 6)}</span>
             <MiniButton onClick={() => copy(id, "Address copied")}>Copy address</MiniButton>
             {d ? <span>{d.operator === "cusp" ? "run by CUSP" : "independent operator"}</span> : null}
+            <RecruiterTags authority={id} rev={live.data?.rev} />
           </span>
         }
         actions={<MiniLink href="/app/leaderboard">Leaderboard</MiniLink>}
