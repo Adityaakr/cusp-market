@@ -157,6 +157,7 @@ still spend) and `cusp-receipt-url` (where its receipt is kept).
 |---|---|---|
 | API key (credits) | `Authorization: Bearer cusp_sk_...` | the default |
 | Wallet sign-in | `POST /v1/auth/challenge` `{ wallet }`, sign the message (Ed25519), `POST /v1/auth/verify` `{ message, token, signature }` → session token, then `POST /v1/keys` | the agent has its own wallet and no key |
+| Registered agent, no key | the agent's own key, registered on Solana by its owner, signs `x-cusp-auth` (its public key as `owner`, null `channel`); paid from the owner's credits under the rules the owner signed | the agent has its own key |
 | x402, no key | answer the `402` with a `PAYMENT-SIGNATURE` header (section 4) | pay per request from a wallet |
 | MPP session | the `WWW-Authenticate: Payment ... intent="session"` challenge in the same `402` | many requests from one payment channel |
 | Session mode | your own payment channel; your session key signs cumulative vouchers after checking each receipt: headers `x-cusp-auth`, `x-cusp-channel`, `x-cusp-voucher` (`@cusp/sdk/session`, `CuspSession`) | many requests, receipt before each voucher |

@@ -108,6 +108,10 @@ Every refusal of a policy rule is written to the agent's spend log.
 | Code | Status | `rule` | Extra fields | What would pass |
 |---|---|---|---|---|
 | `agent_revoked` | 401 | `revoked` | | Nothing: the key is dead |
+| `policy_hash_mismatch` | 403 | `policy_hash` | `policy_hash`, `onchain_policy_hash` | The owner signs the current rules on Solana, or puts back the signed ones |
+| `agent_not_registered` | 403 | `registration` | | The owner registers the agent. 401 for a signature by a key that is no active agent's |
+| `agent_owner_mismatch` | 403 | `registration` | | Nothing here: Solana names another owner for it |
+| `chain_unavailable` | 503 | `registration` | `retry_after_s` | Solana answers again: retry |
 | `agents_stopped` | 403 | `agents_stopped` | `stopped_at` | The owner resumes all agents |
 | `agent_paused` | 403 | `paused` | `paused_at` | The owner resumes this agent |
 | `agent_expired` | 403 | `expires_at` | `expires_at` | The owner moves `expires_at` |
@@ -126,7 +130,8 @@ Every refusal of a policy rule is written to the agent's spend log.
 
 Order of checks, first refusal wins:
 
-1. Key valid and not revoked, account not stopped, agent not paused, not expired.
+1. Key valid and not revoked, account not stopped, agent not paused, not expired. A registered agent is then checked
+   against its registration on Solana (see On chain).
 2. `allowed_models`.
 3. Routing with `allowed_providers`, `min_tier` and `max_price` applied. If no endpoint is left only because of one of
    these rules, that rule is the refusal; if none would serve without them either, the usual 503
@@ -201,8 +206,87 @@ there (400 `no_ask_above`).
 - `refusals`: `{ id, created_at, code, rule, model, needed_micro, message }` for every policy refusal;
 - `approvals`: `{ id, created_at, status, reason, model, needed_micro, decided_at, used_at, expires_at }`.
 
+## On chain
+
+An owner can register an agent on the Solana Agent Registry (8004). Its registry address is its own ed25519 public key,
+made in the owner's browser; CUSP never sees the secret half. From then on the gateway runs the agent only under the
+rules whose hash its owner signed on Solana. Devnet only: a mainnet RPC, by its URL, its genesis hash or `CLUSTER`, is
+refused (`mainnet_refused`) before anything is read or built.
+
+Code: `sdk/src/agent-onchain.ts` (hash, instructions, reading), `api/src/keys/onchain.ts` (the check),
+`api/src/keys/onchain-routes.ts` (the routes). Existing instructions only; no program was changed.
+
+### The registry entry
+
+Owned by the owner's wallet, with this metadata:
+
+| Key | Value | Can change |
+|---|---|---|
+| `cusp.role` | `buyer` | no |
+| `cusp.agent_key` | the agent's public key | no |
+| `cusp.policy_hash` | the policy hash, 64 hex characters | yes, by the owner's signature |
+| `cusp.links` | the agent's public page | yes |
+| `cusp.status` | `revoked`, once the owner revokes it | no |
+
+**Policy hash:** sha256 of the canonical JSON (keys sorted, no spaces) of the policy fields that are set, plus
+`"v": "cusp.agent-policy.v1"`. Lists are de-duplicated and sorted. The name, `paused` and allowances are not rules and
+are not in it. `policyHash()` in `@cusp/sdk/agent-onchain` computes it.
+
+### Owner routes
+
+With the wallet session. Each returns an unsigned `transaction` (base64) and its `signers`; `confirm` then reads the
+result from Solana and records only what it finds there.
+
+| Route | What |
+|---|---|
+| `POST /v1/keys/{prefix}/onchain/register { agent_key }` | Register the agent. The agent's key signs too, which proves the owner has it |
+| `POST /v1/keys/{prefix}/onchain/policy` | Write the hash of the rules as they are now |
+| `POST /v1/keys/{prefix}/onchain/revoke` | Mark it revoked, for good. Also works after the key was revoked here |
+| `POST /v1/keys/{prefix}/onchain/fund { amount_micro, mint? }` | Open the agent's payment channel with its key as the only signer, or top up the open one |
+| `POST /v1/keys/{prefix}/onchain/confirm { agent_key?, signature?, channel? }` | Read the registration, and the channel when named |
+
+`GET /v1/keys` carries `onchain` for each key: `null`, or the agent's address, both hashes, `state` (`active`,
+`policy_hash_mismatch`, `revoked`) and its `channel`. `POST /v1/account/channel/close { channel }` settles what the agent
+spent and returns the rest to the owner's wallet.
+
+**Two layers of budget.** The channel is the hard total: Solana never lets it pay out more than it holds. The gateway
+enforces the finer rules on every request. What the agent spends from its channel and from the owner's credits counts
+together against its caps.
+
+### How a registered agent pays
+
+| With | Paid from |
+|---|---|
+| Its API key | the owner's credits |
+| `x-cusp-auth` signed by its key, with its own public key as `owner`, a null `channel` and no API key | the owner's credits |
+| Session mode (`x-cusp-channel`, `x-cusp-voucher`, `x-cusp-auth`), signed by its key | its own channel |
+
+All three are held to the policy and to the registration. Vouchers are cumulative, so an agent that restarts must keep
+its session state (`store` in `CuspSession`). The 402 front door refuses a voucher signed by a registered agent's key,
+because its rules would not apply there.
+
+The gateway keeps a reading of the registry for a minute. Before it refuses on one, it reads both the chain and the rules
+again, so newly signed rules count at once. While Solana does not answer, the last reading serves for up to 10 minutes;
+after that requests are refused with `chain_unavailable`. A revocation made only on Solana takes effect within a minute.
+
+### Public record
+
+Registering makes the agent's name, rules, spend and receipts public:
+
+| Route | What |
+|---|---|
+| `GET /v1/agents/{agent}` | Name, owner, rules, registration, channel, spend, and the latest receipts |
+| `GET /v1/agents/{agent}/outcomes` | Feedback CUSP's attestor wrote about it, from the registry's events in its latest 40 transactions |
+| `GET /v1/agents/{agent}/card.json` | The 8004 registration file its entry points at |
+
+`/app/agents/{agent}` shows the same, with a button that hashes the rules in the browser and reads the signed hash from
+Solana directly.
+
+`scripts/agent-registry.sh --buyers` runs all of this against the devnet programs on a local validator.
+
 ## Not covered yet
 
-- Agents that pay from their own session channel (`x-cusp-channel`) are held to the channel's deposit and the vouchers
-  they sign, not to this policy.
-- The policy is not signed by the owner's wallet, and its hash is not in receipts.
+- A session key that is not a registered agent's is held to its channel's deposit and the vouchers it signs, not to a
+  policy.
+- The policy hash is not in receipts.
+- CUSP does not yet write outcomes about buyer agents, so `outcomes` is empty until it does.

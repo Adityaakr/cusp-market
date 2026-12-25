@@ -716,7 +716,8 @@ order of checks, approvals and the spend log). `POST /v1/agents/stop` and `/resu
 account; `GET /v1/keys/{prefix}/activity` is a key's spend log; `GET /v1/approvals` and `POST
 /v1/approvals/{id}/approve|deny` (several at once: `POST /v1/approvals/decide`) are the owner's approvals, and `POST
 /v1/keys/{prefix}/allowance` lets a key spend for a while without asking. Pause, revoke and stop reach the account's Durable Object at
-once, so they do not wait for the key cache.
+once, so they do not wait for the key cache. An agent its owner registered on the Solana Agent Registry runs only under the rules
+whose hash the owner signed there, and can hold its budget in its own payment channel (`docs/agent-wallets.md`, "On chain").
 
 Caps count requests still running at the most they can cost, and are checked in the account's Durable Object, where
 holds are serialised, so parallel requests cannot pass them. Every refusal carries `rule`; a cap's also `cap_micro`,

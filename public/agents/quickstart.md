@@ -84,6 +84,10 @@ The gateway checks the key's policy before it routes or holds any money, so a re
 | Status | `code` | `rule` | What would pass |
 |---|---|---|---|
 | 401 | `agent_revoked` | `revoked` | nothing: the key is dead |
+| 403 | `policy_hash_mismatch` | `policy_hash` | the owner signs the current rules on Solana |
+| 403 | `agent_not_registered` | `registration` | the owner registers this agent on Solana |
+| 403 | `agent_owner_mismatch` | `registration` | nothing: Solana names another owner for this agent |
+| 503 | `chain_unavailable` | `registration` | Solana did not answer: wait a minute and retry |
 | 403 | `agents_stopped` | `agents_stopped` | the owner resumes all agents |
 | 403 | `agent_paused` | `paused` | the owner resumes this agent |
 | 403 | `agent_expired` | `expires_at` | the owner moves `expires_at` |
