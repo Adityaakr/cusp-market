@@ -30,7 +30,11 @@
     "./community": "./src/community.ts",
     "./program": "./src/program/index.ts"
   },
+  "bin": {
+    "cusp-receipt": "./src/receipt-cli.ts"
+  },
   "scripts": {
+    "receipt": "tsx src/receipt-cli.ts",
     "typecheck": "tsc --noEmit",
     "test": "tsx --test test/*.test.ts"
   },
