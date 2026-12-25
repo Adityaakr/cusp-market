@@ -112,7 +112,7 @@ app.use("*", async (c, next) => {
   return cors({
     origin: () => origin,
     allowMethods: ["GET", "HEAD", "POST", "PATCH", "DELETE"],
-    allowHeaders: ["authorization", "content-type", "x-cusp-auth", "x-cusp-channel", "x-cusp-session", "x-cusp-voucher", "x-payment", "payment-signature", "mcp-protocol-version"],
+    allowHeaders: ["authorization", "content-type", "x-cusp-approval", "x-cusp-auth", "x-cusp-channel", "x-cusp-session", "x-cusp-voucher", "x-payment", "payment-signature", "mcp-protocol-version"],
     exposeHeaders: ["mcp-protocol-version", "payment-required", "payment-response", "cusp-request-id", "cusp-provider", "cusp-model", "cusp-requested-model", "cusp-fallback-reason", "cusp-manifest-root", "cusp-tier", "cusp-cost-micro", ...KEY_HEADERS, ...AGENT_HEADERS],
     maxAge: 600,
   })(c, next);
