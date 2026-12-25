@@ -8,7 +8,7 @@
  */
 import { DurableObject } from "cloudflare:workers";
 import { verifyHello, parseFrame, type DoneFrame, type CosignedFrame, type ErrorFrame, type GatewayToNodeFrame, type HelloFrame, type VoucherFrame, type NodeInfo, type NodeLoad, type NodeModel, type NodeToGatewayFrame, type ProviderStatus, type RequestFrame } from "@cusp/sdk/node-protocol";
-import { countersign, publicKeyOf, randomNonceHex, receiptV1Hash, requestHashV1, responseHashV1, signReceiptV1, verifyReceiptV1, type Countersignature, type HashedRequest, type ReceiptV1, type SignedReceiptV1 } from "@cusp/sdk/receipt-v1";
+import { countersign, publicKeyOf, randomNonceHex, receiptV1Hash, requestHashV1, responseHashV1, signReceiptV1, signTimingStatement, verifyReceiptV1, type Countersignature, type HashedRequest, type ReceiptV1, type SignedReceiptV1, type TimingStatement } from "@cusp/sdk/receipt-v1";
 
 import { chainProvider, chainWatchMs, gatewayStatus, latestProviderTx, offerFor, syncRegistry, type RegistryEnv } from "../chain/registry";
 import { claim, publishProblem } from "../catalog/community";
@@ -168,6 +168,8 @@ export interface CuspMeta {
   costMicro: string;
   receipt: SignedReceiptV1 | null;
   countersignature: Countersignature | null;
+  /** The gateway's clock for this request, signed with its key and naming the receipt (`cusp.timing.v1`). */
+  timingStatement?: TimingStatement | null;
   checks: { name: string; ok: boolean; detail?: string }[];
   timing?: GatewayTiming;
   /** The model id the buyer asked for. `model`, and the receipt, name the one that answered. */
@@ -326,10 +328,16 @@ export class ProviderConnection extends DurableObject<Env> {
     this.builtinAborts.set(f.id, ac);
     const started = Date.now();
     let ttft = 0;
+    let lastAt: number | null = null;
     const asm = new StreamAssembler();
     const relay = (chunks: Record<string, unknown>[]) => {
       if (!chunks.length) return;
-      for (const c of chunks) if (asm.push(c) && !ttft) ttft = Date.now() - started;
+      for (const c of chunks) {
+        if (!asm.push(c)) continue;
+        const now = Date.now();
+        if (!ttft) ttft = Math.max(1, now - started);
+        lastAt = now;
+      }
       this.onChunks(f.id, chunks.map((c) => JSON.stringify(c)));
     };
     try {
@@ -373,6 +381,8 @@ export class ProviderConnection extends DurableObject<Env> {
         finishReason: asm.finishReason,
         ttftMs: ttft,
         latencyMs: Date.now() - started,
+        // Signed like an outside node's: received, first and last token, by this Worker's clock.
+        timing: { receivedAt: started, firstTokenAt: ttft ? started + ttft : null, lastTokenAt: ttft ? Math.max(lastAt ?? started + ttft, started + ttft) : null },
         servedAt: Date.now(),
         offerVersion: f.offerVersion,
         nonce: randomNonceHex(),
@@ -880,6 +890,26 @@ export class ProviderConnection extends DurableObject<Env> {
       gapMeanMs: p.firstTokenAt !== null && p.lastTokenAt !== null && completion > 1 ? Math.round(((p.lastTokenAt - p.firstTokenAt) / (completion - 1)) * 100) / 100 : null,
       stallP95Ms: p95(p.frameGaps),
     };
+    // The gateway's own clock, signed and tied to the receipt it timed, so a buyer can hold the provider's signed
+    // times against it (sdk/src/receipt-verify.ts). Only an answer with a receipt has something to tie it to.
+    let timingStatement: TimingStatement | null = null;
+    if (receipt) {
+      try {
+        timingStatement = signTimingStatement(hexSeed(this.env.GATEWAY_KEY), {
+          requestId: input.requestId,
+          receiptHash: receiptV1Hash(receipt.receipt),
+          requestHash: receipt.receipt.requestHash,
+          provider: receipt.receipt.provider,
+          acceptedAt,
+          dispatchedAt: p.dispatchedAt,
+          firstTokenAt: p.firstTokenAt,
+          lastTokenAt: p.lastTokenAt,
+          doneAt: end,
+        });
+      } catch (e) {
+        console.error("timing statement", input.requestId, String(e));
+      }
+    }
     const meta: CuspMeta = {
       requestId: input.requestId,
       provider: a?.provider ?? "",
@@ -889,6 +919,7 @@ export class ProviderConnection extends DurableObject<Env> {
       costMicro: billed.toString(),
       receipt,
       countersignature: countersig,
+      timingStatement,
       checks,
       timing,
       requested_model: input.requestedModel ?? input.model,
@@ -959,10 +990,13 @@ export class ProviderConnection extends DurableObject<Env> {
     // The all-time counters go first and skip a request id already logged. Should they fail (a gateway deployed before
     // migration 0016), the request is still logged without them.
     const counted = countRequest(db, { id: input.requestId, ok: status === "ok", promptTokens: r?.promptTokens ?? null, completionTokens: r?.completionTokens ?? null, billedMicro: billed, at: input.created * 1000 });
+    // The timing statement goes in its own write (migration 0020), so a database without the column still logs the request.
+    const timed = timingStatement ? () => db.prepare("UPDATE requests SET timing_sig = ? WHERE id = ?").bind(JSON.stringify(timingStatement), input.requestId).run().catch((e) => console.error("timing_sig", String(e))) : () => undefined;
     this.ctx.waitUntil(
       db
         .batch([counted, ...logged])
         .catch(() => db.batch(logged))
+        .then(timed)
         .then(() => this.flushStats())
         .catch(() => undefined),
     );

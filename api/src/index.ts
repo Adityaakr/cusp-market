@@ -78,6 +78,7 @@ import { anchorDeps, anchorFor, anchorReceipts, leafFile } from "./anchor/receip
 import { AGENT_HEADERS, answerHeaders } from "./agent-headers";
 import { registerRoyaltyRoutes } from "./royalty/routes";
 import { fundDeps, fundDevVaults } from "./royalty/vaults";
+import { registerReceiptRoutes } from "./receipts/verify";
 import { buildOpen, buildRequestClose, buildTopUp, channelConfig, ChannelRequestError, readOwnChannel } from "./account-channels";
 import { checkFeePayers, feePayerStatus, type FeeEnv } from "./fee-payers";
 import type { CuspMeta, ServeInput } from "./node/connection";
@@ -932,6 +933,8 @@ app.get("/v1/generation", async (c) => {
     timing: { queue_ms: row.queue_ms ?? null, ttft_ms: row.gw_ttft_ms ?? null, total_ms: row.gw_total_ms ?? null, gap_mean_ms: row.gap_mean_ms ?? null, stall_p95_ms: row.stall_p95_ms ?? null, prefix_blocks: row.prefix_blocks ?? null, hedged: row.hedged === 1 },
     receipt: row.receipt ? JSON.parse(row.receipt as string) : null,
     countersignature: row.countersig ? JSON.parse(row.countersig as string) : null,
+    // The gateway's own signed clock for this answer (cusp.timing.v1); null for answers served before it began.
+    timing_statement: row.timing_sig ? JSON.parse(row.timing_sig as string) : null,
     // The hour's receipts root on chain and this receipt's proof, once that hour is anchored.
     anchor: await anchorFor(c.env.DB, row.created_at as number, (row.receipt_hash as string | null) ?? null),
     audit: await auditOf(c.env.DB, row.id as string, row.created_at as number),
@@ -940,6 +943,7 @@ app.get("/v1/generation", async (c) => {
 });
 
 registerVerifierRoutes(app);
+registerReceiptRoutes(app);
 registerLiveRoutes(app);
 registerNetworkRoutes(app);
 
