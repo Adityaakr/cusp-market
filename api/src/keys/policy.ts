@@ -45,7 +45,7 @@ export interface KeyPolicy {
   pausedAt?: number | null;
 }
 
-/** The policy columns of `api_keys` (0018, 0020). The later ones are optional so a row read before 0020 still parses. */
+/** The policy columns of `api_keys` (0018, 0021). The later ones are optional so a row read before 0021 still parses. */
 export interface PolicyRow {
   daily_cap_micro: string | null;
   total_cap_micro: string | null;
