@@ -381,8 +381,9 @@ export class CuspBuyer {
       failedChecks: r.check.checks.filter((c) => !c.ok).map((c) => c.name),
       tierNote: SIGNED_TIER_NOTE,
       spentMicro: this.spent.toString(),
-      receiptUrl: r.headers.receiptUrl,
-      budgetLeftMicro: minOf([r.headers.budgetLeftMicro, this.localLeft()]),
+      receiptUrl: r.headers.receiptUrl ?? (r.headers.requestId ? `${this.api.baseUrl}/v1/generation?id=${encodeURIComponent(r.headers.requestId)}` : null),
+      // A gateway without cusp-budget-left-micro still sends the key's cap headers.
+      budgetLeftMicro: minOf([r.headers.budgetLeftMicro, r.headers.keyDailyLeftMicro, r.headers.keyTotalLeftMicro, this.localLeft()]),
     };
   }
 
