@@ -6,7 +6,7 @@
  * tab a reader picks is remembered across windows, pages and visits (components/developers/tab-memory.ts). Arrow keys,
  * Home and End move between tabs. Long lines scroll sideways inside the window; the page never scrolls.
  */
-import { useId, useState, type KeyboardEvent } from "react";
+import { useId, useState, type KeyboardEvent, type ReactNode } from "react";
 import { flushSync } from "react-dom";
 import { rememberTab, useRememberedTab } from "@/components/developers/tab-memory";
 import { highlightLine } from "./highlight";
@@ -42,6 +42,7 @@ export function CodeWindow({
   title,
   lineNumbers = true,
   fit = false,
+  footer,
   className,
 }: {
   samples: CodeSample[];
@@ -49,6 +50,8 @@ export function CodeWindow({
   lineNumbers?: boolean;
   /** Nothing scrolls sideways: long lines wrap, and so do the tabs. */
   fit?: boolean;
+  /** A slim strip under the code, on every tab: a result line, say. */
+  footer?: ReactNode;
   className?: string;
 }) {
   const id = useId();
@@ -150,6 +153,7 @@ export function CodeWindow({
             </code>
           </pre>
         </div>
+        {footer ? <div className={styles.footer}>{footer}</div> : null}
       </div>
     </div>
   );

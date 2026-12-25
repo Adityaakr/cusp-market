@@ -16,7 +16,14 @@ export const exampleModel = "google/gemma-4-26b-a4b-it";
 export const autoModel = "cusp/auto";
 export const agentPrompt = `Read ${publicSite}/agents/developers.md and set up CUSP as my inference provider, with a spend cap of 1 USDC.`;
 
-export type SampleOptions = { model?: string; prompt?: string; apiUrl?: string; provider?: Record<string, unknown> | null };
+export type SampleOptions = {
+  model?: string;
+  prompt?: string;
+  apiUrl?: string;
+  provider?: Record<string, unknown> | null;
+  /** Narrow and tall, for a panel that must not scroll sideways: the prompt sits in a variable and objects spread over lines. */
+  tall?: boolean;
+};
 
 const HELLO = "Say hello in five words.";
 /**
@@ -33,10 +40,40 @@ const opts = (o: SampleOptions) => {
   return { model, prompt: o.prompt ?? HELLO, v1: o.apiUrl ? `${o.apiUrl.replace(/\/+$/, "")}/v1` : base, provider, extras: extrasFor(model, provider) };
 };
 const tsExtras = (x: Record<string, unknown> | null, indent = "  ") => (x ? Object.entries(x).map(([k, v]) => `\n${indent}${k}: ${JSON.stringify(v)},`).join("") : "");
-const pyJson = (v: unknown) => JSON.stringify(v).replace(/\btrue\b/g, "True").replace(/\bfalse\b/g, "False").replace(/\bnull\b/g, "None");
+const pyLiterals = (s: string) => s.replace(/\btrue\b/g, "True").replace(/\bfalse\b/g, "False").replace(/\bnull\b/g, "None");
+const pyJson = (v: unknown) => pyLiterals(JSON.stringify(v));
+/** As Python prints it: a space after each colon and comma. */
+const pyPretty = (v: unknown) =>
+  pyLiterals(JSON.stringify(v, null, 1).replace(/\n\s*/g, " ").replace(/([{[]) /g, "$1").replace(/ ([}\]])/g, "$1"));
+
+/** A JS object literal, one key per line when it would not fit on one. */
+const tsObject = (v: Record<string, unknown>, indent: string) => {
+  const one = `{ ${Object.entries(v).map(([k, x]) => `${k}: ${JSON.stringify(x)}`).join(", ")} }`;
+  return one.length + indent.length <= 56 ? one : `{\n${Object.entries(v).map(([k, x]) => `${indent}  ${k}: ${JSON.stringify(x)},`).join("\n")}\n${indent}}`;
+};
 
 export function tsCall(o: SampleOptions = {}): string {
   const { model, prompt, v1, extras } = opts(o);
+  if (o.tall) {
+    const rows = extras ? Object.entries(extras).map(([k, v]) => `\n  ${k}: ${v && typeof v === "object" ? tsObject(v as Record<string, unknown>, "  ") : JSON.stringify(v)},`).join("") : "";
+    return `import OpenAI from "openai";
+
+const cusp = new OpenAI({
+  baseURL: "${v1}",
+  apiKey: process.env.CUSP_API_KEY,
+});
+
+const prompt = ${JSON.stringify(prompt)};
+
+const res: any = await cusp.chat.completions.create({
+  model: "${model}",
+  messages: [{ role: "user", content: prompt }],${rows}
+}${extras ? " as any" : ""});
+
+const { provider, tier, costMicro } = res.cusp;
+console.log(res.choices[0].message.content);
+console.log(provider, tier, costMicro);`;
+  }
   return `import OpenAI from "openai";
 
 const cusp = new OpenAI({
@@ -74,6 +111,25 @@ for await (const chunk of stream as any) {
 
 export function pyCall(o: SampleOptions = {}): string {
   const { model, prompt, v1, extras } = opts(o);
+  if (o.tall) {
+    const body = extras ? `\n    extra_body={\n${Object.entries(extras).map(([k, v]) => `        "${k}": ${pyPretty(v)},`).join("\n")}\n    },` : "";
+    return `import os
+from openai import OpenAI
+
+cusp = OpenAI(
+    base_url="${v1}",
+    api_key=os.environ["CUSP_API_KEY"],
+)
+prompt = ${JSON.stringify(prompt)}
+
+res = cusp.chat.completions.create(
+    model="${model}",
+    messages=[{"role": "user", "content": prompt}],${body}
+)
+
+print(res.choices[0].message.content)
+print(res.model_extra["cusp"])  # provider, tier, cost, receipt`;
+  }
   return `import os
 from openai import OpenAI
 
@@ -120,7 +176,7 @@ const shellJson = (v: unknown, indent?: number) => JSON.stringify(v, null, inden
 export function curlCall(o: SampleOptions & { stream?: boolean } = {}): string {
   const { model, prompt, v1, extras } = opts(o);
   const body = { model, messages: [{ role: "user", content: prompt }], ...(extras ?? {}), ...(o.stream ? { stream: true, stream_options: { include_usage: true } } : {}) };
-  const rows = Object.entries(body).map(([k, v]) => `    "${k}": ${shellJson(v)}`);
+  const rows = Object.entries(body).map(([k, v]) => `    "${k}": ${o.tall ? shellJson(v, 2).replace(/\n/g, "\n    ") : shellJson(v)}`);
   return `curl ${o.stream ? "-N " : ""}${v1}/chat/completions \\
   -H "Authorization: Bearer $CUSP_API_KEY" \\
   -H "Content-Type: application/json" \\

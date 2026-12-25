@@ -117,6 +117,11 @@
   overflow-x: auto;
 }
 
+.footer {
+  border-top: 1px solid var(--cusp-line);
+  background: var(--cusp-bg-raised);
+}
+
 .pre {
   margin: 0;
   padding: var(--cusp-space-4) var(--cusp-space-5) var(--cusp-space-5) var(--cusp-space-4);

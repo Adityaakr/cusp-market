@@ -1,8 +1,10 @@
 /**
  * "Change one line, get a receipt": the agents section's lead card. Left, the three steps from an existing SDK call to
  * a checked answer, with the docs and machine-readable entry points. Right, a code window per client with the one
- * changed line marked. On desktop the window takes the left column's height, whichever tab is open.
+ * changed line marked, and under it a one-line result, as a terminal would print it. On desktop the window takes the
+ * left column's height, whichever tab is open, and every sample fills it without scrolling either way.
  */
+import Link from "next/link";
 import { Button } from "@/components/ui/Button";
 import { CodeWindow } from "@/components/ui/code/CodeWindow";
 import { apiBase } from "@/lib/site";
@@ -61,7 +63,21 @@ export function ChangeOneLine() {
       </div>
 
       <div className={styles.right}>
-        <CodeWindow samples={snippets} title="Ways to call CUSP" className={styles.code} />
+        <CodeWindow
+          samples={snippets}
+          title="Ways to call CUSP"
+          className={styles.code}
+          footer={
+            <p className={styles.result}>
+              <span className={styles.resultText}>
+                <span className={styles.ok}>200 OK</span> · checked provider · receipt signed · 516 ms
+              </span>
+              <Link href="/verification" className={styles.resultLink}>
+                Check an answer
+              </Link>
+            </p>
+          }
+        />
       </div>
     </div>
   );

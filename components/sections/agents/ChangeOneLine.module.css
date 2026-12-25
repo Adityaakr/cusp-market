@@ -146,6 +146,41 @@
   box-shadow: 0 0 0 1px var(--color-border), var(--shadow-card);
 }
 
+/* The result strip under the code: one line of small mono, as a terminal prints a response. */
+.result {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 16px;
+  padding: 9px var(--cusp-space-4);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--color-text-secondary);
+}
+
+.ok {
+  color: var(--cusp-ok);
+}
+
+.resultLink {
+  flex: none;
+  color: var(--color-black);
+  text-decoration: underline;
+  text-decoration-color: var(--color-border-strong);
+  text-underline-offset: 3px;
+  transition: text-decoration-color 150ms var(--ease-out-quart);
+}
+
+.resultLink::after {
+  content: " →";
+}
+
+.resultLink:hover {
+  text-decoration-color: var(--cusp-signal);
+}
+
 /* Desktop: both columns share one padding and the window is exactly as tall as the copy, so tops and bottoms line up
    and the card keeps its size on every tab; a longer sample scrolls inside. */
 @media (min-width: 1200px) {
@@ -167,8 +202,30 @@
     overflow: auto;
   }
   .code pre {
-    font-size: 14px;
-    line-height: 1.68;
+    padding-top: 12px;
+    padding-bottom: 12px;
+    font-size: 13px;
+    line-height: 1.5;
+  }
+}
+
+/* Tablets and phones: a long line wraps under itself (the line numbers stay put) instead of scrolling sideways. */
+@media (max-width: 1199.98px) {
+  .code pre code {
+    width: auto;
+  }
+  .code pre [class*="text"] {
+    min-width: 0;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+}
+
+/* Phones: the code window's padding steps down, so the marked line's tint reaches only that far. */
+@media (max-width: 480px) {
+  .code pre [data-mark] {
+    margin-right: calc(-1 * var(--cusp-space-4));
+    padding-right: var(--cusp-space-4);
   }
 }
 
