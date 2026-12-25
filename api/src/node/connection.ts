@@ -25,6 +25,7 @@ import { countRequest } from "../network";
 import { doStorage } from "../payments/ledger";
 import { useNonceIn } from "../payments/storage";
 import { isPubkey } from "../auth/tokens";
+import { serverTiming, type Span } from "../spans";
 import { TRAFFIC_SQL, type Traffic } from "../traffic";
 import { buyerChunk, buyerUsage, cleanError, cleanLoad, cleanNodeInfo, cleanText, isChunk, payableShare, plausibleUsage, relayLimit } from "./untrusted";
 
@@ -108,6 +109,9 @@ export interface ServeInput {
   deadlineMs: number;
   /** When the Worker accepted the request, ms: queue and TTFT are measured from here. */
   acceptedAt?: number;
+  /** What the Worker's time went on before this object was asked, and when it asked (src/spans.ts). */
+  spans?: Span[];
+  sentAt?: number;
   /**
    * Prefix routing: `keys` are the prompt's prefix hashes of at least FANOUT_MIN_BLOCKS, deepest first (the fan-out
    * gate below); `blocks` is the prefix-index depth this node matched (requests.prefix_blocks).
@@ -633,6 +637,8 @@ export class ProviderConnection extends DurableObject<Env> {
   }
 
   private async serve(input: ServeInput): Promise<Response> {
+    // The step from the Worker to this object, as the two clocks have it.
+    if (input.spans && input.sentAt && input.acceptedAt) input.spans.push(["relay", input.sentAt - input.acceptedAt, Math.max(0, Date.now() - input.sentAt)]);
     const l = this.link();
     const retry = (status: number, code: string, message: string) =>
       new Response(JSON.stringify({ error: { message, type: "provider_error", code } }), { status, headers: { "content-type": "application/json", "x-cusp-retryable": "1" } });
@@ -704,7 +710,7 @@ export class ProviderConnection extends DurableObject<Env> {
       if (!r.meta) return Response.json({ error: { message: "the gateway could not finish this request", type: "server_error", code: "internal" } }, { status: 500 });
       const id = `chatcmpl-${input.requestId}`;
       const body = { ...p.assembler.completion(id, input.model, input.created), cusp: r.meta };
-      return Response.json(body, { headers: this.metaHeaders(r.meta) });
+      return Response.json(body, { headers: { ...this.metaHeaders(r.meta), ...this.timingHeader(p) } });
     }
 
     const { readable, writable } = new TransformStream<Uint8Array, Uint8Array>();
@@ -714,7 +720,11 @@ export class ProviderConnection extends DurableObject<Env> {
     this.buffered.delete(input.requestId);
     p.writer = writer;
     if (p.ended) writer.close().catch(() => undefined);
-    return new Response(readable, { headers: { "content-type": "text/event-stream; charset=utf-8", "cache-control": "no-cache", ...this.metaHeaders(null, input) } });
+    return new Response(readable, { headers: { "content-type": "text/event-stream; charset=utf-8", "cache-control": "no-cache", ...this.metaHeaders(null, input), ...this.timingHeader(p) } });
+  }
+
+  private timingHeader(p: Pending): Record<string, string> {
+    return p.input.spans ? { "server-timing": serverTiming(p.input.spans, Math.max(0, p.dispatchedAt - (p.input.acceptedAt ?? p.startedAt))) } : {};
   }
 
   private metaHeaders(meta: CuspMeta | null, input?: ServeInput): Record<string, string> {
@@ -1018,8 +1028,10 @@ export class ProviderConnection extends DurableObject<Env> {
     // The all-time counters go first and skip a request id already logged. Should they fail (a gateway deployed before
     // migration 0016), the request is still logged without them.
     const counted = countRequest(db, { id: input.requestId, ok: status === "ok", promptTokens: r?.promptTokens ?? null, completionTokens: r?.completionTokens ?? null, billedMicro: billed, at: input.created * 1000 });
-    // The timing statement goes in its own write (migration 0022), so a database without the column still logs the request.
-    const timed = timingStatement ? () => db.prepare("UPDATE requests SET timing_sig = ? WHERE id = ?").bind(JSON.stringify(timingStatement), input.requestId).run().catch((e) => console.error("timing_sig", String(e))) : () => undefined;
+    // The timing statement and the spans go in their own write (migrations 0022 and 0026), so a database without the
+    // columns still logs the request.
+    const clocks = [timingStatement ? JSON.stringify(timingStatement) : null, input.spans ? JSON.stringify(input.spans) : null];
+    const timed = () => (clocks.some((x) => x) ? db.prepare("UPDATE requests SET timing_sig = ?, gw_spans = ? WHERE id = ?").bind(...clocks, input.requestId).run().catch((e) => console.error("timing", String(e))) : undefined);
     this.ctx.waitUntil(
       db
         .batch(warm ? logged : [counted, ...logged])

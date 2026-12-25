@@ -45,7 +45,7 @@ import { isFrontDoorRequest } from "./payments/front-door";
 import { AUTH_HEADER, parseRequestAuth, verifyRequestAuth } from "./payments/request-auth";
 import { CHANNEL_HEADER, isSessionRequest, sessionRequest, type SessionRequest } from "./payments/session-mode";
 import type { Hold, HoldResult, KeySpend, SpendCaps } from "./payments/types";
-import { RESERVATION_GRACE_MS, reservationId } from "./verifier/probation-cap";
+import { RESERVATION_GRACE_MS, reservationId, type Reservation } from "./verifier/probation-cap";
 import { loadStandings, usdc, withStanding, type Standings } from "./verifier/standing";
 import {
   APPROVAL_HEADER,
@@ -92,6 +92,7 @@ import { displayPrice, worstCase } from "./pricing";
 import { FANOUT_MIN_BLOCKS, PREFIX_TTL_MS, prefixKeys, promptText, RecentPrefixes, sessionKey, sessionKeyOf, type PrefixKey } from "./routing/prefix";
 import { askedModels, AUTO_MODEL, fallbackReason, firstChoices, maxOutputOf, planModels, type ModelChoice } from "./routing/models";
 import { effectiveMaxTokens, routeEndpoints, type Endpoint } from "./routing/route";
+import { Spans } from "./spans";
 
 export { ProviderConnection } from "./node/connection";
 export { AccountLedger, ProviderLedger } from "./payments/ledger";
@@ -1116,6 +1117,7 @@ async function prefixRecord(env: Env, model: string, keys: PrefixKey[], signer: 
  */
 app.post("/v1/chat/completions", async (c) => {
   const acceptedAt = Date.now();
+  const spans = new Spans(acceptedAt);
   const headers = c.req.raw.headers;
   const paysAtDoor = isFrontDoorRequest(headers);
   const signed = !paysAtDoor && !headers.get("authorization") && headers.has(AUTH_HEADER);
@@ -1129,21 +1131,23 @@ app.post("/v1/chat/completions", async (c) => {
   };
   // A signature covers the body, so a signed request is limited by network until its body is read and checked: who it
   // names is only a claim.
-  const bearerAuth = mode === "account" && !signed ? await authenticate(c) : null;
+  const bearerAuth = mode === "account" && !signed ? await spans.time("key", () => authenticate(c)) : null;
   if (!bearerAuth) await byNetwork();
-  const body = bearerAuth ? null : await readBody(c.req.raw, MAX_BODY_BYTES);
+  const body = bearerAuth ? null : await spans.time("body", () => readBody(c.req.raw, MAX_BODY_BYTES));
   let paying: Extract<SessionRequest, { ok: true }> | null = null;
   if (mode === "session") {
-    const sr = await sessionRequest(headers, "POST", new URL(c.req.url).pathname, body!, engine!);
+    const sr = await spans.time("session", () => sessionRequest(headers, "POST", new URL(c.req.url).pathname, body!, engine!));
     if (!sr.ok) throw new ApiError(sr.status, sr.status === 402 ? "insufficient_balance" : sr.status === 401 ? "authentication_error" : "invalid_request_error", sr.code, sr.message);
     paying = sr;
   }
-  const auth = mode === "account" ? (bearerAuth ?? (await authenticateSigned(c, body!))) : null;
-  if (auth && c.env.RATE_LIMITER && !(await c.env.RATE_LIMITER.limit({ key: auth.keyHash ?? auth.account })).success) throw rateLimited();
-  if (auth && c.env.ACCOUNT_LIMITER && !(await c.env.ACCOUNT_LIMITER.limit({ key: `acct:${auth.account}` })).success) throw rateLimited("rate limit exceeded for this account, over all its keys");
+  const auth = mode === "account" ? (bearerAuth ?? (await spans.time("key", () => authenticateSigned(c, body!)))) : null;
+  await spans.time("limits", async () => {
+    if (auth && c.env.RATE_LIMITER && !(await c.env.RATE_LIMITER.limit({ key: auth.keyHash ?? auth.account })).success) throw rateLimited();
+    if (auth && c.env.ACCOUNT_LIMITER && !(await c.env.ACCOUNT_LIMITER.limit({ key: `acct:${auth.account}` })).success) throw rateLimited("rate limit exceeded for this account, over all its keys");
+  });
   // An agent key (docs/agent-wallets.md): its refusals go in its spend log, and a stopped, paused or expired one goes no
   // further. A channel signed for by a registered agent is that agent paying, under the same rules.
-  const found = paying ? await loadKey(c, "k.agent_key = ?", paying.signer) : null;
+  const found = paying ? await spans.time("key", () => loadKey(c, "k.agent_key = ?", paying.signer)) : null;
   const keyHash = found?.hash ?? auth?.keyHash ?? null;
   let key = found?.key ?? auth?.key ?? null;
   const agent: AgentRef | null = key && keyHash ? { account: key.account, keyHash, model: null } : null;
@@ -1151,10 +1155,11 @@ app.post("/v1/chat/completions", async (c) => {
   if (key) checkState(key.policy, acceptedAt, key.stoppedAt);
   // One registered on Solana runs only under the rules its owner signed there (keys/onchain.ts).
   if (key?.agentKey && keyHash) {
-    key = await heldToChain(c, keyHash, key);
+    const registered = key;
+    key = await spans.time("chain", () => heldToChain(c, keyHash, registered));
     checkState(key.policy, acceptedAt, key.stoppedAt);
   }
-  const text = body ?? (await readBody(c.req.raw, MAX_BODY_BYTES));
+  const text = body ?? (await spans.time("body", () => readBody(c.req.raw, MAX_BODY_BYTES)));
   let raw: Record<string, unknown>;
   try {
     raw = JSON.parse(text) as Record<string, unknown>;
@@ -1163,7 +1168,7 @@ app.post("/v1/chat/completions", async (c) => {
   }
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) throw badRequest("invalid_body", "body must be a JSON object");
   // Which models may answer, in order: the ones named, then (unless opted out) the closest live ones (routing/models.ts).
-  const named = await namedCommunity(c.env.DB, [raw.model, ...(Array.isArray(raw.models) ? raw.models : [])], (id) => !!findModel(id));
+  const named = await spans.time("community", () => namedCommunity(c.env.DB, [raw.model, ...(Array.isArray(raw.models) ? raw.models : [])], (id) => !!findModel(id)));
   const find = (id: string): CatalogModel | undefined => findModel(id) ?? named.get(id.trim().toLowerCase());
   const catalog = named.size ? [...CATALOG, ...named.values()] : CATALOG;
   const want = askedModels(raw, find);
@@ -1181,7 +1186,7 @@ app.post("/v1/chat/completions", async (c) => {
   const f = feesOf(c.env);
   // The verifier's results and the probation cap (verifier/standing.ts); its own canaries are never held back.
   const verifierBuyer = !!auth && verifierAccounts(c.env).includes(auth.account);
-  const allEndpoints = withStarters(withStanding(await liveEndpoints(c.env.DB), toEndpoint, await loadStandings(c.env.DB, verifierAccounts(c.env)), verifierBuyer), await loadStarters(c.env.DB));
+  const allEndpoints = withStarters(withStanding(await spans.time("endpoints", () => liveEndpoints(c.env.DB)), toEndpoint, await spans.time("standing", () => loadStandings(c.env.DB, verifierAccounts(c.env))), verifierBuyer), await spans.time("starters", () => loadStarters(c.env.DB)));
   // The key's provider and tier rules narrow the endpoints before routing; its price limit rides on the request's.
   const endpoints = policy?.allowedProviders || policy?.minTier ? allEndpoints.filter((e) => endpointAllowed(policy, e)) : allEndpoints;
   const usable = catalogFor(policy, catalog);
@@ -1217,7 +1222,7 @@ app.post("/v1/chat/completions", async (c) => {
     const skey = sessionKeyOf(raw, c.req.header("x-cusp-session"));
     const keys: PrefixKey[] = skey ? [...pkeys, await sessionKey(scope, model.id, skey)] : pkeys;
     const mine = endpoints.filter((e) => e.model === model.id);
-    const cachedDepth = mine.length > 1 && keys.length ? await prefixLookup(c.env, model.id, keys) : new Map<string, number>();
+    const cachedDepth = mine.length > 1 && keys.length ? await spans.time("prefix", () => prefixLookup(c.env, model.id, keys)) : new Map<string, number>();
     const r = cachedDepth.size ? routeEndpoints(mine, prep.prefs, { ...prep.needs, promptTokens: prep.promptEstimate }, f, Math.random, { cachedDepth }) : routed;
     const list = r.endpoints.slice(0, 3).map((e) => ({ e, worst: worstCase(prep.promptEstimate, effectiveMaxTokens(prep.needs, e), e.price, f), ttftMs: r.estimates.get(e.signer)?.ttftMs ?? 0 }));
     return { model, prep, pkeys, keys, cachedDepth, list, worst: list.reduce((mx, x) => (x.worst > mx ? x.worst : mx), 0n) };
@@ -1268,7 +1273,7 @@ app.post("/v1/chat/completions", async (c) => {
       const meter = e.probationCapMicro ? c.env.PROVIDER_LEDGER.get(c.env.PROVIDER_LEDGER.idFromName(e.provider)) : null;
       if (meter) {
         const most = pay.hold?.amountMicro ?? pay.external?.ceilingMicro.toString() ?? m.worst.toString();
-        const got = await meter.reserveProbation(e.provider, reservationId(pay.requestId, e.signer), most, e.probationCapMicro!, Date.now() + input.deadlineMs + RESERVATION_GRACE_MS).catch((err) => {
+        const got = await spans.time("probation", async (): Promise<Reservation> => meter.reserveProbation(e.provider, reservationId(pay.requestId, e.signer), most, e.probationCapMicro!, Date.now() + input.deadlineMs + RESERVATION_GRACE_MS)).catch((err) => {
           console.error("probation cap", e.provider, String(err));
           return { ok: false as const, leftMicro: "0" };
         });
@@ -1285,17 +1290,20 @@ app.post("/v1/chat/completions", async (c) => {
       }
       const stub = c.env.PROVIDERS.get(c.env.PROVIDERS.idFromName(e.signer));
       let res: Response;
+      const sent: ServeInput = { ...input, spans: spans.list, sentAt: Date.now() };
       try {
-        res = await stub.fetch(`https://provider/serve?signer=${e.signer}`, { method: "POST", body: JSON.stringify(input), headers: { "content-type": "application/json" } });
+        res = await stub.fetch(`https://provider/serve?signer=${e.signer}`, { method: "POST", body: JSON.stringify(sent), headers: { "content-type": "application/json" } });
       } catch (err) {
         // The node's object failed: try the next node.
         console.error("serve", pay.requestId, String(err));
         last = null;
+        spans.add("failed_node", sent.sentAt!);
         await unreserve();
         continue;
       }
       if (res.status >= 500 && res.headers.get("x-cusp-retryable") === "1") {
         last = res;
+        spans.add("failed_node", sent.sentAt!);
         await unreserve();
         continue;
       }
@@ -1381,10 +1389,10 @@ app.post("/v1/chat/completions", async (c) => {
       const approval = ask ? await useApproval(m.worst) : null;
       const unasked = ask && !approval;
       const requestId = ulid();
-      let held = await hold(requestId, m.worst, !held1, unasked);
+      let held = await spans.time("hold", () => hold(requestId, m.worst, !held1, unasked));
       if (!held.ok && held.code === "approval_required") {
         if (!(await raisedSince(m.worst))) throw await askFirst(m.worst);
-        held = await hold(requestId, m.worst, !held1, false);
+        held = await spans.time("hold", () => hold(requestId, m.worst, !held1, false));
       }
       if (!held.ok) {
         await giveBack(approval);
