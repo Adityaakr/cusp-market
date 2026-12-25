@@ -183,7 +183,8 @@ export class Verifier {
 
   /** Recount and score organic requests from the api's feed. Returns how many records were read. */
   async ingestFeed(maxPages = 20, limit?: number): Promise<number> {
-    let after = this.store.get("feed.cursor") ?? "";
+    // The gateway takes a numeric cursor; 0 is before the first request.
+    let after = this.store.get("feed.cursor") || "0";
     let n = 0;
     for (let i = 0; i < maxPages; i++) {
       const page = await this.o.gateway.feed(after, limit);

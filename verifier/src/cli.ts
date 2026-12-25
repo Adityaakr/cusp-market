@@ -19,6 +19,9 @@
  *                           anchor the day's score root (attestor) and post_score every leaf; devnet by default
  *   cusp-verifier fund-dev-vaults --operator-key FILE --usage FILE [--rpc URL] [--uri U]
  *                           operator: anchor a usage report's root and fund each model's developer vault
+ *   cusp-verifier parity-recheck --api URL --verifier-key FILE --provider PUBKEY --from ISO --to ISO [--account ID]
+ *                           recount, with today's code, the answers a provider served in a window (an old admission's
+ *                           canaries, say) from the feed; read-only, it posts nothing
  *   cusp-verifier difr-collect --deployment URL@MODEL --manifest ROOT --n N --out FILE [--temperatures 0,0.7]
  *                           [--seedless] [--max-tokens 128]   one deployment at a time (one model process per machine)
  *
@@ -27,6 +30,7 @@
  * it the verifier still buys canaries but cannot read the feed or post reports. Devnet only: the verifier never
  * signs a transaction here.
  */
+import { createHash } from "node:crypto";
 import { readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
@@ -39,6 +43,7 @@ import { runAdmission } from "./admission/suite";
 import { cachedReference } from "./canary/runner";
 import { dayEpoch } from "./leaves";
 import { ModelRegistry, readCatalogue } from "./models";
+import { recount } from "./recount/recount";
 import { Store } from "./store";
 import { Verifier, type EndpointInfo } from "./verifier";
 import { cryptoRandom } from "./canary/prompts";
@@ -105,6 +110,48 @@ async function setup(f: Flags) {
 
 async function endpointsFor(gw: GatewayClient, models: string[]): Promise<EndpointInfo[]> {
   return (await Promise.all(models.map((m) => endpointsFromApi(gw, m).catch(() => [])))).flat();
+}
+
+/**
+ * Token parity, as admission judges it (at most 10% of answers over), on answers already served: the feed still holds
+ * a request's body for 7 days. Prints each request and the verdict; changes nothing.
+ */
+async function cmdParityRecheck(f: Flags) {
+  const gateway = new GatewayClient(need(f, "api"), seedFromSecretKey(JSON.parse(readFileSync(need(f, "verifier-key"), "utf8")) as number[]));
+  const provider = need(f, "provider");
+  const [from, to] = [Date.parse(need(f, "from")), Date.parse(need(f, "to"))];
+  if (!Number.isFinite(from) || !Number.isFinite(to)) throw new Error("--from and --to must be ISO times");
+  const account = one(f, "account");
+  const buyer = account ? createHash("sha256").update(account).digest("hex") : null;
+  const registry = new ModelRegistry(readCatalogue(one(f, "catalogue")), one(f, "tokenizer-cache", join(homedir(), ".cache", "cusp", "tokenizers"))!);
+  let after = "0";
+  let over = 0;
+  let counted = 0;
+  for (;;) {
+    const page = await gateway.feed(after, 200);
+    for (const rec of page.records) {
+      if (rec.provider !== provider || rec.ts < from || rec.ts > to || (buyer && rec.buyer !== buyer)) continue;
+      if (rec.status !== "ok" || !rec.receipt || !rec.response) {
+        console.log(`${rec.requestId} ${new Date(rec.ts).toISOString()} ${rec.status}: not recountable`);
+        continue;
+      }
+      const tok = registry.tokenizer(rec.manifestRoot);
+      if (!tok) throw new Error(`no pinned tokenizer for manifest ${rec.manifestRoot}`);
+      const r = rec.receipt.receipt;
+      const rc = recount(await tok, { requestId: rec.requestId, request: { messages: rec.request.messages, tools: rec.request.tools }, response: rec.response, reported: { prompt: r.promptTokens, completion: r.completionTokens, cached: r.cachedTokens }, billedMicro: BigInt(rec.billedMicro), offer: rec.offer });
+      if (!rc.recountable) {
+        console.log(`${rec.requestId} ${new Date(rec.ts).toISOString()} not recountable: ${rc.reason}`);
+        continue;
+      }
+      counted++;
+      if (!rc.usageOk) over++;
+      console.log(`${rec.requestId} ${new Date(rec.ts).toISOString()} reported ${r.promptTokens}+${r.completionTokens}, recounted ${rc.counted.prompt}+${rc.counted.completion}: ${rc.usageOk ? "within the allowance" : "OVER"}`);
+    }
+    if (!page.records.length || page.records[page.records.length - 1]!.ts > to) break;
+    after = page.next;
+  }
+  const ok = counted > 0 && over <= Math.floor(counted * 0.1);
+  console.log(`token parity: ${over} of ${counted} answers billed beyond the pinned-tokenizer recount: ${ok ? "pass" : counted ? "fail" : "nothing to recount"}`);
 }
 
 async function cmdRun(f: Flags) {
@@ -199,6 +246,7 @@ async function main() {
     }
     return;
   }
+  if (cmd === "parity-recheck") return cmdParityRecheck(f);
   if (cmd === "verdicts") {
     const { v, gateway } = await setup(f);
     for (const e of await endpointsFromApi(gateway, need(f, "model"))) {
