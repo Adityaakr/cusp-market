@@ -4,12 +4,13 @@
  * columns a node's hello rewrites, so a reconnect cannot clear a result:
  *
  *   not routed      the latest endpoint report raises a failing flag (canary band, usage inflation, Token-DiFR band),
- *                   or a provider on probation has been routed 20 × its stake today
+ *                   or a provider on probation has been routed 20 × its stake today. The figure here is read from the
+ *                   request log, a few seconds late; probation-cap.ts stops a request that would pass the cap
  *   a quarter       the latest endpoint report is suspect, or this node's latest admission failed
  *   full weight     everything else
  *
  * The router multiplies an endpoint's weight by its score as before. Requests from the verifier's own accounts are
- * never held back: its canaries must still reach a provider to see it recover.
+ * never held back (its canaries must still reach a provider to see it recover) and take nothing from the cap.
  */
 import type { EndpointRow } from "../directory/endpoints";
 import type { Endpoint } from "../routing/route";
@@ -68,7 +69,7 @@ export interface StandingInputs {
   spentTodayMicro: bigint;
 }
 
-const usdc = (micro: bigint) => {
+export const usdc = (micro: bigint) => {
   const s = micro.toString().padStart(7, "0");
   return `${s.slice(0, -6)}.${s.slice(-6)}`.replace(/\.?0+$/, "") || "0";
 };
@@ -119,7 +120,7 @@ export interface Standings {
 }
 
 /** Every endpoint's standing, from four reads, cached for 15 s per isolate (`fresh` skips the cache). */
-export async function loadStandings(db: D1Database, now = Date.now(), fresh = false): Promise<Standings> {
+export async function loadStandings(db: D1Database, verifierAccounts: string[], now = Date.now(), fresh = false): Promise<Standings> {
   if (!fresh && cache && now - cache.at < CACHE_MS) return cache.value;
   const midnight = Math.floor(now / DAY) * DAY;
   const [eps, adm, chain, spend] = await Promise.all([
@@ -140,9 +141,10 @@ export async function loadStandings(db: D1Database, now = Date.now(), fresh = fa
     db
       .prepare(
         `SELECT provider, COALESCE(SUM(CAST(billed_micro AS INTEGER)), 0) AS spent FROM requests
-          WHERE created_at >= ? AND provider IN (SELECT provider FROM chain_providers WHERE status IN ('registered', 'probation')) GROUP BY provider`,
+          WHERE created_at >= ? AND provider IN (SELECT provider FROM chain_providers WHERE status IN ('registered', 'probation'))
+            AND account NOT IN (SELECT value FROM json_each(?)) GROUP BY provider`,
       )
-      .bind(midnight)
+      .bind(midnight, JSON.stringify(verifierAccounts))
       .all<{ provider: string; spent: number }>(),
   ]);
   const endpoint = new Map(eps.results.map((r) => [`${r.provider}|${r.model}|${r.manifest_root}`, parse<EndpointReportBody>(r.body)]));
@@ -163,14 +165,14 @@ export async function loadStandings(db: D1Database, now = Date.now(), fresh = fa
 }
 
 /**
- * Endpoints with their weight, and held ones marked (the router drops them with the reason). The verifier's own canaries
- * pass `verifierBuyer` and are held back by nothing.
+ * Endpoints with their weight, their probation cap, and held ones marked (the router drops them with the reason). The
+ * verifier's own canaries pass `verifierBuyer` and are held back by nothing.
  */
 export function withStanding(rows: EndpointRow[], toEndpoint: (r: EndpointRow) => Endpoint, s: Standings, verifierBuyer = false): Endpoint[] {
   return rows.map((r) => {
     const st = s.of(r);
     const e = toEndpoint(r);
     if (verifierBuyer) return e;
-    return { ...e, weight: st.weight, ...(st.held ? { held: st.held.code === "probation_cap" ? "probation cap" : "failed verification" } : {}) };
+    return { ...e, weight: st.weight, ...(st.probation_cap ? { probationCapMicro: st.probation_cap.cap_micro } : {}), ...(st.held ? { held: st.held.code === "probation_cap" ? "probation cap" : "failed verification" } : {}) };
   });
 }

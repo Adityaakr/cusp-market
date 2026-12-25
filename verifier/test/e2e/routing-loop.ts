@@ -7,7 +7,7 @@
  *   - the substitute fails admission, the verifier reports its failing canary band, and the gateway stops routing
  *     ordinary buyers to it, with the reason on its endpoint and in the 503 of a buyer who names it;
  *   - the verifier's own canaries still reach it;
- *   - the provider on probation is cut off once 20 × its stake has been routed to it today;
+ *   - the provider on probation is never billed more than 20 × its stake today, even in bursts;
  *   - the honest provider keeps every request.
  *
  *   npm ci --prefix api && npx tsx test/e2e/routing-loop.ts       (run inside verifier/)
@@ -148,9 +148,9 @@ async function main() {
     assert.equal(canary.status, 200);
     await canary.text();
 
-    // Ordinary traffic: never the substitute; the newcomer until its probation cap (100 micro-USDC today) is reached.
+    // Ordinary traffic never reaches the substitute.
     const served: Record<string, number> = {};
-    for (let i = 0; i < 24; i++) {
+    for (let i = 0; i < 12; i++) {
       const r = await chat(buyer, { messages: [{ role: "user", content: `Say something short about the number ${i}.` }] });
       const who = r.status === 200 ? nameOf(r.headers.get("cusp-provider") ?? "") : `HTTP ${r.status}`;
       served[who] = (served[who] ?? 0) + 1;
@@ -158,12 +158,24 @@ async function main() {
     }
     out.servedToBuyer = served;
     assert.equal(served.substitute ?? 0, 0, "no ordinary request reached the substitute");
+    // Bursts at the newcomer until its probation cap (100 micro-USDC today) refuses one: together they never pass it.
+    let refusal = "";
+    for (let burst = 0; burst < 15 && !refusal; burst++) {
+      const rs = await Promise.all([0, 1, 2, 3].map((i) => chat(buyer, { messages: [{ role: "user", content: `Burst ${burst}, line ${i}.` }], provider: { only: [publicKeyOf(keys[2]!.provider)], allow_fallbacks: false } })));
+      for (const r of rs) {
+        const body = await r.text();
+        if (r.status !== 200) refusal ||= body;
+      }
+    }
+    out.newcomerRefusal = refusal.slice(0, 400);
+    assert.match(refusal, /probation/);
     // The standing is cached for 15 s per isolate: read the newcomer's view after that.
     await new Promise((r) => setTimeout(r, 16_000));
-    const after = (await (await fetch(`${BASE}/v1/providers/${publicKeyOf(keys[2]!.provider)}`)).json()) as { endpoints: { routable: boolean; reason: string | null; routing: { held: string | null; probation_cap: unknown } }[] };
+    const after = (await (await fetch(`${BASE}/v1/providers/${publicKeyOf(keys[2]!.provider)}`)).json()) as { endpoints: { routing: { probation_cap: { cap_micro: string; spent_today_micro: string } } }[] };
     out.newcomerAfterTraffic = after.endpoints[0];
-    assert.equal(after.endpoints[0]!.routing.held, "probation_cap");
-    assert.match(after.endpoints[0]!.reason ?? "", /cap today \(20 × stake\)/);
+    const cap = after.endpoints[0]!.routing.probation_cap;
+    assert.equal(cap.cap_micro, "100");
+    assert.ok(Number(cap.spent_today_micro) <= 100 && Number(cap.spent_today_micro) >= 80, `billed ${cap.spent_today_micro} of 100`);
     const more: Record<string, number> = {};
     for (let i = 0; i < 12; i++) {
       const r = await chat(buyer, { messages: [{ role: "user", content: `Another short line, ${i}.` }] });
@@ -172,7 +184,8 @@ async function main() {
       await r.text();
     }
     out.servedAfterCap = more;
-    assert.deepEqual(Object.keys(more), ["honest"], "after the cap only the honest provider answers");
+    // A last short answer may still fit under the cap; every request is answered either way.
+    assert.ok((more.honest ?? 0) >= 10 && Object.keys(more).every((k) => k === "honest" || k === "newcomer"), JSON.stringify(more));
     out.ok = true;
     console.log(JSON.stringify(out, null, 2));
   } catch (e) {

@@ -46,6 +46,8 @@ export interface Endpoint {
   weight?: number;
   /** Set when the endpoint takes no traffic (a failing verifier flag, or the probation cap): the drop reason. */
   held?: string;
+  /** On probation: the most that may be routed to its provider today. Each request reserves its hold against it first. */
+  probationCapMicro?: string;
 }
 
 export interface ProviderPrefs {

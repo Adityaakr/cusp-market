@@ -501,9 +501,12 @@ score_bps = round(10000 * G * max(r,.01)^0.4 * max(v,.01)^0.4 * max(L,.01)^0.1 *
 ```
 
 Probation ends after 7 days, 1,000 organic requests and 5 distinct buyers. On probation, routed spend is capped at
-20 × stake per day. The gateway enforces the cap for providers whose status on chain is Registered or Probation: once
-the requests billed for that provider since 00:00 UTC reach 20 × its stake, it is not routed again until the next UTC
-day (`probation_cap`). A provider on probation with no stake is not routed. Requests already running finish.
+20 × stake per day. The gateway enforces the cap for providers whose status on chain is Registered or Probation. Before
+a request is sent, its hold (the most it can be billed) is reserved in the provider's ledger object against what was
+billed since 00:00 UTC and what running requests still hold; one that does not fit goes to another provider, or gets a
+503 `probation_cap`. So the billed total never passes 20 × stake, however many requests run at once. Once it reaches
+the cap, the provider is not routed again until the next UTC day. The verifier's own requests (`VERIFIER_ACCOUNTS`) are
+neither held back nor counted. A provider on probation with no stake is not routed.
 
 The verifier writes an endpoint's score to the directory only once the 14-day window holds at least 20 canaries and
 20 organic requests (weighted, after the dust filter). Before that the formula's prior holds every provider near zero,

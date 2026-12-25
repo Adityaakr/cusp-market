@@ -19,6 +19,7 @@ import type { Hold } from "../payments/types";
 import { builtinNode, normalizeEvent, sseEvents, upstreamBody, WORKERS_AI_MODELS, WORKERS_AI_UPSTREAM, type BuiltinNode } from "../house/workers-ai";
 import { buyerCost, estimatePromptTokens, providerCost, type OfferPrice } from "../pricing";
 import { LOAD_SLOWDOWN } from "../routing/expected";
+import { reservationId } from "../verifier/probation-cap";
 import { offerTerms } from "../verifier/routes";
 import { countRequest } from "../network";
 import { doStorage } from "../payments/ledger";
@@ -96,6 +97,8 @@ export interface ServeInput {
    */
   billing?: "external";
   ceilingMicro?: string;
+  /** The provider is on probation and this request reserved part of its daily cap (verifier/probation-cap.ts). */
+  probation?: boolean;
   created: number;
   deadlineMs: number;
   /** When the Worker accepted the request, ms: queue and TTFT are measured from here. */
@@ -880,6 +883,8 @@ export class ProviderConnection extends DurableObject<Env> {
       await release();
     }
 
+    if (input.probation && a) this.ctx.waitUntil(this.settleProbation(a.provider, a.signer, input, billed));
+
     const end = Date.now();
     const acceptedAt = input.acceptedAt ?? p.startedAt;
     const completion = receipt?.receipt.completionTokens ?? usage?.completion_tokens ?? 0;
@@ -1067,6 +1072,15 @@ export class ProviderConnection extends DurableObject<Env> {
       if (voucher) this.link()?.send(voucher);
     } catch (e) {
       console.error("leg2", op, provider, requestId, String(e));
+    }
+  }
+
+  /** Put what the request was billed in place of what it reserved of the provider's probation cap. */
+  private async settleProbation(provider: string, signer: string, input: ServeInput, billed: bigint): Promise<void> {
+    try {
+      await this.env.PROVIDER_LEDGER.get(this.env.PROVIDER_LEDGER.idFromName(provider)).settleProbation(provider, reservationId(input.requestId, signer), billed.toString(), input.created * 1000);
+    } catch (e) {
+      console.error("probation cap", provider, input.requestId, String(e));
     }
   }
 

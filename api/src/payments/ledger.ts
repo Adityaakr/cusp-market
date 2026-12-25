@@ -6,13 +6,16 @@
  *   or the session channel, holds, captures. Concurrent requests from one payer cannot overspend, and every call is
  *   idempotent by request id.
  * - `ProviderLedger`: one per provider authority (`idFromName(provider)`). It runs `ProviderLedgerCore`: what CUSP
- *   owes the provider, and the router-key vouchers on its leg-2 channel.
+ *   owes the provider, and the router-key vouchers on its leg-2 channel. While the provider is on probation it also
+ *   meters its daily cap (verifier/probation-cap.ts).
  *
  * Keys come from Worker secrets: `OPERATOR_KEY` signs operator-mode vouchers, `ROUTER_KEY` signs leg-2 vouchers
  * (both hex 32-byte ed25519 seeds; `GATEWAY_KEY` is the fallback on devnet until they are split).
  */
 import { DurableObject } from "cloudflare:workers";
 
+import { verifierAccounts } from "../referrals/rules";
+import { ProbationCapCore, routedSince, type Reservation } from "../verifier/probation-cap";
 import { leg1Splits } from "./admission";
 import { ChannelSessionCore, type AttachResult, type CaptureResult, type ChannelInfo } from "./channel-session";
 import { ProviderLedgerCore, type Leg2ChannelInfo, type Leg2Status, type LedgerSnapshot, type TopUpPlan } from "./provider-ledger";
@@ -32,6 +35,9 @@ export interface PaymentsEnv {
   PAYMENTS_OPS?: unknown;
   /** Owner of the settlement vault: leg-1 channels split 100% to it. */
   PAYMENTS_VAULT?: string;
+  /** The request log and the verifier's own accounts: the day's starting point for a probation cap. */
+  DB?: D1Database;
+  VERIFIER_ACCOUNTS?: string;
 }
 
 interface OpsStub {
@@ -166,6 +172,7 @@ export class AccountLedger extends DurableObject<PaymentsEnv> {
 
 export class ProviderLedger extends DurableObject<PaymentsEnv> {
   private readonly core: ProviderLedgerCore;
+  private probation: ProbationCapCore | null = null;
 
   constructor(ctx: DurableObjectState, env: PaymentsEnv) {
     super(ctx, env);
@@ -223,5 +230,21 @@ export class ProviderLedger extends DurableObject<PaymentsEnv> {
 
   async topUpPlan(provider: string): Promise<TopUpPlan> {
     return (await this.ready(provider)).topUpPlan();
+  }
+
+  private probationOf(provider: string): ProbationCapCore {
+    const db = this.env.DB;
+    if (!db) throw new Error("the probation cap needs the request log (DB)");
+    return (this.probation ??= new ProbationCapCore(doStorage(this.ctx.storage), (midnight) => routedSince(db, provider, verifierAccounts(this.env), midnight)));
+  }
+
+  /** Before a request goes to a provider on probation: take its hold from the day's cap, or say what is left. */
+  async reserveProbation(provider: string, requestId: string, amountMicro: string, capMicro: string, until: number): Promise<Reservation> {
+    return this.probationOf(provider).reserve(requestId, amountMicro, capMicro, until);
+  }
+
+  /** The request ended, billed this much (0: it failed, or never reached the node). */
+  async settleProbation(provider: string, requestId: string, billedMicro: string, acceptedAt: number): Promise<void> {
+    await this.probationOf(provider).settle(requestId, billedMicro, acceptedAt);
   }
 }

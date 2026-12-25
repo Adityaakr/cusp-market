@@ -27,7 +27,7 @@ import { registerVerifierRoutes } from "./verifier/routes";
 import { registerLiveRoutes, totalsOf } from "./live";
 import { serveMcp } from "./mcp";
 import { checkFaucet, faucetStatus, refreshChangedNodes, registerOnboardingRoutes } from "./onboarding";
-import { refreshReferrals } from "./referrals/rules";
+import { refreshReferrals, verifierAccounts } from "./referrals/rules";
 import { registerReferralRoutes } from "./referrals/routes";
 import { readTotals, registerNetworkRoutes, ttftMedian } from "./network";
 import { DAY_MS, faucetConfig, faucetDecision } from "./faucet";
@@ -41,7 +41,8 @@ import { RpcError } from "./payments/solana";
 import { isFrontDoorRequest } from "./payments/front-door";
 import { CHANNEL_HEADER, isSessionRequest, sessionRequest } from "./payments/session-mode";
 import type { Hold, HoldResult, KeySpend } from "./payments/types";
-import { loadStandings, withStanding, type Standings } from "./verifier/standing";
+import { RESERVATION_GRACE_MS, reservationId } from "./verifier/probation-cap";
+import { loadStandings, usdc, withStanding, type Standings } from "./verifier/standing";
 import {
   APPROVAL_HEADER,
   APPROVAL_TTL_MS,
@@ -855,7 +856,7 @@ app.get("/v1/models/:author/:slug/endpoints", async (c) => {
   const id = `${c.req.param("author")}/${c.req.param("slug")}`;
   const m = findModel(id) ?? (await namedCommunity(c.env.DB, [id], () => false)).get(id.toLowerCase());
   if (!m) throw notFound("model_not_found", "no such model");
-  const [rows, standings] = await Promise.all([allEndpoints(c.env.DB, { model: m.id, includeOffline: c.req.query("all") === "1" }), loadStandings(c.env.DB)]);
+  const [rows, standings] = await Promise.all([allEndpoints(c.env.DB, { model: m.id, includeOffline: c.req.query("all") === "1" }), loadStandings(c.env.DB, verifierAccounts(c.env))]);
   return c.json({ model: m.id, data: rows.map((r) => endpointView(r, c.env, standings)) });
 });
 
@@ -889,7 +890,7 @@ app.get("/v1/providers/:provider", async (c) => {
   // Stake as last read from chain (chain sync); null for a provider the sync has not seen.
   const [chain, standings] = await Promise.all([
     c.env.DB.prepare("SELECT status, stake_micro, stake_mint FROM chain_providers WHERE provider = ?").bind(provider).first<{ status: string; stake_micro: string; stake_mint: string | null }>(),
-    loadStandings(c.env.DB),
+    loadStandings(c.env.DB, verifierAccounts(c.env)),
   ]);
   return c.json({ provider, name: rows[0]!.name, operator: rows[0]!.operator, status: rows[0]!.status, chain_status: chain?.status ?? null, stake_micro: chain?.stake_micro ?? null, stake_mint: chain?.stake_mint ?? null, stake_mint_name: chain?.stake_mint ? mintName(chain.stake_mint) : null, endpoints: rows.map((r) => endpointView(r, c.env, standings)), last_24h: stats });
 });
@@ -1029,8 +1030,8 @@ app.post("/v1/chat/completions", async (c) => {
   const scope = auth?.account ?? channel ?? `door:${clientIp(c)}`;
   const f = feesOf(c.env);
   // The verifier's results and the probation cap (verifier/standing.ts); its own canaries are never held back.
-  const verifierBuyer = !!auth && (c.env.VERIFIER_ACCOUNTS ?? "").split(",").map((s) => s.trim()).includes(auth.account);
-  const allEndpoints = withStanding(await liveEndpoints(c.env.DB), toEndpoint, await loadStandings(c.env.DB), verifierBuyer);
+  const verifierBuyer = !!auth && verifierAccounts(c.env).includes(auth.account);
+  const allEndpoints = withStanding(await liveEndpoints(c.env.DB), toEndpoint, await loadStandings(c.env.DB, verifierAccounts(c.env)), verifierBuyer);
   // The key's provider and tier rules narrow the endpoints before routing; its price limit rides on the request's.
   const endpoints = policy?.allowedProviders || policy?.minTier ? allEndpoints.filter((e) => endpointAllowed(policy, e)) : allEndpoints;
   const usable = catalogFor(policy, catalog);
@@ -1103,12 +1104,29 @@ app.post("/v1/chat/completions", async (c) => {
         created,
         deadlineMs: deadlineMs(model, e, mt),
         acceptedAt,
+        ...(e.probationCapMicro ? { probation: true } : {}),
         prefix: { keys: pkeys.filter((k) => k.depth >= FANOUT_MIN_BLOCKS).map((k) => k.hash).reverse(), blocks: cachedDepth.get(e.signer) ?? 0 },
         // Hung nodes are given up on; a long prompt gets four times its estimated first token.
         ...(more || i < list.length - 1 ? { firstFrameMs: Math.max(Number(c.env.FIRST_TOKEN_TIMEOUT_MS ?? 60_000), Math.round(4 * ttftMs)) } : {}),
         requestedModel: requested,
         fallbackReason: requested === AUTO_MODEL || requested === model.id ? null : fallbackReason(requested, plan.skipped, failed.get(requested)?.code),
       };
+      // On probation: take this request's hold (the most it can be billed) from the provider's cap for today, so requests
+      // running at once cannot pass it together (verifier/probation-cap.ts).
+      const meter = e.probationCapMicro ? c.env.PROVIDER_LEDGER.get(c.env.PROVIDER_LEDGER.idFromName(e.provider)) : null;
+      if (meter) {
+        const most = pay.hold?.amountMicro ?? pay.external?.ceilingMicro.toString() ?? m.worst.toString();
+        const got = await meter.reserveProbation(e.provider, reservationId(pay.requestId, e.signer), most, e.probationCapMicro!, Date.now() + input.deadlineMs + RESERVATION_GRACE_MS).catch((err) => {
+          console.error("probation cap", e.provider, String(err));
+          return { ok: false as const, leftMicro: "0" };
+        });
+        if (!got.ok) {
+          last = errorResponse(new ApiError(503, "provider_error", "probation_cap", `this provider is on probation and can be routed ${usdc(BigInt(got.leftMicro))} USDC more today; this request may cost up to ${usdc(BigInt(most))}. Its cap resets at 00:00 UTC`));
+          continue;
+        }
+      }
+      /** The node's object counts the request when it ends; one it never took is given back here. */
+      const unreserve = async () => void (await meter?.settleProbation(e.provider, reservationId(pay.requestId, e.signer), "0", created * 1000).catch((err) => console.error("probation cap", e.provider, String(err))));
       if (keys.length) {
         recentPrefixes.remember(model.id, keys, e.signer);
         c.executionCtx.waitUntil(prefixRecord(c.env, model.id, keys, e.signer));
@@ -1121,10 +1139,12 @@ app.post("/v1/chat/completions", async (c) => {
         // The node's object failed: try the next node.
         console.error("serve", pay.requestId, String(err));
         last = null;
+        await unreserve();
         continue;
       }
       if (res.status >= 500 && res.headers.get("x-cusp-retryable") === "1") {
         last = res;
+        await unreserve();
         continue;
       }
       return res;
@@ -1297,7 +1317,7 @@ app.get("/v1/node/connect", async (c) => {
 app.get("/v1/node/status", async (c) => {
   const signer = c.req.query("signer") ?? "";
   if (!isPubkey(signer)) throw badRequest("invalid_signer", "signer must be a receipt key");
-  const [{ results }, standings] = await Promise.all([c.env.DB.prepare("SELECT * FROM endpoints WHERE signer = ?").bind(signer).all<EndpointRow>(), loadStandings(c.env.DB)]);
+  const [{ results }, standings] = await Promise.all([c.env.DB.prepare("SELECT * FROM endpoints WHERE signer = ?").bind(signer).all<EndpointRow>(), loadStandings(c.env.DB, verifierAccounts(c.env))]);
   const endpoints = results.map((r) => endpointView(r, c.env, standings));
   // The built-in Workers AI house node has no socket: it is connected while its endpoints are.
   const builtin = builtinNode(c.env, signer);
