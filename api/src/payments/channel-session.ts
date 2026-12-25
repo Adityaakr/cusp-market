@@ -12,6 +12,8 @@
  * - capture bills at most the hold; release bills nothing; a hold past its TTL can no longer be captured, because its
  *   amount may already back another request;
  * - daily caps (account and API key) count live holds too, so parallel requests cannot pass them together;
+ * - a key the owner paused, revoked or stopped (`setKeyState`) gets no hold from the moment it is set, and a key's
+ *   rate limit counts the holds taken in the last minute;
  * - in operator mode CUSP's operator key signs a cumulative voucher equal to `spent`, never above the deposit;
  * - in session mode the gateway spends only up to the highest voucher the buyer signed, and a new voucher is
  *   accepted only when it verifies against the channel's signer and does not go backwards.
@@ -20,7 +22,7 @@ import type { Ed25519Seed } from "@cusp/sdk/receipt-v1";
 
 import { formatUsdc, MICRO_PER_USDC } from "./money";
 import { Mutex, type PaymentStorage, useNonceIn } from "./storage";
-import type { BalanceView, Capture, ChannelVoucher, Hold, HoldResult, PaymentMode, QuoteResult, KeySpend, SpendCaps } from "./types";
+import type { BalanceView, Capture, ChannelVoucher, Hold, HoldResult, PaymentMode, QuoteResult, KeySpend, KeyState, SpendCaps } from "./types";
 import { checkChannelVoucher, signChannelVoucher } from "./voucher";
 
 export type ChannelKind = "operator" | "session";
@@ -136,6 +138,11 @@ const HOLD = "hold:";
 const CAP = "cap:";
 const DAY = "day";
 const KEY_TOTAL = "keytotal:";
+/** `KeyState` per key, and `*` for every key of the account. */
+const KEY_STATE = "keystate:";
+/** Unix ms of the holds a key took in the last minute, for its rate limit. */
+const KEY_RATE = "keyrate:";
+const RATE_WINDOW_MS = 60_000;
 
 export class ChannelSessionCore {
   private readonly lock = new Mutex();
@@ -296,15 +303,22 @@ export class ChannelSessionCore {
     if (amount < 0n) throw new RangeError("hold amount must not be negative");
     return this.lock.run(async (): Promise<HoldResult> => {
       const s = await this.state();
-      const refuse = (code: NonNullable<Extract<HoldResult, { ok: false }>["code"]>, reason: string, available: bigint): HoldResult => ({ ok: false, code, reason, availableMicro: available.toString(), neededMicro: amountMicro });
+      const refuse = (code: NonNullable<Extract<HoldResult, { ok: false }>["code"]>, reason: string, available: bigint): Extract<HoldResult, { ok: false }> => ({ ok: false, code, reason, availableMicro: available.toString(), neededMicro: amountMicro });
       const existing = await this.storage.get<StoredHold>(HOLD + requestId);
       if (existing && !this.expired(existing)) return { ok: true, hold: this.toHold(s, requestId, existing) };
       if (await this.storage.get(CAP + requestId)) return refuse("request_done", `request ${requestId} was already captured`, 0n);
 
       await this.dropExpired();
       const holds = await this.liveHolds();
-      const day = opts.caps ? await this.today() : null;
       const keyId = opts.caps?.key;
+      const stopped = keyId ? await this.keyStateRefusal(keyId) : null;
+      if (stopped) return { ...refuse(stopped.code, stopped.reason, 0n), at: stopped.at };
+      const recent = keyId && opts.caps?.keyRatePerMin ? ((await this.storage.get<number[]>(KEY_RATE + keyId)) ?? []).filter((t) => t > this.now() - RATE_WINDOW_MS) : null;
+      if (recent && recent.length >= opts.caps!.keyRatePerMin!) {
+        const retryAfterS = Math.max(1, Math.ceil((recent[0]! + RATE_WINDOW_MS - this.now()) / 1000));
+        return { ...refuse("agent_rate_limit", `this API key may start ${opts.caps!.keyRatePerMin} requests a minute and has started ${recent.length} in the last minute; retry in ${retryAfterS} s`, 0n), retryAfterS };
+      }
+      const day = opts.caps ? await this.today() : null;
       const keyTotal = keyId ? big((await this.keyTotal(keyId)).total) : 0n;
       const capped = opts.caps ? this.overCap(day!, keyTotal, holds, amount, opts.caps) : null;
       if (capped) return refuse(capped.code, capped.reason, capped.left);
@@ -337,7 +351,7 @@ export class ChannelSessionCore {
       } else {
         return refuse("payment_required", noFundsReason(credits, amount), credits);
       }
-      await this.storage.put(HOLD + requestId, rec);
+      await this.storage.putAll({ [HOLD + requestId]: rec, ...(recent ? { [KEY_RATE + keyId!]: [...recent, this.now()] } : {}) });
       const key = keyId ? { todayMicro: day!.keys[keyId] ?? "0", totalMicro: keyTotal.toString(), heldMicro: (heldBy(holds, keyId) + amount).toString() } : undefined;
       return { ok: true, hold: this.toHold(s, requestId, rec), fundsLeftMicro: left.toString(), ...(key ? { key } : {}) };
     });
@@ -445,7 +459,29 @@ export class ChannelSessionCore {
     });
   }
 
+  /** Set what the owner changed on a key (or `*`, every key) that must take effect at once. Null fields clear. */
+  setKeyState(key: string, patch: KeyState): Promise<KeyState> {
+    return this.lock.run(async () => {
+      const cur = (await this.storage.get<KeyState>(KEY_STATE + key)) ?? {};
+      const next: KeyState = { ...cur, ...patch };
+      for (const k of Object.keys(next) as (keyof KeyState)[]) if (next[k] == null) delete next[k];
+      if (Object.keys(next).length) await this.storage.put(KEY_STATE + key, next);
+      else await this.storage.delete(KEY_STATE + key);
+      return next;
+    });
+  }
+
   // ---------------------------------------------------------------- internals
+
+  /** Why the owner's switches refuse `key` right now, if they do. */
+  private async keyStateRefusal(key: string): Promise<{ code: "agent_revoked" | "agents_stopped" | "agent_paused"; reason: string; at: number } | null> {
+    const own = (await this.storage.get<KeyState>(KEY_STATE + key)) ?? {};
+    const all = (await this.storage.get<KeyState>(KEY_STATE + "*")) ?? {};
+    if (own.revokedAt) return { code: "agent_revoked", reason: "this API key was revoked by its owner", at: own.revokedAt };
+    if (all.stoppedAt) return { code: "agents_stopped", reason: "the owner stopped every agent of this account", at: all.stoppedAt };
+    if (own.pausedAt) return { code: "agent_paused", reason: "the owner paused this agent", at: own.pausedAt };
+    return null;
+  }
 
   private async keyTotal(key: string): Promise<StoredKeyTotal> {
     return (await this.storage.get<StoredKeyTotal>(KEY_TOTAL + key)) ?? { total: "0", whole: false };

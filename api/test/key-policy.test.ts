@@ -37,7 +37,7 @@ test("a key's rules are read, stored and shown under the same names; a PATCH tou
   const body = keyBody.parse({ daily_cap_micro: "500000", total_cap_micro: "5000000", allowed_models: ["qwen3-8b", QWEN8, GEMMA], max_price: { prompt: "0.2", completion: 0.5 }, backup_model: "gemma-4-26b-a4b-it" });
   const row = columnsOf(body);
   const p = policyOf({ daily_cap_micro: null, total_cap_micro: null, allowed_models: null, max_price: null, backup_model: null, ...row });
-  assert.deepEqual(policyView(p), { daily_cap_micro: "500000", total_cap_micro: "5000000", allowed_models: [QWEN8, GEMMA], max_price: { prompt: 0.2, completion: 0.5 }, backup_model: GEMMA });
+  assert.deepEqual(policyView(p), { daily_cap_micro: "500000", total_cap_micro: "5000000", allowed_models: [QWEN8, GEMMA], max_price: { prompt: 0.2, completion: 0.5 }, backup_model: GEMMA, request_cap_micro: null, allowed_providers: null, min_tier: null, rate_limit_per_min: null, expires_at: null, approval_above_micro: null, paused: false, paused_at: null });
   assert.deepEqual(columnsOf(keyBody.parse({ max_price: null, allowed_models: null })), { max_price: null, allowed_models: null });
   assert.deepEqual(columnsOf(keyBody.parse({ max_price: { prompt: null } })), { max_price: null }, "an empty limit is no limit");
   assert.deepEqual(columnsOf(keyBody.parse({ name: "x" })), {});

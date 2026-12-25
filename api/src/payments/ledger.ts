@@ -17,7 +17,7 @@ import { leg1Splits } from "./admission";
 import { ChannelSessionCore, type AttachResult, type CaptureResult, type ChannelInfo } from "./channel-session";
 import { ProviderLedgerCore, type Leg2ChannelInfo, type Leg2Status, type LedgerSnapshot, type TopUpPlan } from "./provider-ledger";
 import type { PaymentStorage } from "./storage";
-import type { BalanceView, Capture, ChannelVoucher, Hold, HoldResult, KeySpend, QuoteResult, SpendCaps, VoucherFrame } from "./types";
+import type { BalanceView, Capture, ChannelVoucher, Hold, HoldResult, KeySpend, KeyState, QuoteResult, SpendCaps, VoucherFrame } from "./types";
 
 /** The Worker vars and secrets the payment objects read. */
 export interface PaymentsEnv {
@@ -124,6 +124,11 @@ export class AccountLedger extends DurableObject<PaymentsEnv> {
 
   async seedKeys(account: string, totals: Record<string, string>): Promise<void> {
     await (await this.ready(account)).seedKeys(totals);
+  }
+
+  /** Pause, revoke or stop an API key (or `*`, all of them) at once: its next hold is refused. */
+  async setKeyState(account: string, key: string, patch: KeyState): Promise<KeyState> {
+    return (await this.ready(account)).setKeyState(key, patch);
   }
 
   /** Attach an admitted channel, or refresh it from chain (top-up, settled watermark, closing). */

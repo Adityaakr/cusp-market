@@ -50,7 +50,17 @@ export interface Hold {
   channel?: string | null;
 }
 
-export type HoldCode = "payment_required" | "invalid_voucher" | "channel_closing" | "request_done" | "unknown_channel" | "channel_refused" | "daily_cap" | "key_cap" | "key_total_cap";
+export type HoldCode = "payment_required" | "invalid_voucher" | "channel_closing" | "request_done" | "unknown_channel" | "channel_refused" | "daily_cap" | "key_cap" | "key_total_cap" | "agent_paused" | "agent_revoked" | "agents_stopped" | "agent_rate_limit";
+
+/**
+ * What the owner set on an API key (or on every key of the account, as `*`) that must take effect at once: the ledger
+ * object refuses the key's holds while it is set, whatever an isolate's key cache still says. Unix ms; null clears.
+ */
+export interface KeyState {
+  pausedAt?: number | null;
+  revokedAt?: number | null;
+  stoppedAt?: number | null;
+}
 
 /** What one API key has spent, with what its requests in flight may still cost. Micro-USDC as decimal strings. */
 export interface KeySpend {
@@ -67,6 +77,8 @@ export interface SpendCaps {
   key?: string;
   keyDailyMicro?: string | null;
   keyTotalMicro?: string | null;
+  /** Requests the key may start per rolling minute; this hold counts as one when it is taken. */
+  keyRatePerMin?: number | null;
 }
 
 export type HoldResult =
@@ -75,7 +87,7 @@ export type HoldResult =
    * paying (credits, or the channel) has left with this hold counted as spent; absent on a replayed hold.
    */
   | { ok: true; hold: Hold; key?: KeySpend; fundsLeftMicro?: string }
-  | { ok: false; availableMicro: string; neededMicro: string; code?: HoldCode; reason?: string };
+  | { ok: false; availableMicro: string; neededMicro: string; code?: HoldCode; reason?: string; retryAfterS?: number; at?: number };
 
 export interface Capture {
   requestId: string;

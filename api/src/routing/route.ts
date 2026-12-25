@@ -9,7 +9,7 @@ import { cachedTokensFor, SESSION_DEPTH } from "./prefix";
 
 export const TIERS = ["signed", "metered", "audited", "re-executed", "upstream-attested"] as const;
 export type Tier = (typeof TIERS)[number];
-const TIER_RANK: Record<Tier, number> = { signed: 0, metered: 1, "upstream-attested": 1, audited: 2, "re-executed": 3 };
+export const TIER_RANK: Record<Tier, number> = { signed: 0, metered: 1, "upstream-attested": 1, audited: 2, "re-executed": 3 };
 
 export interface Endpoint {
   provider: string;

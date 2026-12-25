@@ -42,7 +42,38 @@ import { isFrontDoorRequest } from "./payments/front-door";
 import { CHANNEL_HEADER, isSessionRequest, sessionRequest } from "./payments/session-mode";
 import type { Hold, HoldResult, KeySpend } from "./payments/types";
 import { loadStandings, withStanding, type Standings } from "./verifier/standing";
-import { catalogFor, checkModels, columnsOf, KEY_HEADERS, keyBody, keyHeaders, leftMicro, POLICY_COLUMNS, policyOf, policyView, priceError, withKeyPrice, type KeyBody, type KeyPolicy, type PolicyRow } from "./keys/policy";
+import {
+  APPROVAL_HEADER,
+  APPROVAL_TTL_MS,
+  approvalInvalid,
+  approvalProblem,
+  approvalRequired,
+  approvalStatus,
+  catalogFor,
+  checkModels,
+  checkState,
+  columnsOf,
+  EMPTY_ROW,
+  endpointAllowed,
+  KEY_HEADERS,
+  keyBody,
+  keyHeaders,
+  leftMicro,
+  lift,
+  POLICY_COLUMN_LIST,
+  POLICY_COLUMNS,
+  policyOf,
+  policyView,
+  requestCapError,
+  routingRuleError,
+  rowValues,
+  withKeyPrice,
+  AGENTS_PAGE,
+  type ApprovalRow,
+  type KeyBody,
+  type KeyPolicy,
+  type PolicyRow,
+} from "./keys/policy";
 import { anchorDeps, anchorFor, anchorReceipts, leafFile } from "./anchor/receipts";
 import { AGENT_HEADERS, answerHeaders } from "./agent-headers";
 import { registerRoyaltyRoutes } from "./royalty/routes";
@@ -60,7 +91,13 @@ export { ProviderConnection } from "./node/connection";
 export { AccountLedger, ProviderLedger } from "./payments/ledger";
 export { PaymentsOps } from "./payments/ops";
 
-type App = { Bindings: Env; Variables: { account: string; keyHash: string | null } };
+/** `agent`: the API key a chat request is paid with, so a refusal of one of its rules goes in its spend log (onError). */
+type App = { Bindings: Env; Variables: { account: string; keyHash: string | null; agent?: AgentRef } };
+interface AgentRef {
+  account: string;
+  keyHash: string;
+  model: string | null;
+}
 
 const app = new Hono<App>();
 
@@ -86,7 +123,11 @@ app.use("*", async (c, next) => {
 });
 
 app.onError((err, c) => {
-  if (err instanceof ApiError) return errorResponse(err, typeof err.extra.retry_after_s === "number" ? { "retry-after": String(err.extra.retry_after_s) } : {});
+  if (err instanceof ApiError) {
+    const agent = c.get("agent");
+    if (agent) logRefusal(c, agent, err);
+    return errorResponse(err, typeof err.extra.retry_after_s === "number" ? { "retry-after": String(err.extra.retry_after_s) } : {});
+  }
   // The Solana RPC refused or failed: payments that need chain (pay-per-request, session channels) wait for it.
   if (err instanceof RpcError) {
     console.error("rpc", err.message);
@@ -144,6 +185,33 @@ app.get("/", (c) =>
 
 app.all("/mcp", (c) => serveMcp(c.req.raw, (r) => app.fetch(r, c.env, c.executionCtx)));
 
+/* ---------- agent spend log (docs/agent-wallets.md) ---------- */
+
+/** Codes written to an agent's log without naming a rule: the account's own limits. */
+const LOGGED_CODES = new Set(["daily_spend_cap", "insufficient_balance"]);
+/** The same refusal of one key is written at most once in this window per isolate, so a looping agent cannot flood D1. */
+const REFUSAL_REPEAT_MS = 2_000;
+const recentRefusals = new BoundedCache<true>(10_000);
+
+/** Write a refusal of one of the key's rules (or of the account's limits) to its spend log, after the response. */
+function logRefusal(c: Context<App>, agent: AgentRef, err: ApiError): void {
+  const rule = typeof err.extra.rule === "string" ? err.extra.rule : null;
+  if (!rule && !LOGGED_CODES.has(err.code)) return;
+  const seen = `${agent.keyHash}:${err.code}`;
+  if (recentRefusals.get(seen)) return;
+  recentRefusals.set(seen, true, REFUSAL_REPEAT_MS);
+  const needed = typeof err.extra.needed_micro === "string" ? err.extra.needed_micro : null;
+  const write = c.env.DB.prepare("INSERT INTO agent_refusals (id, account, key_hash, code, rule, model, needed_micro, message, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)")
+    .bind(ulid(), agent.account, agent.keyHash, err.code, rule, agent.model, needed, err.message.slice(0, 600), Date.now())
+    .run()
+    .catch((e: unknown) => console.error("refusal log", String(e)));
+  try {
+    c.executionCtx.waitUntil(write);
+  } catch {
+    /* no execution context (tests): the write runs on its own */
+  }
+}
+
 /* ---------- auth ---------- */
 
 interface KeyRow {
@@ -152,6 +220,8 @@ interface KeyRow {
   name: string;
   /** Its spending rules (src/keys/policy.ts). */
   policy: KeyPolicy;
+  /** The account's kill switch: unix ms since every key of the account was stopped, or null. */
+  stoppedAt: number | null;
 }
 /** Keys seen by this isolate; null for one that does not exist. A key revoked or edited elsewhere changes within the lifetime. */
 const keyCache = new BoundedCache<KeyRow | null>(10_000);
@@ -184,10 +254,12 @@ async function authenticate(c: Context<App>): Promise<{ account: string; keyHash
   const hash = await sha256Hex(token);
   let row = keyCache.get(hash);
   if (row === undefined) {
-    const r = await c.env.DB.prepare(`SELECT account, prefix, name, last_used_at, ${POLICY_COLUMNS} FROM api_keys WHERE hash = ? AND revoked_at IS NULL`).bind(hash).first<PolicyRow & { account: string; prefix: string; name: string; last_used_at: number | null }>();
+    const r = await c.env.DB.prepare(`SELECT k.account, k.prefix, k.name, k.last_used_at, ${POLICY_COLUMN_LIST.map((col) => `k.${col}`).join(", ")}, a.agents_stopped_at FROM api_keys k LEFT JOIN accounts a ON a.id = k.account WHERE k.hash = ? AND k.revoked_at IS NULL`)
+      .bind(hash)
+      .first<PolicyRow & { account: string; prefix: string; name: string; last_used_at: number | null; agents_stopped_at: number | null }>();
     const now = Date.now();
     if (r && (r.last_used_at ?? 0) < now - KEY_USED_MS) c.executionCtx.waitUntil(c.env.DB.prepare("UPDATE api_keys SET last_used_at = ? WHERE hash = ?").bind(now, hash).run());
-    row = r ? { account: r.account, prefix: r.prefix, name: r.name, policy: policyOf(r) } : null;
+    row = r ? { account: r.account, prefix: r.prefix, name: r.name, policy: policyOf(r), stoppedAt: r.agents_stopped_at ?? null } : null;
     keyCache.set(hash, row, KEY_CACHE_MS);
   }
   if (!row) throw unauthorized();
@@ -279,21 +351,33 @@ const spendView = (p: KeyPolicy, s: KeySpend) => ({
 type KeyListRow = PolicyRow & { hash: string; prefix: string; name: string; created_at: number; revoked_at: number | null; last_used_at: number | null };
 
 async function keyViews(env: Env, account: string, rows: KeyListRow[]) {
-  const spent = await keySpends(env, account, rows.filter((r) => !r.revoked_at).map((r) => r.hash));
+  const live = rows.filter((r) => !r.revoked_at).map((r) => r.hash);
+  const [spent, refused] = await Promise.all([keySpends(env, account, live), refusalsToday(env, account)]);
   return rows.map((r) => {
     const policy = policyOf(r);
     const s = spent.get(r.hash);
     // The hash stays here: it is what the gateway looks a key up by.
-    return { prefix: r.prefix, name: r.name, created_at: r.created_at, revoked_at: r.revoked_at, last_used_at: r.last_used_at, ...policyView(policy), ...(s ? spendView(policy, s) : {}) };
+    return { prefix: r.prefix, name: r.name, created_at: r.created_at, revoked_at: r.revoked_at, last_used_at: r.last_used_at, ...policyView(policy), ...(s ? spendView(policy, s) : {}), refusals_today: refused.get(r.hash) ?? 0 };
   });
 }
+
+/** How many refusals each key of the account had since 00:00 UTC. */
+async function refusalsToday(env: Env, account: string): Promise<Map<string, number>> {
+  const day = new Date();
+  day.setUTCHours(0, 0, 0, 0);
+  const { results } = await env.DB.prepare("SELECT key_hash, COUNT(*) AS n FROM agent_refusals WHERE account = ? AND created_at >= ? GROUP BY key_hash").bind(account, day.getTime()).all<{ key_hash: string; n: number }>();
+  return new Map(results.map((r) => [r.key_hash, r.n]));
+}
+
+const stoppedAt = async (env: Env, account: string) => (await env.DB.prepare("SELECT agents_stopped_at FROM accounts WHERE id = ?").bind(account).first<{ agents_stopped_at: number | null }>())?.agents_stopped_at ?? null;
 
 const KEY_SELECT = `SELECT hash, prefix, name, created_at, revoked_at, last_used_at, ${POLICY_COLUMNS} FROM api_keys`;
 
 app.get("/v1/keys", async (c) => {
   const account = await session(c);
   const { results } = await c.env.DB.prepare(`${KEY_SELECT} WHERE account = ? ORDER BY created_at DESC`).bind(account).all<KeyListRow>();
-  return c.json({ data: await keyViews(c.env, account, results) });
+  const [data, stopped] = await Promise.all([keyViews(c.env, account, results), stoppedAt(c.env, account)]);
+  return c.json({ data, agents_stopped_at: stopped });
 });
 
 /** The body of a key. A community model it allows must exist; `keyBody` checked the rest. */
@@ -315,12 +399,13 @@ app.post("/v1/keys", async (c) => {
   const key = newApiKey();
   const prefix = key.slice(0, 14);
   const hash = await sha256Hex(key);
-  const row: PolicyRow = { daily_cap_micro: null, total_cap_micro: null, allowed_models: null, max_price: null, backup_model: null, ...columnsOf(body) };
-  await c.env.DB.prepare(`INSERT INTO api_keys (hash, account, name, prefix, created_at, ${POLICY_COLUMNS}) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
-    .bind(hash, account, name, prefix, Date.now(), row.daily_cap_micro, row.total_cap_micro, row.allowed_models, row.max_price, row.backup_model)
+  const row: PolicyRow = { ...EMPTY_ROW, ...columnsOf(body) };
+  await c.env.DB.prepare(`INSERT INTO api_keys (hash, account, name, prefix, created_at, ${POLICY_COLUMNS}) VALUES (?, ?, ?, ?, ?, ${POLICY_COLUMN_LIST.map(() => "?").join(", ")})`)
+    .bind(hash, account, name, prefix, Date.now(), ...rowValues(row))
     .run();
-  // A new key has no earlier spend to look up.
-  c.executionCtx.waitUntil(ledger(c.env, account).seedKeys(account, { [ledgerKey(hash)]: "0" }));
+  // A new key has no earlier spend to look up. One created paused is paused in the ledger too.
+  const led = ledger(c.env, account);
+  c.executionCtx.waitUntil(led.seedKeys(account, { [ledgerKey(hash)]: "0" }).then(() => (row.paused_at ? led.setKeyState(account, ledgerKey(hash), { pausedAt: row.paused_at }) : undefined)));
   return c.json({ key, prefix, name, ...policyView(policyOf(row)), note: "Shown once. Store it now." }, 201);
 });
 
@@ -328,23 +413,101 @@ app.post("/v1/keys", async (c) => {
 app.patch("/v1/keys/:prefix", async (c) => {
   const account = await session(c);
   const body = await readKeyBody(c);
-  const set: [string, string | null][] = [...(body.name ? [["name", body.name.slice(0, 64)] as [string, string]] : []), ...(Object.entries(columnsOf(body)) as [string, string | null][])];
-  if (!set.length) throw badRequest("invalid_body", "nothing to change: send name, daily_cap_micro, total_cap_micro, allowed_models, max_price or backup_model");
+  const cols = columnsOf(body);
+  const set: [string, string | number | null][] = [...(body.name ? [["name", body.name.slice(0, 64)] as [string, string]] : []), ...(Object.entries(cols) as [string, string | number | null][])];
+  if (!set.length) throw badRequest("invalid_body", `nothing to change: send name, paused or one of ${POLICY_COLUMN_LIST.filter((k) => k !== "paused_at").join(", ")}`);
   const r = await c.env.DB.prepare(`UPDATE api_keys SET ${set.map(([k]) => `${k} = ?`).join(", ")} WHERE account = ? AND prefix = ? AND revoked_at IS NULL`).bind(...set.map(([, v]) => v), account, c.req.param("prefix")).run();
   keyCache.clear();
   if (!r.meta.changes) throw notFound("key_not_found", "no active key with that prefix");
   const row = await c.env.DB.prepare(`${KEY_SELECT} WHERE account = ? AND prefix = ? AND revoked_at IS NULL`).bind(account, c.req.param("prefix")).first<KeyListRow>();
   if (!row) throw notFound("key_not_found", "no active key with that prefix");
+  // A pause or resume reaches the ledger object before this answers, so the agent's next request sees it.
+  if ("paused_at" in cols) await ledger(c.env, account).setKeyState(account, ledgerKey(row.hash), { pausedAt: cols.paused_at ?? null });
   return c.json((await keyViews(c.env, account, [row]))[0]);
 });
 
 app.delete("/v1/keys/:prefix", async (c) => {
   const account = await session(c);
-  const r = await c.env.DB.prepare("UPDATE api_keys SET revoked_at = ? WHERE account = ? AND prefix = ? AND revoked_at IS NULL").bind(Date.now(), account, c.req.param("prefix")).run();
+  const now = Date.now();
+  const k = await c.env.DB.prepare("SELECT hash FROM api_keys WHERE account = ? AND prefix = ? AND revoked_at IS NULL").bind(account, c.req.param("prefix")).first<{ hash: string }>();
+  const r = await c.env.DB.prepare("UPDATE api_keys SET revoked_at = ? WHERE account = ? AND prefix = ? AND revoked_at IS NULL").bind(now, account, c.req.param("prefix")).run();
   keyCache.clear();
-  if (!r.meta.changes) throw notFound("key_not_found", "no active key with that prefix");
+  if (!r.meta.changes || !k) throw notFound("key_not_found", "no active key with that prefix");
+  // The kill reaches the ledger object at once: requests on isolates that still cache the key are refused at the hold.
+  await ledger(c.env, account).setKeyState(account, ledgerKey(k.hash), { revokedAt: now });
   return c.json({ revoked: c.req.param("prefix") });
 });
+
+/* ---------- agent wallets: spend log, kill switch, approvals (docs/agent-wallets.md) ---------- */
+
+const pageLimit = (c: Context<App>) => {
+  const n = z.coerce.number().int().min(1).max(200).default(50).safeParse(c.req.query("limit"));
+  if (!n.success) throw badRequest("invalid_parameter", "limit must be a whole number from 1 to 200");
+  return n.data;
+};
+
+/** One agent's spend log: its requests with receipts, its refusals and its approvals, newest first. Revoked keys too. */
+app.get("/v1/keys/:prefix/activity", async (c) => {
+  const account = await session(c);
+  const limit = pageLimit(c);
+  const k = await c.env.DB.prepare(`${KEY_SELECT} WHERE account = ? AND prefix = ?`).bind(account, c.req.param("prefix")).first<KeyListRow>();
+  if (!k) throw notFound("key_not_found", "no key with that prefix");
+  const [requests, refusals, approvals, view] = await Promise.all([
+    c.env.DB.prepare("SELECT id, created_at, model, provider, status, billed_micro, prompt_tokens, completion_tokens, tier, receipt_hash, error FROM requests WHERE account = ? AND key_hash = ? ORDER BY created_at DESC LIMIT ?").bind(account, k.hash, limit).all(),
+    c.env.DB.prepare("SELECT id, created_at, code, rule, model, needed_micro, message FROM agent_refusals WHERE key_hash = ? AND account = ? ORDER BY created_at DESC LIMIT ?").bind(k.hash, account, limit).all(),
+    c.env.DB.prepare("SELECT id, created_at, status, model, needed_micro, decided_at, used_at, expires_at FROM agent_approvals WHERE key_hash = ? AND account = ? ORDER BY created_at DESC LIMIT ?").bind(k.hash, account, limit).all<{ status: string; used_at: number | null; expires_at: number }>(),
+    keyViews(c.env, account, [k]),
+  ]);
+  const now = Date.now();
+  return c.json({ key: view[0], requests: requests.results, refusals: refusals.results, approvals: approvals.results.map((a) => ({ ...a, status: approvalStatus(a, now) })) });
+});
+
+/** The account's kill switch: every key stops at once (the ledger object refuses their holds), until resumed. */
+async function setStopped(c: Context<App>, on: boolean) {
+  const account = await session(c);
+  const at = on ? Date.now() : null;
+  await c.env.DB.prepare("UPDATE accounts SET agents_stopped_at = ? WHERE id = ?").bind(at, account).run();
+  keyCache.clear();
+  await ledger(c.env, account).setKeyState(account, "*", { stoppedAt: at });
+  return c.json({ account, agents_stopped_at: at });
+}
+app.post("/v1/agents/stop", (c) => setStopped(c, true));
+app.post("/v1/agents/resume", (c) => setStopped(c, false));
+
+type ApprovalListRow = { id: string; key_hash: string; created_at: number; status: string; model: string; needed_micro: string; decided_at: number | null; used_at: number | null; expires_at: number; prefix: string | null; name: string | null };
+const approvalView = (a: ApprovalListRow, now: number) => ({ id: a.id, key_prefix: a.prefix, key_name: a.name, created_at: a.created_at, status: approvalStatus(a, now), model: a.model, needed_micro: a.needed_micro, decided_at: a.decided_at, used_at: a.used_at, expires_at: a.expires_at });
+const APPROVAL_SELECT = "SELECT p.id, p.key_hash, p.created_at, p.status, p.model, p.needed_micro, p.decided_at, p.used_at, p.expires_at, k.prefix, k.name FROM agent_approvals p LEFT JOIN api_keys k ON k.hash = p.key_hash";
+
+/** The owner's approval requests; `?status=pending` for the ones still waiting. */
+app.get("/v1/approvals", async (c) => {
+  const account = await session(c);
+  const now = Date.now();
+  const pending = c.req.query("status") === "pending";
+  const { results } = await c.env.DB.prepare(`${APPROVAL_SELECT} WHERE p.account = ?${pending ? " AND p.status = 'pending' AND p.expires_at > ?" : ""} ORDER BY p.created_at DESC LIMIT ?`)
+    .bind(...(pending ? [account, now] : [account]), pageLimit(c))
+    .all<ApprovalListRow>();
+  return c.json({ data: results.map((a) => approvalView(a, now)) });
+});
+
+/** One approval: for its owner (wallet session), or for the agent key that asked for it, which polls it. */
+app.get("/v1/approvals/:id", async (c) => {
+  const { account, keyHash } = await authenticate(c);
+  const a = await c.env.DB.prepare(`${APPROVAL_SELECT} WHERE p.id = ? AND p.account = ?`).bind(c.req.param("id"), account).first<ApprovalListRow>();
+  if (!a || (keyHash && a.key_hash !== keyHash)) throw notFound("approval_not_found", "no approval with that id for this key");
+  return c.json(approvalView(a, Date.now()));
+});
+
+async function decide(c: Context<App>, status: "approved" | "denied") {
+  const account = await session(c);
+  const now = Date.now();
+  const r = await c.env.DB.prepare("UPDATE agent_approvals SET status = ?, decided_at = ? WHERE id = ? AND account = ? AND status = 'pending' AND expires_at > ?").bind(status, now, c.req.param("id"), account, now).run();
+  const a = await c.env.DB.prepare(`${APPROVAL_SELECT} WHERE p.id = ? AND p.account = ?`).bind(c.req.param("id"), account).first<ApprovalListRow>();
+  if (!a) throw notFound("approval_not_found", "no approval with that id");
+  if (!r.meta.changes) throw new ApiError(409, "invalid_request_error", "approval_decided", `this approval is ${approvalStatus(a, now)} and can no longer be ${status}`, { status: approvalStatus(a, now) });
+  return c.json(approvalView(a, now));
+}
+app.post("/v1/approvals/:id/approve", (c) => decide(c, "approved"));
+app.post("/v1/approvals/:id/deny", (c) => decide(c, "denied"));
 
 /* ---------- credit top-ups (src/deposits.ts) ---------- */
 
@@ -433,7 +596,7 @@ app.get("/v1/account", async (c) => {
   const { account, keyHash, key } = await authenticate(c);
   const spent = keyHash && key ? (await keySpends(c.env, account, [keyHash])).get(keyHash)! : null;
   // With an API key, its own rules and what is left under them, so an agent can see its limits.
-  const own = key && spent ? { key: { prefix: key.prefix, name: key.name, ...policyView(key.policy), ...spendView(key.policy, spent) } } : {};
+  const own = key && spent ? { key: { prefix: key.prefix, name: key.name, ...policyView(key.policy), ...spendView(key.policy, spent), agents_stopped_at: key.stoppedAt } } : {};
   return c.json({ account, balance: await ledger(c.env, account).view(account), mode: "credits", cluster: c.env.CLUSTER ?? "devnet", ...own });
 });
 
@@ -832,6 +995,11 @@ app.post("/v1/chat/completions", async (c) => {
   // Session mode is limited by network until its signature is checked: the channel in the header is only a claim.
   if (c.env.RATE_LIMITER && !(await c.env.RATE_LIMITER.limit({ key: auth ? (auth.keyHash ?? auth.account) : `door:${clientIp(c)}` })).success) throw rateLimited();
   if (auth && c.env.ACCOUNT_LIMITER && !(await c.env.ACCOUNT_LIMITER.limit({ key: `acct:${auth.account}` })).success) throw rateLimited("rate limit exceeded for this account, over all its keys");
+  // An agent key (docs/agent-wallets.md): its refusals go in its spend log, and a stopped, paused or expired one goes no
+  // further.
+  const agent: AgentRef | null = auth?.key && auth.keyHash ? { account: auth.account, keyHash: auth.keyHash, model: null } : null;
+  if (agent) c.set("agent", agent);
+  if (auth?.key) checkState(auth.key.policy, acceptedAt, auth.key.stoppedAt);
   const text = await readBody(c.req.raw, MAX_BODY_BYTES);
   let raw: Record<string, unknown>;
   try {
@@ -846,6 +1014,7 @@ app.post("/v1/chat/completions", async (c) => {
   const catalog = named.size ? [...CATALOG, ...named.values()] : CATALOG;
   const want = askedModels(raw, find);
   const requested = want.asked[0]!;
+  if (agent) agent.model = requested;
   // The API key's own rules: which models may answer, the most it pays, and its backup (keys/policy.ts).
   const policy = auth?.key?.policy ?? null;
   checkModels(policy, want);
@@ -857,17 +1026,24 @@ app.post("/v1/chat/completions", async (c) => {
   const f = feesOf(c.env);
   // The verifier's results and the probation cap (verifier/standing.ts); its own canaries are never held back.
   const verifierBuyer = !!auth && (c.env.VERIFIER_ACCOUNTS ?? "").split(",").map((s) => s.trim()).includes(auth.account);
-  const endpoints = withStanding(await liveEndpoints(c.env.DB), toEndpoint, await loadStandings(c.env.DB), verifierBuyer);
+  const allEndpoints = withStanding(await liveEndpoints(c.env.DB), toEndpoint, await loadStandings(c.env.DB), verifierBuyer);
+  // The key's provider and tier rules narrow the endpoints before routing; its price limit rides on the request's.
+  const endpoints = policy?.allowedProviders || policy?.minTier ? allEndpoints.filter((e) => endpointAllowed(policy, e)) : allEndpoints;
   const usable = catalogFor(policy, catalog);
-  const planWith = (prep: typeof base) => planModels({ asked: want, prep, endpoints, fees: f, catalog: usable, backup: policy?.backupModel });
-  const plan = planWith(base);
+  const plan = planModels({ asked: want, prep: base, endpoints, fees: f, catalog: usable, backup: policy?.backupModel });
   const liveModels = usable.filter((m) => !m.community && endpoints.some((e) => e.model === m.id)).map((m) => m.id);
   // Demand the capacity plan should answer, whether or not another model takes the request.
   if (requested !== AUTO_MODEL && plan.skipped.get(requested) === "no live provider") c.executionCtx.waitUntil(recordShed(c.env.DB, requested));
   if (!plan.choices.length) {
-    // When only the key's price limit is in the way, say so: retrying would not help.
-    const pricier = policy?.maxPrice ? planWith(asSent).choices : [];
-    if (pricier.length) throw priceError(policy!.maxPrice!, pricier, f);
+    // When only the key's own rules are in the way (providers, tier, price), say which: retrying would not help.
+    const ruled = policy
+      ? routingRuleError(policy, allEndpoints, (lifted) => {
+          const p = lift(policy, lifted);
+          const prep = p.maxPrice ? { ...asSent, prefs: withKeyPrice(asSent.prefs, p.maxPrice) } : asSent;
+          return planModels({ asked: want, prep, endpoints: allEndpoints.filter((e) => endpointAllowed(p, e)), fees: f, catalog: usable, backup: policy.backupModel }).choices;
+        }, f)
+      : null;
+    if (ruled) throw ruled;
     const eta = requested !== AUTO_MODEL && !endpoints.some((e) => e.model === requested) ? await loadingEta(c.env.DB, requested) : null;
     const why = want.asked.flatMap((id) => plan.skipped.get(id) ?? []).join("; ");
     const wait = eta ? `; one is loading it and should be ready in about ${eta} s` : "";
@@ -969,17 +1145,64 @@ app.post("/v1/chat/completions", async (c) => {
     return errorResponse(noProvider(`no provider answered: tried ${[...failed].map(([id, x]) => `${id} (${x.code})`).join(", ")}. Try again in a moment.`, { live_models: liveModels }));
   };
 
-  /** Hold one model's worst case, try its providers, release and move to the next model if none answered. */
-  const serve = async (hold: (requestId: string, worst: bigint) => Promise<HoldResult>, release: (h: Hold) => Promise<void>, who: { account: string; keyHash: string | null; ledgerName?: string }, refuse: (h: Extract<HoldResult, { ok: false }>, m: Candidates) => ApiError): Promise<Response> => {
+  /**
+   * An agent key's approval for a request above its threshold (docs/agent-wallets.md): use the one the request names,
+   * once, or record a request for the owner and refuse. Returns the approval used, to give back if nothing answers.
+   */
+  const useApproval = async (worst: bigint): Promise<string | null> => {
+    if (!agent || !policy?.approvalAboveMicro || worst <= BigInt(policy.approvalAboveMicro)) return null;
+    const bodyHash = await sha256Hex(text);
+    const now = Date.now();
+    const id = c.req.header(APPROVAL_HEADER)?.trim();
+    if (!id) {
+      // An agent asking again for the same body gets the request already waiting, not a new one.
+      const waiting = await c.env.DB.prepare("SELECT id, expires_at FROM agent_approvals WHERE key_hash = ? AND body_hash = ? AND status = 'pending' AND expires_at > ? AND CAST(needed_micro AS INTEGER) >= ? LIMIT 1").bind(agent.keyHash, bodyHash, now, Number(worst)).first<{ id: string; expires_at: number }>();
+      const asked = waiting ?? { id: `apr_${ulid()}`, expires_at: now + APPROVAL_TTL_MS };
+      if (!waiting)
+        await c.env.DB.prepare("INSERT INTO agent_approvals (id, account, key_hash, body_hash, model, needed_micro, status, created_at, expires_at) VALUES (?, ?, ?, ?, ?, ?, 'pending', ?, ?)")
+          .bind(asked.id, agent.account, agent.keyHash, bodyHash, agent.model ?? requested, worst.toString(), now, asked.expires_at)
+          .run();
+      throw approvalRequired(asked.id, policy.approvalAboveMicro, worst, asked.expires_at);
+    }
+    const row = await c.env.DB.prepare("SELECT key_hash, body_hash, needed_micro, status, used_at, expires_at FROM agent_approvals WHERE id = ?").bind(id.slice(0, 64)).first<ApprovalRow>();
+    const problem = approvalProblem(row, agent.keyHash, bodyHash, worst, now);
+    if (problem) throw approvalInvalid(id, problem);
+    const used = await c.env.DB.prepare("UPDATE agent_approvals SET used_at = ? WHERE id = ? AND used_at IS NULL").bind(now, id).run();
+    if (!used.meta.changes) throw approvalInvalid(id, "used");
+    return id;
+  };
+  const giveBack = (approval: string | null) => (approval ? c.env.DB.prepare("UPDATE agent_approvals SET used_at = NULL WHERE id = ?").bind(approval).run().then(() => undefined) : Promise.resolve());
+
+  /**
+   * Hold one model's worst case, try its providers, release and move to the next model if none answered. An agent key's
+   * per-request cap drops the providers (and models) that could cost more; its approval threshold asks the owner first.
+   * `first` is true for the request's first hold, which counts against the key's rate limit.
+   */
+  const serve = async (hold: (requestId: string, worst: bigint, first: boolean) => Promise<HoldResult>, release: (h: Hold) => Promise<void>, who: { account: string; keyHash: string | null; ledgerName?: string }, refuse: (h: Extract<HoldResult, { ok: false }>, m: Candidates) => ApiError): Promise<Response> => {
+    const cap = policy?.requestCapMicro ? BigInt(policy.requestCapMicro) : null;
+    let overCap: bigint | null = null;
+    let held1 = false;
     for (const [i, choice] of choices.entries()) {
-      const m = await candidatesOf(choice);
+      let m = await candidatesOf(choice);
+      if (cap !== null) {
+        const fits = m.list.filter((x) => x.worst <= cap);
+        if (!fits.length) {
+          const least = m.list.reduce((mn, x) => (x.worst < mn ? x.worst : mn), m.worst);
+          overCap = overCap === null || least < overCap ? least : overCap;
+          continue;
+        }
+        if (fits.length < m.list.length) m = { ...m, list: fits, worst: fits.reduce((mx, x) => (x.worst > mx ? x.worst : mx), 0n) };
+      }
+      const approval = await useApproval(m.worst);
       const requestId = ulid();
-      const held = await hold(requestId, m.worst);
+      const held = await hold(requestId, m.worst, !held1);
       if (!held.ok) {
+        await giveBack(approval);
         // A model that was reachable failed and the next one costs more than the buyer can cover: report the failure.
         if (failed.size) break;
         throw refuse(held, m);
       }
+      held1 = true;
       const res = await dispatch(m, { requestId, ...who, hold: held.hold }, i < choices.length - 1);
       if (res) {
         const cost = res.ok ? res.headers.get("cusp-cost-micro") : "0";
@@ -991,7 +1214,9 @@ app.post("/v1/chat/completions", async (c) => {
         return out;
       }
       await release(held.hold);
+      await giveBack(approval);
     }
+    if (!held1 && !failed.size && overCap !== null) throw requestCapError(policy!.requestCapMicro!, overCap);
     return nobodyAnswered();
   };
   /** Names the model a refused hold was for when it is not the one asked for: its price may differ. */
@@ -1033,11 +1258,19 @@ app.post("/v1/chat/completions", async (c) => {
   const { account, keyHash } = auth!;
   const led = ledger(c.env, account);
   return serve(
-    (requestId, worst) => led.hold(account, requestId, worst.toString(), { caps: { dailyMicro: c.env.DAILY_SPEND_CAP_MICRO ?? "1000000", ...(keyHash ? { key: ledgerKey(keyHash), keyDailyMicro: policy?.dailyCapMicro, keyTotalMicro: policy?.totalCapMicro } : {}) } }),
+    (requestId, worst, first) =>
+      led.hold(account, requestId, worst.toString(), {
+        caps: { dailyMicro: c.env.DAILY_SPEND_CAP_MICRO ?? "1000000", ...(keyHash ? { key: ledgerKey(keyHash), keyDailyMicro: policy?.dailyCapMicro, keyTotalMicro: policy?.totalCapMicro, keyRatePerMin: first ? policy?.ratePerMin : null } : {}) },
+      }),
     (h) => led.release(h),
     { account, keyHash },
     (h, m) => {
       const left = { needed_micro: h.neededMicro, left_micro: h.availableMicro };
+      // The owner's switches, as the ledger object saw them at this moment (docs/agent-wallets.md).
+      if (h.code === "agent_revoked") return new ApiError(401, "authentication_error", "agent_revoked", `${h.reason}; it cannot be used again`, { rule: "revoked" });
+      if (h.code === "agents_stopped") return new ApiError(403, "permission_error", "agents_stopped", `${h.reason}; nothing is spent until they resume them on ${AGENTS_PAGE}`, { rule: "agents_stopped", stopped_at: h.at ?? null });
+      if (h.code === "agent_paused") return new ApiError(403, "permission_error", "agent_paused", `${h.reason}; nothing is spent until they resume it on ${AGENTS_PAGE}`, { rule: "paused", paused_at: h.at ?? null });
+      if (h.code === "agent_rate_limit") return new ApiError(429, "rate_limit_error", "agent_rate_limit", h.reason ?? "this API key's rate limit was reached", { rule: "rate_limit_per_min", limit: policy?.ratePerMin ?? null, retry_after_s: h.retryAfterS ?? 60 });
       if (h.code === "key_total_cap") return new ApiError(403, "permission_error", "key_total_cap", `${h.reason}. This cap does not reset; the key's owner can raise it on https://cusp.fi/app/keys`, { rule: "total_cap_micro", cap_micro: policy?.totalCapMicro, ...left });
       if (h.code === "key_cap") return new ApiError(429, "rate_limit_error", "key_spend_cap", `${h.reason}; the cap resets at 00:00 UTC`, { rule: "daily_cap_micro", cap_micro: policy?.dailyCapMicro, ...left });
       if (h.code === "daily_cap") return new ApiError(429, "rate_limit_error", "daily_spend_cap", `${h.reason}; the cap resets at 00:00 UTC`, left);
