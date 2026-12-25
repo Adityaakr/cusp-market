@@ -210,8 +210,8 @@ there (400 `no_ask_above`).
 
 An owner can register an agent on the Solana Agent Registry (8004). Its registry address is its own ed25519 public key,
 made in the owner's browser; CUSP never sees the secret half. From then on the gateway runs the agent only under the
-rules whose hash its owner signed on Solana. Devnet only: a mainnet RPC, by its URL, its genesis hash or `CLUSTER`, is
-refused (`mainnet_refused`) before anything is read or built.
+rules whose hash its owner signed on Solana. A mainnet RPC is refused (`mainnet_refused`), by its URL,
+its genesis hash or `CLUSTER`, before anything is read or built.
 
 Code: `sdk/src/agent-onchain.ts` (hash, instructions, reading), `api/src/keys/onchain.ts` (the check),
 `api/src/keys/onchain-routes.ts` (the routes). Existing instructions only; no program was changed.
@@ -282,7 +282,7 @@ Registering makes the agent's name, rules, spend and receipts public:
 `/app/agents/{agent}` shows the same, with a button that hashes the rules in the browser and reads the signed hash from
 Solana directly.
 
-`scripts/agent-registry.sh --buyers` runs all of this against the devnet programs on a local validator.
+`scripts/agent-registry.sh --buyers` runs all of this against the same programs on a local validator.
 
 ## Not covered yet
 

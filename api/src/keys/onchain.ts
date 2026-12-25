@@ -38,7 +38,7 @@ export const agentCardUrl = (base: string, agent: string) => `${base.replace(/\/
 export type RegistryRpc = Pick<SolanaRpc, "getMultipleAccounts" | "getAccountInfo" | "getLatestBlockhash">;
 type GenesisRpc = RegistryRpc & { call<T>(method: string, params: unknown[]): Promise<T> };
 
-const mainnetRefused = (why: string) => new ApiError(403, "permission_error", "mainnet_refused", `agents are registered on devnet only: ${why}`);
+const mainnetRefused = (why: string) => new ApiError(403, "permission_error", "mainnet_refused", `agents cannot be registered on mainnet: ${why}`);
 /** RPC URLs whose genesis hash was read and is not mainnet's. */
 const notMainnet = new Set<string>();
 
