@@ -45,6 +45,8 @@ import { loadStandings, withStanding, type Standings } from "./verifier/standing
 import { catalogFor, checkModels, columnsOf, KEY_HEADERS, keyBody, keyHeaders, leftMicro, POLICY_COLUMNS, policyOf, policyView, priceError, withKeyPrice, type KeyBody, type KeyPolicy, type PolicyRow } from "./keys/policy";
 import { anchorDeps, anchorFor, anchorReceipts, leafFile } from "./anchor/receipts";
 import { AGENT_HEADERS, answerHeaders } from "./agent-headers";
+import { registerRoyaltyRoutes } from "./royalty/routes";
+import { fundDeps, fundDevVaults } from "./royalty/vaults";
 import { buildOpen, buildRequestClose, buildTopUp, channelConfig, ChannelRequestError, readOwnChannel } from "./account-channels";
 import { checkFeePayers, feePayerStatus, type FeeEnv } from "./fee-payers";
 import type { CuspMeta, ServeInput } from "./node/connection";
@@ -1196,6 +1198,7 @@ app.get("/v1/anchors/receipts/:file", async (c) => {
   if (!row) throw notFound("anchor_not_found", "no receipts anchored for that hour");
   return c.body(leafFile(Number(m[1]), JSON.parse(row.leaves) as string[]), 200, { "content-type": "application/json", "cache-control": "public, max-age=86400, immutable" });
 });
+registerRoyaltyRoutes(app, requireAdmin);
 app.post("/v1/admin/anchors/run", async (c) => {
   await requireAdmin(c);
   const body = await readJson(c.req.raw, z.object({ now: z.unknown() }).partial());
@@ -1262,6 +1265,9 @@ export default {
     // Anchor the hours that have ended (kind Receipts, signed by the program's operator).
     const anchored = await anchorReceipts(anchorDeps(env, env.PUBLIC_API_URL ?? "https://api.cusp.fi")).catch((e: unknown) => [{ error: String(e) }]);
     for (const a of anchored) if ("error" in a && a.error) console.log(`anchor: ${JSON.stringify(a)}`);
+    // Once a day: the developer share of the day that ended, anchored as a usage root and moved into each model's vault.
+    const funded = await fundDevVaults(fundDeps(env, env.PUBLIC_API_URL ?? "https://api.cusp.fi")).catch((e: unknown) => [{ error: String(e) }]);
+    for (const f of funded) if (f.error) console.log(`dev vaults: ${JSON.stringify(f)}`);
     // The verifier's feed bodies live 7 days; its nonces only need to outlast the 120 s clock skew.
     await env.DB.batch([env.DB.prepare("DELETE FROM request_bodies WHERE created_at < ?").bind(Date.now() - 7 * 86_400_000), env.DB.prepare("DELETE FROM verifier_nonces WHERE at < ?").bind(Date.now() - 600_000), env.DB.prepare("DELETE FROM signin_nonces WHERE at < ?").bind(Date.now() - 2 * SIGNIN_TTL_SECS * 1000)]);
   },
