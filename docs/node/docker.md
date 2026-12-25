@@ -83,14 +83,14 @@ The compose files build it locally. The same image is published to the GitHub co
 
 | Tag | What |
 |---|---|
-| `ghcr.io/adityaakr/cusp-node:<version>`, e.g. `0.1.0` | this image; a published version never changes |
+| `ghcr.io/adityaakr/cusp-node:<version>`, e.g. `0.1.6` | this image; a published version never changes |
 | `ghcr.io/adityaakr/cusp-node:latest` | the newest version that ran on a clean runner after publishing |
 | `ghcr.io/adityaakr/cusp-node:<version>-cuda`, `cuda` | the GPU image: vLLM and `cusp-node` in one container ([node/cloud](../../node/cloud/README.md)) |
 
 To use the published image instead of a local build:
 
 ```sh
-export CUSP_NODE_IMAGE=ghcr.io/adityaakr/cusp-node:0.1.0       # or put it in node/docker/.env
+export CUSP_NODE_IMAGE=ghcr.io/adityaakr/cusp-node:0.1.6       # or put it in node/docker/.env
 docker compose -f node/docker/compose.cpu.yml pull cusp-node
 docker compose -f node/docker/compose.cpu.yml up -d --no-build
 ```

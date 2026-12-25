@@ -1,7 +1,7 @@
 version: "2.0"
 services:
   node:
-    image: ghcr.io/adityaakr/cusp-node:0.1.0-cuda
+    image: ghcr.io/adityaakr/cusp-node:0.1.6-cuda
     env:
       - 'CUSP_PROVIDER=YOUR_PROVIDER_WALLET_PUBLIC_KEY'
       - 'VLLM_MODEL=Qwen/Qwen3-8B'

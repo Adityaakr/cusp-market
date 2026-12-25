@@ -20,6 +20,7 @@ test("every path uses the published image, at this package's version", () => {
   assert.equal(GPU_IMAGE, `ghcr.io/adityaakr/cusp-node:${version}-cuda`);
   for (const cloud of ["aws", "gcp"]) assert.ok(read(`terraform/${cloud}/variables.tf`).includes(`default     = "${GPU_IMAGE}"`), cloud);
   const [repository, tag] = GPU_IMAGE.split(":");
+  assert.ok(read("../../components/app/provider/HardwarePicker.tsx").includes(`const GPU_IMAGE = "${GPU_IMAGE}";`), "the app's Docker command");
   assert.ok(read("helm/cusp-gpu-node/values.yaml").includes(`repository: ${repository}\n  tag: ${tag}\n`));
 });
 

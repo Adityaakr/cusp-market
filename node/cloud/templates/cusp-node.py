@@ -5,7 +5,7 @@ import subprocess
 import modal
 
 app = modal.App("cusp-node")
-image = modal.Image.from_registry("ghcr.io/adityaakr/cusp-node:0.1.0-cuda").entrypoint([])
+image = modal.Image.from_registry("ghcr.io/adityaakr/cusp-node:0.1.6-cuda").entrypoint([])
 data = modal.Volume.from_name("cusp-node-data", create_if_missing=True)
 settings = {"CUSP_PROVIDER":"YOUR_PROVIDER_WALLET_PUBLIC_KEY","VLLM_MODEL":"Qwen/Qwen3-8B","VLLM_REVISION":"b968826d9c46dd6066d109eabc6255188de91218","VLLM_MAX_MODEL_LEN":"24576","VLLM_GPU_MEMORY_UTILIZATION":"0.90","VLLM_TENSOR_PARALLEL":"1","VLLM_TOOL_PARSER":"hermes","CUSP_CAPACITY":"6"}
 # Read from your shell at deploy time and stored by Modal as a secret.
