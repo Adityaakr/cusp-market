@@ -306,6 +306,7 @@ test("daily job: anchors the day's usage root, funds each vault by exactly its s
   assert.equal(va.model, "qwen/qwen3-8b");
   assert.equal(va.accrued_micro, "82");
   assert.equal(va.last_funded_epoch, DAY);
+  assert.equal(va.days_funded, 1);
 });
 
 test("daily job: a failed funding is retried with the same root and never pays a vault twice", async () => {

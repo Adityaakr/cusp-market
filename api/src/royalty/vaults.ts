@@ -520,6 +520,8 @@ export interface VaultView {
   accrued_micro: string;
   withdrawn_micro: string;
   last_funded_epoch: number;
+  /** Days this job funded the vault (a vault funded by hand or by a test has none). */
+  days_funded: number;
 }
 
 export interface FundingView {
@@ -542,9 +544,11 @@ async function programAccounts(rpc: ProgramAccountsRpc, programId: string, disc:
 /** Every registered build's vault from chain (balances in the vault's own token account), and the funding history. */
 export async function vaultsView(db: D1Database, rpc: ProgramAccountsRpc | null, programId = CUSP_V2_PROGRAM): Promise<{ dev_share_bps: number | null; vaults: VaultView[]; fundings: FundingView[]; funded_total_micro: string }> {
   const { results: hist } = await db
-    .prepare("SELECT epoch, manifest_root, amount_micro, requests, signature, funded_at FROM dev_fundings WHERE signature IS NOT NULL ORDER BY epoch DESC, funded_at DESC LIMIT 200")
+    .prepare("SELECT epoch, manifest_root, amount_micro, requests, signature, funded_at FROM dev_fundings WHERE signature IS NOT NULL ORDER BY epoch DESC, CAST(amount_micro AS INTEGER) DESC LIMIT 200")
     .all<{ epoch: number; manifest_root: string; amount_micro: string; requests: number; signature: string; funded_at: number }>();
   const total = await db.prepare("SELECT COALESCE(SUM(CAST(amount_micro AS INTEGER)), 0) AS t FROM dev_fundings WHERE signature IS NOT NULL").first<{ t: number }>();
+  const { results: perVault } = await db.prepare("SELECT manifest_root, COUNT(*) AS days FROM dev_fundings WHERE signature IS NOT NULL GROUP BY manifest_root").all<{ manifest_root: string; days: number }>();
+  const days = new Map(perVault.map((r) => [r.manifest_root, Number(r.days)]));
   let vaults: VaultView[] = [];
   let devShareBps: number | null = null;
   if (rpc) {
@@ -569,6 +573,7 @@ export async function vaultsView(db: D1Database, rpc: ProgramAccountsRpc | null,
           accrued_micro: v.accruedMicro.toString(),
           withdrawn_micro: v.withdrawnMicro.toString(),
           last_funded_epoch: v.lastFundedEpoch,
+          days_funded: days.get(v.manifestRoot) ?? 0,
         };
       })
       .sort((a, b) => Number(BigInt(b.accrued_micro) - BigInt(a.accrued_micro)) || a.model.localeCompare(b.model));
