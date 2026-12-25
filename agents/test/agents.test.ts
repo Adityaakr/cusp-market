@@ -112,7 +112,7 @@ async function mcp(buyer: CuspBuyer, x402?: Parameters<typeof createCuspMcpServe
 }
 
 const text = (r: unknown) => JSON.parse((r as { content: { text: string }[] }).content[0]!.text);
-const FREE = ["cusp_endpoints", "cusp_models", "cusp_quote", "cusp_receipt", "cusp_top_up", "cusp_verify_receipt"];
+const FREE = ["cusp_endpoints", "cusp_models", "cusp_providers", "cusp_quote", "cusp_receipt", "cusp_top_up", "cusp_verify_receipt"];
 
 test("MCP: only free tools without a key; with one, cusp_chat returns a checked answer", async () => {
   const g = fakeGateway();
@@ -122,11 +122,18 @@ test("MCP: only free tools without a key; with one, cusp_chat returns a checked 
   assert.equal(needsKey.isError, true);
   assert.match(needsKey.content[0]!.text, /needs a CUSP API key/);
   const c = await mcp(new CuspBuyer({ baseUrl: BASE, apiKey: KEY, fetch: g.fetch }));
-  assert.deepEqual((await c.listTools()).tools.map((t) => t.name).sort(), [...FREE, "cusp_account", "cusp_chat"].sort());
+  assert.deepEqual((await c.listTools()).tools.map((t) => t.name).sort(), [...FREE, "cusp_account", "cusp_budget", "cusp_chat"].sort());
+  const providers = text(await c.callTool({ name: "cusp_providers", arguments: { model: "qwen/qwen3-8b" } }));
+  assert.deepEqual(providers.map((p: { name: string; online: boolean }) => [p.name, p.online]), [["cusp-house", true], ["zz-offline", false]], "online first, filtered by model");
   assert.equal(text(await c.callTool({ name: "cusp_models", arguments: {} }))[0].id, "qwen/qwen3-8b");
   assert.equal(text(await c.callTool({ name: "cusp_endpoints", arguments: { model: "qwen/qwen3-8b" } }))[0].tier, "signed");
   const r = text(await c.callTool({ name: "cusp_chat", arguments: { model: "qwen/qwen3-8b", messages: ask, provider: { sort: "latency" } } }));
   assert.deepEqual([r.text, r.receiptOk, r.costMicro], ["Seven.", true, "31"]);
+  assert.equal(r.receiptUrl, `${BASE}/v1/generation?id=${r.requestId}`);
+  assert.equal(r.budgetLeftMicro, "969", "the gateway's budget header reaches the agent");
+  const b = text(await c.callTool({ name: "cusp_budget", arguments: {} }));
+  assert.deepEqual([b.creditsMicro, b.rules.totalLeftMicro, b.rules.allowedModels, b.leftMicro], ["2000000", "969", ["qwen/qwen3-8b"], "969"]);
+  assert.equal(b.refusals.key_total_cap.rule, "total_cap_micro");
   assert.equal(text(await c.callTool({ name: "cusp_receipt", arguments: { requestId: r.requestId } })).id, r.requestId);
   const v = text(await c.callTool({ name: "cusp_verify_receipt", arguments: { requestId: r.requestId } }));
   assert.equal(v.receiptOk, true, v.failedChecks.join(","));

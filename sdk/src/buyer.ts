@@ -96,6 +96,66 @@ export interface ChatOutcome {
   /** What `receiptOk` proves, and what it does not. */
   tierNote: string;
   spentMicro: string;
+  /** Where the receipt is kept (`GET` it, or pass `requestId` to `verifyReceipt`). */
+  receiptUrl: string | null;
+  /**
+   * What may still be spent after this answer: the least of the gateway's figure (credits or channel, and the key's
+   * caps) and what is left of this buyer's own budget. Null when neither is known.
+   */
+  budgetLeftMicro: string | null;
+}
+
+/** A provider in the directory, with whether it is online now. */
+export interface ProviderSummaryOut {
+  provider: string;
+  name: string;
+  operator: string;
+  /** Directory status: active, probation, unregistered, suspended. */
+  status: string;
+  online: boolean;
+  nodes: number;
+  models: string[];
+  scoreBps: number;
+  /** Serves only models its own operator published. */
+  communityOnly: boolean;
+}
+
+/** Why the gateway refuses a request before any money is held, and what passes instead. Agents match on `code`. */
+export const REFUSALS: Record<string, { status: number; rule: string; means: string; next: string }> = {
+  model_not_allowed: { status: 403, rule: "allowed_models", means: "the key may not use this model", next: "name a model in error.allowed_models, or cusp/auto to pick among them" },
+  price_above_key_limit: { status: 403, rule: "max_price", means: "every provider that could answer costs more than the key's price limit", next: "error.cheapest names the cheapest offer; ask the key's owner to raise max_price" },
+  key_spend_cap: { status: 429, rule: "daily_cap_micro", means: "the key's daily cap would be passed", next: "wait for 00:00 UTC, or ask for a smaller max_tokens; error.left_micro is what is left" },
+  key_total_cap: { status: 403, rule: "total_cap_micro", means: "the key's lifetime cap would be passed", next: "does not reset: the key's owner must raise it" },
+  daily_spend_cap: { status: 429, rule: "account daily cap", means: "the account's own daily limit would be passed", next: "wait for 00:00 UTC" },
+  insufficient_balance: { status: 402, rule: "funds", means: "the credits or channel cannot cover the request's worst case", next: "lower max_tokens, top up (cusp_top_up), or pay per request with x402" },
+  payment_required: { status: 402, rule: "funds", means: "the credits or channel cannot cover the request's worst case", next: "lower max_tokens, top up (cusp_top_up), or pay per request with x402" },
+};
+
+/** A key's budget and rules as an agent should read them before spending. */
+export interface BudgetView {
+  account: string;
+  mode: string;
+  /** Micro-USDC. Credits not yet held by a request in flight. */
+  creditsMicro: string;
+  heldMicro: string;
+  spentMicro: string;
+  /** The key's rules, null for an app session or a key without rules. */
+  rules: {
+    dailyCapMicro: string | null;
+    totalCapMicro: string | null;
+    allowedModels: string[] | null;
+    maxPrice: { prompt?: number; completion?: number } | null;
+    backupModel: string | null;
+    spentTodayMicro: string;
+    spentTotalMicro: string;
+    dailyLeftMicro: string | null;
+    totalLeftMicro: string | null;
+  } | null;
+  /** This buyer's (the MCP server's) own limits, set by whoever runs it. */
+  local: { maxTokensPerRequest: number; budgetMicro: string | null; spentMicro: string; leftMicro: string | null };
+  /** The least of every figure above (credits only in credits mode): the most the next requests may cost in total; null when nothing limits it. */
+  leftMicro: string | null;
+  refusals: typeof REFUSALS;
 }
 
 /** One way to pay for a request, from the gateway's 402 (`accepts`). */
@@ -153,6 +213,11 @@ export const MINT_NAMES: Record<string, string> = {
 const usdc = (micro: bigint | string) => (Number(micro) / 1e6).toFixed(6).replace(/0+$/, "").replace(/\.$/, "");
 
 export const SIGNED_TIER_NOTE = "signed: the provider claimed this model and manifest for this exact request and answer and cannot deny it; it does not prove the model ran";
+
+const minOf = (xs: (string | null | undefined)[]): string | null => {
+  const ns = xs.filter((x): x is string => typeof x === "string" && /^\d+$/.test(x)).map(BigInt);
+  return ns.length ? ns.reduce((a, b) => (b < a ? b : a)).toString() : null;
+};
 
 export class CuspBuyer {
   private api: CuspApi;
@@ -290,6 +355,45 @@ export class CuspBuyer {
       failedChecks: r.check.checks.filter((c) => !c.ok).map((c) => c.name),
       tierNote: SIGNED_TIER_NOTE,
       spentMicro: this.spent.toString(),
+      receiptUrl: r.headers.receiptUrl,
+      budgetLeftMicro: minOf([r.headers.budgetLeftMicro, this.localLeft()]),
+    };
+  }
+
+  /** What is left of this buyer's own budget; null without one. */
+  private localLeft(): string | null {
+    if (this.opts.budgetMicro === undefined) return null;
+    const left = this.opts.budgetMicro - this.spent;
+    return (left > 0n ? left : 0n).toString();
+  }
+
+  /** Every provider in the directory with whether it is online now; `model` keeps those serving it. */
+  async providers(model?: string): Promise<ProviderSummaryOut[]> {
+    const all = await this.api.providers();
+    return all
+      .filter((p) => !model || p.models.includes(model))
+      .map((p) => ({ provider: p.provider, name: p.name, operator: p.operator, status: p.status, online: p.connected, nodes: p.nodes, models: p.models, scoreBps: p.score_bps, communityOnly: !!(p as { community_only?: boolean }).community_only }))
+      .sort((a, b) => Number(b.online) - Number(a.online) || a.name.localeCompare(b.name));
+  }
+
+  /** The key's credits, rules and what is left under each, with this buyer's own limits: read before spending. */
+  async budget(): Promise<BudgetView> {
+    const a = await this.account();
+    const k = a.key;
+    const rules = k
+      ? { dailyCapMicro: k.daily_cap_micro, totalCapMicro: k.total_cap_micro, allowedModels: k.allowed_models, maxPrice: k.max_price, backupModel: k.backup_model, spentTodayMicro: k.spent_today_micro, spentTotalMicro: k.spent_total_micro, dailyLeftMicro: k.daily_left_micro, totalLeftMicro: k.total_left_micro }
+      : null;
+    const local = { maxTokensPerRequest: this.opts.maxTokensPerRequest ?? 2048, budgetMicro: this.opts.budgetMicro?.toString() ?? null, spentMicro: this.spent.toString(), leftMicro: this.localLeft() };
+    return {
+      account: a.account,
+      mode: a.mode,
+      creditsMicro: a.balance.creditsMicro,
+      heldMicro: a.balance.heldMicro ?? "0",
+      spentMicro: a.balance.spentMicro ?? "0",
+      rules,
+      local,
+      leftMicro: minOf([a.mode === "credits" ? a.balance.creditsMicro : null, rules?.dailyLeftMicro ?? null, rules?.totalLeftMicro ?? null, local.leftMicro]),
+      refusals: REFUSALS,
     };
   }
 

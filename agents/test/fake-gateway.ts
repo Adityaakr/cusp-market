@@ -45,6 +45,12 @@ export function fakeGateway(opts: { tamper?: boolean; answer?: string } = {}): F
         return Response.json({ object: "list", data: [{ id: "qwen/qwen3-8b", object: "model", created: 0, owned_by: "qwen", name: "Qwen3 8B", context_length: 32768, cusp: { licence: "apache-2.0", hf_repo: "Qwen/Qwen3-8B", manifests: [], endpoints: 1, pricing: { prompt: "0.0412", completion: "0.1236", unit: "USDC per 1M tokens" }, tiers: ["signed"], supports: { tools: true, json: true, reasoning: true } } }] });
       case "/v1/models/qwen/qwen3-8b/endpoints":
         return Response.json({ model: "qwen/qwen3-8b", data: [{ provider: PROVIDER, node: publicKeyOf(NODE), name: "cusp-house", operator: "cusp", model: "qwen/qwen3-8b", manifest_root: MANIFEST, quantization: "int4", context_length: 32768, max_output: 8192, supports: { tools: true, json: true, reasoning: true }, status: "active", routable: true, reason: null, tier: "signed", score_bps: 9100, pricing: { prompt: "0.0412", completion: "0.1236", cached: "0.0206", provider_prompt: "0.04", provider_completion: "0.12", unit: "USDC per 1M tokens" }, ttft_p50_ms: 300, tps_p50: 40, capacity: 2, engine: "llama.cpp", gpu_class: null, connected: true, last_seen: 0 }] });
+      case "/v1/providers":
+        return Response.json({ data: [
+          { provider: "OFFLINE1", name: "zz-offline", operator: "independent", status: "probation", chain_status: "registered", nodes: 1, models: ["qwen/qwen3-8b"], community_only: false, connected: false, score_bps: 5000 },
+          { provider: PROVIDER, name: "cusp-house", operator: "cusp", status: "active", chain_status: null, nodes: 1, models: ["qwen/qwen3-8b"], community_only: false, connected: true, score_bps: 9100 },
+          { provider: "OTHER1", name: "other", operator: "independent", status: "active", chain_status: null, nodes: 1, models: ["google/gemma-4-26b-a4b-it"], community_only: false, connected: true, score_bps: 5000 },
+        ] });
       case "/v1/auth/challenge":
         return Response.json({ message: `cusp wants you to sign in with your Solana account:\n${body.wallet}\n\nNonce: x`, token: "t", expiresAt: 0 });
       case "/v1/auth/verify": {
@@ -59,7 +65,7 @@ export function fakeGateway(opts: { tamper?: boolean; answer?: string } = {}): F
         return Response.json({ key: KEY, prefix: KEY.slice(0, 14), name: body.name }, { status: 201 });
       case "/v1/account":
         if (!authed) return err(401, "authentication_error", "invalid_api_key", "missing or invalid API key");
-        return Response.json({ account: "w", balance: { account: "w", creditsMicro: "2000000", heldMicro: "0", spentMicro: "31", starterGranted: true }, mode: "credits", cluster: "devnet" });
+        return Response.json({ account: "w", balance: { account: "w", creditsMicro: "2000000", heldMicro: "0", spentMicro: "31", starterGranted: true }, mode: "credits", cluster: "devnet", key: { prefix: KEY.slice(0, 14), name: "agent", daily_cap_micro: "50000", total_cap_micro: "1000", allowed_models: ["qwen/qwen3-8b"], max_price: null, backup_model: null, spent_today_micro: "31", spent_total_micro: "31", daily_left_micro: "49969", total_left_micro: "969" } });
       case "/v1/generation": {
         const id = u.searchParams.get("id")!;
         const c = served.get(id) as { receipt: unknown; countersignature: unknown } | undefined;
@@ -99,14 +105,15 @@ export function fakeGateway(opts: { tamper?: boolean; answer?: string } = {}): F
     const cs = countersign(GATEWAY, { requestId, receiptHash: receiptV1Hash(receipt), billedMicro: "31", payer: "w", channel: null, cumulativeMicro: null });
     const cusp = { requestId, provider: PROVIDER, model: body.model, manifestRoot: MANIFEST, tier: "signed", costMicro: "31", receipt: signReceiptV1(NODE, receipt), countersignature: cs };
     served.set(requestId, cusp);
+    const budgetHeaders: Record<string, string> = authed ? { "cusp-request-id": requestId, "cusp-receipt-url": `${u.origin}/v1/generation?id=${requestId}`, "cusp-key-total-left-micro": "969", "cusp-budget-left-micro": "969" } : { "cusp-request-id": requestId, "cusp-receipt-url": `${u.origin}/v1/generation?id=${requestId}` };
     const payHeaders: Record<string, string> = paid ? { "payment-response": encodeB64Json({ success: true, payer: paid.payer, transaction: "5fakeSig", network: "solana:EtWTRABZaYq6iMfeYKouRu166VU2xqa1", amount: paid.amount }) } : {};
-    if (!body.stream) return Response.json({ id: requestId, object: "chat.completion", created: 1, model: body.model, choices: [{ index: 0, message: { role: "assistant", content: answer }, finish_reason: "stop" }], usage: { prompt_tokens: 7, completion_tokens: 2 }, cusp }, { headers: payHeaders });
+    if (!body.stream) return Response.json({ id: requestId, object: "chat.completion", created: 1, model: body.model, choices: [{ index: 0, message: { role: "assistant", content: answer }, finish_reason: "stop" }], usage: { prompt_tokens: 7, completion_tokens: 2 }, cusp }, { headers: { ...payHeaders, ...budgetHeaders } });
     const frames = [
       { id: requestId, object: "chat.completion.chunk", created: 1, model: body.model, choices: [{ index: 0, delta: { role: "assistant", content: answer.slice(0, 3) }, finish_reason: null }] },
       { id: requestId, object: "chat.completion.chunk", created: 1, model: body.model, choices: [{ index: 0, delta: { content: answer.slice(3) }, finish_reason: "stop" }] },
       { id: requestId, object: "chat.completion.chunk", created: 1, model: body.model, choices: [], usage: { prompt_tokens: 7, completion_tokens: 2 }, cusp },
     ];
-    return new Response(frames.map((x) => `data: ${JSON.stringify(x)}\n\n`).join("") + "data: [DONE]\n\n", { headers: { "content-type": "text/event-stream" } });
+    return new Response(frames.map((x) => `data: ${JSON.stringify(x)}\n\n`).join("") + "data: [DONE]\n\n", { headers: { "content-type": "text/event-stream", ...budgetHeaders } });
   };
   return { fetch: f as typeof fetch, calls, signedIn, x402Paid };
 }

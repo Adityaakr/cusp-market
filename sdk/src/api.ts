@@ -87,6 +87,15 @@ export interface CuspHeaders {
   /** The model asked for, and why another answered (null when none did). */
   requestedModel: string | null;
   fallbackReason: string | null;
+  /** Where the answer's receipt, countersignature and later its anchor proof are kept. */
+  receiptUrl: string | null;
+  /** What the paying credits or channel have left after this answer (micro-USDC; a stream counts its hold as spent). */
+  fundsLeftMicro: string | null;
+  /** The least of the funds left and each of the key's caps: what this key may still spend. */
+  budgetLeftMicro: string | null;
+  /** Under the key's own caps, when its owner set them. */
+  keyDailyLeftMicro: string | null;
+  keyTotalLeftMicro: string | null;
 }
 
 export interface ChatResult {
@@ -257,6 +266,15 @@ export interface NewApiKey {
   name: string;
 }
 
+/** Spending rules on an API key, as `POST /v1/keys` takes them. Micro-USDC as strings of digits; prices in USD per 1M tokens. */
+export interface KeyRules {
+  daily_cap_micro?: string | null;
+  total_cap_micro?: string | null;
+  allowed_models?: string[] | null;
+  max_price?: { prompt?: number | null; completion?: number | null } | null;
+  backup_model?: string | null;
+}
+
 export interface Account {
   account: string;
   balance: Balance;
@@ -421,6 +439,11 @@ function cuspHeaders(h: Headers): CuspHeaders {
     costMicro: h.get("cusp-cost-micro"),
     requestedModel: h.get("cusp-requested-model"),
     fallbackReason: h.get("cusp-fallback-reason"),
+    receiptUrl: h.get("cusp-receipt-url"),
+    fundsLeftMicro: h.get("cusp-funds-left-micro"),
+    budgetLeftMicro: h.get("cusp-budget-left-micro"),
+    keyDailyLeftMicro: h.get("cusp-key-daily-left-micro"),
+    keyTotalLeftMicro: h.get("cusp-key-total-left-micro"),
   };
 }
 
@@ -572,8 +595,12 @@ export class CuspApi {
     return (await this.json<{ data: ApiKeyRow[] }>("GET", "/v1/keys")).data;
   }
 
-  async createKey(name = "default"): Promise<NewApiKey> {
-    return this.json("POST", "/v1/keys", { name });
+  /**
+   * A new key, optionally with spending rules (docs/spec.md section 10): only the owner's wallet session can set or
+   * widen them, so an agent given the key cannot raise its own limits.
+   */
+  async createKey(name = "default", rules: KeyRules = {}): Promise<NewApiKey> {
+    return this.json("POST", "/v1/keys", { name, ...rules });
   }
 
   async revokeKey(prefix: string): Promise<{ revoked: string }> {

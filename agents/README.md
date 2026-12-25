@@ -31,12 +31,14 @@ at https://cusp.fi/skills/cusp/SKILL.md (`../public/skills/cusp/SKILL.md`, kept 
 |---|---|---|
 | `cusp_models` | Live models, cheapest price, endpoint count, tiers | nothing |
 | `cusp_endpoints` | Every provider endpoint for a model | nothing |
+| `cusp_providers` | Every provider in the directory, online first, with status, models and score; optional `model` filter | nothing |
 | `cusp_quote` | The most a request can cost (from the 402), every way to pay it | nothing |
 | `cusp_verify_receipt` | A receipt's provider signature and gateway countersignature, by id or `cusp` object | nothing |
 | `cusp_receipt` | A past request's receipt, countersignature, anchor and audit | nothing |
 | `cusp_top_up` | Faucet, deposit address and mints, pay per request | nothing |
-| `cusp_chat` | One chat completion with its receipt checked; takes OpenRouter's `provider` preferences | key |
+| `cusp_chat` | One chat completion with its receipt checked; takes OpenRouter's `provider` preferences; returns `receiptUrl` and `budgetLeftMicro` | key |
 | `cusp_account` | Credits, held and spent | key |
+| `cusp_budget` | What the key may still spend: credits, the owner's rules and what is left under each, this server's own limits, and every refusal code with its rule and what would pass | key |
 | `cusp_chat_x402` | One chat paid per request from the wallet, under `CUSP_X402_MAX_MICRO` | wallet (stdio) |
 
 | Variable (stdio) | Meaning |
