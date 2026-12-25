@@ -22,7 +22,7 @@ type CommonProps = {
   className?: string;
 };
 
-type LinkButtonProps = CommonProps & { href: string; onClick?: () => void };
+type LinkButtonProps = CommonProps & { href: string; onClick?: () => void; "aria-haspopup"?: "dialog" };
 type NativeButtonProps = CommonProps &
   Omit<ButtonHTMLAttributes<HTMLButtonElement>, "children" | "className"> & { href?: undefined };
 
@@ -59,7 +59,7 @@ export function Button(props: ButtonProps) {
       );
     }
     return (
-      <Link className={classes} style={style} href={href} onClick={onClick}>
+      <Link className={classes} style={style} href={href} onClick={onClick} aria-haspopup={props["aria-haspopup"]}>
         <Label arrow={arrow}>{children}</Label>
       </Link>
     );

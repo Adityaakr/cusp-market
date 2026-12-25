@@ -12,6 +12,7 @@ import { FinalCta } from "@/components/sections/FinalCta";
 import { Hero } from "@/components/sections/Hero";
 import { HowItWorks } from "@/components/sections/HowItWorks";
 import { Integrations } from "@/components/sections/Integrations";
+import { NodeSetup } from "@/components/sections/node/NodeSetup";
 import { Pricing } from "@/components/sections/Pricing";
 import { ProblemAndDifference } from "@/components/sections/ProblemAndDifference";
 import { Results } from "@/components/sections/Results";
@@ -36,6 +37,7 @@ export default function HomePage() {
         <Pricing />
         <Faq />
         <FinalCta />
+        <NodeSetup />
       </div>
     </>
   );

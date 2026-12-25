@@ -17,7 +17,7 @@ export const heroCopy = {
   titleLines: ["The open market for", "verifiable AI inference on", "Solana"],
   description: brand.description,
   primary: { label: "Start building", href: "/docs/quickstart" },
-  secondary: { label: "Run a node", href: "/providers" },
+  secondary: { label: "Run a node", href: "/#node-setup" },
 } as const;
 
 /** The second line in two parts, "verifiable AI inference" and "on", so a phone can break between them. */
@@ -48,7 +48,7 @@ export function Hero() {
             <Button href={heroCopy.primary.href} variant="primary" arrow>
               {heroCopy.primary.label}
             </Button>
-            <Button href={heroCopy.secondary.href} variant="secondary">
+            <Button href={heroCopy.secondary.href} variant="secondary" aria-haspopup="dialog">
               {heroCopy.secondary.label}
             </Button>
           </div>
