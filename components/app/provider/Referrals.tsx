@@ -15,7 +15,7 @@ import { addr, dateTime, num } from "@/lib/cusp/format";
 import { INVITE_STORAGE_KEY, inviteCode, inviteRefusal, inviteUrl, referralProgress, referralTag } from "@/lib/cusp/referrals";
 import { useApi, useCopy, useQuery, type Query } from "../api";
 import { useToast } from "../Toast";
-import { ActionButton, ErrorNote, Input, MiniButton, Note, Panel, Skeleton, Stat, StatGrid, StatusTag, ui } from "../ui";
+import { ActionButton, Empty, ErrorNote, Input, Meter, MiniButton, Note, Panel, Skeleton, Stat, StatGrid, StatusTag, ui } from "../ui";
 import { useWalletModal } from "../wallet/WalletButton";
 import pages from "../pages.module.css";
 import styles from "./Referrals.module.css";
@@ -47,11 +47,11 @@ function InvitedBy({ r }: { r: ApiReferral }) {
   );
 }
 
-/**
- * The referrals panel: on the provider console (`mine`: the link, making it, accepting someone else's code) and on the
- * public record (who invited the provider and its invites). Hidden when the gateway does not serve referrals.
- */
-export function ReferralsPanel({ authority, mine, rev }: { authority: string; mine: boolean; rev?: string }) {
+/** What makes an invite count, in one place: the pages say it the same way. */
+const howItCounts = (needed: number) => `An invite counts once that provider has finished probation and served ${num(needed)} correct requests to real buyers, as checked by the verifier.`;
+
+/** On a provider's public record: who invited it and its invites. Hidden until there is a referral either way. */
+export function ReferralsPanel({ authority, rev }: { authority: string; rev?: string }) {
   const q = useReferrals(authority, rev);
   if (q.error) {
     return (
@@ -60,63 +60,147 @@ export function ReferralsPanel({ authority, mine, rev }: { authority: string; mi
       </Panel>
     );
   }
-  if (q.data === undefined) {
+  const d = q.data;
+  if (!d || (!d.invited_by && !d.invites.length)) return null;
+  return (
+    <Panel title="Referrals" subtitle={howItCounts(d.needed)} flush>
+      {d.invited_by ? (
+        <div className={styles.pad}>
+          <InvitedBy r={d.invited_by} />
+        </div>
+      ) : null}
+      {d.invites.length ? <InviteTable invites={d.invites} /> : null}
+    </Panel>
+  );
+}
+
+/** One line on the Activity page, pointing at the Referrals page. */
+export function ReferralsLine({ authority, mine, rev }: { authority: string; mine: boolean; rev?: string }) {
+  const d = useReferrals(authority, rev).data;
+  if (!d || (!mine && !d.totals.joined)) return null;
+  return (
+    <p className={styles.line}>
+      {d.totals.joined ? `${num(d.totals.joined)} joined through ${mine ? "your" : "this provider's"} invite, ${num(d.totals.counted)} counted.` : "Know another provider? Invite them."}{" "}
+      <Link className={ui.linkish} href={mine ? "/app/provider/referrals" : `/app/provider/referrals?provider=${authority}`}>
+        Referrals
+      </Link>
+    </p>
+  );
+}
+
+/** The Referrals page of the console. `mine`: the link and code, and accepting someone else's code. */
+export function ReferralsBody({ authority, mine, rev }: { authority: string; mine: boolean; rev?: string }) {
+  const q = useReferrals(authority, rev);
+  if (q.error) {
     return (
-      <Panel title="Referrals">
-        <Skeleton h={80} />
-      </Panel>
+      <section className={pages.section}>
+        <ErrorNote error={q.error} onRetry={q.reload} />
+      </section>
     );
   }
   const d = q.data;
-  // Nothing to show on someone else's record until it has a referral either way.
-  if (!d || (!mine && !d.invited_by && !d.invites.length)) return null;
+  if (d === undefined) {
+    return (
+      <section className={pages.section}>
+        <Skeleton h={220} />
+      </section>
+    );
+  }
+  if (!d) {
+    return (
+      <section className={pages.section}>
+        <Empty title="Referrals are not available here">{q.source === "sample" ? "Connect a gateway in Settings to make an invite link." : "This gateway does not serve referrals yet."}</Empty>
+      </section>
+    );
+  }
   return (
-    <Panel
-      title="Referrals"
-      subtitle={`Referrals are tracked. An invite counts once the provider who joined through it has finished probation and served ${num(d.needed)} correct requests to real buyers, as checked by the verifier. Inviting yourself, or a provider on your network or nodes, does not count.`}
-    >
-      <div className={pages.stack}>
-        {d.invited_by ? <InvitedBy r={d.invited_by} /> : null}
-        {mine ? <InviteLink authority={authority} code={d.code} onMade={q.reload} /> : null}
+    <>
+      {mine ? (
+        <section className={pages.section}>
+          <Panel title="Invite a provider" subtitle="Send the link, or the code. Whoever registers with it is recorded as invited by you, on both your records.">
+            <InviteLink authority={authority} code={d.code} onMade={q.reload} />
+          </Panel>
+        </section>
+      ) : null}
+      <section className={pages.section}>
         <StatGrid cols={3}>
           <Stat label="Opened the link" value={num(d.totals.opened)} hint="Networks that opened the invite link" />
           <Stat label="Joined" value={num(d.totals.joined)} hint="Registered on chain through the invite" />
           <Stat label="Counted" value={num(d.totals.counted)} hint="Finished probation and served real buyers" />
         </StatGrid>
-        {d.invites.length ? <InviteTable invites={d.invites} /> : <p className={pages.fine}>{mine ? "Nobody has joined through your invite yet." : "Nobody has joined through this provider's invite yet."}</p>}
-        {mine && !d.invited_by ? <AcceptCode authority={authority} onAccepted={q.reload} /> : null}
-      </div>
-    </Panel>
+      </section>
+      <section className={pages.section}>
+        <Panel title={mine ? "Providers you invited" : "Providers it invited"} subtitle={`${howItCounts(d.needed)} Inviting yourself, or a provider on your network or nodes, does not count.`} flush>
+          {d.invites.length ? (
+            <InviteTable invites={d.invites} />
+          ) : (
+            <div className={styles.pad}>
+              <Empty title={mine ? "Nobody has joined through your invite yet" : "Nobody has joined through its invite yet"} />
+            </div>
+          )}
+        </Panel>
+      </section>
+      {d.invited_by || mine ? (
+        <section className={pages.section}>
+          <Panel title={mine ? "Who invited you" : "Who invited it"} subtitle={d.invited_by ? undefined : "Joined because another provider invited you? Enter their code within 14 days of first serving."}>
+            {d.invited_by ? <InvitedBy r={d.invited_by} /> : <AcceptCode authority={authority} onAccepted={q.reload} />}
+          </Panel>
+        </section>
+      ) : null}
+    </>
+  );
+}
+
+/** Correct requests so far against the number an invite needs. */
+function Served({ r }: { r: ApiReferral }) {
+  const { correct_requests: n, needed } = r.progress;
+  const have = Math.min(n, needed);
+  return (
+    <span className={styles.served}>
+      <span>
+        {num(have)} <span className={ui.muted}>of {num(needed)}</span>
+      </span>
+      <Meter value={have} max={needed} tone={have >= needed ? "green" : "black"} label={`Correct requests to real buyers: ${num(have)} of ${num(needed)}`} />
+    </span>
   );
 }
 
 function InviteTable({ invites }: { invites: ApiReferral[] }) {
   return (
-    <div className={ui.tableWrap}>
+    <div className={ui.fit}>
       <table className={ui.table}>
         <thead>
           <tr>
             <th>Provider</th>
             <th>Joined</th>
-            <th>Where it stands</th>
+            <th>Probation</th>
+            <th>Correct requests</th>
             <th>State</th>
           </tr>
         </thead>
         <tbody>
           {invites.map((r) => {
             const tag = referralTag(r);
+            // Said only when the columns do not already say it.
+            const why = r.state === "not_counted" ? referralProgress(r) : r.state === "waiting" && r.progress.recent_fault ? "Held back by a failed check in the last 30 days." : null;
             return (
               <tr key={r.provider}>
-                <td>
+                <td data-label="Provider" data-wide>
                   <span className={ui.cellStack}>
                     <ProviderName r={r} />
                     <span className={`${ui.cellSub} ${ui.mono}`}>{addr(r.provider, 6)}</span>
                   </span>
                 </td>
-                <td>{dateTime(r.joined_at)}</td>
-                <td>{referralProgress(r)}</td>
-                <td>
-                  <StatusTag status={tag.status} label={tag.label} />
+                <td data-label="Joined">{dateTime(r.joined_at)}</td>
+                <td data-label="Probation">{r.state === "not_registered" ? <span className={ui.muted}>Not registered on chain yet</span> : r.progress.probation_passed ? "Finished" : "In progress"}</td>
+                <td data-label="Correct requests">
+                  <Served r={r} />
+                </td>
+                <td data-label="State">
+                  <span className={styles.state}>
+                    <StatusTag status={tag.status} label={tag.label} />
+                    {why ? <span className={ui.cellSub}>{why}</span> : null}
+                  </span>
                 </td>
               </tr>
             );
@@ -155,7 +239,6 @@ function InviteLink({ authority, code, onMade }: { authority: string; code: stri
   if (!code) {
     return (
       <div className={styles.block}>
-        <p className={pages.fine}>Make a link to invite other providers. Whoever registers through it is recorded as invited by you, on both your records.</p>
         <div>
           <ActionButton busy={busy} onClick={() => void make()}>
             Make my invite link
@@ -166,15 +249,23 @@ function InviteLink({ authority, code, onMade }: { authority: string; code: stri
   }
   const url = inviteUrl(origin(), code);
   return (
-    <div className={styles.block}>
-      <div className={styles.link}>
-        <code>{url}</code>
-        <MiniButton onClick={() => copy(url, "Invite link copied")}>Copy link</MiniButton>
+    <div className={styles.invite}>
+      <div className={styles.block}>
+        <span className={styles.label}>Invite link</span>
+        <div className={styles.link}>
+          <code>{url}</code>
+          <MiniButton solid onClick={() => copy(url, "Invite link copied")}>
+            Copy link
+          </MiniButton>
+        </div>
       </div>
-      <p className={pages.fine}>
-        Invite code <span className={ui.mono}>{code}</span>{" "}
-        <MiniButton onClick={() => copy(code, "Invite code copied")}>Copy code</MiniButton>
-      </p>
+      <div className={styles.block}>
+        <span className={styles.label}>Invite code</span>
+        <div className={styles.link}>
+          <code className={styles.code}>{code}</code>
+          <MiniButton onClick={() => copy(code, "Invite code copied")}>Copy code</MiniButton>
+        </div>
+      </div>
     </div>
   );
 }
@@ -206,7 +297,6 @@ function AcceptCode({ authority, onAccepted }: { authority: string; onAccepted: 
   };
   return (
     <form className={styles.block} onSubmit={(e) => void submit(e)} aria-label={`Invite code for ${addr(authority, 6)}`}>
-      <p className={pages.fine}>Joined because another provider invited you? Enter their code within 14 days of first serving.</p>
       <div className={styles.accept}>
         <Input placeholder="Invite code" value={v} onChange={(e) => setV(e.target.value)} aria-label="Invite code" spellCheck={false} autoCapitalize="characters" />
         <MiniButton type="submit" busy={busy}>

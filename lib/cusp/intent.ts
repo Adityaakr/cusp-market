@@ -63,6 +63,7 @@ const ROUTES: { re: RegExp; href: string; read: string }[] = [
   { re: /receipts?/i, href: "/app/activity", read: "Your requests and their receipts" },
   { re: /usage|spend|spent|bill|activity|history/i, href: "/app/activity", read: "Your requests and spend" },
   { re: /api ?keys?|new key|create (a )?key|keys/i, href: "/app/keys", read: "API keys" },
+  { re: /referr|invit/i, href: "/app/provider/referrals", read: "Provider referrals and your invite link" },
   { re: /earn|payout|voucher|settle/i, href: "/app/provider/earnings", read: "Provider earnings and vouchers" },
   { re: /\bnodes?\b|my machines?|run a node|connect.*node|install/i, href: "/app/provider", read: "Connect and run a node" },
   { re: /leaderboard|reputation|best providers?|top providers?|scores?/i, href: "/app/leaderboard", read: "Provider leaderboard by score" },

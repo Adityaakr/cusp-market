@@ -146,7 +146,7 @@ export function ProviderPage() {
       </section>
 
       <section className={pages.section}>
-        <ReferralsPanel authority={id} mine={false} rev={live.data?.rev} />
+        <ReferralsPanel authority={id} rev={live.data?.rev} />
       </section>
 
       <section className={pages.section}>

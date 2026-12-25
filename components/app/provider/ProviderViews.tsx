@@ -2,8 +2,8 @@
 
 /**
  * Provider console: Activity (onboarding when there is no node yet), Nodes (connections, endpoints, admission and
- * canary checks with what to fix) and Earnings (credited, unsettled, withheld, vouchers; settle and withdraw from
- * the node, which holds the keys).
+ * canary checks with what to fix), Earnings (credited, unsettled, withheld, vouchers; settle and withdraw from
+ * the node, which holds the keys) and Referrals.
  */
 import Link from "next/link";
 import { useMemo, type ReactNode } from "react";
@@ -16,7 +16,7 @@ import { CodeBlock, Empty, ErrorNote, MiniLink, PageHeader, Panel, Skeleton, Sou
 import { AdmissionReports } from "./AdmissionReports";
 import { ConnectNode } from "./ConnectNode";
 import { NextSteps } from "./NextSteps";
-import { InviteCapture, ReferralsPanel } from "./Referrals";
+import { InviteCapture, ReferralsBody, ReferralsLine } from "./Referrals";
 import { PricesPanel } from "./Registration";
 import { BACKSTOP_MS, NotAProvider, ProviderFrame, type ProviderCtx } from "./useProvider";
 import pages from "../pages.module.css";
@@ -144,9 +144,7 @@ function ActivityBody({ ctx }: { ctx: ProviderCtx }) {
         <EndpointsPanel d={d} mine={ctx.mine} />
       </section>
 
-      <section className={pages.section}>
-        <ReferralsPanel authority={ctx.authority} mine={ctx.mine} rev={ctx.live.data?.rev} />
-      </section>
+      <ReferralsLine authority={ctx.authority} mine={ctx.mine} rev={ctx.live.data?.rev} />
     </>
   );
 }
@@ -478,5 +476,29 @@ function EarningsBody({ ctx }: { ctx: ProviderCtx }) {
         </>
       )}
     </>
+  );
+}
+
+/* ---------- Referrals ---------- */
+
+export function ProviderReferralsView() {
+  const description = "Invite other providers, and see how far each one is from counting.";
+  return (
+    <ProviderFrame
+      none={(reason, authority) => (
+        <>
+          <Header title="Referrals" description={description} />
+          <NotAProvider reason={reason} authority={authority} />
+        </>
+      )}
+    >
+      {(ctx) => (
+        <>
+          <Header title="Referrals" ctx={ctx} source={ctx.detail.source} description={ctx.mine ? description : "Who invited this provider, and the providers it invited."} />
+          <InviteCapture />
+          <ReferralsBody authority={ctx.authority} mine={ctx.mine} rev={ctx.live.data?.rev} />
+        </>
+      )}
+    </ProviderFrame>
   );
 }

@@ -36,6 +36,7 @@ const PROVIDER: NavLink[] = [
   { label: "Activity", href: "/app/provider", match: (p) => p === "/app/provider" },
   { label: "Nodes", href: "/app/provider/nodes" },
   { label: "Earnings", href: "/app/provider/earnings" },
+  { label: "Referrals", href: "/app/provider/referrals" },
 ];
 
 const NETWORK: NavLink[] = [
@@ -53,7 +54,7 @@ const ACCOUNT: NavLink[] = [
 ];
 
 /** Pages that exist in this build; links to the rest are left out until they land. */
-const BUILT = new Set(["/app", "/app/playground", "/app/models", "/app/settings", "/app/provider", "/app/provider/nodes", "/app/provider/earnings", "/app/keys", "/app/credits", "/app/activity", "/app/leaderboard", "/app/network", "/app/status", "/app/agents"]);
+const BUILT = new Set(["/app", "/app/playground", "/app/models", "/app/settings", "/app/provider", "/app/provider/nodes", "/app/provider/earnings", "/app/provider/referrals", "/app/keys", "/app/credits", "/app/activity", "/app/leaderboard", "/app/network", "/app/status", "/app/agents"]);
 
 const groupsFor = (mode: Mode) =>
   [
@@ -144,7 +145,7 @@ function Groups({ pathname, onNavigate, idPrefix }: { pathname: string; onNaviga
                 return (
                   <li key={link.href}>
                     {link.href.startsWith("/app/provider") ? (
-                      // A provider looked up by address stays in view across Activity, Nodes and Earnings.
+                      // A provider looked up by address stays in view across the provider pages.
                       <Suspense fallback={<NavLink href={link.href} label={link.label} active={active} onNavigate={onNavigate} />}>
                         <ProviderNavLink href={link.href} label={link.label} active={active} onNavigate={onNavigate} />
                       </Suspense>

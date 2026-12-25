@@ -9,7 +9,6 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  max-width: 720px;
   min-width: 0;
   padding: 6px 6px 6px 12px;
   border-radius: var(--radius-sm);
@@ -47,4 +46,50 @@
 .accept > :first-child {
   flex: 1;
   min-width: 160px;
+}
+
+/* The link and the code side by side, each with its own copy button; one above the other where there is no room. */
+.invite {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
+  gap: 20px;
+}
+
+.invite .block {
+  gap: 6px;
+  min-width: 0;
+}
+
+.label {
+  font-size: var(--fs-app-small);
+  font-weight: 500;
+  color: var(--ink);
+}
+
+.link .code {
+  font-size: 16px;
+  letter-spacing: 0.08em;
+}
+
+.served {
+  display: grid;
+  gap: 6px;
+  max-width: 220px;
+  font-variant-numeric: tabular-nums;
+}
+
+.state {
+  display: grid;
+  gap: 4px;
+  justify-items: start;
+}
+
+.pad {
+  padding: 16px 20px;
+}
+
+.line {
+  margin: 16px 0 0;
+  font-size: var(--fs-app-small);
+  color: var(--ink-2);
 }
