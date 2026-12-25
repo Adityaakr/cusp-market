@@ -255,6 +255,22 @@ section 8.
   `set_provider_status` to Probation. `reason_hash` is the sha256 of the passing report's JSON.
 - It signs the move to Active when section 9's probation rule is met and no endpoint is flagged. It never suspends.
 - An admitted endpoint then gets about 6 canaries a day at random times, ten times as many while it is suspect.
+- Each step also recounts up to 100 requests from the feed, for manifests it holds references for. An answer billed
+  beyond the recount gets a credit note, and the usage flag follows the `metered` rule above.
+- At least hourly it reports every endpoint that admission has judged: tier, flags, coverage and score. It never
+  reports right after an audit canary, because a report at that moment would tell the provider which request was a test.
+
+**Routing by the results** (`api/src/verifier/standing.ts`). The gateway reads the latest endpoint report per provider
+and manifest, and the latest admission report per node, from `verifier_reports`. A node's hello never clears them.
+- A failing flag (`canary_band`, `usage_inflation`, `difr_band`) takes the endpoint out of routing until a later
+  report clears it.
+- A suspect flag (`canary_suspect`, `difr_suspect`), or a failed latest admission of that node, cuts its routing
+  weight to a quarter.
+- The router's weight is the score times this standing (section 10).
+- Requests from `VERIFIER_ACCOUNTS` are never held back, so canaries still reach a held endpoint and can see it recover.
+- Endpoint views (`/v1/providers/:provider`, `/v1/models/:id/endpoints`, `/v1/node/status`) carry the reason in
+  `reason`, and `routing`: `weight`, `held` (`failed_verification` or `probation_cap`), the verifier's tier, flags and
+  latest admission, and the probation cap. A held endpoint shows `routable: false`.
 
 **Re-execution** (`verifier/src/difr/`, `verifier/difr/`):
 - The sample is secret but checkable. Day `e`'s secret is `HMAC-SHA256(master, "cusp.difr.sample.v1" ‖ e u64 LE)`.
@@ -458,7 +474,14 @@ score_bps = round(10000 * G * max(r,.01)^0.4 * max(v,.01)^0.4 * max(L,.01)^0.1 *
 ```
 
 Probation ends after 7 days, 1,000 organic requests and 5 distinct buyers. On probation, routed spend is capped at
-20 × stake per day.
+20 × stake per day. The gateway enforces the cap for providers whose status on chain is Registered or Probation: once
+the requests billed for that provider since 00:00 UTC reach 20 × its stake, it is not routed again until the next UTC
+day (`probation_cap`). A provider on probation with no stake is not routed. Requests already running finish.
+
+The verifier writes an endpoint's score to the directory only once the 14-day window holds at least 20 canaries and
+20 organic requests (weighted, after the dust filter). Before that the formula's prior holds every provider near zero,
+so the endpoint report carries the score as `coverage.score` with `posted: false`, and the directory keeps its
+starting value.
 
 **Inputs, exactly** (`verifier/src/score/`):
 - A day of age `a` (0 = the scored day, up to 13) weighs `2^(−a/7)`, so counts are fractional.
@@ -544,7 +567,9 @@ the authority; the mirror is for 8004 readers (`gateway/src/agent-registry/score
   answers for any address. `GET /v1/providers/{authority}/activity`: its nodes, the last 24 hours, failed requests and
   earnings per day; counts over many requests may be up to a minute old. Answers are `no-store` unless a route sets its
   own lifetime.
-- `GET /v1/generation?id=`: receipt, countersignature, anchor proof, audit.
+- `GET /v1/generation?id=`: receipt, countersignature, anchor proof, audit. `audit` lists the verifier's checks of that
+  request (`recount`, and `token-difr` once the day's sample secret is published), or null. Canary audits are never
+  shown, so a provider cannot look its own requests up and learn which were tests.
 - `GET /v1/network/stats`, `GET /v1/status` (components, incidents, last anchor, settler lag).
 - `GET /v1/capacity`, `GET /v1/capacity/{author}/{slug}`: warm nodes wanted, ready and loading per model (section 5).
 

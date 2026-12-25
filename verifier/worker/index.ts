@@ -1,10 +1,11 @@
 /**
  * cusp-verifier: the admission loop (src/loop.ts) as a Cloudflare Worker, so new providers are checked without a machine
- * that has to stay on. A cron wakes one Durable Object every 5 minutes; its alarm does the work, one admission at a
+ * that has to stay on. Each step also recounts what the gateway served since the last one and reports every checked
+ * endpoint's tier, flags and score at least hourly; the gateway routes by them (api/src/verifier/standing.ts). A cron wakes one Durable Object every 5 minutes; its alarm does the work, one admission at a
  * time, with a Durable Object's longer limits. Requests go to the gateway over a service binding, bought with ordinary
  * API keys like any buyer's. It is a Worker of its own because a pinned tokenizer takes most of an isolate's memory.
  *
- *   GET  /            what it knows: reference sets, and each endpoint's admission
+ *   GET  /            what it knows: reference sets, each endpoint's admission and latest verdict, the feed position
  *   POST /references  store a reference set (scripts/put-references.ts), signed with VERIFIER_KEY
  */
 import { DurableObject } from "cloudflare:workers";
@@ -146,8 +147,25 @@ export class VerifierRunner extends DurableObject<Env> {
       last_step_at: Number(this.store.get("stepped")) || null,
       references: this.references().map((r) => ({ model: r.model, manifest_root: r.manifestRoot, engine: r.engine, generated_at: r.generatedAt, prompts: storedPrompts(r).length, modes: Object.keys(r.modes) })),
       admissions: AdmissionLoop.statesOf(this.store),
+      verdicts: this.verdicts(),
+      feed: { cursor: this.store.get("feed.cursor") ?? null },
       log: JSON.parse(this.store.get("log") ?? "[]") as string[],
     };
+  }
+
+  /** The latest endpoint report per endpoint: tier, flags and score, as posted to the gateway. */
+  private verdicts(): Record<string, unknown>[] {
+    const rows = this.store.db.prepare("SELECT json FROM reports WHERE kind = 'endpoint' ORDER BY at DESC LIMIT 200").all() as { json: string }[];
+    const seen = new Set<string>();
+    return rows.flatMap((r) => {
+      const v = JSON.parse(r.json) as { at: number; endpoint: { provider: string; model: string; manifestRoot: string }; tier: string; flags: string[]; scoreBps: number | null; coverage: Record<string, unknown> };
+      const k = `${v.endpoint.provider}|${v.endpoint.manifestRoot}`;
+      if (seen.has(k)) return [];
+      seen.add(k);
+      // Canary counts stay out: this page is public, and a count that moved would date a canary.
+      const score = v.coverage.score as { bps: number; posted: boolean; gate: string } | undefined;
+      return [{ provider: v.endpoint.provider, model: v.endpoint.model, at: v.at, tier: v.tier, flags: v.flags, score_bps: v.scoreBps, score: score ? { bps: score.bps, posted: score.posted, gate: score.gate } : null }];
+    });
   }
 
   async putReferences(json: string): Promise<{ model: string; prompts: number }> {

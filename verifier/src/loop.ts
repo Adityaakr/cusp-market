@@ -9,6 +9,10 @@
  * It never suspends or slashes anyone. A failed check is reported with its fix and tried again later. Afterwards each
  * admitted endpoint gets a few canaries a day at random times, which its tier rests on.
  *
+ * Each step also recounts what the gateway served since the last one (the feed, for manifests it holds references for),
+ * and at least hourly reports every checked endpoint's tier, flags and score, so the gateway's routing follows the
+ * latest evidence (api/src/verifier/standing.ts) without waiting for the next canary.
+ *
  * The caller decides when to step: the `cusp-verifier` Worker does it from a cron and a Durable Object (worker/).
  */
 import { createHash } from "node:crypto";
@@ -26,6 +30,9 @@ import { storedPrompts, storedReference, type ReferenceSet } from "./canary/stor
 import { ProviderStatus, setProviderStatusIx } from "./chain/program";
 import { dayEpoch } from "./leaves";
 import { gateFor, PROBATION_MIN_DAYS } from "./score/probation";
+import type { Gate } from "./score/score";
+import { scoreEpoch } from "./score/window";
+import type { ScoreCoverage } from "./api/contract";
 import type { Store } from "./store";
 import { Verifier, type EndpointInfo } from "./verifier";
 
@@ -36,6 +43,13 @@ const DAY = 24 * HOUR;
 export const retryDelay = (fails: number): number => Math.min(DAY, HOUR * 2 ** Math.max(0, fails - 1));
 /** After a run that says nothing about the provider (the verifier's account was refused, the gateway was down). */
 const INCONCLUSIVE_RETRY = 30 * MINUTE;
+/** A score goes to the directory only once it rests on this much evidence (weighted, over the 14-day window). */
+export const SCORE_MIN_CANARIES = 20;
+export const SCORE_MIN_ORGANIC = 20;
+/** How often each checked endpoint's verdict is reported even when nothing new was bought. */
+export const VERDICT_EVERY_MS = HOUR;
+/** Feed records recounted per step: inside a Durable Object alarm's CPU budget, about 29,000 a day. */
+export const FEED_PER_STEP = 100;
 /** How often a provider's standing is read again, by the status it had. */
 const STANDING_MS: Record<ProviderStanding["status"], number> = { registered: 0, probation: HOUR, active: DAY, suspended: HOUR, exiting: DAY };
 
@@ -65,6 +79,8 @@ export interface LoopOptions {
   auditsPerDay?: number;
   /** Canaries per admission (default 12). */
   canaries?: number;
+  /** Feed records recounted per step (default FEED_PER_STEP; 0 turns the feed off). */
+  feedPerStep?: number;
   now?: () => number;
   rand?: () => number;
   log?: (s: string) => void;
@@ -88,7 +104,8 @@ export class AdmissionLoop {
       store: o.store,
       reference: storedReference(set, (root) => this.verifier.tokenizerFor(root)),
       prompts: (root) => (set(root) ? storedPrompts(set(root)!) : []),
-      tokenizer: o.tokenizer,
+      // Only manifests with references: the feed carries other models too, and one tokenizer at a time fits an isolate.
+      tokenizer: (root) => (set(root) ? o.tokenizer(root) : undefined),
       listedManifests: (model) => this.listed.get(model) ?? [],
       now: this.now,
       rand: o.rand,
@@ -146,13 +163,39 @@ export class AdmissionLoop {
       try {
         const run = await this.verifier.canary(e);
         this.log(`canary ${e.provider} ${e.model}: ${run.row.pass ? "pass" : "fail"}`);
-        this.judge(e);
+        // Reported with the next hourly verdict, not now: a report right after it would tell the provider which request was a test.
+        this.judge(e, false);
       } catch (err) {
         this.log(`canary ${e.provider}: ${String(err)}`);
       }
     }
+    // Real traffic since the last step: recounts (credits for over-billing, the usage flag) and organic outcomes.
+    if ((this.o.feedPerStep ?? FEED_PER_STEP) > 0) await this.verifier.ingestFeed(1, this.o.feedPerStep ?? FEED_PER_STEP).catch((err: unknown) => this.log(`feed: ${String(err)}`));
+    // Endpoints admission has judged, passed or failed: a run that said nothing about a provider reports nothing.
+    for (const e of live.filter((x) => this.state(x).passedAt !== null || this.state(x).fails > 0)) {
+      const key = `verdict.at|${e.provider}|${e.manifestRoot}`;
+      if (at - Number(store.get(key) ?? 0) < VERDICT_EVERY_MS) continue;
+      store.set(key, String(at));
+      this.judge(e);
+    }
     await this.flush();
     return due.length > 1;
+  }
+
+  /** The endpoint's score today (spec section 9) and whether it rests on enough evidence to go to the directory. */
+  scoreOf(e: EndpointInfo): ScoreCoverage | null {
+    const now = this.now();
+    const today = dayEpoch(now);
+    const fault = this.o.store
+      .reports("incident")
+      .some((r) => r.kind === "incident" && r.severity === "deterministic" && r.endpoint.provider === e.provider && r.endpoint.manifestRoot === e.manifestRoot && r.at >= now - 30 * DAY);
+    // The directory says "probation" for Registered and Probation alike, and "active" for house and graduated providers.
+    const gate: Gate = fault ? "fault" : e.status === "active" ? "ok" : "probation";
+    const s = scoreEpoch(this.o.store.outcomes(today - 13, today), today, (p, m) => (p === e.provider && m === e.manifestRoot ? gate : "ok")).find((x) => x.provider === e.provider && x.manifestRoot === e.manifestRoot);
+    if (!s) return null;
+    const canaries = s.counts.canary.n;
+    const organic = s.counts.organic.n;
+    return { bps: s.scoreBps, posted: canaries >= SCORE_MIN_CANARIES && organic >= SCORE_MIN_ORGANIC, gate, canaries: Math.round(canaries * 100) / 100, organic: Math.round(organic * 100) / 100 };
   }
 
   private async admit(e: EndpointInfo): Promise<void> {
@@ -179,9 +222,10 @@ export class AdmissionLoop {
     await this.flush();
   }
 
-  /** The endpoint's tier and flags after new checks; queues its report. */
-  private judge(e: EndpointInfo): void {
-    const v = this.verifier.verdict(e);
+  /** The endpoint's tier, flags and score after new checks; queues its report. */
+  private judge(e: EndpointInfo, queue = true): void {
+    const score = this.scoreOf(e);
+    const v = this.verifier.verdict(e, score?.posted ? score.bps : null, score ?? undefined, queue);
     this.o.store.set(`suspect|${e.provider}|${e.manifestRoot}`, v.band.verdict === "suspect" ? "1" : "0");
   }
 

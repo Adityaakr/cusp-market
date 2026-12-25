@@ -136,3 +136,45 @@ test("Probation ends only at 7 days, 1,000 organic requests and 5 buyers; withou
   assert.equal(await tryWith({ days: 8, organicRequests: 1000, distinctBuyers: 4 }), "probation");
   assert.equal(await tryWith({ days: 8, organicRequests: 1000, distinctBuyers: 5 }), "active");
 });
+
+test("each step recounts what the gateway served, and every checked endpoint is reported at least hourly; a provider that bills more than it serves is flagged", async () => {
+  const g = await start("honest");
+  const loop = loopOn(g);
+  await loop.step();
+  const who = providers[0]!.provider;
+  const endpointReports = () => [...g.reports.values()].filter((r) => r.kind === "endpoint" && r.endpoint.provider === who);
+  const before = endpointReports().length;
+  await loop.step();
+  assert.equal(endpointReports().length, before, "not again within the hour");
+
+  // Real traffic from an ordinary buyer, billed 20% over what was served.
+  providers[0]!.inflate = 0.2;
+  g.keys.set("buyer-key", "a buyer");
+  for (let i = 0; i < 12; i++) {
+    const r = await fetch(`${g.url}/v1/chat/completions`, { method: "POST", headers: { authorization: "Bearer buyer-key", "content-type": "application/json" }, body: JSON.stringify({ model: STUB_MODEL, messages: CANARY_POOL[i % CANARY_POOL.length]!.messages, max_tokens: 48, temperature: 0 }) });
+    assert.equal(r.status, 200);
+  }
+  clock += HOUR;
+  await loop.step();
+  const credits = [...g.reports.values()].filter((r) => r.kind === "credit" && r.provider === who);
+  assert.equal(credits.length, 12, "every over-billed answer is credited back");
+  const last = endpointReports().at(-1)!;
+  assert.ok(last.kind === "endpoint" && last.flags.includes("usage_inflation"), "the usage flag is up, so the gateway stops routing to it");
+  assert.ok(last.kind === "endpoint" && last.coverage.score && !last.coverage.score.posted && last.scoreBps === null, "a score on this little evidence is not written to the directory");
+});
+
+test("a score goes to the directory only once it rests on 20 canaries and 20 organic requests", () => {
+  const store = new Store();
+  const loop = new AdmissionLoop({ gateway: new GatewayClient("http://127.0.0.1:1", verifierKey), keys: [], store, references: () => [set], tokenizer: () => undefined, now: () => clock });
+  const day = Math.floor(clock / DAY);
+  const ep = { provider: "P", model: STUB_MODEL, manifestRoot: STUB_MANIFEST, status: "probation" } as Parameters<typeof loop.scoreOf>[0];
+  const canary = (i: number) => store.addOutcome(`c${i}`, { epoch: day, provider: "P", manifestRoot: STUB_MANIFEST, kind: "canary", buyer: null, spentMicro: 1000n, ok: true, canaryPass: true, usageOk: true, ttftMs: 500, tps: 30 });
+  for (let i = 0; i < 25; i++) canary(i);
+  assert.equal(loop.scoreOf(ep)!.posted, false, "no organic traffic yet");
+  for (let b = 0; b < 10; b++) for (let i = 0; i < 3; i++) store.addOutcome(`o${b}-${i}`, { epoch: day, provider: "P", manifestRoot: STUB_MANIFEST, kind: "organic", buyer: `buyer${b}`, spentMicro: 100_000n, ok: true, usageOk: true, ttftMs: 500, tps: 30 });
+  const s = loop.scoreOf(ep)!;
+  assert.equal(s.posted, true);
+  assert.equal(s.gate, "probation");
+  assert.ok(s.bps > 0 && s.bps <= 5000, `${s.bps}: G is 0.5 on probation`);
+  assert.equal(loop.scoreOf({ ...ep, status: "active" })!.gate, "ok");
+});

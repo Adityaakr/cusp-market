@@ -1,8 +1,9 @@
 # cusp-verifier
 
-The CUSP verifier decides each endpoint's verification tier and score, and posts the evidence on devnet. Admission and
-canaries run on a schedule in a Worker of their own (`worker/`). The feed recount, scores and re-execution run from the
-command line on a machine (`src/cli.ts`). The contract is
+The CUSP verifier decides each endpoint's verification tier and score, and posts the evidence on devnet. Admission,
+canaries, the feed recount and an hourly verdict per checked endpoint run on a schedule in a Worker of their own
+(`worker/`); the gateway routes by those verdicts (`api/src/verifier/standing.ts`). The daily score tree and
+re-execution run from the command line on a machine (`src/cli.ts`). The contract is
 `docs/spec.md` sections 6 and 9.
 
 | Part | Where | What it does |
@@ -50,8 +51,10 @@ providers it judges (E2: cross-hardware drift is the largest honest error). One-
 
 ### The Worker
 
-`cusp-verifier` wakes every 5 minutes, checks new endpoints against stored reference answers, and reports to `cusp-api`
-over a service binding. `GET /` on it shows the reference sets and each endpoint's admission.
+`cusp-verifier` wakes every 5 minutes, checks new endpoints against stored reference answers, recounts up to 100
+requests the gateway served, and reports to `cusp-api` over a service binding: admissions at once, and each checked
+endpoint's tier, flags and score at least hourly (never right after an audit canary). `GET /` on it shows the
+reference sets, each endpoint's admission and latest verdict, and the feed position.
 
 ```
 npx tsx scripts/build-references.ts    # once per manifest, against an engine serving the pinned weights

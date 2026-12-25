@@ -112,6 +112,19 @@ export interface Check {
   fix?: string;
 }
 
+/**
+ * The score an endpoint's window gives today (spec section 9), and whether it went to the directory: only once it rests
+ * on SCORE_MIN_CANARIES canaries and SCORE_MIN_ORGANIC organic requests (weighted, after the dust filter), because
+ * before that the formula's prior holds every provider near zero.
+ */
+export interface ScoreCoverage {
+  bps: number;
+  posted: boolean;
+  gate: "ok" | "probation" | "fault";
+  canaries: number;
+  organic: number;
+}
+
 export type Report =
   | {
       kind: "admission";
@@ -146,7 +159,7 @@ export type Report =
       endpoint: EndpointRef;
       tier: Tier;
       /** What each tier rests on, for the "does not prove" page. */
-      coverage: { recounted: number; recountable: number; canaries7d: number; canaryPassShare: number | null; auditRate: number; rescored7d?: number; difrZ?: number | null };
+      coverage: { recounted: number; recountable: number; canaries7d: number; canaryPassShare: number | null; auditRate: number; rescored7d?: number; difrZ?: number | null; score?: ScoreCoverage };
       flags: string[];
       /** The operator's next step for each flag. */
       fixes?: Record<string, string>;

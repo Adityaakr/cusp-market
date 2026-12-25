@@ -8,7 +8,7 @@ import { createHash } from "node:crypto";
 import type { PinnedTokenizer } from "@cusp/gateway/src/metering/tokenizer";
 
 import type { GatewayClient } from "./api/client";
-import type { EndpointRef, FeedRecord, OfferTerms, Report, Tier } from "./api/contract";
+import type { EndpointRef, FeedRecord, OfferTerms, Report, ScoreCoverage, Tier } from "./api/contract";
 import { decideBand, DEFAULT_BAND, type BandDecision, type BandPolicy } from "./canary/band";
 import { CANARY_POOL, pick, type CanaryPrompt } from "./canary/prompts";
 import { runCanary, type CanaryRun, type ReferenceSource } from "./canary/runner";
@@ -182,11 +182,11 @@ export class Verifier {
   }
 
   /** Recount and score organic requests from the api's feed. Returns how many records were read. */
-  async ingestFeed(maxPages = 20): Promise<number> {
+  async ingestFeed(maxPages = 20, limit?: number): Promise<number> {
     let after = this.store.get("feed.cursor") ?? "";
     let n = 0;
     for (let i = 0; i < maxPages; i++) {
-      const page = await this.o.gateway.feed(after);
+      const page = await this.o.gateway.feed(after, limit);
       for (const rec of page.records) {
         await this.ingest(rec);
         n++;
@@ -319,8 +319,11 @@ export class Verifier {
     return decideDifr(this.store.calibration(key), rows.filter((x) => x.key === key), policy);
   }
 
-  /** The endpoint's tier and flags from the last 7 days of canaries and recounts; queues the report and incidents. */
-  verdict(ep: EndpointInfo | EndpointRef, scoreBps: number | null = null): Verdict {
+  /**
+   * The endpoint's tier and flags from the last 7 days of canaries and recounts; queues the report and incidents unless
+   * `queue` is false (right after an audit canary, whose timing must not show in what the gateway publishes).
+   */
+  verdict(ep: EndpointInfo | EndpointRef, scoreBps: number | null = null, score?: ScoreCoverage, queue = true): Verdict {
     const now = this.now();
     const since = now - this.band.windowDays * 86_400_000;
     const canaries = this.store.canaries(ep.provider, ep.manifestRoot, since);
@@ -340,7 +343,8 @@ export class Verifier {
     const tier: Tier = reexecuted ? "re-executed" : audited ? "audited" : metered ? "metered" : "signed";
     const day = dayEpoch(now);
     const r = ref(ep);
-    this.store.queue({ kind: "endpoint", id: reportId("endpoint", r.provider, r.manifestRoot, now), at: now, endpoint: r, tier, coverage: { recounted: usage.recounted, recountable: usage.recountable, canaries7d: band.n, canaryPassShare: band.passShare, auditRate: band.verdict === "suspect" ? 0.2 : 0.02, rescored7d: difr.requests, difrZ: difr.z }, flags, fixes: Object.fromEntries(flags.filter((x) => FLAG_FIX[x]).map((x) => [x, FLAG_FIX[x]!])), scoreBps });
+    if (!queue) return { endpoint: r, tier, band, usage, flags, difr };
+    this.store.queue({ kind: "endpoint", id: reportId("endpoint", r.provider, r.manifestRoot, now), at: now, endpoint: r, tier, coverage: { recounted: usage.recounted, recountable: usage.recountable, canaries7d: band.n, canaryPassShare: band.passShare, auditRate: band.verdict === "suspect" ? 0.2 : 0.02, rescored7d: difr.requests, difrZ: difr.z, ...(score ? { score } : {}) }, flags, fixes: Object.fromEntries(flags.filter((x) => FLAG_FIX[x]).map((x) => [x, FLAG_FIX[x]!])), scoreBps });
     if (usage.flagged) {
       this.store.queue({ kind: "incident", id: reportId("incident", "usage", r.provider, r.manifestRoot, day), at: now, endpoint: r, severity: "statistical", code: "usage_inflation", summary: `${((usage.overShare ?? 0) * 100).toFixed(0)}% of ${usage.recounted} recounted responses billed beyond the pinned-tokenizer count (${((usage.excess ?? 0) * 100).toFixed(2)}% excess tokens); buyers credited`, evidence: { ...usage } });
     }
