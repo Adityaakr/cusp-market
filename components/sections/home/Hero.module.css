@@ -90,6 +90,61 @@
   height: 0.62em;
   margin: 0 0.16em 0 0.04em;
   vertical-align: 0.02em;
+  overflow: visible;
+}
+
+.solanaSheen {
+  opacity: 0;
+}
+
+/* The bars slide in one after another as the headline rises, a sheen crosses them every 6s, and they step aside in
+   turn on hover. Units are the mark's own (101 wide). Without motion the mark is simply still. */
+@media (prefers-reduced-motion: no-preference) {
+  .solanaBar {
+    animation: solanaBarIn 440ms var(--cusp-ease-out) backwards;
+    transition: transform var(--cusp-dur-base) var(--cusp-ease-out);
+  }
+  .solanaBar:nth-of-type(2) {
+    animation-delay: 80ms;
+    transition-delay: 50ms;
+  }
+  .solanaBar:nth-of-type(3) {
+    animation-delay: 160ms;
+    transition-delay: 100ms;
+  }
+  .solanaSheen {
+    animation: solanaSheen 6s linear 1.2s infinite;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) and (hover: hover) {
+  .solana:hover .solanaBar {
+    transform: translateX(5px);
+  }
+}
+
+@keyframes solanaBarIn {
+  from {
+    opacity: 0;
+    transform: translateX(-36px);
+  }
+}
+
+/* Crosses in 1.5s, then rests out of sight. */
+@keyframes solanaSheen {
+  0% {
+    opacity: 1;
+    transform: translateX(-50px);
+  }
+  25% {
+    opacity: 1;
+    transform: translateX(103px);
+  }
+  25.01%,
+  100% {
+    opacity: 0;
+    transform: translateX(103px);
+  }
 }
 
 .under {
@@ -375,8 +430,14 @@
   .hero {
     padding-top: calc(var(--cusp-nav-h) + 64px);
   }
-  .line {
-    display: inline;
+  /* Three lines: the size follows the width so "verifiable AI inference" always fits on one. */
+  .title {
+    font-size: clamp(26px, 9.6vw, 40px);
+    letter-spacing: -0.045em;
+  }
+  .phoneLine {
+    display: block;
+    white-space: nowrap;
   }
   .actions {
     flex-direction: column;

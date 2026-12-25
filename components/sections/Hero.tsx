@@ -9,15 +9,20 @@ import { Button } from "@/components/ui/Button";
 import { brand, sectionIds } from "@/lib/site";
 import { HeroChip } from "./home/HeroChip";
 import { HeroLive } from "./home/HeroLive";
+import { SolanaMark } from "./home/SolanaMark";
 import styles from "./home/Hero.module.css";
 
 export const heroCopy = {
-  /** Two lines, as the owner set them; on a phone they run on as one text. The second has the official Solana logomark inline before the word "Solana". */
+  /** Two lines, as the owner set them; on a phone the second breaks before "on", so three. The official Solana logomark sits inline before the word "Solana". */
   titleLines: ["The open market for", "verifiable AI inference on", "Solana"],
   description: brand.description,
   primary: { label: "Start building", href: "/docs/quickstart" },
   secondary: { label: "Run a node", href: "/providers" },
 } as const;
+
+/** The second line in two parts, "verifiable AI inference" and "on", so a phone can break between them. */
+const breakAt = heroCopy.titleLines[1].lastIndexOf(" ");
+const secondLine = [heroCopy.titleLines[1].slice(0, breakAt), heroCopy.titleLines[1].slice(breakAt + 1)];
 
 export function Hero() {
   return (
@@ -27,11 +32,13 @@ export function Hero() {
         <h1 id="hero-title" className={styles.title}>
           <span className={styles.line}>{heroCopy.titleLines[0]}</span>{" "}
           <span className={styles.line}>
-            {heroCopy.titleLines[1]}{" "}
-            <span className={styles.solana}>
-              {/* Official Solana logomark (solana.com/branding, solanaLogoMark.svg), unmodified, as a reference. */}
-              <img src="/logos/solana-logomark.svg" alt="" width={101} height={88} className={styles.solanaMark} draggable={false} />
-              {heroCopy.titleLines[2]}
+            <span className={styles.phoneLine}>{secondLine[0]}</span>{" "}
+            <span className={styles.phoneLine}>
+              {secondLine[1]}{" "}
+              <span className={styles.solana}>
+                <SolanaMark />
+                {heroCopy.titleLines[2]}
+              </span>
             </span>
           </span>
         </h1>
