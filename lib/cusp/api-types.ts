@@ -245,6 +245,8 @@ export type SpeedWindow = "24h" | "7d" | "all";
 export interface ApiFirstToken {
   network: { p50_ms: number | null; n: number; window: SpeedWindow };
   fastest_route: { model: string; provider: string; name: string; p50_ms: number; n: number; window: SpeedWindow } | null;
+  /** From a request reaching the gateway to the first token it relayed: the gateway's own time is in it (newer gateways). */
+  end_to_end?: { p50_ms: number | null; n: number; window: SpeedWindow };
 }
 
 /** `GET /v1/network/stats`. */
@@ -276,6 +278,7 @@ export interface ApiNetworkStats {
   ttft?: ApiFirstToken["network"];
   /** The provider and model serving now with the lowest median (newer gateways). */
   fastest_route?: ApiFirstToken["fastest_route"];
+  end_to_end?: ApiFirstToken["end_to_end"];
   house_providers: number;
 }
 

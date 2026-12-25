@@ -93,6 +93,7 @@ export function StatusBoard() {
   const speed = data?.first_token;
   const lead = speedFigure(speed);
   const net = speed?.network;
+  const whole = speed?.end_to_end?.p50_ms != null ? speed.end_to_end : null;
 
   return (
     <div className={styles.board}>
@@ -140,8 +141,14 @@ export function StatusBoard() {
             <Figure label="Requests it is over" value={data ? (lead ? num(lead.n) : "–") : "…"} />
             <Figure label={net?.p50_ms != null ? `Whole network, median, ${windowLabel(net.window)}` : "Whole network, median"} value={data ? (net?.p50_ms != null ? ms(net.p50_ms) : "–") : "…"} />
             <Figure label="Requests it is over" value={data ? (net ? num(net.n) : "–") : "…"} />
+            {whole ? (
+              <>
+                <Figure label={`End to end, median, ${windowLabel(whole.window)}`} value={ms(whole.p50_ms)} />
+                <Figure label="Requests it is over" value={num(whole.n)} />
+              </>
+            ) : null}
           </dl>
-          {lead ? <p className={styles.foot}>{lead.route ? `Fastest route now: ${lead.route}. ` : ""}Timed at the provider, from receiving a request to its first token. CUSP’s own checks are left out.</p> : null}
+          {lead ? <p className={styles.foot}>{lead.route ? `Fastest route now: ${lead.route}. ` : ""}Timed at the provider, from receiving a request to its first token.{whole ? " End to end adds the gateway’s own time and the trip to the provider." : ""} CUSP’s own checks are left out.</p> : null}
         </section>
       ) : null}
 
