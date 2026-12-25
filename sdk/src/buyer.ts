@@ -74,6 +74,8 @@ export interface ChatInput {
   responseFormat?: unknown;
   /** false turns a model's thinking off where it has a switch (Qwen3), so a short max_tokens still gets an answer. */
   thinking?: boolean;
+  /** An approval the owner granted (`approval_required`): sent as `x-cusp-approval` with the same request. */
+  approvalId?: string;
 }
 
 export interface ChatOutcome {
@@ -122,15 +124,27 @@ export interface ProviderSummaryOut {
   communityOnly: boolean;
 }
 
-/** Why the gateway refuses a request before any money is held, and what passes instead. Agents match on `code`. */
-export const REFUSALS: Record<string, { status: number; rule: string; means: string; next: string }> = {
-  model_not_allowed: { status: 403, rule: "allowed_models", means: "the key may not use this model", next: "name a model in error.allowed_models, or cusp/auto to pick among them" },
-  price_above_key_limit: { status: 403, rule: "max_price", means: "every provider that could answer costs more than the key's price limit", next: "error.cheapest names the cheapest offer; ask the key's owner to raise max_price" },
-  key_spend_cap: { status: 429, rule: "daily_cap_micro", means: "the key's daily cap would be passed", next: "wait for 00:00 UTC, or ask for a smaller max_tokens; error.left_micro is what is left" },
-  key_total_cap: { status: 403, rule: "total_cap_micro", means: "the key's lifetime cap would be passed", next: "does not reset: the key's owner must raise it" },
-  daily_spend_cap: { status: 429, rule: "account daily cap", means: "the account's own daily limit would be passed", next: "wait for 00:00 UTC" },
-  insufficient_balance: { status: 402, rule: "funds", means: "the credits or channel cannot cover the request's worst case", next: "lower max_tokens, top up (cusp_top_up), or pay per request with x402" },
-  payment_required: { status: 402, rule: "funds", means: "the credits or channel cannot cover the request's worst case", next: "lower max_tokens, top up (cusp_top_up), or pay per request with x402" },
+/**
+ * Why the gateway refuses a request before any money is held, the policy field it names and what would pass
+ * (docs/agent-wallets.md). A refusal costs nothing. Agents branch on `code`; `rule` is the field the owner would change.
+ */
+export const REFUSALS: Record<string, { status: number; rule: string | null; next: string }> = {
+  agent_revoked: { status: 401, rule: "revoked", next: "nothing: the key is dead; tell the owner" },
+  agents_stopped: { status: 403, rule: "agents_stopped", next: "the owner resumes all agents" },
+  agent_paused: { status: 403, rule: "paused", next: "the owner resumes this agent" },
+  agent_expired: { status: 403, rule: "expires_at", next: "the owner moves expires_at" },
+  model_not_allowed: { status: 403, rule: "allowed_models", next: "name a model in error.allowed_models, or cusp/auto to pick among them" },
+  provider_not_allowed: { status: 403, rule: "allowed_providers", next: "wait for an allowed provider (error.live_providers is who is online), or the owner widens the list" },
+  tier_not_allowed: { status: 403, rule: "min_tier", next: "an endpoint at error.min_tier must serve the model; error.best_tier is the best now" },
+  price_above_key_limit: { status: 403, rule: "max_price", next: "error.cheapest is the cheapest offer; use it, or the owner raises max_price" },
+  request_cap: { status: 403, rule: "request_cap_micro", next: "lower maxTokens or shorten the prompt until the worst case is under error.cap_micro" },
+  approval_required: { status: 403, rule: "approval_above_micro", next: "tell the owner (error.approve_url); poll cusp_approval with error.approval_id; once approved resend the same request with approvalId" },
+  approval_invalid: { status: 403, rule: "approval_above_micro", next: "the approval was denied, used or expired: send the request again without approvalId to ask anew" },
+  agent_rate_limit: { status: 429, rule: "rate_limit_per_min", next: "wait error.retry_after_s seconds" },
+  key_total_cap: { status: 403, rule: "total_cap_micro", next: "does not reset: stop and tell the owner" },
+  key_spend_cap: { status: 429, rule: "daily_cap_micro", next: "wait for 00:00 UTC, or a cheaper request (error.left_micro is what is left)" },
+  daily_spend_cap: { status: 429, rule: null, next: "the account's own daily cap: wait for 00:00 UTC" },
+  insufficient_balance: { status: 402, rule: null, next: "lower maxTokens, or the owner adds credits (cusp_top_up); or pay per request with x402" },
 };
 
 /** A key's budget and rules as an agent should read them before spending. */
@@ -141,13 +155,21 @@ export interface BudgetView {
   creditsMicro: string;
   heldMicro: string;
   spentMicro: string;
-  /** The key's rules, null for an app session or a key without rules. */
+  /** The key's policy, null for an app session. */
   rules: {
+    requestCapMicro: string | null;
     dailyCapMicro: string | null;
     totalCapMicro: string | null;
     allowedModels: string[] | null;
     maxPrice: { prompt?: number; completion?: number } | null;
     backupModel: string | null;
+    allowedProviders: string[] | null;
+    minTier: string | null;
+    rateLimitPerMin: number | null;
+    /** Unix ms. */
+    expiresAt: number | null;
+    approvalAboveMicro: string | null;
+    paused: boolean;
     spentTodayMicro: string;
     spentTotalMicro: string;
     dailyLeftMicro: string | null;
@@ -327,7 +349,8 @@ export class CuspBuyer {
     const maxTokens = Math.min(input.maxTokens ?? cap, cap);
     if (this.opts.budgetMicro !== undefined && this.spent >= this.opts.budgetMicro) throw new Error(`budget reached: spent ${this.spent} of ${this.opts.budgetMicro} micro-USDC`);
     await this.ensureKey();
-    const r = await this.api.chatStream({
+    const api = input.approvalId ? this.api.withOptions({ headers: { "x-cusp-approval": input.approvalId } }) : this.api;
+    const r = await api.chatStream({
       model: input.model,
       messages: input.messages,
       max_tokens: maxTokens,
@@ -384,7 +407,20 @@ export class CuspBuyer {
     const a = await this.account();
     const k = a.key;
     const rules = k
-      ? { dailyCapMicro: k.daily_cap_micro, totalCapMicro: k.total_cap_micro, allowedModels: k.allowed_models, maxPrice: k.max_price, backupModel: k.backup_model, spentTodayMicro: k.spent_today_micro, spentTotalMicro: k.spent_total_micro, dailyLeftMicro: k.daily_left_micro, totalLeftMicro: k.total_left_micro }
+      ? {
+          requestCapMicro: k.request_cap_micro ?? null,
+          dailyCapMicro: k.daily_cap_micro,
+          totalCapMicro: k.total_cap_micro,
+          allowedModels: k.allowed_models,
+          maxPrice: k.max_price,
+          backupModel: k.backup_model,
+          allowedProviders: k.allowed_providers ?? null,
+          minTier: k.min_tier ?? null,
+          rateLimitPerMin: k.rate_limit_per_min ?? null,
+          expiresAt: k.expires_at ?? null,
+          approvalAboveMicro: k.approval_above_micro ?? null,
+          paused: k.paused ?? false,
+          spentTodayMicro: k.spent_today_micro, spentTotalMicro: k.spent_total_micro, dailyLeftMicro: k.daily_left_micro, totalLeftMicro: k.total_left_micro }
       : null;
     const local = { maxTokensPerRequest: this.opts.maxTokensPerRequest ?? 2048, budgetMicro: this.opts.budgetMicro?.toString() ?? null, spentMicro: this.spent.toString(), leftMicro: this.localLeft() };
     return {
@@ -398,6 +434,12 @@ export class CuspBuyer {
       leftMicro: minOf([a.mode === "credits" ? a.balance.creditsMicro : null, rules?.dailyLeftMicro ?? null, rules?.totalLeftMicro ?? null, local.leftMicro]),
       refusals: REFUSALS,
     };
+  }
+
+  /** The state of an approval this key asked for. */
+  async approval(id: string) {
+    await this.ensureKey();
+    return this.api.approval(id);
   }
 
   async account() {

@@ -10,14 +10,14 @@
  * Every tool's input is checked against its schema before anything is sent.
  */
 import type { ChatMessage, ProviderPreferences } from "./api";
-import type { CuspBuyer } from "./buyer";
+import { REFUSALS, type CuspBuyer } from "./buyer";
 import type { CuspMeta } from "./response";
 
 export const MCP_PROTOCOL_VERSIONS = ["2025-06-18", "2025-03-26", "2024-11-05"] as const;
 export const MCP_SERVER_INFO = { name: "cusp", title: "CUSP", version: "0.4.0" } as const;
 
 /** What the tools need from a buyer; `CuspBuyer` implements it, tests may pass a fake. */
-export type McpBuyer = Pick<CuspBuyer, "models" | "endpoints" | "providers" | "chat" | "generation" | "account" | "budget" | "canSpend" | "quote" | "verifyReceipt" | "topUp">;
+export type McpBuyer = Pick<CuspBuyer, "models" | "endpoints" | "providers" | "chat" | "generation" | "account" | "budget" | "approval" | "canSpend" | "quote" | "verifyReceipt" | "topUp">;
 
 /** Pays one chat per request from a wallet (x402); `agents/` wires it from `@cusp/sdk/x402`. */
 export interface McpX402Payer {
@@ -74,7 +74,11 @@ const chatSchema: Schema = {
 };
 const keyChatSchema: Schema = {
   ...chatSchema,
-  properties: { ...chatSchema.properties, thinking: { type: "boolean", description: "false turns the model's thinking off where it has a switch (Qwen3): use it with a small maxTokens so the answer is not spent on reasoning" } },
+  properties: {
+    ...chatSchema.properties,
+    thinking: { type: "boolean", description: "false turns the model's thinking off where it has a switch (Qwen3): use it with a small maxTokens so the answer is not spent on reasoning" },
+    approvalId: { type: "string", description: "after an approval_required refusal: the approval_id, once cusp_approval says approved; resend exactly the same request with it" },
+  },
 };
 
 const read = { readOnlyHint: true, openWorldHint: true } as const;
@@ -150,7 +154,7 @@ export const CUSP_TOOLS: ToolSpec[] = [
     name: "cusp_chat",
     title: "Chat on CUSP",
     description:
-      "Run one chat completion on CUSP, paid from this key's credits, and check its receipt against the request sent and the answer received. If the model has no live provider the closest live one answers: model names it and fallbackReason says why (provider.allow_fallbacks: false turns that off). The key's own rules apply: a request over its cap or maximum price, or for a model it may not use, is refused with the rule named. Returns the text, provider, model, tier, costMicro, receiptOk, failedChecks, receiptUrl and budgetLeftMicro (what may still be spent). A refusal names its code and rule: see cusp_budget. The signed tier does not prove the model ran.",
+      "Run one chat completion on CUSP, paid from this key's credits, and check its receipt against the request sent and the answer received. If the model has no live provider the closest live one answers: model names it and fallbackReason says why (provider.allow_fallbacks: false turns that off). The key's own rules apply: a request over its cap or maximum price, or for a model it may not use, is refused with the rule named. Returns the text, provider, model, tier, costMicro, receiptOk, failedChecks, receiptUrl and budgetLeftMicro (what may still be spent). A refusal costs nothing and comes back as JSON with its code, the rule it names and what would pass (all codes: cusp_budget). Above the owner's approval threshold the answer is approval_required: tell the owner, poll cusp_approval, then resend the same request with approvalId. The signed tier does not prove the model ran.",
     inputSchema: keyChatSchema,
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
     needs: "key",
@@ -174,6 +178,15 @@ export const CUSP_TOOLS: ToolSpec[] = [
     annotations: read,
     needs: "key",
     run: (o) => o.buyer.budget(),
+  },
+  {
+    name: "cusp_approval",
+    title: "CUSP approval state",
+    description: "The state of an approval this key asked for when a request was above its owner's approval threshold (approval_required): pending, approved, denied, used or expired. Once approved, resend exactly the same cusp_chat request with approvalId; an approval is used once and expires an hour after it was asked for.",
+    inputSchema: { type: "object", properties: { approvalId: { type: "string" } }, required: ["approvalId"] },
+    annotations: read,
+    needs: "key",
+    run: (o, i) => o.buyer.approval(i.approvalId as string),
   },
   {
     name: "cusp_chat_x402",
@@ -228,6 +241,17 @@ export function inputProblem(tool: ToolSpec, input: unknown): string | null {
   return null;
 }
 
+/**
+ * A tool's failure as the agent should read it: a gateway refusal keeps its code, the rule it names and its extra
+ * fields (approval_id, left_micro, allowed_models...), with what would pass; anything else is its message.
+ */
+function errorText(e: unknown): string {
+  const g = e as { status?: unknown; body?: { error?: Record<string, unknown> } } | null;
+  const err = g && typeof g.status === "number" ? g.body?.error : undefined;
+  if (err && typeof err.code === "string") return text({ status: g!.status, ...err, ...(REFUSALS[err.code] ? { next: REFUSALS[err.code]!.next } : {}) });
+  return e instanceof Error ? e.message : String(e);
+}
+
 const text = (v: unknown) => JSON.stringify(v, (_k, x) => (typeof x === "bigint" ? x.toString() : x), 2);
 
 export interface JsonRpcRequest {
@@ -280,7 +304,7 @@ export async function handleMcpMessage(o: CuspMcpCoreOptions, msg: unknown): Pro
         const result = await tool.run(o, (params.arguments ?? {}) as Record<string, unknown>);
         return ok({ content: [{ type: "text", text: text(result) }] });
       } catch (e) {
-        return ok({ isError: true, content: [{ type: "text", text: e instanceof Error ? e.message : String(e) }] });
+        return ok({ isError: true, content: [{ type: "text", text: errorText(e) }] });
       }
     }
     case "resources/list":

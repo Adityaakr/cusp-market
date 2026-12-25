@@ -266,13 +266,30 @@ export interface NewApiKey {
   name: string;
 }
 
-/** Spending rules on an API key, as `POST /v1/keys` takes them. Micro-USDC as strings of digits; prices in USD per 1M tokens. */
+/**
+ * An agent key's policy, as `POST /v1/keys` and `PATCH /v1/keys/{prefix}` take it (docs/agent-wallets.md). Micro-USDC
+ * as strings of digits; prices in USD per 1M tokens, fees included. null clears a rule.
+ */
 export interface KeyRules {
+  request_cap_micro?: string | null;
   daily_cap_micro?: string | null;
   total_cap_micro?: string | null;
   allowed_models?: string[] | null;
-  max_price?: { prompt?: number | null; completion?: number | null } | null;
   backup_model?: string | null;
+  allowed_providers?: string[] | null;
+  min_tier?: "signed" | "metered" | "audited" | "re-executed" | null;
+  max_price?: { prompt?: number | null; completion?: number | null } | null;
+  rate_limit_per_min?: number | null;
+  /** Unix ms. */
+  expires_at?: number | null;
+  approval_above_micro?: string | null;
+}
+
+/** `GET /v1/approvals/{id}`: an approval an agent asked for when a request was above its owner's threshold. */
+export interface Approval {
+  id: string;
+  status: "pending" | "approved" | "denied" | "used" | "expired" | string;
+  [extra: string]: unknown;
 }
 
 export interface Account {
@@ -289,6 +306,13 @@ export interface Account {
     allowed_models: string[] | null;
     max_price: { prompt?: number; completion?: number } | null;
     backup_model: string | null;
+    request_cap_micro?: string | null;
+    allowed_providers?: string[] | null;
+    min_tier?: string | null;
+    rate_limit_per_min?: number | null;
+    expires_at?: number | null;
+    approval_above_micro?: string | null;
+    paused?: boolean;
     spent_today_micro: string;
     spent_total_micro: string;
     daily_left_micro: string | null;
@@ -601,6 +625,16 @@ export class CuspApi {
    */
   async createKey(name = "default", rules: KeyRules = {}): Promise<NewApiKey> {
     return this.json("POST", "/v1/keys", { name, ...rules });
+  }
+
+  /** Change a key's rules (a field left out stays, null clears it) or pause it (`paused: true`). Owner session only. */
+  async updateKey(prefix: string, rules: KeyRules & { name?: string; paused?: boolean }): Promise<unknown> {
+    return this.json("PATCH", `/v1/keys/${encodeURIComponent(prefix)}`, rules);
+  }
+
+  /** The state of an approval this key asked for (`approval_required`): resend the same body once it is `approved`. */
+  async approval(id: string): Promise<Approval> {
+    return this.json("GET", `/v1/approvals/${encodeURIComponent(id)}`);
   }
 
   async revokeKey(prefix: string): Promise<{ revoked: string }> {

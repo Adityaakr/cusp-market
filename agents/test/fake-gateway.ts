@@ -74,6 +74,9 @@ export function fakeGateway(opts: { tamper?: boolean; answer?: string } = {}): F
       }
       case "/v1/credits/deposit":
         return Response.json({ address: PAY_TO, cluster: "devnet", mints: [{ mint: CUSP_USDC, name: "CUSP USDC", decimals: 6, tokenAccount: "ATA" }], minMicro: "1000000", maxMicro: "1000000000" });
+      case "/v1/approvals/ap1":
+        if (!authed) return err(401, "authentication_error", "invalid_api_key", "missing or invalid API key");
+        return Response.json({ id: "ap1", status: "approved", model: "qwen/qwen3-8b", needed_micro: "601" });
       case "/v1/chat/completions":
         break;
       default:
@@ -95,6 +98,9 @@ export function fakeGateway(opts: { tamper?: boolean; answer?: string } = {}): F
       paid = { payer: signer, amount };
       x402Paid.push(paid);
     } else if (!authed) return err(401, "authentication_error", "invalid_api_key", "missing or invalid API key");
+    // The owner's approval threshold (docs/agent-wallets.md), in the fake: a request for exactly 700 tokens needs approval ap1.
+    else if (body.max_tokens === 700 && headers["x-cusp-approval"] !== "ap1")
+      return Response.json({ error: { type: "permission_error", code: "approval_required", rule: "approval_above_micro", message: "this request may cost up to 0.000601 USDC; above 0.0005 the owner approves first", approval_id: "ap1", threshold_micro: "500", needed_micro: "601", approve_url: "https://cusp.fi/app/agents" } }, { status: 403 });
     const requestId = "01JFAKE000000000000000000" + String(calls.length).padStart(2, "0");
     const messages = wantsThinkingOff(body) && hasThinkingSwitch(body.model) ? withThinkingOff(body.messages) : body.messages;
     const hashed = { model: body.model, messages, tools: body.tools ?? null, tool_choice: body.tool_choice ?? null, response_format: body.response_format ?? null, max_tokens: body.max_tokens ?? 512, temperature: body.temperature ?? null, top_p: null, top_k: null, seed: body.seed ?? 99, stop: null };
