@@ -173,6 +173,7 @@ export const tools: Tool[] = [
   { name: "cusp_chat", does: "One chat completion, its receipt checked against what was sent and received", needs: "key" },
   { name: "cusp_account", does: "Credits available, held and spent, with the key's rules and what is left under them", needs: "key" },
   { name: "cusp_budget", does: "What the key may still spend, under which rules, and every refusal code with what would pass", needs: "key" },
+  { name: "cusp_approval", does: "Whether the owner approved a request above the agent's approval threshold", needs: "key" },
   { name: "cusp_chat_x402", does: "One chat paid per request from the agent's own wallet, no key", needs: "wallet" },
 ];
 

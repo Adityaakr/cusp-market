@@ -15,16 +15,24 @@ import { CuspApi } from "@cusp/sdk/api";
 
 const { client } = await new CuspApi().signIn(walletAddress, (message) => wallet.signMessage(message));
 const { key } = await client.createKey("research-agent", {
-  total_cap_micro: "500000",          // 0.50 USDC over the key's life
+  request_cap_micro: "20000",         // 0.02 USDC per request, at its worst case
   daily_cap_micro: "100000",          // 0.10 USDC per UTC day
+  total_cap_micro: "500000",          // 0.50 USDC over the key's life
   allowed_models: ["qwen/qwen3-8b", "google/gemma-4-26b-a4b-it"],
   max_price: { prompt: 0.1, completion: 0.3 },   // USDC per 1M tokens, fees included
+  min_tier: "signed",
+  rate_limit_per_min: 30,
+  expires_at: Date.now() + 7 * 24 * 3600 * 1000,  // a week
+  approval_above_micro: "10000",      // the owner approves any request that may cost more
 });
 ```
 
-Or over HTTP: `POST /v1/auth/challenge` `{ wallet }`, sign the message, `POST /v1/auth/verify`
-`{ message, token, signature }` for a session token, then `POST /v1/keys` with the same fields.
-`PATCH /v1/keys/{prefix}` changes a rule (null clears it); `DELETE /v1/keys/{prefix}` stops the key at once.
+Every field is optional; null means no rule. The others: `backup_model` (answers when the asked model is offline or
+over `max_price`) and `allowed_providers` (provider ids or names). Or over HTTP: `POST /v1/auth/challenge` `{ wallet }`,
+sign the message, `POST /v1/auth/verify` `{ message, token, signature }` for a session token, then `POST /v1/keys` with
+the same fields. `PATCH /v1/keys/{prefix}` changes a rule (null clears it) or pauses the agent (`paused: true`);
+`DELETE /v1/keys/{prefix}` stops it for good; `POST /v1/agents/stop` stops every key of the account at once.
+`GET /v1/keys/{prefix}/activity` is the agent's spend log: requests with their receipt hashes, refusals, approvals.
 
 ## 2. Connect the agent
 
@@ -45,7 +53,7 @@ framework that speaks chat completions works unchanged.
 |---|---|
 | `leftMicro` | the least of everything below: the most the next requests may cost in total |
 | `creditsMicro`, `heldMicro` | credits not yet held, and what requests in flight hold |
-| `rules` | the owner's rules: `dailyCapMicro`, `totalCapMicro`, `allowedModels`, `maxPrice`, `backupModel`, with `dailyLeftMicro` and `totalLeftMicro` |
+| `rules` | the owner's policy: `requestCapMicro`, `dailyCapMicro`, `totalCapMicro`, `allowedModels`, `backupModel`, `allowedProviders`, `minTier`, `maxPrice`, `rateLimitPerMin`, `expiresAt`, `approvalAboveMicro`, `paused`, with `dailyLeftMicro` and `totalLeftMicro` |
 | `local` | the MCP server's own limits: `maxTokensPerRequest`, `budgetMicro` and what is left of it |
 | `refusals` | every refusal code, the rule it names and what would pass |
 
@@ -70,17 +78,33 @@ A stream counts its whole hold as spent in these headers until it ends. Qwen3 th
 
 ### When CUSP refuses
 
-The gateway checks the key's rules before any money is held. A refusal is `{ error: { message, type, code } }`, and a refusal by one of the key's rules also names the `rule` and
-what is left:
+The gateway checks the key's policy before it routes or holds any money, so a refusal costs nothing. The body is
+`{ error: { message, type, code, rule, ... } }`; `cusp_chat` returns the same as JSON with `next`, what would pass.
 
-| Status | `code` | Rule | What would pass |
+| Status | `code` | `rule` | What would pass |
 |---|---|---|---|
+| 401 | `agent_revoked` | `revoked` | nothing: the key is dead |
+| 403 | `agents_stopped` | `agents_stopped` | the owner resumes all agents |
+| 403 | `agent_paused` | `paused` | the owner resumes this agent |
+| 403 | `agent_expired` | `expires_at` | the owner moves `expires_at` |
 | 403 | `model_not_allowed` | `allowed_models` | a model in `error.allowed_models`, or `cusp/auto` to pick among them |
+| 403 | `provider_not_allowed` | `allowed_providers` | an allowed provider comes online (`error.live_providers`), or the owner widens the list |
+| 403 | `tier_not_allowed` | `min_tier` | an endpoint at `error.min_tier` serves the model (`error.best_tier` is the best now) |
 | 403 | `price_above_key_limit` | `max_price` | `error.cheapest` is the cheapest offer; the owner can raise the limit |
-| 403 | `key_total_cap` | `total_cap_micro` | nothing: it never resets; stop and tell the owner |
-| 429 | `key_spend_cap` | `daily_cap_micro` | wait for 00:00 UTC, or a smaller `max_tokens` (`error.left_micro` is what is left) |
-| 429 | `daily_spend_cap` | the account's daily limit | wait for 00:00 UTC |
-| 402 | `insufficient_balance` | funds | a smaller `max_tokens`, a top-up (`cusp_top_up`), or pay per request with x402 |
+| 403 | `request_cap` | `request_cap_micro` | a smaller `max_tokens` or a shorter prompt |
+| 403 | `approval_required` | `approval_above_micro` | the owner approves (below) |
+| 403 | `approval_invalid` | `approval_above_micro` | send the request again without the approval to ask anew |
+| 429 | `agent_rate_limit` | `rate_limit_per_min` | wait `error.retry_after_s` seconds |
+| 403 | `key_total_cap` | `total_cap_micro` | nothing until the owner raises it: stop and tell the owner |
+| 429 | `key_spend_cap` | `daily_cap_micro` | wait for 00:00 UTC, or a cheaper request (`error.left_micro` is what is left) |
+| 429 | `daily_spend_cap` | | the account's own daily cap: wait for 00:00 UTC |
+| 402 | `insufficient_balance` | | a smaller `max_tokens`, the owner adds credits (`cusp_top_up`), or pay per request with x402 |
+
+**Approval.** A request whose worst case is above `approval_above_micro` is refused with `approval_required` and an
+`approval_id`; the owner sees it on https://cusp.fi/app/agents. Tell the owner, poll `cusp_approval { approvalId }`
+(`GET /v1/approvals/{id}`) until it is `approved`, then send exactly the same request again with `approvalId` (over
+HTTP, the header `x-cusp-approval: <approval_id>`). An approval is used once, for that request only, and expires an
+hour after it was asked for.
 
 Tell the owner which rule stopped the agent. Never look for a way around one.
 

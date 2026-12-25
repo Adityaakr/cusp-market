@@ -40,8 +40,8 @@ gemini mcp add --transport http cusp https://api.cusp.fi/mcp --header "Authoriza
 ```
 
 Tools: `cusp_models`, `cusp_endpoints`, `cusp_providers`, `cusp_quote`, `cusp_verify_receipt`, `cusp_receipt`,
-`cusp_top_up` (no key); `cusp_chat`, `cusp_account`, `cusp_budget` (key); `cusp_chat_x402` (local stdio server with a
-wallet). An agent on a budget, end to end: https://cusp.fi/agents/quickstart.md.
+`cusp_top_up` (no key); `cusp_chat`, `cusp_account`, `cusp_budget`, `cusp_approval` (key); `cusp_chat_x402` (local
+stdio server with a wallet). An agent on a budget, end to end: https://cusp.fi/agents/quickstart.md.
 
 ## Live status (JSON)
 

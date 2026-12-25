@@ -108,6 +108,7 @@ less than 1) and prints `CUSP_API_KEY=cusp_sk_...` on stdout. Use it only for te
 | `cusp_chat` | One chat completion with its receipt checked; takes `provider` preferences and `thinking: false`; returns `receiptUrl` and `budgetLeftMicro` | key |
 | `cusp_account` | Credits available, held and spent, with the key's rules and what is left under them | key |
 | `cusp_budget` | What the key may still spend (`leftMicro`), its rules and what is left under each, the server's own limits, and every refusal code with its rule and what would pass | key |
+| `cusp_approval` | The state of an approval the key asked for (`approval_required`): once `approved`, resend the same `cusp_chat` with `approvalId` | key |
 | `cusp_chat_x402` | One chat paid per request from the agent's own wallet (local stdio server only) | wallet |
 
 A turn: `cusp_models` → (`cusp_endpoints` when the choice matters) → `cusp_budget` → `cusp_quote` → `cusp_chat` →
