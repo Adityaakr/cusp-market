@@ -1,7 +1,9 @@
 /**
  * The official Solana logomark (solana.com/branding, public/logos/solana-logomark.svg), inline so its three bars can
- * move: the same path data split per bar, and the same gradient. Motion is CSS only (Hero.module.css); at rest, and
- * with reduced motion, it is the official mark exactly.
+ * move: the same path data split per bar, and the same gradient. Each bar is drawn exactly as the official mark; over it,
+ * clipped to the bar, lies a layer of the same colours that flows through it (the official gradient mirrored so it loops
+ * without a seam). Motion is CSS only (Hero.module.css); with reduced motion the flow layer is hidden and the mark is the
+ * official mark exactly.
  */
 import styles from "./Hero.module.css";
 
@@ -24,10 +26,23 @@ export function SolanaMark() {
           <stop offset="0.72" stopColor="#28E0B9" />
           <stop offset="0.97" stopColor="#19FB9B" />
         </linearGradient>
-        <linearGradient id="solana-sheen">
-          <stop offset="0" stopColor="#fff" stopOpacity="0" />
-          <stop offset="0.5" stopColor="#fff" stopOpacity="0.5" />
-          <stop offset="1" stopColor="#fff" stopOpacity="0" />
+        {/* The official stops along the official vector, mirrored beyond it: moving the layer by twice the vector
+            (161, -186.2) brings it back to where it began. */}
+        <linearGradient
+          id="solana-flow"
+          x1="8.52558"
+          y1="90.0973"
+          x2="88.9933"
+          y2="-3.01622"
+          gradientUnits="userSpaceOnUse"
+          spreadMethod="reflect"
+        >
+          <stop offset="0.08" stopColor="#9945FF" />
+          <stop offset="0.3" stopColor="#8752F3" />
+          <stop offset="0.5" stopColor="#5497D5" />
+          <stop offset="0.6" stopColor="#43B4CA" />
+          <stop offset="0.72" stopColor="#28E0B9" />
+          <stop offset="0.97" stopColor="#19FB9B" />
         </linearGradient>
         {bars.map((d, i) => (
           <clipPath key={d} id={`solana-bar-${i}`}>
@@ -36,10 +51,15 @@ export function SolanaMark() {
         ))}
       </defs>
       {bars.map((d, i) => (
-        <g key={d} className={styles.solanaBar}>
-          <path d={d} fill="url(#solana-mark)" />
-          <g clipPath={`url(#solana-bar-${i})`}>
-            <rect className={styles.solanaSheen} width="48" height="88" fill="url(#solana-sheen)" />
+        <g key={d} className={styles.solanaFan}>
+          <g className={styles.solanaBar}>
+            <path d={d} fill="url(#solana-mark)" />
+            <g className={styles.solanaFlowLayer} clipPath={`url(#solana-bar-${i})`}>
+              <g className={styles.solanaFlowBoost}>
+                {/* Wide and tall enough to cover the bar at every offset of both flows. */}
+                <rect className={styles.solanaFlow} x="-330" y="-10" width="440" height="480" fill="url(#solana-flow)" />
+              </g>
+            </g>
           </g>
         </g>
       ))}

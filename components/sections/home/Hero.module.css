@@ -93,57 +93,126 @@
   overflow: visible;
 }
 
-.solanaSheen {
+.solanaFlowLayer {
   opacity: 0;
 }
 
-/* The bars slide in one after another as the headline rises, a sheen crosses them every 6s, and they step aside in
-   turn on hover. Units are the mark's own (101 wide). Without motion the mark is simply still. */
+/* Always moving: the bars slide in a staggered wave (the top and bottom one way, the middle the other, as the shapes
+   lean), the official colours flow through them nonstop, and the whole mark floats and tilts in perspective under a
+   glow in its own purple and green. On hover the bars fan apart and everything runs faster. Units inside the mark are
+   its own (101 wide); every move is transform, opacity or filter, so the headline never reflows. Without motion the
+   mark is simply still and exactly the official one. */
 @media (prefers-reduced-motion: no-preference) {
+  .solanaMark {
+    transform-origin: 50% 55%;
+    animation:
+      solanaFloat 5.2s ease-in-out infinite,
+      solanaGlow 3.4s ease-in-out infinite;
+  }
+  .solanaFan {
+    animation: solanaBarIn 520ms var(--cusp-ease-out) backwards;
+    transition: transform 360ms var(--cusp-ease-out);
+  }
+  .solanaFan:nth-of-type(2) {
+    animation-delay: 90ms;
+  }
+  .solanaFan:nth-of-type(3) {
+    animation-delay: 180ms;
+  }
   .solanaBar {
-    animation: solanaBarIn 440ms var(--cusp-ease-out) backwards;
-    transition: transform var(--cusp-dur-base) var(--cusp-ease-out);
+    animation: solanaWave 2.4s ease-in-out infinite;
   }
-  .solanaBar:nth-of-type(2) {
-    animation-delay: 80ms;
-    transition-delay: 50ms;
+  .solanaFan:nth-of-type(2) .solanaBar {
+    animation-name: solanaWaveBack;
+    animation-delay: -0.4s;
   }
-  .solanaBar:nth-of-type(3) {
-    animation-delay: 160ms;
-    transition-delay: 100ms;
+  .solanaFan:nth-of-type(3) .solanaBar {
+    animation-delay: -0.8s;
   }
-  .solanaSheen {
-    animation: solanaSheen 6s linear 1.2s infinite;
+  .solanaFlowLayer {
+    opacity: 1;
+  }
+  .solanaFlow {
+    animation: solanaFlow 3.6s linear infinite;
+  }
+  /* A second flow on top of the first, waiting at rest; on hover it runs too, so the colours race. Any point it stops
+     at is seamless, since the flow repeats. */
+  .solanaFlowBoost {
+    animation: solanaFlow 1.1s linear infinite paused;
   }
 }
 
 @media (prefers-reduced-motion: no-preference) and (hover: hover) {
+  .solana:hover .solanaMark {
+    animation-duration: 2.6s, 1.2s;
+  }
+  .solana:hover .solanaFan:nth-of-type(1) {
+    transform: translate(4px, -9px);
+  }
+  .solana:hover .solanaFan:nth-of-type(3) {
+    transform: translate(4px, 9px);
+  }
   .solana:hover .solanaBar {
-    transform: translateX(5px);
+    animation-duration: 0.9s;
+  }
+  .solana:hover .solanaFlowBoost {
+    animation-play-state: running;
   }
 }
 
 @keyframes solanaBarIn {
   from {
     opacity: 0;
-    transform: translateX(-36px);
+    transform: translateX(-40px);
   }
 }
 
-/* Crosses in 1.5s, then rests out of sight. */
-@keyframes solanaSheen {
-  0% {
-    opacity: 1;
-    transform: translateX(-50px);
-  }
-  25% {
-    opacity: 1;
-    transform: translateX(103px);
-  }
-  25.01%,
+/* Top and bottom bars: drift back, then forward, and home again. */
+@keyframes solanaWave {
+  0%,
   100% {
-    opacity: 0;
-    transform: translateX(103px);
+    transform: translateX(0);
+  }
+  50% {
+    transform: translateX(-12px);
+  }
+}
+
+/* The middle bar leans the other way, so it travels the other way. */
+@keyframes solanaWaveBack {
+  0%,
+  100% {
+    transform: translateX(-12px);
+  }
+  50% {
+    transform: translateX(0);
+  }
+}
+
+/* Twice the gradient vector: purple to green and back, ending where it began. */
+@keyframes solanaFlow {
+  to {
+    transform: translate(161px, -186.2px);
+  }
+}
+
+@keyframes solanaFloat {
+  0%,
+  100% {
+    transform: perspective(320px) rotateY(-16deg) rotateX(7deg) translateY(0);
+  }
+  50% {
+    transform: perspective(320px) rotateY(16deg) rotateX(-7deg) translateY(-0.05em);
+  }
+}
+
+@keyframes solanaGlow {
+  0%,
+  100% {
+    filter: drop-shadow(0 0 0.05em rgb(153 69 255 / 0.35));
+  }
+  50% {
+    filter: drop-shadow(0 0 0.16em rgb(25 251 155 / 0.55));
   }
 }
 
