@@ -42,6 +42,10 @@ export interface Endpoint {
   queued?: number;
   /** KV cache in use, 0..1, from the node's engine stats; null when the engine does not report it. */
   kvUsage?: number | null;
+  /** The verifier's standing (verifier/standing.ts): 1, a quarter while suspect or after a failed admission. */
+  weight?: number;
+  /** Set when the endpoint takes no traffic (a failing verifier flag, or the probation cap): the drop reason. */
+  held?: string;
 }
 
 export interface ProviderPrefs {
@@ -120,6 +124,7 @@ export function routeEndpoints(all: Endpoint[], prefs: ProviderPrefs | undefined
   const busy: Endpoint[] = [];
   const live = all.filter((e) => {
     if (e.status === "suspended" || e.status === "unregistered") return drop("not routable");
+    if (e.held) return drop(e.held);
     if (e.nodeState === "loading") return drop("loading");
     if (e.nodeState === "draining") return drop("draining");
     if (p.only?.length && !match(e, p.only)) return drop("not in only");
@@ -166,7 +171,7 @@ export function routeEndpoints(all: Endpoint[], prefs: ProviderPrefs | undefined
 
   const blended = (e: Endpoint) => Number(e.price.priceIn) + 3 * Number(e.price.priceOut);
   let ordered: Endpoint[];
-  if (p.sort === "price") ordered = [...pool].sort((a, b) => blended(a) - blended(b) || b.scoreBps - a.scoreBps);
+  if (p.sort === "price") ordered = [...pool].sort((a, b) => blended(a) - blended(b) || reputation(b) - reputation(a));
   else if (p.sort === "throughput") ordered = [...pool].sort((a, b) => est(a).decodeMs - est(b).decodeMs);
   else if (p.sort === "latency") ordered = [...pool].sort((a, b) => est(a).ttftMs - est(b).ttftMs);
   else ordered = affinityOrder(pool, est, depth, rand);
@@ -199,8 +204,11 @@ export function affinityOrder(eps: Endpoint[], est: (e: Endpoint) => Estimate, d
   return [...sticky, ...warm, ...weightedOrder(rest, rand, (e) => fastest / Math.max(1, est(e).totalMs))];
 }
 
+/** Score times the verifier's standing weight (verifier/standing.ts). */
+export const reputation = (e: Endpoint): number => Math.max(0.01, e.scoreBps / 10_000) * (e.weight ?? 1);
+
 /**
- * A weighted draw without replacement. Weight is score × (cheapest blended price / price)² × speed (fastest expected
+ * A weighted draw without replacement. Weight is reputation (score × verifier standing) × (cheapest blended price / price)² × speed (fastest expected
  * total / this endpoint's), so fast, cheap, reliable endpoints get most traffic while others still get some (to keep
  * their measurements fresh). Independent operators win ties against CUSP's house nodes.
  */
@@ -208,7 +216,7 @@ export function weightedOrder(eps: Endpoint[], rand: () => number, speed: (e: En
   if (eps.length <= 1) return [...eps];
   const blended = (e: Endpoint) => Math.max(1, Number(e.price.priceIn) + 3 * Number(e.price.priceOut));
   const cheapest = Math.min(...eps.map(blended));
-  const pool = eps.map((e) => ({ e, w: Math.max(0.01, e.scoreBps / 10_000) * (cheapest / blended(e)) ** 2 * (e.operator === "independent" ? 1.25 : 1) * (1 - e.inflight / Math.max(1, e.capacity) / 2) * Math.max(0.05, speed(e)) }));
+  const pool = eps.map((e) => ({ e, w: reputation(e) * (cheapest / blended(e)) ** 2 * (e.operator === "independent" ? 1.25 : 1) * (1 - e.inflight / Math.max(1, e.capacity) / 2) * Math.max(0.05, speed(e)) }));
   const out: Endpoint[] = [];
   while (pool.length) {
     const total = pool.reduce((s, x) => s + x.w, 0);

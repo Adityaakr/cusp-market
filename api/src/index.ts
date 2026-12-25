@@ -41,6 +41,7 @@ import { RpcError } from "./payments/solana";
 import { isFrontDoorRequest } from "./payments/front-door";
 import { CHANNEL_HEADER, isSessionRequest, sessionRequest } from "./payments/session-mode";
 import type { Hold, HoldResult, KeySpend } from "./payments/types";
+import { loadStandings, withStanding, type Standings } from "./verifier/standing";
 import { catalogFor, checkModels, columnsOf, KEY_HEADERS, keyBody, keyHeaders, leftMicro, POLICY_COLUMNS, policyOf, policyView, priceError, withKeyPrice, type KeyBody, type KeyPolicy, type PolicyRow } from "./keys/policy";
 import { anchorDeps, anchorFor, anchorReceipts, leafFile } from "./anchor/receipts";
 import { AGENT_HEADERS, answerHeaders } from "./agent-headers";
@@ -637,9 +638,10 @@ app.get("/v1/models", async (c) => {
   return c.json({ object: "list", data: [...data, auto] });
 });
 
-function endpointView(r: EndpointRow, env: Env) {
+function endpointView(r: EndpointRow, env: Env, standings: Standings) {
   const e = toEndpoint(r);
   const shown = displayPrice(e.price, feesOf(env));
+  const st = standings.of(r);
   return {
     provider: r.provider,
     node: r.signer,
@@ -653,10 +655,12 @@ function endpointView(r: EndpointRow, env: Env) {
     max_output: r.max_output,
     supports: e.supports,
     status: r.status,
-    routable: !!r.routable,
-    reason: r.reason,
+    routable: !!r.routable && !st.held,
+    reason: r.reason ?? st.reason,
     tier: r.tier,
     score_bps: r.score_bps,
+    // What the verifier found and how routing follows it (verifier/standing.ts).
+    routing: { weight: st.weight, held: st.held?.code ?? null, reason: st.reason, verifier: st.verifier, probation_cap: st.probation_cap },
     pricing: r.price_in === null ? null : { prompt: micro(shown.prompt), completion: micro(shown.completion), cached: micro(shown.cached), provider_prompt: micro(e.price.priceIn), provider_completion: micro(e.price.priceOut), unit: "USDC per 1M tokens" },
     ttft_p50_ms: r.ttft_p50_ms,
     tps_p50: r.tps_p50,
@@ -685,8 +689,8 @@ app.get("/v1/models/:author/:slug/endpoints", async (c) => {
   const id = `${c.req.param("author")}/${c.req.param("slug")}`;
   const m = findModel(id) ?? (await namedCommunity(c.env.DB, [id], () => false)).get(id.toLowerCase());
   if (!m) throw notFound("model_not_found", "no such model");
-  const rows = await allEndpoints(c.env.DB, { model: m.id, includeOffline: c.req.query("all") === "1" });
-  return c.json({ model: m.id, data: rows.map((r) => endpointView(r, c.env)) });
+  const [rows, standings] = await Promise.all([allEndpoints(c.env.DB, { model: m.id, includeOffline: c.req.query("all") === "1" }), loadStandings(c.env.DB)]);
+  return c.json({ model: m.id, data: rows.map((r) => endpointView(r, c.env, standings)) });
 });
 
 app.get("/v1/providers", async (c) => {
@@ -717,9 +721,33 @@ app.get("/v1/providers/:provider", async (c) => {
   const sum = (k: "requests" | "ok" | "earned" | "completion_tokens") => hours.reduce((n, h) => n + h[k], 0);
   const stats = { requests: sum("requests"), ok: sum("ok"), earned_micro: sum("earned"), completion_tokens: sum("completion_tokens") };
   // Stake as last read from chain (chain sync); null for a provider the sync has not seen.
-  const chain = await c.env.DB.prepare("SELECT status, stake_micro, stake_mint FROM chain_providers WHERE provider = ?").bind(provider).first<{ status: string; stake_micro: string; stake_mint: string | null }>();
-  return c.json({ provider, name: rows[0]!.name, operator: rows[0]!.operator, status: rows[0]!.status, chain_status: chain?.status ?? null, stake_micro: chain?.stake_micro ?? null, stake_mint: chain?.stake_mint ?? null, stake_mint_name: chain?.stake_mint ? mintName(chain.stake_mint) : null, endpoints: rows.map((r) => endpointView(r, c.env)), last_24h: stats });
+  const [chain, standings] = await Promise.all([
+    c.env.DB.prepare("SELECT status, stake_micro, stake_mint FROM chain_providers WHERE provider = ?").bind(provider).first<{ status: string; stake_micro: string; stake_mint: string | null }>(),
+    loadStandings(c.env.DB),
+  ]);
+  return c.json({ provider, name: rows[0]!.name, operator: rows[0]!.operator, status: rows[0]!.status, chain_status: chain?.status ?? null, stake_micro: chain?.stake_micro ?? null, stake_mint: chain?.stake_mint ?? null, stake_mint_name: chain?.stake_mint ? mintName(chain.stake_mint) : null, endpoints: rows.map((r) => endpointView(r, c.env, standings)), last_24h: stats });
 });
+
+/**
+ * What the verifier checked on one request (report kind `audit`, spec section 6): the pinned-tokenizer recount, and a
+ * Token-DiFR re-score once the day's sample secret is out. Canary audits are never shown: a provider could look its
+ * own requests up and learn which were tests. Null when nothing was checked.
+ */
+async function auditOf(db: D1Database, requestId: string, createdAt: number): Promise<{ method: string; ok: boolean | null; at: number }[] | null> {
+  const day = 86_400_000;
+  const methods = ["recount", ...(Math.floor(createdAt / day) < Math.floor(Date.now() / day) ? ["token-difr"] : [])];
+  const ids = await Promise.all(methods.map(async (m) => (await sha256Hex(`audit|${m}|${requestId}`)).slice(0, 32)));
+  const { results } = await db.prepare(`SELECT body FROM verifier_reports WHERE kind = 'audit' AND id IN (${ids.map(() => "?").join(", ")})`).bind(...ids).all<{ body: string }>();
+  const out = results.flatMap((r) => {
+    try {
+      const b = JSON.parse(r.body) as { method?: string; ok?: boolean | null; at?: number };
+      return typeof b.method === "string" && methods.includes(b.method) ? [{ method: b.method, ok: typeof b.ok === "boolean" ? b.ok : null, at: Number(b.at) || 0 }] : [];
+    } catch {
+      return [];
+    }
+  });
+  return out.length ? out : null;
+}
 
 app.get("/v1/generation", async (c) => {
   const id = c.req.query("id") ?? "";
@@ -741,7 +769,7 @@ app.get("/v1/generation", async (c) => {
     countersignature: row.countersig ? JSON.parse(row.countersig as string) : null,
     // The hour's receipts root on chain and this receipt's proof, once that hour is anchored.
     anchor: await anchorFor(c.env.DB, row.created_at as number, (row.receipt_hash as string | null) ?? null),
-    audit: null,
+    audit: await auditOf(c.env.DB, row.id as string, row.created_at as number),
     created_at: row.created_at,
   });
 });
@@ -825,7 +853,9 @@ app.post("/v1/chat/completions", async (c) => {
   // Who the request is for: prefix/session affinity is scoped to it.
   const scope = auth?.account ?? channel ?? `door:${clientIp(c)}`;
   const f = feesOf(c.env);
-  const endpoints = (await liveEndpoints(c.env.DB)).map(toEndpoint);
+  // The verifier's results and the probation cap (verifier/standing.ts); its own canaries are never held back.
+  const verifierBuyer = !!auth && (c.env.VERIFIER_ACCOUNTS ?? "").split(",").map((s) => s.trim()).includes(auth.account);
+  const endpoints = withStanding(await liveEndpoints(c.env.DB), toEndpoint, await loadStandings(c.env.DB), verifierBuyer);
   const usable = catalogFor(policy, catalog);
   const planWith = (prep: typeof base) => planModels({ asked: want, prep, endpoints, fees: f, catalog: usable, backup: policy?.backupModel });
   const plan = planWith(base);
@@ -1028,8 +1058,8 @@ app.get("/v1/node/connect", async (c) => {
 app.get("/v1/node/status", async (c) => {
   const signer = c.req.query("signer") ?? "";
   if (!isPubkey(signer)) throw badRequest("invalid_signer", "signer must be a receipt key");
-  const { results } = await c.env.DB.prepare("SELECT * FROM endpoints WHERE signer = ?").bind(signer).all<EndpointRow>();
-  const endpoints = results.map((r) => endpointView(r, c.env));
+  const [{ results }, standings] = await Promise.all([c.env.DB.prepare("SELECT * FROM endpoints WHERE signer = ?").bind(signer).all<EndpointRow>(), loadStandings(c.env.DB)]);
+  const endpoints = results.map((r) => endpointView(r, c.env, standings));
   // The built-in Workers AI house node has no socket: it is connected while its endpoints are.
   const builtin = builtinNode(c.env, signer);
   if (builtin) return c.json({ connected: results.some((r) => r.connected === 1), builtin: "workers-ai", provider: builtin.provider, signer, node: builtin.node, endpoints });

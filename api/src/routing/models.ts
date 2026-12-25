@@ -16,7 +16,7 @@ import { CATALOG, findModel, type CatalogModel } from "../catalog/models";
 import { retarget, type PreparedChat } from "../chat/prepare";
 import { badRequest, notFound } from "../errors";
 import type { Fees } from "../pricing";
-import { KV_FULL, routeEndpoints, type Endpoint, type ProviderPrefs, type RouteResult } from "./route";
+import { KV_FULL, reputation, routeEndpoints, type Endpoint, type ProviderPrefs, type RouteResult } from "./route";
 
 /** The model id that asks the gateway to choose. */
 export const AUTO_MODEL = "cusp/auto";
@@ -93,7 +93,7 @@ export function modelScore(c: ModelChoice, prefs: ProviderPrefs | undefined): nu
       if (prefs?.sort === "latency") return room / Math.max(1, est?.ttftMs ?? 1e6);
       if (prefs?.sort === "throughput") return room / Math.max(1, est?.decodeMs ?? 1e6);
       const thinksTooLong = e.supports.reasoning && !c.prep.needs.maxTokensDefault && c.prep.needs.maxTokens < SHORT_ANSWER;
-      return ((room * Math.max(0.01, e.scoreBps / 10_000) * Math.sqrt(c.model.paramsB)) / blended(e)) * (thinksTooLong ? 0.25 : 1);
+      return ((room * reputation(e) * Math.sqrt(c.model.paramsB)) / blended(e)) * (thinksTooLong ? 0.25 : 1);
     }),
   );
 }
