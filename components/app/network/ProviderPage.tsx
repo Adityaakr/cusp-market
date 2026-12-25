@@ -12,6 +12,7 @@ import { useCopy, useQuery } from "../api";
 import { Empty, ErrorNote, MiniButton, MiniLink, PageHeader, Panel, Skeleton, SourceTag, Stat, StatGrid, StatusTag, TierTag, ui } from "../ui";
 import pages from "../pages.module.css";
 import { AdmissionReports } from "../provider/AdmissionReports";
+import { ReferralsPanel } from "../provider/Referrals";
 import { BACKSTOP_MS, useLive } from "../provider/useProvider";
 import { useRouteId } from "../useRouteId";
 
@@ -142,6 +143,10 @@ export function ProviderPage() {
             <AdmissionReports reports={adm.data} />
           )}
         </Panel>
+      </section>
+
+      <section className={pages.section}>
+        <ReferralsPanel authority={id} mine={false} rev={live.data?.rev} />
       </section>
 
       <section className={pages.section}>

@@ -1,0 +1,50 @@
+/* Provider referrals: the invite link, who invited this provider, and each invite with where it stands. */
+.block {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.link {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 720px;
+  min-width: 0;
+  padding: 6px 6px 6px 12px;
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  box-shadow: 0 0 0 1px var(--line-strong);
+}
+
+.link code {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: var(--ink);
+}
+
+.inviter {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font-size: var(--fs-app-small);
+  color: var(--ink-2);
+}
+
+.accept {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  max-width: 480px;
+}
+
+.accept > :first-child {
+  flex: 1;
+  min-width: 160px;
+}

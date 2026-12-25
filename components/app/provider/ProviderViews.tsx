@@ -16,6 +16,7 @@ import { CodeBlock, Empty, ErrorNote, MiniLink, PageHeader, Panel, Skeleton, Sou
 import { AdmissionReports } from "./AdmissionReports";
 import { ConnectNode } from "./ConnectNode";
 import { NextSteps } from "./NextSteps";
+import { InviteCapture, ReferralsPanel } from "./Referrals";
 import { PricesPanel } from "./Registration";
 import { BACKSTOP_MS, NotAProvider, ProviderFrame, type ProviderCtx } from "./useProvider";
 import pages from "../pages.module.css";
@@ -91,11 +92,17 @@ export function ProviderActivityView() {
       none={(reason) => (
         <>
           <Header title="Run a node and earn" description="Your machine serves open models to developers and agents through CUSP. Every answer it signs is a receipt; every receipt it signs earns your posted price." />
+          <InviteCapture />
           <ConnectNode reason={reason} />
         </>
       )}
     >
-      {(ctx) => <ActivityBody ctx={ctx} />}
+      {(ctx) => (
+        <>
+          <InviteCapture />
+          <ActivityBody ctx={ctx} />
+        </>
+      )}
     </ProviderFrame>
   );
 }
@@ -135,6 +142,10 @@ function ActivityBody({ ctx }: { ctx: ProviderCtx }) {
 
       <section className={pages.section}>
         <EndpointsPanel d={d} mine={ctx.mine} />
+      </section>
+
+      <section className={pages.section}>
+        <ReferralsPanel authority={ctx.authority} mine={ctx.mine} rev={ctx.live.data?.rev} />
       </section>
     </>
   );
