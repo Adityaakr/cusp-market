@@ -152,6 +152,10 @@
   padding: 20px;
 }
 
+.chainPane {
+  padding: 8px 20px 20px;
+}
+
 .openHead {
   display: flex;
   flex-wrap: wrap;

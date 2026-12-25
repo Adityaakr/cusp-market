@@ -1,0 +1,102 @@
+/* One agent on chain: each step its own block, the agent's key in a box that wraps. */
+.pane {
+  display: grid;
+  gap: 24px;
+  min-width: 0;
+}
+
+.block {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+  max-width: 720px;
+}
+
+.title {
+  font-size: var(--fs-app-small);
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.text {
+  font-size: 14px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+  color: var(--ink-2);
+}
+
+.text b {
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.text a,
+.links a {
+  color: var(--ink);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.fine {
+  font-size: var(--fs-app-caption);
+  line-height: 1.45;
+  color: var(--ink-2);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+}
+
+.fund {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 12px;
+}
+
+.secret {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+  max-width: 720px;
+}
+
+.secretBox {
+  display: flex;
+  align-items: start;
+  justify-content: space-between;
+  gap: 12px;
+  min-width: 0;
+  padding: 12px;
+  border: 1px solid var(--line-strong);
+}
+
+.secretBox code {
+  max-height: 84px;
+  overflow: auto;
+  font-size: 12px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+  color: var(--ink);
+}
+
+.check {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 14px;
+  color: var(--ink);
+}
+
+.links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 18px;
+  font-size: 13px;
+  line-height: 1.45;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-2);
+}

@@ -15,6 +15,7 @@ import { draftOf, NO_RULES, readDraft, setRules, type RulesDraft } from "@/lib/c
 import { KeyReveal } from "../account/KeyReveal";
 import { useAction, useApi } from "../api";
 import { ActionButton, Field, Input, MiniButton, Panel, Select } from "../ui";
+import { Onchain } from "./Onchain";
 import styles from "./AgentForm.module.css";
 
 const nameIn = (models: ApiModel[] | null) => (id: string) => models?.find((m) => m.id === id)?.name ?? id;
@@ -162,13 +163,15 @@ function Fields({ r, models, name }: { r: Rules; models: ApiModel[] | null; name
 }
 
 /** The card that makes an agent: the form, then the new agent's key in its place. */
-export function CreateAgent({ models, sample, onCreated, onDone }: { models: ApiModel[] | null; sample: boolean; onCreated: () => void; onDone: (prefix: string) => void }) {
-  const [made, setMade] = useState<{ key: ApiNewKey; rules: string } | null>(null);
+export function CreateAgent({ models, agents, sample, onCreated, onDone }: { models: ApiModel[] | null; agents?: ApiKeyRow[]; sample: boolean; onCreated: () => void; onDone: (prefix: string) => void }) {
+  const [made, setMade] = useState<Made | null>(null);
   if (made)
     return (
-      <Panel title="Agent created" subtitle="Copy its key before you go on.">
+      <Panel title="Agent created" subtitle={made.register ? "Copy its API key, then register it on Solana." : "Copy its key before you go on."}>
         <Created
           made={made}
+          row={agents?.find((k) => k.prefix === made.key.prefix)}
+          onChanged={onCreated}
           onDone={() => {
             setMade(null);
             onDone(made.key.prefix);
@@ -181,8 +184,8 @@ export function CreateAgent({ models, sample, onCreated, onDone }: { models: Api
       <CreateForm
         models={models}
         sample={sample}
-        onCreated={(key, rules) => {
-          setMade({ key, rules });
+        onCreated={(m) => {
+          setMade(m);
           onCreated();
         }}
       />
@@ -190,7 +193,14 @@ export function CreateAgent({ models, sample, onCreated, onDone }: { models: Api
   );
 }
 
-function Created({ made, onDone }: { made: { key: ApiNewKey; rules: string }; onDone: () => void }) {
+interface Made {
+  key: ApiNewKey;
+  rules: string;
+  /** The owner asked to register it on chain. */
+  register: boolean;
+}
+
+function Created({ made, row, onDone, onChanged }: { made: Made; row?: ApiKeyRow; onDone: () => void; onChanged: () => void }) {
   const box = useRef<HTMLDivElement>(null);
   // The form this replaces was taller: bring the key into view and tell a screen reader about it.
   useEffect(() => {
@@ -201,18 +211,20 @@ function Created({ made, onDone }: { made: { key: ApiNewKey; rules: string }; on
     <div className={styles.created} ref={box} tabIndex={-1}>
       <KeyReveal created={made.key} />
       <p className={styles.summaryText}>{made.rules}</p>
+      {made.register ? <Onchain agent={row ?? made.key} setup onChanged={onChanged} /> : null}
       <div>
-        <ActionButton onClick={onDone}>Done</ActionButton>
+        <ActionButton variant={made.register ? "secondary" : "primary"} onClick={onDone}>Done</ActionButton>
       </div>
     </div>
   );
 }
 
-function CreateForm({ models, sample, onCreated }: { models: ApiModel[] | null; sample: boolean; onCreated: (k: ApiNewKey, rules: string) => void }) {
+function CreateForm({ models, sample, onCreated }: { models: ApiModel[] | null; sample: boolean; onCreated: (m: Made) => void }) {
   const { api, session } = useApi();
   const { run, pending } = useAction();
   const [name, setName] = useState("");
   const [leftName, setLeftName] = useState(false);
+  const [register, setRegister] = useState(false);
   const r = useRules(() => ({ key: NO_RULES, agent: NO_AGENT_RULES }));
   const named = name.trim();
   const noName = !named && (r.tried || leftName);
@@ -223,7 +235,7 @@ function CreateForm({ models, sample, onCreated }: { models: ApiModel[] | null; 
     if (!r.submit(e.currentTarget, !named)) return;
     const onlySet = Object.fromEntries(Object.entries(r.agentRules).filter(([, v]) => v !== null));
     const k = await run("create", () => api.createAgent(session!.token, named, { ...setRules(r.keyRules), ...onlySet }), `${named} created`);
-    if (k) onCreated(k, sentence);
+    if (k) onCreated({ key: k, rules: sentence, register });
   }
 
   return (
@@ -261,6 +273,13 @@ function CreateForm({ models, sample, onCreated }: { models: ApiModel[] | null; 
             </p>
             {/* Last steps, in order, each its own block: anything done with creating the agent goes above the button. */}
             <div className={styles.finish}>
+              <label className={styles.model}>
+                <input type="checkbox" checked={register} onChange={(e) => setRegister(e.target.checked)} disabled={sample} />
+                <span>
+                  Register on chain
+                  <small>Next, your wallet signs its entry in the Solana Agent Registry. Its name, rules and spend become public.</small>
+                </span>
+              </label>
               <ActionButton type="submit" full busy={pending === "create"} disabled={sample}>
                 Create agent
               </ActionButton>
@@ -273,7 +292,7 @@ function CreateForm({ models, sample, onCreated }: { models: ApiModel[] | null; 
   );
 }
 
-export function EditAgent({ row, models, className, onClose, onSaved }: { row: ApiKeyRow; models: ApiModel[] | null; className?: string; onClose: () => void; onSaved: () => void }) {
+export function EditAgent({ row, models, className, onClose, onCancel, onSaved }: { row: ApiKeyRow; models: ApiModel[] | null; className?: string; /** After saving. */ onClose: () => void; onCancel: () => void; onSaved: () => void }) {
   const { api, session } = useApi();
   const { run, pending } = useAction();
   const r = useRules(() => ({ key: draftOf(row), agent: agentDraftOf(row) }));
@@ -281,7 +300,7 @@ export function EditAgent({ row, models, className, onClose, onSaved }: { row: A
   async function save(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     if (!r.submit(e.currentTarget)) return;
-    if (await run("save", () => api.updateAgent(session!.token, row.prefix, r.rules), "Rules saved. They apply within 30 seconds.")) {
+    if (await run("save", () => api.updateAgent(session!.token, row.prefix, r.rules), row.onchain ? "Rules saved. Sign them on chain so the agent can go on." : "Rules saved. They apply within 30 seconds.")) {
       onSaved();
       onClose();
     }
@@ -298,7 +317,7 @@ export function EditAgent({ row, models, className, onClose, onSaved }: { row: A
           <MiniButton type="submit" solid busy={pending === "save"}>
             Save rules
           </MiniButton>
-          <MiniButton onClick={onClose}>Cancel</MiniButton>
+          <MiniButton onClick={onCancel}>Cancel</MiniButton>
         </div>
       </div>
     </form>

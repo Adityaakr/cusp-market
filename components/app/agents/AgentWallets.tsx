@@ -7,6 +7,7 @@
  */
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
+import { ONCHAIN_TAG } from "@/lib/cusp/agent-onchain";
 import { agentState, refusalWords, ruleChips, type AgentState } from "@/lib/cusp/agent-rules";
 import type { ApiAgentActivity, ApiKeyRow, ApiModel } from "@/lib/cusp/api-types";
 import { approvalWords, exactUsdc } from "@/lib/cusp/approvals";
@@ -16,6 +17,7 @@ import { Empty, ErrorNote, Meter, MiniButton, Panel, Skeleton, StatusTag, ui } f
 import pages from "../pages.module.css";
 import { CreateAgent, EditAgent } from "./AgentForm";
 import { AllowanceForm, ApprovalQueue, RunningAllowance } from "./ApprovalQueue";
+import { Onchain, OnchainLinks } from "./Onchain";
 import styles from "./AgentWallets.module.css";
 
 const nameIn = (models: ApiModel[] | null) => (id: string) => models?.find((m) => m.id === id)?.name ?? id;
@@ -67,7 +69,7 @@ export function AgentWallets({ models }: { models: ApiModel[] | null }) {
       </section>
 
       <section className={pages.section}>
-        <CreateAgent models={models} sample={sample} onCreated={reload} onDone={setGoTo} />
+        <CreateAgent models={models} agents={agents.data?.keys} sample={sample} onCreated={reload} onDone={setGoTo} />
       </section>
     </>
   );
@@ -88,7 +90,7 @@ function StopAll({ stoppedAt, disabled, onDone }: { stoppedAt: number | null; di
   );
 }
 
-type AgentPane = { prefix: string; show: "log" | "rules" | "allowance" } | null;
+type AgentPane = { prefix: string; show: "log" | "rules" | "chain" | "allowance" } | null;
 
 /** `goTo` brings one agent into view as soon as it is listed: where a person lands after making it. */
 function AgentList({ keys, stoppedAt, models, sample, goTo, onArrived, onChanged }: { keys: ApiKeyRow[]; stoppedAt: number | null; models: ApiModel[] | null; sample: boolean; goTo: string | null; onArrived: () => void; onChanged: () => void }) {
@@ -96,7 +98,8 @@ function AgentList({ keys, stoppedAt, models, sample, goTo, onArrived, onChanged
   const { run, pending } = useAction();
   const now = useNow(30_000);
   const [pane, setPane] = useState<AgentPane>(null);
-  const active = keys.filter((k) => !k.revoked_at);
+  // An agent revoked here stays listed while Solana still says otherwise, or still holds its budget.
+  const active = keys.filter((k) => !k.revoked_at || (k.onchain && (k.onchain.state !== "revoked" || k.onchain.channel?.status === "open")));
   const list = useRef<HTMLUListElement>(null);
 
   useEffect(() => {
@@ -113,7 +116,7 @@ function AgentList({ keys, stoppedAt, models, sample, goTo, onArrived, onChanged
   async function revoke(k: ApiKeyRow) {
     if (!window.confirm(`Revoke ${k.name} (${k.prefix}…)? Its key stops working at once and cannot be used again.`)) return;
     if (await run(`r:${k.prefix}`, () => api.revokeKey(session!.token, k.prefix), `${k.name} revoked`)) {
-      if (pane?.prefix === k.prefix) setPane(null);
+      setPane(k.onchain ? { prefix: k.prefix, show: "chain" } : pane?.prefix === k.prefix ? null : pane);
       onChanged();
     }
   }
@@ -129,7 +132,7 @@ function AgentList({ keys, stoppedAt, models, sample, goTo, onArrived, onChanged
       {active.map((k) => {
         const tag = STATE_TAG[agentState(k, stoppedAt, now)];
         const show = pane?.prefix === k.prefix ? pane.show : null;
-        const toggle = (what: "log" | "rules" | "allowance") => setPane(show === what ? null : { prefix: k.prefix, show: what });
+        const toggle = (what: "log" | "rules" | "chain" | "allowance") => setPane(show === what ? null : { prefix: k.prefix, show: what });
         return (
           <li key={k.prefix} className={styles.agent} data-agent={k.prefix} tabIndex={-1}>
             <div className={styles.head}>
@@ -137,25 +140,33 @@ function AgentList({ keys, stoppedAt, models, sample, goTo, onArrived, onChanged
                 <div className={styles.nameRow}>
                   <h3 className={styles.name}>{k.name}</h3>
                   <StatusTag status={tag.status} label={tag.label} />
+                  {k.onchain ? <StatusTag {...ONCHAIN_TAG[k.onchain.state]} /> : null}
                 </div>
                 <span className={styles.key}>{k.prefix}…</span>
               </div>
               <div className={styles.actions} role="group" aria-label={`Actions for ${k.name}`}>
                 <MiniButton onClick={() => toggle("log")}>{show === "log" ? "Hide log" : "Spend log"}</MiniButton>
-                <MiniButton busy={pending === `p:${k.prefix}`} disabled={sample} onClick={() => void pause(k, !k.paused)}>
-                  {k.paused ? "Resume" : "Pause"}
+                <MiniButton disabled={sample} solid={k.onchain?.state === "policy_hash_mismatch" || (!!k.revoked_at && show !== "chain")} onClick={() => toggle("chain")}>
+                  {show === "chain" ? "Hide on chain" : k.onchain?.state === "policy_hash_mismatch" && !k.revoked_at ? "Sign new rules" : "On chain"}
                 </MiniButton>
-                <MiniButton disabled={sample} onClick={() => toggle("rules")}>
-                  Edit rules
-                </MiniButton>
-                {k.approval_above_micro ? (
-                  <MiniButton disabled={sample} onClick={() => toggle("allowance")}>
-                    Allow for a while
-                  </MiniButton>
-                ) : null}
-                <MiniButton danger busy={pending === `r:${k.prefix}`} disabled={sample} onClick={() => void revoke(k)}>
-                  Revoke
-                </MiniButton>
+                {k.revoked_at ? null : (
+                  <>
+                    <MiniButton busy={pending === `p:${k.prefix}`} disabled={sample} onClick={() => void pause(k, !k.paused)}>
+                      {k.paused ? "Resume" : "Pause"}
+                    </MiniButton>
+                    <MiniButton disabled={sample} onClick={() => toggle("rules")}>
+                      Edit rules
+                    </MiniButton>
+                    {k.approval_above_micro ? (
+                      <MiniButton disabled={sample} onClick={() => toggle("allowance")}>
+                        Allow for a while
+                      </MiniButton>
+                    ) : null}
+                    <MiniButton danger busy={pending === `r:${k.prefix}`} disabled={sample} onClick={() => void revoke(k)}>
+                      Revoke
+                    </MiniButton>
+                  </>
+                )}
               </div>
             </div>
             <div className={styles.figures}>
@@ -172,12 +183,24 @@ function AgentList({ keys, stoppedAt, models, sample, goTo, onArrived, onChanged
             </div>
             {k.allowance && k.allowance.expires_at > now ? <RunningAllowance row={k} now={now} onDone={onChanged} /> : null}
             <Rules row={k} models={models} />
+            {k.onchain ? <OnchainLinks on={k.onchain} /> : null}
+            {show === "chain" ? (
+              <section className={styles.open} aria-label={`${k.name} on chain`}>
+                <div className={styles.openHead}>
+                  <p className={styles.openTitle}>On chain</p>
+                  <MiniButton onClick={() => setPane(null)}>Close</MiniButton>
+                </div>
+                <div className={styles.chainPane}>
+                  <Onchain agent={k} onChanged={onChanged} />
+                </div>
+              </section>
+            ) : null}
             {show === "allowance" ? (
               <div className={`${styles.open} ${styles.editPane}`}>
                 <AllowanceForm row={k} onClose={() => setPane(null)} onDone={onChanged} />
               </div>
             ) : null}
-            {show === "rules" ? <EditAgent className={`${styles.open} ${styles.editPane}`} row={k} models={models} onClose={() => setPane(null)} onSaved={onChanged} /> : null}
+            {show === "rules" ? <EditAgent className={`${styles.open} ${styles.editPane}`} row={k} models={models} onClose={() => setPane(k.onchain ? { prefix: k.prefix, show: "chain" } : null)} onCancel={() => setPane(null)} onSaved={onChanged} /> : null}
             {show === "log" ? <SpendLog row={k} models={models} onClose={() => setPane(null)} /> : null}
           </li>
         );
