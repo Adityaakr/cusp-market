@@ -1,0 +1,37 @@
+{
+  "name": "@cusp/agent-framework-examples",
+  "version": "0.1.0",
+  "description": "CUSP inside four agent frameworks, each run on a key with a spending cap and every answer's receipt checked.",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "claude-agent-sdk": "tsx claude-agent-sdk.ts",
+    "openai-agents": "tsx openai-agents.ts",
+    "langgraph": "tsx langgraph.ts",
+    "vercel-ai-sdk": "tsx vercel-ai-sdk.ts",
+    "typecheck": "tsc --noEmit",
+    "test": "tsx --test test/*.test.ts"
+  },
+  "dependencies": {
+    "@ai-sdk/openai-compatible": "3.0.112",
+    "@anthropic-ai/claude-agent-sdk": "0.3.358",
+    "@anthropic-ai/sdk": "1.25.0",
+    "@cusp/sdk": "file:../../../sdk",
+    "@langchain/core": "1.5.7",
+    "@langchain/langgraph": "1.8.2",
+    "@langchain/openai": "1.9.1",
+    "@modelcontextprotocol/sdk": "1.32.2",
+    "@openai/agents": "0.25.0",
+    "ai": "7.1.20",
+    "openai": "7.82.1",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.8",
+    "tsx": "^4.23.15",
+    "typescript": "~5.9.3"
+  }
+}
