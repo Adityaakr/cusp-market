@@ -17,21 +17,20 @@
 import { sha256 } from "@noble/hashes/sha256";
 import { PublicKey } from "@solana/web3.js";
 
-import { bytesToHex, sha256Hex } from "./crypto";
+import { REGISTRY_LIMITS } from "./agent-onchain";
+import { sha256Hex } from "./crypto";
 import { canonicalJson, verifyReceipt, type ReceiptExpectations, type SignedReceipt } from "./receipt";
+import { FEEDBACK_TAGS, type AttestedSummary } from "./registry-events";
 
-/** agent-registry-8004 on devnet (identity + reputation). */
-export const AGENT_REGISTRY_8004_DEVNET = "8oo4J9tBB3Hna1jRQ3rWvJjojqM5DYTDJo5cejUuJy3C";
-/** The ATOM reputation engine on devnet, called by the registry through CPI on every feedback. */
-export const ATOM_ENGINE_DEVNET = "AToMufS4QD6hEXvcvBDg9m1AHeCLpmZQsyfYa5h9MwAF";
-/** The mainnet deployments, listed so tooling can refuse them: CUSP never writes there from this work. */
-export const AGENT_REGISTRY_8004_MAINNET = "8oo4dC4JvBLwy5tGgiH3WwK4B9PWxL9Z4XjA2jzkQMbQ";
-export const ATOM_ENGINE_MAINNET = "AToMw53aiPQ8j7iHVb4fGt6nzUNxUhcPc3tbPBZuzVVb";
-/** Genesis hash of mainnet-beta; a connection that reports it is refused for writes. */
-export const MAINNET_GENESIS_HASH = "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d";
-
-/** The registry's on-chain limits (identity/state.rs, reputation/instructions.rs). */
-export const REGISTRY_LIMITS = { key: 32, value: 250, uri: 250, tag: 32, endpoint: 250 } as const;
+export * from "./registry-events";
+export {
+  AGENT_REGISTRY_8004_DEVNET,
+  AGENT_REGISTRY_8004_MAINNET,
+  ATOM_ENGINE_DEVNET,
+  ATOM_ENGINE_MAINNET,
+  MAINNET_GENESIS_HASH,
+  REGISTRY_LIMITS,
+} from "./agent-onchain";
 
 const utf8 = (s: string) => new TextEncoder().encode(s).length;
 
@@ -197,12 +196,6 @@ export function deliveryOutcome(args: {
   };
 }
 
-/** Tags CUSP writes. tag1 follows the 8004 standard tags where one fits, so other 8004 readers score it too. */
-export const FEEDBACK_TAGS = {
-  delivery: "successRate",
-  settlement: "revenues",
-  miss: "cusp.miss",
-} as const;
 export const laneTag = (lane: CuspLane) => `cusp.${lane}`;
 
 /** What `giveFeedback` takes, in the registry's own terms. */
@@ -266,197 +259,8 @@ export function feedbackFor(o: CuspOutcome, endpoint: string, gatewayBase?: stri
 }
 
 // ---------------------------------------------------------------------------------------------------------------
-// Events from logs
-// ---------------------------------------------------------------------------------------------------------------
-
-const NEW_FEEDBACK = Uint8Array.from([14, 162, 58, 194, 131, 42, 11, 149]);
-const FEEDBACK_REVOKED = Uint8Array.from([205, 16, 31, 94, 54, 101, 16, 199]);
-
-export interface NewFeedbackEvent {
-  kind: "feedback";
-  asset: string;
-  client: string;
-  feedbackIndex: bigint;
-  slot: bigint;
-  value: bigint;
-  valueDecimals: number;
-  score: number | null;
-  feedbackFileHash: string | null;
-  sealHash: string;
-  atomEnabled: boolean;
-  newTrustTier: number;
-  newQualityScore: number;
-  newConfidence: number;
-  newFeedbackCount: bigint;
-  tag1: string;
-  tag2: string;
-  endpoint: string;
-  feedbackUri: string;
-}
-
-export interface FeedbackRevokedEvent {
-  kind: "revoked";
-  asset: string;
-  client: string;
-  feedbackIndex: bigint;
-  sealHash: string;
-  slot: bigint;
-}
-
-export type RegistryEvent = NewFeedbackEvent | FeedbackRevokedEvent;
-
-class Reader {
-  at = 0;
-  constructor(private readonly b: Uint8Array) {}
-  private take(n: number): Uint8Array {
-    if (this.at + n > this.b.length) throw new Error("event data is truncated");
-    const out = this.b.subarray(this.at, this.at + n);
-    this.at += n;
-    return out;
-  }
-  private view(n: number) {
-    const s = this.take(n);
-    return new DataView(s.buffer, s.byteOffset, n);
-  }
-  pubkey = () => new PublicKey(this.take(32)).toBase58();
-  bytes32 = () => bytesToHex(this.take(32));
-  u8 = () => this.take(1)[0];
-  bool = () => this.u8() !== 0;
-  u16 = () => this.view(2).getUint16(0, true);
-  u64 = () => this.view(8).getBigUint64(0, true);
-  i128 = () => {
-    const v = this.view(16);
-    return (v.getBigInt64(8, true) << 64n) | v.getBigUint64(0, true);
-  };
-  string = () => {
-    const n = this.view(4).getUint32(0, true);
-    return new TextDecoder().decode(this.take(n));
-  };
-  option = <T>(f: () => T): T | null => (this.u8() === 0 ? null : f());
-}
-
-const startsWith = (b: Uint8Array, prefix: Uint8Array) => b.length >= prefix.length && prefix.every((x, i) => b[i] === x);
-
-/** Decodes one `Program data:` payload, or returns null when it is not a feedback event. */
-export function decodeRegistryEvent(data: Uint8Array): RegistryEvent | null {
-  if (startsWith(data, NEW_FEEDBACK)) {
-    const r = new Reader(data.subarray(8));
-    const asset = r.pubkey();
-    const client = r.pubkey();
-    const feedbackIndex = r.u64();
-    const slot = r.u64();
-    const value = r.i128();
-    const valueDecimals = r.u8();
-    const score = r.option(r.u8);
-    const feedbackFileHash = r.option(r.bytes32);
-    const sealHash = r.bytes32();
-    const atomEnabled = r.bool();
-    const newTrustTier = r.u8();
-    const newQualityScore = r.u16();
-    const newConfidence = r.u16();
-    r.u8(); // new_risk_score
-    r.u8(); // new_diversity_ratio
-    r.bool(); // is_unique_client
-    r.bytes32(); // new_feedback_digest
-    const newFeedbackCount = r.u64();
-    const tag1 = r.string();
-    const tag2 = r.string();
-    const endpoint = r.string();
-    const feedbackUri = r.string();
-    return {
-      kind: "feedback",
-      asset,
-      client,
-      feedbackIndex,
-      slot,
-      value,
-      valueDecimals,
-      score,
-      feedbackFileHash,
-      sealHash,
-      atomEnabled,
-      newTrustTier,
-      newQualityScore,
-      newConfidence,
-      newFeedbackCount,
-      tag1,
-      tag2,
-      endpoint,
-      feedbackUri,
-    };
-  }
-  if (startsWith(data, FEEDBACK_REVOKED)) {
-    const r = new Reader(data.subarray(8));
-    const asset = r.pubkey();
-    const client = r.pubkey();
-    const feedbackIndex = r.u64();
-    const sealHash = r.bytes32();
-    const slot = r.u64();
-    return { kind: "revoked", asset, client, feedbackIndex, sealHash, slot };
-  }
-  return null;
-}
-
-const INVOKE = /^Program (\w+) invoke \[\d+\]$/;
-const EXIT = /^Program (\w+) (success|failed)/;
-const DATA = "Program data: ";
-
-function b64(s: string): Uint8Array {
-  const bin = atob(s);
-  return Uint8Array.from(bin, (c) => c.charCodeAt(0));
-}
-
-/**
- * Feedback events in one successful transaction's logs. Only `Program data:` lines logged while the registry program
- * itself is executing count: another program in the same transaction can log identical bytes, and those are ignored.
- */
-export function registryEventsFromLogs(logs: readonly string[], programId: string): RegistryEvent[] {
-  const stack: string[] = [];
-  const out: RegistryEvent[] = [];
-  for (const line of logs) {
-    const inv = INVOKE.exec(line);
-    if (inv) {
-      stack.push(inv[1]);
-      continue;
-    }
-    const ex = EXIT.exec(line);
-    if (ex) {
-      if (stack[stack.length - 1] === ex[1]) stack.pop();
-      continue;
-    }
-    if (line.startsWith(DATA) && stack[stack.length - 1] === programId) {
-      let ev: RegistryEvent | null = null;
-      try {
-        ev = decodeRegistryEvent(b64(line.slice(DATA.length)));
-      } catch {
-        ev = null;
-      }
-      if (ev) out.push(ev);
-    }
-  }
-  return out;
-}
-
-// ---------------------------------------------------------------------------------------------------------------
 // Reading (what the trust page gets)
 // ---------------------------------------------------------------------------------------------------------------
-
-/** CUSP's own attestations about one agent, counted from the registry's events. */
-export interface AttestedSummary {
-  /** CUSP attestor keys whose feedback counted. */
-  attestors: string[];
-  /** Feedback records CUSP wrote and has not revoked. */
-  count: number;
-  revoked: number;
-  /** Tokens delivered / owed over all delivery outcomes, 0..1; null when none was written. */
-  deliveredShare: number | null;
-  deliveryRecords: number;
-  misses: number;
-  /** USDC (whole units) settled over all settlement records. */
-  settledUsdc: number;
-  firstSlot: number | null;
-  lastSlot: number | null;
-}
 
 /** ATOM's aggregate over every reviewer, CUSP or not. */
 export interface AtomSummary {
@@ -494,36 +298,4 @@ export interface AgentRegistryReading {
   others: { count: number; clients: number };
   /** Unix ms. */
   readAt: number;
-}
-
-/**
- * Splits an agent's feedback events into CUSP's attestations and everyone else's.
- * Revocations only cancel feedback from the same client and index.
- */
-export function summarizeFeedback(asset: string, events: readonly RegistryEvent[], attestors: readonly string[]): { attested: AttestedSummary; others: { count: number; clients: number } } {
-  const mine = new Set(attestors);
-  const revoked = new Set(events.filter((e) => e.kind === "revoked" && e.asset === asset).map((e) => `${e.client}:${e.feedbackIndex}`));
-  const fb = events.filter((e): e is NewFeedbackEvent => e.kind === "feedback" && e.asset === asset);
-  const live = fb.filter((e) => !revoked.has(`${e.client}:${e.feedbackIndex}`));
-  const ours = live.filter((e) => mine.has(e.client));
-  const theirs = live.filter((e) => !mine.has(e.client));
-  const deliveries = ours.filter((e) => e.tag1 === FEEDBACK_TAGS.delivery && e.tag2.startsWith("cusp."));
-  // A delivery record carries the share, not the token counts, so the overall share is the mean of the records.
-  const share = deliveries.length ? deliveries.reduce((n, e) => n + Number(e.value) / 10 ** e.valueDecimals / 100, 0) / deliveries.length : null;
-  const settled = ours.filter((e) => e.tag1 === FEEDBACK_TAGS.settlement).reduce((n, e) => n + Number(e.value) / 10 ** e.valueDecimals, 0);
-  const slots = ours.map((e) => Number(e.slot));
-  return {
-    attested: {
-      attestors: [...mine],
-      count: ours.length,
-      revoked: fb.filter((e) => mine.has(e.client)).length - ours.length,
-      deliveredShare: share,
-      deliveryRecords: deliveries.length,
-      misses: ours.filter((e) => e.tag1 === FEEDBACK_TAGS.miss).length,
-      settledUsdc: settled,
-      firstSlot: slots.length ? Math.min(...slots) : null,
-      lastSlot: slots.length ? Math.max(...slots) : null,
-    },
-    others: { count: theirs.length, clients: new Set(theirs.map((e) => e.client)).size },
-  };
 }

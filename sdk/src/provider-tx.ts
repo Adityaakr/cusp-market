@@ -72,13 +72,13 @@ export interface ProviderTx {
   models: string[];
 }
 
-const utf8 = (s: string) => new TextEncoder().encode(s);
+export const utf8 = (s: string) => new TextEncoder().encode(s);
 export function bytesOfHex(hex: string): Uint8Array {
   if (!/^(?:[0-9a-f]{2})+$/i.test(hex)) throw new Error("not hex");
   return Uint8Array.from(hex.match(/../g)!, (h) => parseInt(h, 16));
 }
 export const hexOfBytes = (b: Uint8Array) => Array.from(b, (x) => x.toString(16).padStart(2, "0")).join("");
-function concat(...parts: Uint8Array[]): Uint8Array {
+export function concat(...parts: Uint8Array[]): Uint8Array {
   const out = new Uint8Array(parts.reduce((n, p) => n + p.length, 0));
   let at = 0;
   for (const p of parts) {
@@ -98,7 +98,8 @@ const u64 = (n: bigint) => {
   new DataView(b.buffer).setBigUint64(0, n, true);
   return b;
 };
-const str = (s: string) => concat(u32(utf8(s).length), utf8(s));
+/** A Borsh string: u32 length, then the bytes. */
+export const str = (s: string) => concat(u32(utf8(s).length), utf8(s));
 function root32(hex: string): Uint8Array {
   if (!/^[0-9a-f]{64}$/i.test(hex)) throw new Error(`manifest root must be 64 hex characters: ${hex}`);
   return bytesOfHex(hex);
@@ -113,7 +114,8 @@ function onCurve(b: Uint8Array): boolean {
   }
 }
 
-function derive(seeds: Uint8Array[], programId: string): string {
+/** The program-derived address for these seeds. */
+export function derive(seeds: Uint8Array[], programId: string): string {
   const tail = concat(decodeBase58(programId), utf8("ProgramDerivedAddress"));
   for (let bump = 255; bump >= 0; bump--) {
     const h = sha256(concat(...seeds, Uint8Array.of(bump), tail));

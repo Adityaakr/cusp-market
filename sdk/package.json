@@ -26,6 +26,8 @@
     "./canonical": "./src/canonical.ts",
     "./base58": "./src/base58.ts",
     "./agent-registry": "./src/agent-registry.ts",
+    "./agent-onchain": "./src/agent-onchain.ts",
+    "./registry-events": "./src/registry-events.ts",
     "./payment-channels": "./src/payment-channels.ts",
     "./provider-tx": "./src/provider-tx.ts",
     "./community": "./src/community.ts",
