@@ -990,7 +990,7 @@ export class ProviderConnection extends DurableObject<Env> {
     // The all-time counters go first and skip a request id already logged. Should they fail (a gateway deployed before
     // migration 0016), the request is still logged without them.
     const counted = countRequest(db, { id: input.requestId, ok: status === "ok", promptTokens: r?.promptTokens ?? null, completionTokens: r?.completionTokens ?? null, billedMicro: billed, at: input.created * 1000 });
-    // The timing statement goes in its own write (migration 0020), so a database without the column still logs the request.
+    // The timing statement goes in its own write (migration 0021), so a database without the column still logs the request.
     const timed = timingStatement ? () => db.prepare("UPDATE requests SET timing_sig = ? WHERE id = ?").bind(JSON.stringify(timingStatement), input.requestId).run().catch((e) => console.error("timing_sig", String(e))) : () => undefined;
     this.ctx.waitUntil(
       db
