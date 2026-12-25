@@ -17,7 +17,7 @@ import styles from "./Verification.module.css";
 
 type Anchor = { kind: string; epoch: number; root: string; count: number; signature: string | null };
 type Admission = { at: number; passed: boolean; checks: { name: string; ok: boolean; detail?: string }[] };
-type Provider = { provider: string; name: string; operator: string; status: string; connected: boolean };
+type Provider = { provider: string; name: string; operator: string; status: string; chain_status: string | null; connected: boolean };
 type Backer = Provider & { stake: bigint | null | undefined; test: Admission | null | undefined };
 
 const getJson = async <T,>(path: string, signal: AbortSignal): Promise<T> => {
@@ -108,6 +108,17 @@ export function LatestRoots() {
   );
 }
 
+/**
+ * The standing on Solana, not the gateway's routing label (which says probation for a provider that has not passed
+ * admission yet). CUSP's own nodes are not registered there and are said to be CUSP's.
+ */
+function standing(p: Provider): string {
+  if (p.chain_status === "registered") return "Awaiting admission";
+  if (p.chain_status === "probation") return "Probation";
+  if (p.chain_status === "active") return "Active";
+  return p.operator === "cusp" ? "CUSP’s own" : p.status === "probation" ? "Awaiting admission" : "Active";
+}
+
 function testResult(t: Backer["test"]): string {
   if (t === undefined) return "No answer";
   if (t === null) return "Not run yet";
@@ -147,7 +158,7 @@ export function Backers() {
                 <td data-label="Run by">{p.operator === "cusp" ? "CUSP" : "Independent"}</td>
                 <td data-label="Stake on Solana">{p.stake === undefined ? "No answer" : p.stake === null ? "None" : `${Number(p.stake) / 1e6} USDC`}</td>
                 <td data-label="Test prompts">{testResult(p.test)}</td>
-                <td data-label="Standing">{p.status === "probation" ? "Probation" : "Active"}</td>
+                <td data-label="Standing">{standing(p)}</td>
               </tr>
             ))
           )}

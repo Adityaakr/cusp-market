@@ -27,13 +27,13 @@ const today: { title: string; holds: string; limit: string }[] = [
   },
   {
     title: "Nodes get test prompts",
-    holds: "CUSP’s verifier sends a node 12 ordinary-looking prompts and compares its answers with the real model’s. It also checks token counts, tool calls and speed, and publishes the result.",
+    holds: "CUSP’s verifier sends a node 12 ordinary-looking prompts and compares its answers with the real model’s. It also checks token counts, tool calls and speed, and publishes the result. A node that fails gets less traffic, or none, and the reason shows on its endpoint.",
     limit: "Not every node has had this test, and a node can serve before it does. A pass does not vouch for any single answer.",
   },
   {
-    title: "New providers start on probation",
-    holds: "The label stays for at least 7 days, 1,000 requests and 5 different buyers. You can see it on every endpoint before you pick one.",
-    limit: "It is a label, not a block. Providers on probation already serve paid requests.",
+    title: "New providers start with a daily limit",
+    holds: "A provider that passes the test prompts moves to probation on Solana and stays there for at least 7 days, 1,000 requests and 5 different buyers. Until it is active, it gets at most 20 times its stake in paid requests a day.",
+    limit: "Providers awaiting admission or on probation already serve paid requests, within that limit. CUSP’s own nodes are not on probation.",
   },
 ];
 
