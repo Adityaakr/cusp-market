@@ -123,7 +123,7 @@ export function registerReferralRoutes<E extends { Bindings: Env }>(app: Hono<E>
         needed: minRequests(c.env as ReferralEnv),
         invited_by: inviter ? await referralView(c.env, inviter, inviter.referrer, now) : null,
         invites: views,
-        totals: { opened: opened?.n ?? 0, joined: views.filter((v) => v.state !== "not_registered").length, counted: views.filter((v) => v.state === "counted").length },
+        totals: { opened: opened?.n ?? 0, joined: views.filter((v) => v.progress.chain_status !== null).length, counted: views.filter((v) => v.state === "counted").length },
       },
       200,
       { "cache-control": "no-store" },

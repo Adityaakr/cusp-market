@@ -1,5 +1,5 @@
 /**
- * When a provider referral counts (docs/spec.md section 5). A referral is tracked from the moment the invited wallet
+ * When a provider referral counts. A referral is tracked from the moment the invited wallet
  * accepts an invite, and counts once the invited provider:
  *
  *   1. has finished probation on chain (its Provider account is Active, as last synced into chain_providers),

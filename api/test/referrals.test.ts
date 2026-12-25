@@ -138,6 +138,8 @@ test("the same network or the same node marks a referral as never counting", asy
   assert.equal(cat.state, "not_counted");
   assert.match(cat.reason, /same node/);
   assert.equal(ada.body.totals.counted, 0);
+  // Joined means registered on chain, counted or not: CAT is, BOB is not.
+  assert.equal(ada.body.totals.joined, 1);
 });
 
 test("only answered, billed requests from real buyers that the verifier did not flag are correct", async () => {
