@@ -6,11 +6,10 @@
  * agent's spend log. The gateway enforces every rule before it routes or holds anything; this page only sets and shows.
  */
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { agentState, refusalWords, ruleChips, type AgentState } from "@/lib/cusp/agent-rules";
-import type { ApiAgentActivity, ApiApproval, ApiKeyRow, ApiModel, ApiNewKey } from "@/lib/cusp/api-types";
+import type { ApiAgentActivity, ApiApproval, ApiKeyRow, ApiModel } from "@/lib/cusp/api-types";
 import { credits, dateTime, microUsdc, relTime } from "@/lib/cusp/format";
-import { KeyReveal } from "../account/KeyReveal";
 import { useAction, useApi, useNow, useQuery } from "../api";
 import { Empty, ErrorNote, Meter, MiniButton, Panel, Skeleton, StatusTag, ui } from "../ui";
 import pages from "../pages.module.css";
@@ -33,7 +32,7 @@ export function AgentWallets({ models }: { models: ApiModel[] | null }) {
   const token = session?.token ?? null;
   const agents = useQuery((a) => a.agents(token), [token], { refreshMs: 15_000 });
   const approvals = useQuery((a) => a.approvals(token), [token], { refreshMs: 10_000 });
-  const [created, setCreated] = useState<ApiNewKey | null>(null);
+  const [goTo, setGoTo] = useState<string | null>(null);
   const reload = () => {
     agents.reload();
     approvals.reload();
@@ -60,16 +59,13 @@ export function AgentWallets({ models }: { models: ApiModel[] | null }) {
               <Skeleton h={18} />
             </div>
           ) : (
-            <AgentList keys={agents.data.keys} stoppedAt={agents.data.stoppedAt} models={models} sample={sample} onChanged={reload} />
+            <AgentList keys={agents.data.keys} stoppedAt={agents.data.stoppedAt} models={models} sample={sample} goTo={goTo} onArrived={() => setGoTo(null)} onChanged={reload} />
           )}
         </Panel>
       </section>
 
       <section className={pages.section}>
-        <Panel title="Create an agent" subtitle="Name it and set its budget. Every rule is optional.">
-          {created ? <KeyReveal key={created.prefix} created={created} onDone={() => setCreated(null)} /> : null}
-          <CreateAgent models={models} sample={sample} onCreated={(k) => (setCreated(k), reload())} />
-        </Panel>
+        <CreateAgent models={models} sample={sample} onCreated={reload} onDone={setGoTo} />
       </section>
     </>
   );
@@ -126,12 +122,22 @@ function Approvals({ rows, onDone }: { rows: ApiApproval[]; onDone: () => void }
 
 type AgentPane = { prefix: string; show: "log" | "rules" } | null;
 
-function AgentList({ keys, stoppedAt, models, sample, onChanged }: { keys: ApiKeyRow[]; stoppedAt: number | null; models: ApiModel[] | null; sample: boolean; onChanged: () => void }) {
+/** `goTo` brings one agent into view as soon as it is listed: where a person lands after making it. */
+function AgentList({ keys, stoppedAt, models, sample, goTo, onArrived, onChanged }: { keys: ApiKeyRow[]; stoppedAt: number | null; models: ApiModel[] | null; sample: boolean; goTo: string | null; onArrived: () => void; onChanged: () => void }) {
   const { api, session } = useApi();
   const { run, pending } = useAction();
   const now = useNow(30_000);
   const [pane, setPane] = useState<AgentPane>(null);
   const active = keys.filter((k) => !k.revoked_at);
+  const list = useRef<HTMLUListElement>(null);
+
+  useEffect(() => {
+    const row = goTo && list.current?.querySelector<HTMLElement>(`[data-agent="${CSS.escape(goTo)}"]`);
+    if (!row) return;
+    row.focus({ preventScroll: true });
+    row.scrollIntoView({ block: "center", behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+    onArrived();
+  }, [goTo, keys, onArrived]);
 
   async function pause(k: ApiKeyRow, paused: boolean) {
     if (await run(`p:${k.prefix}`, () => api.updateAgent(session!.token, k.prefix, { paused }), paused ? `${k.name} paused: its requests are refused from now` : `${k.name} resumed`)) onChanged();
@@ -151,13 +157,13 @@ function AgentList({ keys, stoppedAt, models, sample, onChanged }: { keys: ApiKe
       </div>
     );
   return (
-    <ul className={styles.list}>
+    <ul className={styles.list} ref={list}>
       {active.map((k) => {
         const tag = STATE_TAG[agentState(k, stoppedAt, now)];
         const show = pane?.prefix === k.prefix ? pane.show : null;
         const toggle = (what: "log" | "rules") => setPane(show === what ? null : { prefix: k.prefix, show: what });
         return (
-          <li key={k.prefix} className={styles.agent}>
+          <li key={k.prefix} className={styles.agent} data-agent={k.prefix} tabIndex={-1}>
             <div className={styles.head}>
               <div className={styles.who}>
                 <div className={styles.nameRow}>

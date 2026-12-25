@@ -3,34 +3,52 @@
 /**
  * The form that makes an agent, and the one that edits its rules: the same fields in the same groups. Name, budget,
  * models and pace are in view; the rarely used rules fold under "Advanced rules", which opens by itself when one of
- * them is set or wrong. Making an agent shows what the rules mean in one sentence beside the form as they are typed.
+ * them is set or wrong. Making an agent shows what the rules mean in one sentence beside the form as they are typed;
+ * once it is made, its key takes the form's place, and Done brings back an empty form.
  */
-import { useId, useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { flushSync } from "react-dom";
 import { NO_AGENT_RULES, agentDraftOf, readAgentDraft, rulesSentence, TIERS, type AgentDraft } from "@/lib/cusp/agent-rules";
 import type { ApiKeyRow, ApiModel, ApiNewKey } from "@/lib/cusp/api-types";
 import { perM } from "@/lib/cusp/format";
 import { draftOf, NO_RULES, readDraft, setRules, type RulesDraft } from "@/lib/cusp/key-rules";
+import { KeyReveal } from "../account/KeyReveal";
 import { useAction, useApi } from "../api";
-import { ActionButton, Field, Input, MiniButton, Select } from "../ui";
+import { ActionButton, Field, Input, MiniButton, Panel, Select } from "../ui";
 import styles from "./AgentForm.module.css";
 
 const nameIn = (models: ApiModel[] | null) => (id: string) => models?.find((m) => m.id === id)?.name ?? id;
 
-/** Both halves of an agent's rules as one draft, read into what the gateway takes. */
+/**
+ * Both halves of an agent's rules as one draft, read into what the gateway takes. A field shows what is wrong with it
+ * once the person has left it, or has tried to submit; `submit` then goes to the first field to fix.
+ */
 function useRules(first: () => { key: RulesDraft; agent: AgentDraft }) {
   const [draft, setDraft] = useState(first);
+  const [left, setLeft] = useState<Record<string, boolean>>({});
+  const [tried, setTried] = useState(false);
   const a = readDraft(draft.key);
   const b = readAgentDraft(draft.agent);
+  const errors = { ...a.errors, ...b.errors };
+  const bad = Object.keys(errors).length > 0;
   return {
     draft,
     rules: { ...a.rules, ...b.rules },
     keyRules: a.rules,
     agentRules: b.rules,
-    errors: { ...a.errors, ...b.errors },
-    bad: Object.keys(a.errors).length + Object.keys(b.errors).length > 0,
+    bad,
+    tried,
+    leave: (field: string) => setLeft((l) => ({ ...l, [field]: true })),
+    shown: (field: keyof typeof errors) => (tried || left[field] ? errors[field] : undefined),
     setKey: (patch: Partial<RulesDraft>) => setDraft((d) => ({ ...d, key: { ...d.key, ...patch } })),
     setAgent: (patch: Partial<AgentDraft>) => setDraft((d) => ({ ...d, agent: { ...d.agent, ...patch } })),
-    reset: () => setDraft({ key: NO_RULES, agent: NO_AGENT_RULES }),
+    /** True when the form may be sent; otherwise every mistake shows and the first one gets the cursor. */
+    submit(form: HTMLFormElement, alsoBad = false) {
+      if (!bad && !alsoBad) return true;
+      flushSync(() => setTried(true));
+      form.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
+      return false;
+    },
   };
 }
 type Rules = ReturnType<typeof useRules>;
@@ -48,11 +66,14 @@ function Group({ title, hint, children }: { title: string; hint?: string; childr
 function Fields({ r, models, name }: { r: Rules; models: ApiModel[] | null; name?: ReactNode }) {
   const id = useId();
   const { key: k, agent: a } = r.draft;
-  const text = (field: keyof Rules["errors"], label: string, value: string, onChange: (v: string) => void, more: { suffix?: string; placeholder?: string; type?: string; inputMode?: "decimal" | "numeric" } = {}) => (
-    <Field label={label} htmlFor={`${id}-${field}`} hint={r.errors[field] ? <span className={styles.error}>{r.errors[field]}</span> : undefined}>
-      <Input id={`${id}-${field}`} autoComplete="off" value={value} onChange={(e) => onChange(e.target.value)} aria-invalid={!!r.errors[field]} {...more} />
-    </Field>
-  );
+  const text = (field: Parameters<Rules["shown"]>[0], label: string, value: string, onChange: (v: string) => void, more: { suffix?: string; placeholder?: string; type?: string; inputMode?: "decimal" | "numeric" } = {}) => {
+    const error = r.shown(field);
+    return (
+      <Field label={label} htmlFor={`${id}-${field}`} hint={error ? <span className={styles.error}>{error}</span> : undefined}>
+        <Input id={`${id}-${field}`} autoComplete="off" value={value} onChange={(e) => onChange(e.target.value)} onBlur={() => r.leave(field)} aria-invalid={!!error} {...more} />
+      </Field>
+    );
+  };
   const usdc = (placeholder: string) => ({ suffix: "USDC", placeholder, inputMode: "decimal" as const });
 
   const listed = (models ?? []).filter((m) => !m.cusp.auto);
@@ -66,12 +87,17 @@ function Fields({ r, models, name }: { r: Rules; models: ApiModel[] | null; name
   const toggle = (m: string) => r.setKey({ allowed: k.allowed.includes(m) ? k.allowed.filter((x) => x !== m) : [...k.allowed, m] });
 
   const advanced = [k.maxIn, k.maxOut, k.backup, a.minTier, a.expires, a.providers].filter((v) => v.trim()).length;
-  const wrong = (["maxIn", "maxOut", "expires", "providers"] as const).some((f) => r.errors[f]);
+  const wrong = (["maxIn", "maxOut", "expires", "providers"] as const).some((f) => r.shown(f));
   const [open, setOpen] = useState(advanced > 0);
 
   return (
     <div className={styles.fields}>
-      {name ? <Group title="Basics">{name}</Group> : null}
+      <Group title={name ? "Basics" : "Pace"}>
+        <div className={styles.four}>
+          {name ? <div className={styles.name}>{name}</div> : null}
+          {text("ratePerMin", "Requests a minute", a.ratePerMin, (ratePerMin) => r.setAgent({ ratePerMin }), { placeholder: "no limit", inputMode: "numeric" })}
+        </div>
+      </Group>
       <Group title="Budget" hint="Requests stop at a cap. The day resets at 00:00 UTC. A request that may cost more than the last amount waits for your approval.">
         <div className={styles.four}>
           {text("daily", "Per day", k.daily, (daily) => r.setKey({ daily }), usdc("no cap"))}
@@ -94,7 +120,6 @@ function Fields({ r, models, name }: { r: Rules; models: ApiModel[] | null; name
           {ids.length ? null : <p className={styles.hint}>The model list has not loaded.</p>}
         </div>
       </Group>
-      <Group title="Limits">{text("ratePerMin", "Requests a minute", a.ratePerMin, (ratePerMin) => r.setAgent({ ratePerMin }), { placeholder: "no limit, or 1 to 600", inputMode: "numeric" })}</Group>
       <details className={styles.advanced} open={open || wrong} onToggle={(e) => setOpen(e.currentTarget.open)}>
         <summary>
           Advanced rules
@@ -136,22 +161,69 @@ function Fields({ r, models, name }: { r: Rules; models: ApiModel[] | null; name
   );
 }
 
-export function CreateAgent({ models, sample, onCreated }: { models: ApiModel[] | null; sample: boolean; onCreated: (k: ApiNewKey) => void }) {
+/** The card that makes an agent: the form, then the new agent's key in its place. */
+export function CreateAgent({ models, sample, onCreated, onDone }: { models: ApiModel[] | null; sample: boolean; onCreated: () => void; onDone: (prefix: string) => void }) {
+  const [made, setMade] = useState<{ key: ApiNewKey; rules: string } | null>(null);
+  if (made)
+    return (
+      <Panel title="Agent created" subtitle="Copy its key before you go on.">
+        <Created
+          made={made}
+          onDone={() => {
+            setMade(null);
+            onDone(made.key.prefix);
+          }}
+        />
+      </Panel>
+    );
+  return (
+    <Panel title="Create an agent" subtitle="Name it and set its budget. Every rule is optional.">
+      <CreateForm
+        models={models}
+        sample={sample}
+        onCreated={(key, rules) => {
+          setMade({ key, rules });
+          onCreated();
+        }}
+      />
+    </Panel>
+  );
+}
+
+function Created({ made, onDone }: { made: { key: ApiNewKey; rules: string }; onDone: () => void }) {
+  const box = useRef<HTMLDivElement>(null);
+  // The form this replaces was taller: bring the key into view and tell a screen reader about it.
+  useEffect(() => {
+    box.current?.focus({ preventScroll: true });
+    box.current?.closest("section")?.scrollIntoView({ block: "nearest" });
+  }, []);
+  return (
+    <div className={styles.created} ref={box} tabIndex={-1}>
+      <KeyReveal created={made.key} />
+      <p className={styles.summaryText}>{made.rules}</p>
+      <div>
+        <ActionButton onClick={onDone}>Done</ActionButton>
+      </div>
+    </div>
+  );
+}
+
+function CreateForm({ models, sample, onCreated }: { models: ApiModel[] | null; sample: boolean; onCreated: (k: ApiNewKey, rules: string) => void }) {
   const { api, session } = useApi();
   const { run, pending } = useAction();
   const [name, setName] = useState("");
+  const [leftName, setLeftName] = useState(false);
   const r = useRules(() => ({ key: NO_RULES, agent: NO_AGENT_RULES }));
+  const named = name.trim();
+  const noName = !named && (r.tried || leftName);
+  const sentence = rulesSentence(r.rules, nameIn(models));
 
-  async function create(e: FormEvent) {
+  async function create(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    if (r.bad) return;
+    if (!r.submit(e.currentTarget, !named)) return;
     const onlySet = Object.fromEntries(Object.entries(r.agentRules).filter(([, v]) => v !== null));
-    const k = await run("create", () => api.createAgent(session!.token, name.trim() || "agent", { ...setRules(r.keyRules), ...onlySet }), "Agent created. Copy its key now: it is not shown again.");
-    if (k) {
-      onCreated(k);
-      setName("");
-      r.reset();
-    }
+    const k = await run("create", () => api.createAgent(session!.token, named, { ...setRules(r.keyRules), ...onlySet }), `${named} created`);
+    if (k) onCreated(k, sentence);
   }
 
   return (
@@ -161,21 +233,40 @@ export function CreateAgent({ models, sample, onCreated }: { models: ApiModel[] 
           r={r}
           models={models}
           name={
-            <Field label="Name" htmlFor="agent-name">
-              <Input id="agent-name" value={name} onChange={(e) => setName(e.target.value)} placeholder="research-agent" maxLength={64} disabled={sample} />
+            <Field label="Name" htmlFor="agent-name" hint={noName ? <span className={styles.error}>Give the agent a name</span> : undefined}>
+              <Input
+                id="agent-name"
+                autoComplete="off"
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                // Leaving it empty on the way to another field is not a mistake until something was typed.
+                onBlur={() => setLeftName(leftName || name !== "")}
+                placeholder="What it does, such as research"
+                maxLength={64}
+                disabled={sample}
+                aria-required
+                aria-invalid={noName}
+              />
             </Field>
           }
         />
         <aside className={styles.summary} aria-label="Summary">
-          <p className={styles.summaryLabel}>Summary</p>
-          <p className={styles.summaryName}>{name.trim() || "agent"}</p>
-          <p className={styles.summaryText} aria-live="polite">
-            {r.bad ? "Fix the marked fields to see the rules." : rulesSentence(r.rules, nameIn(models))}
-          </p>
-          <ActionButton type="submit" full busy={pending === "create"} disabled={sample || r.bad}>
-            Create agent
-          </ActionButton>
-          <p className={styles.hint}>{sample ? "Sample data: connect a gateway in Settings to create real agents." : "You can change, pause or revoke it at any time."}</p>
+          <div className={styles.summaryBody}>
+            <p className={styles.summaryLabel}>Summary</p>
+            <p className={styles.summaryName} data-empty={!named || undefined}>
+              {named || "No name yet"}
+            </p>
+            <p className={styles.summaryText} aria-live="polite">
+              {r.bad ? "One of the rules is not valid yet." : sentence}
+            </p>
+            {/* Last steps, in order, each its own block: anything done with creating the agent goes above the button. */}
+            <div className={styles.finish}>
+              <ActionButton type="submit" full busy={pending === "create"} disabled={sample}>
+                Create agent
+              </ActionButton>
+              <p className={styles.hint}>{sample ? "Sample data: connect a gateway in Settings to create real agents." : "You can change, pause or revoke it at any time."}</p>
+            </div>
+          </div>
         </aside>
       </div>
     </form>
@@ -187,9 +278,9 @@ export function EditAgent({ row, models, className, onClose, onSaved }: { row: A
   const { run, pending } = useAction();
   const r = useRules(() => ({ key: draftOf(row), agent: agentDraftOf(row) }));
 
-  async function save(e: FormEvent) {
+  async function save(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    if (r.bad) return;
+    if (!r.submit(e.currentTarget)) return;
     if (await run("save", () => api.updateAgent(session!.token, row.prefix, r.rules), "Rules saved. They apply within 30 seconds.")) {
       onSaved();
       onClose();
@@ -201,10 +292,10 @@ export function EditAgent({ row, models, className, onClose, onSaved }: { row: A
       <div className={`${styles.box} ${styles.edit}`}>
         <Fields r={r} models={models} />
         <p className={styles.summaryText} aria-live="polite">
-          {r.bad ? "Fix the marked fields to save." : rulesSentence(r.rules, nameIn(models))}
+          {r.bad ? "One of the rules is not valid yet." : rulesSentence(r.rules, nameIn(models))}
         </p>
         <div className={styles.editActions}>
-          <MiniButton type="submit" solid busy={pending === "save"} disabled={r.bad}>
+          <MiniButton type="submit" solid busy={pending === "save"}>
             Save rules
           </MiniButton>
           <MiniButton onClick={onClose}>Cancel</MiniButton>

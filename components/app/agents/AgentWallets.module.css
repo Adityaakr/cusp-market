@@ -14,6 +14,12 @@
   border-bottom: 1px solid var(--line);
 }
 
+/* Focused when a person lands on it, after making it. */
+.agent:focus {
+  outline: 2px solid var(--ink);
+  outline-offset: -2px;
+}
+
 .agent:last-child {
   border-bottom: 0;
 }
