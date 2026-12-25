@@ -137,7 +137,7 @@ export class ProviderLedgerCore {
     const deposit = big(info.depositMicro);
     return this.lock.run(async (): Promise<{ ok: true; voucher: VoucherFrame | null } | { ok: false; reason: string }> => {
       const s = await this.state();
-      if (deposit > this.maxDeposit) return { ok: false, reason: `leg-2 deposit ${formatUsdc(deposit)} is above the ${formatUsdc(this.maxDeposit)} test USDC cap (router-key exposure bound)` };
+      if (deposit > this.maxDeposit) return { ok: false, reason: `leg-2 deposit ${formatUsdc(deposit)} is above the ${formatUsdc(this.maxDeposit)} USDC cap (router-key exposure bound)` };
       const cur = s.channel;
       if (cur && cur.address === info.address) {
         if (deposit < big(cur.deposit)) return { ok: false, reason: "a channel's deposit never goes down while it is open" };

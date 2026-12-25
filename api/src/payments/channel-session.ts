@@ -217,7 +217,7 @@ export class ChannelSessionCore {
       const s = await this.state();
       if (info.kind === "operator") {
         if (!this.cfg.operatorKey) return { ok: false, reason: "this gateway has no operator key configured" };
-        if (deposit > this.depositCap) return { ok: false, reason: `operator-mode deposit ${formatUsdc(deposit)} is above the ${formatUsdc(this.depositCap)} test USDC cap: CUSP's key could sign all of it` };
+        if (deposit > this.depositCap) return { ok: false, reason: `operator-mode deposit ${formatUsdc(deposit)} is above the ${formatUsdc(this.depositCap)} USDC cap: CUSP's key could sign all of it` };
       }
       const cur = s.channel;
       if (cur && cur.address === info.address) {
@@ -664,5 +664,5 @@ function fromStoredCapture(requestId: string, c: StoredCapture, replay: boolean)
 
 function noFundsReason(available: bigint, needed: bigint, session = false): string {
   const hint = session ? "sign a voucher with more headroom or top up the channel" : "top up your channel or open one";
-  return `this request can cost up to ${formatUsdc(needed)} test USDC and ${formatUsdc(available)} is available; ${hint}`;
+  return `this request can cost up to ${formatUsdc(needed)} USDC and ${formatUsdc(available)} is available; ${hint}`;
 }

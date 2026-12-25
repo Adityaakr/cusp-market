@@ -221,7 +221,7 @@ function Fund({ provider, mine, fund, balances, onChange }: { provider: string; 
 
   return (
     <div className={form.block}>
-      <p className={form.note}>These are devnet coins with no value. Send only devnet SOL and devnet USDC to this wallet.</p>
+      <p className={form.note}>The coins here have no money value. Never send SOL or USDC you paid for to this wallet.</p>
       <div className={styles.address}>
         <code>{provider}</code>
         <MiniButton onClick={() => copy(provider, "Address copied")}>Copy</MiniButton>

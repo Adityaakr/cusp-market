@@ -26,5 +26,5 @@ export function paymentMints(env: MintEnv): string[] {
 
 /** A short name for a mint, for people. */
 export function mintName(mint: string): string {
-  return mint === CUSP_TEST_USDC ? "CUSP test USDC" : mint === CIRCLE_DEVNET_USDC ? "Circle USDC" : mint;
+  return mint === CUSP_TEST_USDC ? "CUSP USDC" : mint === CIRCLE_DEVNET_USDC ? "Circle USDC" : mint;
 }

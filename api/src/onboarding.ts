@@ -232,7 +232,7 @@ export function registerOnboardingRoutes<E extends { Bindings: Env }>(app: Hono<
     const provider = await owner(c);
     const env = c.env as OnboardEnv;
     const t = fundTerms(env);
-    if (!t) throw new ApiError(503, "server_error", "fund_off", "this gateway does not hand out devnet funds");
+    if (!t) throw new ApiError(503, "server_error", "fund_off", "this gateway does not hand out starting funds");
     const rpc = new JsonRpc(env.SOLANA_RPC_URL!, { retries: 2 });
     const mint = primaryMint(env);
     const key = faucetKey(env);
@@ -241,7 +241,7 @@ export function registerOnboardingRoutes<E extends { Bindings: Env }>(app: Hono<
     if (!give.usdcMicro && !give.lamports) throw new ApiError(409, "invalid_request_error", "fund_not_needed", "this wallet already holds enough to register");
     if (left.micro < give.usdcMicro || left.lamports < give.lamports + FEE_RESERVE) {
       console.log(`provider faucet empty: ${key.publicKey} cannot cover a claim`);
-      throw new ApiError(503, "server_error", "fund_empty", "the devnet faucet is empty right now; try again later");
+      throw new ApiError(503, "server_error", "fund_empty", "the faucet is empty right now; try again later");
     }
     const now = Date.now();
     const since = now - DAY_MS;
@@ -255,7 +255,7 @@ export function registerOnboardingRoutes<E extends { Bindings: Env }>(app: Hono<
     )
       .bind(provider, now, ip, give.usdcMicro.toString(), Number(give.lamports), since, FUND_PER_WALLET, FUND_PER_IP, t.perDay)
       .run();
-    if (!claim.meta.changes) throw new ApiError(429, "rate_limit_error", "fund_limit", "devnet funds were already sent in the last 24 hours to this wallet or this network, or today's total is used up");
+    if (!claim.meta.changes) throw new ApiError(429, "rate_limit_error", "fund_limit", "starting funds were already sent in the last 24 hours to this wallet or this network, or today's total is used up");
     const release = () => env.DB.prepare("DELETE FROM provider_funds WHERE provider = ? AND at = ?").bind(provider, now).run();
     let tx: Awaited<ReturnType<typeof buildTransaction>>;
     try {

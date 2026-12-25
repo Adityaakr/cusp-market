@@ -92,7 +92,7 @@ export function createCuspPlugin(opts: CuspPluginOptions = {}) {
       name: "CUSP_CHAT",
       similes: ["ask an open model", "run a prompt on CUSP", "chat completion with a receipt", "verifiable LLM call"],
       description:
-        "Run one chat completion on CUSP and check its receipt: the provider's signature over this exact request and answer and the gateway's countersignature over the cost. Returns text, provider, model manifest, tier, cost (micro-USDC, devnet test value) and receiptOk. Spends test credits.",
+        "Run one chat completion on CUSP and check its receipt: the provider's signature over this exact request and answer and the gateway's countersignature over the cost. Returns text, provider, model manifest, tier, cost (micro-USDC) and receiptOk. Spends credits.",
       examples: [
         [
           {

@@ -73,7 +73,7 @@ test("an overspend is refused with the amounts and a reason", async () => {
   assert.equal(r.code, "payment_required");
   assert.equal(r.availableMicro, "2000000");
   assert.equal(r.neededMicro, "3000000");
-  assert.match(r.reason!, /up to 3\.000000 test USDC and 2\.000000 is available/);
+  assert.match(r.reason!, /up to 3\.000000 USDC and 2\.000000 is available/);
   assert.equal((await engine.quote(alice, 3n * USDC)).ok, false);
   assert.equal((await engine.quote(alice, USDC)).mode, "credits");
 });
@@ -149,7 +149,7 @@ test("a hold that is never captured stops counting after its TTL", async () => {
 test("operator mode: credits first, then the channel; the operator key signs vouchers equal to what was served", async () => {
   const { engine } = setup();
   const channel = addr(20);
-  await assert.rejects(engine.attachChannel(alice, { address: channel, kind: "operator", signer: operator, depositMicro: "6000000" }), /above the 5\.000000 test USDC cap/);
+  await assert.rejects(engine.attachChannel(alice, { address: channel, kind: "operator", signer: operator, depositMicro: "6000000" }), /above the 5\.000000 USDC cap/);
   await engine.attachChannel(alice, { address: channel, kind: "operator", signer: operator, depositMicro: "5000000" });
   assert.equal((await engine.quote(alice, USDC)).mode, "operator");
   let last = 0n;
@@ -283,7 +283,7 @@ test("leg 2: credits are idempotent, and a withheld request is never paid", asyn
 
 test("leg 2: the router key never signs above the deposit, and the deposit never above the cap", async () => {
   const engine = new CuspPaymentEngine({ backends: memoryBackends({ ledger: { routerKey, maxDepositMicro: 2n * USDC, lowWaterMicro: 500_000n } }) });
-  await assert.rejects(engine.attachProviderChannel(provider, { address: addr(43), depositMicro: "3000000" }), /above the 2\.000000 test USDC cap/);
+  await assert.rejects(engine.attachProviderChannel(provider, { address: addr(43), depositMicro: "3000000" }), /above the 2\.000000 USDC cap/);
   await engine.attachProviderChannel(provider, { address: addr(43), depositMicro: "1000000" });
   let lastCum = 0n;
   for (let i = 0; i < 15; i++) {
