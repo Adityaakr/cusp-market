@@ -56,6 +56,7 @@ const nextConfig: NextConfig = {
       beforeFiles: [
         { source: "/app/models/:author((?!_$)[^/]+)/:slug([^/]+)", destination: "/app/models/_/_" },
         { source: "/app/providers/:id((?!_$)[^/]+)", destination: "/app/providers/_" },
+        { source: "/app/agents/:id((?!_$)[^/]+)", destination: "/app/agents/_" },
         { source: "/app/receipts/:id((?!_$)[^/]+)", destination: "/app/receipts/_" },
         // Docs as markdown for agents (lib/cusp/doc-markdown.ts): /docs.md and /docs/<page>.md.
         { source: "/docs.md", destination: "/docs-md" },

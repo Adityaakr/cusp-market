@@ -21,6 +21,9 @@ import type {
   AgentRules,
   ApiAgents,
   ApiAgentActivity,
+  ApiAgentOutcomes,
+  ApiAgentRecord,
+  ApiAgentTx,
   ApiApproval,
   ApiModel,
   ApiNetworkLedger,
@@ -395,6 +398,34 @@ export class CuspApi {
   setAgentsStopped(session: string, stopped: boolean): Promise<{ agents_stopped_at: number | null }> {
     if (!this.baseUrl) throw new SampleOnlyError(stopped ? "Stopping agents" : "Resuming agents");
     return this.request(`/v1/agents/${stopped ? "stop" : "resume"}`, { method: "POST", token: session });
+  }
+
+  /** A transaction for the owner to sign: register the agent, sign its rules, revoke it, or fund its channel. */
+  agentTx(session: string, prefix: string, step: "register" | "policy" | "revoke" | "fund", body: { agent_key?: string; amount_micro?: string; mint?: string } = {}): Promise<ApiAgentTx> {
+    if (!this.baseUrl) throw new SampleOnlyError("Registering an agent");
+    return this.request<ApiAgentTx>(`/v1/keys/${encodeURIComponent(prefix)}/onchain/${step}`, { method: "POST", token: session, body: JSON.stringify(body) });
+  }
+
+  /** Have the gateway read what landed on chain. */
+  confirmAgentTx(session: string, prefix: string, body: { agent_key?: string; signature?: string; channel?: string } = {}): Promise<ApiKeyRow> {
+    if (!this.baseUrl) throw new SampleOnlyError("Registering an agent");
+    return this.request<ApiKeyRow>(`/v1/keys/${encodeURIComponent(prefix)}/onchain/confirm`, { method: "POST", token: session, body: JSON.stringify(body) });
+  }
+
+  /** Settle what the agent spent and return the rest of the channel to the owner's wallet. */
+  closeChannel(session: string, channel: string): Promise<{ closed: boolean; by: "cusp" | "wallet"; detail?: string }> {
+    if (!this.baseUrl) throw new SampleOnlyError("Closing a channel");
+    return this.request("/v1/account/channel/close", { method: "POST", token: session, body: JSON.stringify({ channel }) });
+  }
+
+  async agentRecord(agent: string): Promise<Sourced<ApiAgentRecord | null>> {
+    if (!this.baseUrl) return { data: null, source: "sample" };
+    return { data: await this.request<ApiAgentRecord>(`/v1/agents/${encodeURIComponent(agent)}`), source: "live" };
+  }
+
+  async agentOutcomes(agent: string): Promise<Sourced<ApiAgentOutcomes | null>> {
+    if (!this.baseUrl) return { data: null, source: "sample" };
+    return { data: await this.request<ApiAgentOutcomes>(`/v1/agents/${encodeURIComponent(agent)}/outcomes`), source: "live" };
   }
 
   async approvals(session: string | null): Promise<Sourced<ApiApproval[]>> {

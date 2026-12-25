@@ -155,5 +155,9 @@ export const REFUSAL_WORDS: Record<string, string> = {
   key_spend_cap: "Daily cap reached",
   daily_spend_cap: "Account's daily cap reached",
   insufficient_balance: "Credits ran out",
+  policy_hash_mismatch: "Rules not signed on chain",
+  agent_not_registered: "Not registered on chain",
+  agent_owner_mismatch: "Another owner on chain",
+  chain_unavailable: "Solana did not answer",
 };
 export const refusalWords = (code: string) => REFUSAL_WORDS[code] ?? code;

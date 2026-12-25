@@ -36,6 +36,9 @@ export function normalizeApiUrl(input: string): string | null {
 
 /** Solana explorer link for a transaction or account on the cluster the gateway runs on. */
 export function explorerUrl(kind: "tx" | "address", id: string, cluster = "devnet"): string {
+  // A build pointed at a local validator (scripts/dev-chain.sh): the explorer reads it through this browser.
+  const rpc = process.env.NEXT_PUBLIC_SOLANA_RPC_URL;
+  if (rpc?.startsWith("http://127.0.0.1") || rpc?.startsWith("http://localhost")) return `https://explorer.solana.com/${kind}/${id}?cluster=custom&customUrl=${encodeURIComponent(rpc)}`;
   return `https://explorer.solana.com/${kind}/${id}${cluster === "mainnet-beta" ? "" : `?cluster=${cluster}`}`;
 }
 

@@ -7,8 +7,11 @@ import { generateKeyPairSync, sign as edSign } from "node:crypto";
 import { test } from "node:test";
 import { StandardWalletAdapter } from "@solana/wallet-standard-wallet-adapter-base";
 import { PublicKey, VersionedTransaction, type Connection, type Transaction } from "@solana/web3.js";
+import { registerBuyerAgent, updatePolicyHashIx } from "@cusp/sdk/agent-onchain";
+import { agentTransaction } from "./agent-onchain.ts";
+import { generateKeypair } from "./crypto.ts";
 import { depositTransaction } from "./deposit.ts";
-import { pastedTransactions, ProviderTxBuilder, STAKE_COINS, walletTransaction, type OfferSpec } from "./provider-tx.ts";
+import { pastedTransactions, ProviderTxBuilder, STAKE_COINS, walletTransaction, type OfferSpec, type ProviderTx } from "./provider-tx.ts";
 
 // The adapter counts a wallet as installed only in a browser.
 Object.assign(globalThis, { window: globalThis, document: {} });
@@ -52,12 +55,19 @@ const builder = new ProviderTxBuilder(WALLET);
 const provider = (o: Parameters<ProviderTxBuilder["plan"]>[0]) => walletTransaction(address, builder.plan(o)[0]!, BLOCKHASH);
 const unsigned = (tx: Transaction) => Buffer.from((tx as unknown as { serialize(): Uint8Array }).serialize()).toString("base64");
 
+const AGENT = generateKeypair();
+/** What the gateway answers: the same instructions, unsigned, as base64. */
+const fromGateway = (instructions: ProviderTx["instructions"], key?: typeof AGENT) =>
+  agentTransaction({ transaction: unsigned(walletTransaction(address, { instructions } as ProviderTx, BLOCKHASH)), signers: [WALLET] }, WALLET, "registry", key);
+
 const flows: [string, () => Transaction | Promise<Transaction>, number][] = [
   ...STAKE_COINS.map((c, i): [string, () => Promise<Transaction>, number] => [`top up, coin ${i + 1}`, () => depositTransaction(connection, { wallet: address, mint: c.mint, tokenAccount: VAULT, amount: 5_000_000n, decimals: 6 }), 1]),
   ["register and stake", () => provider({ register: { name: "n", stake: 10_000_000n } }), 1],
   ["register with a node's key", () => provider({ register: { name: "n", stake: 10_000_000n }, receiptKey: NODE }), 2],
   ["post prices, re-price", () => provider({ offers: [offer] }), 1],
   ["close an offer", () => walletTransaction(address, builder.closeOfferTx(offer.model, offer.manifestRoot), BLOCKHASH), 1],
+  ["register an agent, its own key signing first", () => fromGateway(registerBuyerAgent({ agent: AGENT.address, owner: WALLET, collection: NODE, policyHash: "ab".repeat(32), uri: "https://x.test/card.json", link: "https://x.test/a" }), AGENT), 2],
+  ["sign an agent's new rules", () => fromGateway([updatePolicyHashIx({ agent: AGENT.address, owner: WALLET, policyHash: "cd".repeat(32) })]), 1],
   ["pasted from the CLI", () => pastedTransactions(unsigned(provider({ offers: [offer] })), WALLET)[0]!, 1],
 ];
 
@@ -69,3 +79,9 @@ for (const [name, build, signers] of flows)
       assert.equal(seen.signatures.length, signers);
       assert.equal(seen.message.header.numRequiredSignatures, signers);
     });
+
+test("an agent's transaction for another wallet, or for another program, never reaches the wallet", () => {
+  const t = { transaction: unsigned(provider({ offers: [offer] })), signers: [WALLET] };
+  assert.throws(() => agentTransaction(t, WALLET, "registry"), /program it should not/);
+  assert.throws(() => agentTransaction(t, NODE, "registry"), /another wallet/);
+});

@@ -84,6 +84,18 @@ export function withSyncSerialize(tx: Transaction): Transaction {
   return tx;
 }
 
+/** Waits until a sent transaction is confirmed; throws when the network rejects it or a minute passes. */
+export async function confirmed(connection: Connection, signature: string): Promise<void> {
+  for (let i = 0; i < 45; i++) {
+    // One failed poll says nothing about the transaction.
+    const s = await connection.getSignatureStatuses([signature as never]).then((r) => r.value[0], () => null);
+    if (s?.err) throw new Error("The network rejected this transaction. Nothing changed.");
+    if (s?.confirmationStatus === "confirmed" || s?.confirmationStatus === "finalized") return;
+    await new Promise((r) => setTimeout(r, 1500));
+  }
+  throw new Error("Still not confirmed after a minute. Look at the transaction before you try again: it may yet land.");
+}
+
 /**
  * What the wallet holds: SOL for the fee, and each mint in micro-units (0 when it has no token account yet). Throws when
  * the network does not answer: a balance that could not be read is not a zero.

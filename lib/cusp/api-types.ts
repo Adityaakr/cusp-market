@@ -353,10 +353,62 @@ export interface ApiKeyRow extends Partial<KeyRules>, Partial<AgentRules> {
   paused_at?: number | null;
   /** Requests refused by its rules since 00:00 UTC. */
   refusals_today?: number;
-  /** Set for an agent registered on Solana, whose rules its owner signs there. */
-  onchain?: { state: string } | null;
+  /** Its registration on the Solana Agent Registry; null until its owner registers it. */
+  onchain?: ApiAgentOnchain | null;
   /** What it may still spend without asking its owner, while that lasts; null when none is running. */
   allowance?: { amount_micro: string; used_micro: string; left_micro: string; created_at: number; expires_at: number } | null;
+}
+
+/** An agent's registration and on-chain budget, as the gateway last read them. */
+export interface ApiAgentOnchain {
+  /** The agent's own public key, which is its address in the registry. */
+  agent: string;
+  registry_account: string;
+  registered_at: number | null;
+  register_tx: string | null;
+  /** The hash of the rules as they are now, and the one the owner signed on chain. */
+  policy_hash: string;
+  onchain_policy_hash: string | null;
+  state: "active" | "policy_hash_mismatch" | "revoked";
+  read_at: number | null;
+  page: string;
+  /** The payment channel that holds its total budget. */
+  channel: { address: string; status: string; mint: string | null; deposit_micro: string; spent_micro: string; left_micro: string } | null;
+}
+
+/** An unsigned transaction for the owner's wallet, base64. */
+export interface ApiAgentTx {
+  transaction: string;
+  signers: string[];
+  lastValidBlockHeight?: number;
+  policy_hash?: string;
+  /** From `fund`: the channel it opens or adds to. */
+  channel?: string;
+}
+
+/** `GET /v1/agents/{agent}`: a registered agent's public record. */
+export interface ApiAgentRecord {
+  agent: string;
+  name: string;
+  owner: string;
+  role: string;
+  created_at: number;
+  revoked: boolean;
+  rules: KeyRules & AgentRules;
+  registry: ApiAgentOnchain & { program: string; cluster: string };
+  spend: { today_micro: string; total_micro: string; receipts: number; receipts_micro: string };
+  receipts: { id: string; created_at: number; model: string; billed_micro: string; tier: string | null; receipt_hash: string }[];
+}
+
+/** `GET /v1/agents/{agent}/outcomes`: what CUSP's attestor wrote about it in the registry. */
+export interface ApiAgentOutcomes {
+  attestors: string[];
+  count: number;
+  revoked: number;
+  outcomes: { kind: string; value: string; decimals: number; score: number | null; uri: string; hash: string | null; slot: string; signature: string }[];
+  others: { count: number; clients: number };
+  partial: boolean;
+  read_at: number;
 }
 
 /** The agent wallet rules beyond the caps, models and price (docs/agent-wallets.md); null means no rule. */

@@ -11,6 +11,7 @@ import { PublicKey, type Transaction } from "@solana/web3.js";
 import { useState, type ReactNode } from "react";
 import type { ApiOnboarding, OnboardingNode } from "@/lib/cusp/api-types";
 import { explorerUrl } from "@/lib/cusp/config";
+import { confirmed } from "@/lib/cusp/deposit";
 import { addr, microUsdc, perM } from "@/lib/cusp/format";
 import { MIN_STAKE_MICRO, missing, onboardingMessage, priceMicro, registerCommand, type Balances } from "@/lib/cusp/onboarding";
 import { bytesOfHex, describeTx, modelEntry, pastedTransactions, providerAccount, ProviderTxBuilder, SETTLEMENT_MINT, STAKE_COINS, walletTransaction, type OfferSpec, type ProviderTx } from "@/lib/cusp/provider-tx";
@@ -90,17 +91,6 @@ function useProviderTxs(provider: string, onChange: (rows: TxRow[]) => void) {
   const [rows, setRows] = useState<TxRow[] | null>(null);
   const [busy, setBusy] = useState(false);
 
-  async function confirm(signature: string): Promise<void> {
-    for (let i = 0; i < 45; i++) {
-      // One failed poll says nothing about the transaction.
-      const s = await connection.getSignatureStatuses([signature as never]).then((r) => r.value[0], () => null);
-      if (s?.err) throw new Error("The network rejected this transaction. Nothing changed.");
-      if (s?.confirmationStatus === "confirmed" || s?.confirmationStatus === "finalized") return;
-      await sleep(1500);
-    }
-    throw new Error("Still not confirmed after a minute. Look at the transaction before you try again: it may yet land.");
-  }
-
   /** @returns whether all of them landed. `settled` says when the gateway's record has caught up with the chain. */
   async function run(txs: { row: Pick<TxRow, "title" | "does">; build: () => Promise<Transaction> }[], settled: (o: ApiOnboarding) => boolean): Promise<boolean> {
     if (!publicKey) return false;
@@ -116,7 +106,7 @@ function useProviderTxs(provider: string, onChange: (rows: TxRow[]) => void) {
         set(i, { state: "wallet" });
         const signature = await sendTransaction(tx as never, connection as never);
         set(i, { state: "pending", signature });
-        await confirm(signature);
+        await confirmed(connection, signature);
         set(i, { state: "confirmed" });
         landed++;
       } catch (e) {
