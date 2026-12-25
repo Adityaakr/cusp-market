@@ -239,6 +239,14 @@ export interface ApiGeneration {
   created_at: number;
 }
 
+/** A figure's window: the last 24 hours with enough requests, else 7 days, else all time. */
+export type SpeedWindow = "24h" | "7d" | "all";
+/** The speed figures of `/v1/network/stats` and `/v1/status`, each with its request count and window. */
+export interface ApiFirstToken {
+  network: { p50_ms: number | null; n: number; window: SpeedWindow };
+  fastest_route: { model: string; provider: string; name: string; p50_ms: number; n: number; window: SpeedWindow } | null;
+}
+
 /** `GET /v1/network/stats`. */
 export interface ApiNetworkStats {
   last_24h: {
@@ -264,8 +272,10 @@ export interface ApiNetworkStats {
   live: { providers: number | null; nodes: number | null; endpoints: number | null; models?: number | null };
   providers?: { registered_on_chain: number | null; house: number };
   models_listed?: number;
-  /** Median time to first token of answered requests, over the last 24 hours, or all time when that is empty. */
-  ttft?: { p50_ms: number | null; n: number; window: "24h" | "all" };
+  /** Median time to first token over the whole network, from people's own requests: CUSP's checks are left out. */
+  ttft?: ApiFirstToken["network"];
+  /** The provider and model serving now with the lowest median (newer gateways). */
+  fastest_route?: ApiFirstToken["fastest_route"];
   house_providers: number;
 }
 
@@ -276,6 +286,7 @@ export interface ApiStatus {
   models: { model: string; endpoints: number }[];
   /** `ttft_ms` is the hour's average; `ttft_p50_ms` the median of answered requests (newer gateways). */
   last_hour: { n: number | null; ok: number | null; ttft_ms: number | null; ttft_p50_ms?: number | null } | null;
+  first_token?: ApiFirstToken;
   checked_in_ms: number;
   /** Not served yet. */
   incidents?: Incident[];

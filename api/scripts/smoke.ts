@@ -46,7 +46,7 @@ async function main(): Promise<void> {
   let failed = 0;
   for (const model of live) {
     const t0 = Date.now();
-    const r = await fetch(`${base}/v1/chat/completions`, { method: "POST", headers: { authorization: `Bearer ${key}`, "content-type": "application/json" }, body: JSON.stringify({ model, messages: [{ role: "user", content: prompt }], stream: true, max_tokens: 200, fallbacks: false }) });
+    const r = await fetch(`${base}/v1/chat/completions`, { method: "POST", headers: { authorization: `Bearer ${key}`, "content-type": "application/json", "x-cusp-traffic": "internal" }, body: JSON.stringify({ model, messages: [{ role: "user", content: prompt }], stream: true, max_tokens: 200, fallbacks: false }) });
     if (!r.ok) {
       failed++;
       results.push({ model, error: `HTTP ${r.status} ${await r.text()}` });

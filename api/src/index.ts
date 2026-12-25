@@ -31,7 +31,8 @@ import { refreshReferrals, verifierAccounts } from "./referrals/rules";
 import { registerReferralRoutes } from "./referrals/routes";
 import { runReferralRewards } from "./referrals/job";
 import { loadStarters, withStarters } from "./referrals/starters";
-import { readTotals, registerNetworkRoutes, ttftMedian } from "./network";
+import { readTotals, registerNetworkRoutes, speedOf, ttftMedian } from "./network";
+import { registerTrafficRoutes, trafficHeader } from "./traffic";
 import { DAY_MS, faucetConfig, faucetDecision } from "./faucet";
 import { syncRegistry } from "./chain/registry";
 import { doorConfigured, frontDoor, paymentEngine } from "./payments/gateway";
@@ -1170,6 +1171,7 @@ app.post("/v1/chat/completions", async (c) => {
   if (agent) agent.model = requested;
   // The API key's own rules: which models may answer, the most it pays, and its backup (keys/policy.ts).
   const policy = key?.policy ?? null;
+  const traffic = trafficHeader(headers);
   checkModels(policy, want);
   const asSent = prepareChat(raw, find(requested) ?? CATALOG[0]!, randomU32(), maxOutputOf(want.asked, catalog));
   const base = policy?.maxPrice ? { ...asSent, prefs: withKeyPrice(asSent.prefs, policy.maxPrice) } : asSent;
@@ -1250,6 +1252,7 @@ app.post("/v1/chat/completions", async (c) => {
         ...(pay.ledgerName ? { ledgerName: pay.ledgerName } : {}),
         ...(pay.allowance ? { allowance: pay.allowance } : {}),
         ...(pay.external ? { billing: "external" as const, ceilingMicro: pay.external.ceilingMicro.toString() } : {}),
+        ...(traffic ? { traffic } : {}),
         created,
         deadlineMs: deadlineMs(model, e, mt),
         acceptedAt,
@@ -1542,7 +1545,9 @@ registerReferralRoutes(app, { session, ipHash, admin: requireAdmin, houseProvide
  *   completion tokens; all-time figures come from the network_totals counters, which only ever grow;
  * - online means connected and seen within STALE_MS, as /v1/providers and each endpoint's `connected` say;
  * - providers registered on chain are the synced `chain_providers` rows not exiting; house providers are configured;
- * - the first-token median is over answered requests in the last 24 hours, or all time when that window is empty.
+ * - speed is timed by the provider's node, from receiving a request to its first token, over the requests of people using
+ *   CUSP (src/traffic.ts leaves out its own checks). `ttft` is the median over the whole network and `fastest_route` the
+ *   provider and model serving now with the lowest one, each with its window and count (speedOf in network.ts).
  */
 app.get("/v1/network/stats", async (c) => {
   const db = c.env.DB;
@@ -1551,18 +1556,17 @@ app.get("/v1/network/stats", async (c) => {
   const totals = (since: number | null) =>
     db
       .prepare(
-        `SELECT COUNT(*) AS requests, COALESCE(SUM(CASE WHEN status = 'ok' THEN 1 ELSE 0 END), 0) AS ok, SUM(prompt_tokens) AS prompt_tokens, SUM(completion_tokens) AS completion_tokens, COALESCE(SUM(CASE WHEN status = 'ok' THEN COALESCE(prompt_tokens, 0) + COALESCE(completion_tokens, 0) ELSE 0 END), 0) AS tokens_served, SUM(CAST(billed_micro AS INTEGER)) AS billed_micro, COUNT(DISTINCT account) AS accounts, MIN(created_at) AS since FROM requests${since === null ? "" : " WHERE created_at > ?"}`,
+        `SELECT COUNT(*) AS requests, COALESCE(SUM(CASE WHEN status = 'ok' THEN 1 ELSE 0 END), 0) AS ok, SUM(prompt_tokens) AS prompt_tokens, SUM(completion_tokens) AS completion_tokens, COALESCE(SUM(CASE WHEN status = 'ok' THEN COALESCE(prompt_tokens, 0) + COALESCE(completion_tokens, 0) ELSE 0 END), 0) AS tokens_served, SUM(CAST(billed_micro AS INTEGER)) AS billed_micro, COUNT(DISTINCT account) AS accounts, MIN(created_at) AS since FROM requests WHERE traffic IS NOT 'warm'${since === null ? "" : " AND created_at > ?"}`,
       )
       .bind(...(since === null ? [] : [since]))
       .first<Record<string, number | null>>();
-  const [req, counters, live, chain, day50] = await Promise.all([
+  const [req, counters, live, chain, speed] = await Promise.all([
     totals(day),
     readTotals(db),
     db.prepare("SELECT provider, signer, model FROM endpoints WHERE connected = 1 AND last_seen > ?").bind(now - STALE_MS).all<{ provider: string; signer: string; model: string }>().then((r) => r.results),
     db.prepare("SELECT COUNT(*) AS n FROM chain_providers WHERE status != 'exiting'").first<{ n: number }>().catch(() => null),
-    ttftMedian(db, day),
+    speedOf(db, { now }),
   ]);
-  const ttft = day50.n ? { ...day50, window: "24h" as const } : { ...(await ttftMedian(db, null)), window: "all" as const };
   const { since: _since, ...last24 } = req ?? {};
   // All time from the never-pruned counters (migration 0016); the requests log only before that has run.
   const all = counters ?? (await totals(null));
@@ -1573,7 +1577,8 @@ app.get("/v1/network/stats", async (c) => {
       live: { providers: new Set(live.map((e) => e.provider)).size, nodes: new Set(live.map((e) => e.signer)).size, endpoints: live.length, models: new Set(live.map((e) => e.model)).size },
       providers: { registered_on_chain: chain?.n ?? null, house: houseProviders(c.env).length },
       models_listed: CATALOG.length,
-      ttft,
+      ttft: speed.network,
+      fastest_route: speed.fastest_route,
       house_providers: houseProviders(c.env).length,
     },
     200,
@@ -1602,9 +1607,9 @@ app.get("/v1/status", async (c) => {
   }
   const live = await c.env.DB.prepare("SELECT model, COUNT(*) AS endpoints FROM endpoints WHERE connected = 1 AND routable = 1 AND last_seen > ? GROUP BY model").bind(Date.now() - STALE_MS).all<{ model: string; endpoints: number }>();
   const hourAgo = Date.now() - 3_600_000;
-  const recent = await c.env.DB.prepare("SELECT COUNT(*) AS n, SUM(CASE WHEN status = 'ok' THEN 1 ELSE 0 END) AS ok, AVG(ttft_ms) AS ttft_ms FROM requests WHERE created_at > ?").bind(hourAgo).first<{ n: number; ok: number; ttft_ms: number | null }>();
-  // ttft_ms is the hour's average (kept for older clients); ttft_p50_ms is the median of answered requests.
-  const p50 = await ttftMedian(c.env.DB, hourAgo);
+  const recent = await c.env.DB.prepare("SELECT COUNT(*) AS n, SUM(CASE WHEN status = 'ok' THEN 1 ELSE 0 END) AS ok, AVG(CASE WHEN status = 'ok' AND traffic IS NULL THEN ttft_ms END) AS ttft_ms FROM requests WHERE created_at > ? AND traffic IS NOT 'warm'").bind(hourAgo).first<{ n: number; ok: number; ttft_ms: number | null }>();
+  // ttft_ms is the hour's average (kept for older clients); ttft_p50_ms is the median. Both leave out CUSP's own checks.
+  const [p50, speed] = await Promise.all([ttftMedian(c.env.DB, hourAgo), speedOf(c.env.DB)]);
   const models = CATALOG.map((m) => ({ model: m.id, endpoints: live.results.find((r) => r.model === m.id)?.endpoints ?? 0 }));
   // Anchoring is live while a receipts root has been posted on chain within the last three hours.
   const anchored = await c.env.DB.prepare("SELECT MAX(posted_at) AS at FROM anchors WHERE kind = 'receipts' AND signature IS NOT NULL").first<{ at: number | null }>();
@@ -1615,6 +1620,7 @@ app.get("/v1/status", async (c) => {
     components: { api: "ok", directory: db, payments: doorConfigured(c.env) ? "credits, pay per request, sessions" : "credits", anchoring, fee_payers: await feePayerStatus(c.env.DB), provider_faucet: await faucetStatus(c.env) },
     models,
     last_hour: recent ? { ...recent, ttft_p50_ms: p50.p50_ms } : recent,
+    first_token: speed,
     checked_in_ms: Date.now() - t0,
   });
 });
@@ -1641,6 +1647,7 @@ app.get("/v1/anchors/receipts/:file", async (c) => {
   return c.body(leafFile(Number(m[1]), JSON.parse(row.leaves) as string[]), 200, { "content-type": "application/json", "cache-control": "public, max-age=86400, immutable" });
 });
 registerRoyaltyRoutes(app, requireAdmin);
+registerTrafficRoutes(app, requireAdmin);
 app.post("/v1/admin/anchors/run", async (c) => {
   await requireAdmin(c);
   const body = await readJson(c.req.raw, z.object({ now: z.unknown() }).partial());

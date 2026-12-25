@@ -8,6 +8,7 @@
  */
 import type { Hono } from "hono";
 
+import { STALE_MS } from "./directory/endpoints";
 import { fees as feesOf, type Env } from "./env";
 import type { OpsReport } from "./payments/ops-core";
 
@@ -54,18 +55,71 @@ export function splitMargin(marginMicro: bigint, fees: { feeBps: number; devShar
   return { fees: f, dev: marginMicro - f };
 }
 
+/** With this many timed requests in the last 24 hours, the speed figures are the day's; with fewer, the last 7 days'. */
+export const DAY_SAMPLE = 200;
+/** The fewest requests a median is taken over: with fewer in 7 days, the window is all time. */
+export const MIN_SAMPLE = 5;
+
+export type SpeedWindow = "24h" | "7d" | "all";
+export interface Speed {
+  /** Every timed request, whichever provider answered it. */
+  network: { p50_ms: number | null; n: number; window: SpeedWindow };
+  /** The provider and model with the lowest median among those serving now; null when none has MIN_SAMPLE requests. */
+  fastest_route: { model: string; provider: string; name: string; p50_ms: number; n: number; window: SpeedWindow } | null;
+}
+
+/** An answered request with a time to first token, from somebody using CUSP (src/traffic.ts); `all` adds CUSP's own checks. Never a keep-warm request. */
+const timed = (all: boolean) => `status = 'ok' AND ttft_ms IS NOT NULL AND ${all ? "traffic IS NOT 'warm'" : "traffic IS NULL"}`;
+
 /**
  * The median time to first token of answered requests since `since` (all time when null), straight from D1. The middle
  * one or two rows are read by offset, so no row list leaves the database.
  */
-export async function ttftMedian(db: D1Database, since: number | null): Promise<{ p50_ms: number | null; n: number }> {
-  const where = `status = 'ok' AND ttft_ms IS NOT NULL${since === null ? "" : " AND created_at > ?"}`;
+export async function ttftMedian(db: D1Database, since: number | null, opts: { all?: boolean } = {}): Promise<{ p50_ms: number | null; n: number }> {
+  const where = `${timed(!!opts.all)}${since === null ? "" : " AND created_at > ?"}`;
   const bind = since === null ? [] : [since];
   const n = (await db.prepare(`SELECT COUNT(*) AS n FROM requests WHERE ${where}`).bind(...bind).first<{ n: number }>())?.n ?? 0;
   if (!n) return { p50_ms: null, n: 0 };
   const mid = await db.prepare(`SELECT ttft_ms FROM requests WHERE ${where} ORDER BY ttft_ms LIMIT ? OFFSET ?`).bind(...bind, n % 2 ? 1 : 2, Math.floor((n - 1) / 2)).all<{ ttft_ms: number }>();
   const xs = mid.results.map((r) => r.ttft_ms);
   return { p50_ms: xs.length ? Math.round(xs.reduce((a, b) => a + b, 0) / xs.length) : null, n };
+}
+
+/** The same median for each provider and model that is serving now, fastest first. */
+async function routeMedians(db: D1Database, since: number | null, all: boolean, now: number): Promise<{ model: string; provider: string; name: string; p50_ms: number; n: number }[]> {
+  const { results } = await db
+    .prepare(
+      `SELECT t.provider, t.model, t.n, AVG(t.ttft_ms) AS p50, (SELECT e.name FROM endpoints e WHERE e.provider = t.provider AND e.model = t.model AND e.connected = 1 AND e.routable = 1 LIMIT 1) AS name
+         FROM (SELECT provider, model, ttft_ms, ROW_NUMBER() OVER (PARTITION BY provider, model ORDER BY ttft_ms) AS i, COUNT(*) OVER (PARTITION BY provider, model) AS n
+                 FROM requests WHERE ${timed(all)} AND created_at > ?) t
+        WHERE t.i IN ((t.n + 1) / 2, (t.n + 2) / 2)
+          AND EXISTS (SELECT 1 FROM endpoints e WHERE e.provider = t.provider AND e.model = t.model AND e.connected = 1 AND e.routable = 1 AND e.last_seen > ?)
+        GROUP BY t.provider, t.model ORDER BY p50, t.n DESC`,
+    )
+    .bind(since ?? 0, now - STALE_MS)
+    .all<{ provider: string; model: string; name: string | null; n: number; p50: number }>();
+  return results.map((r) => ({ model: r.model, provider: r.provider, name: r.name ?? r.provider, p50_ms: Math.round(r.p50), n: r.n }));
+}
+
+/**
+ * The public speed figures. A window needs enough requests for its median to hold still: the last 24 hours once they
+ * have DAY_SAMPLE, else the last 7 days, else all time. The figure carries its window and its count, so a page can say
+ * exactly what it shows.
+ */
+export async function speedOf(db: D1Database, opts: { all?: boolean; now?: number } = {}): Promise<Speed> {
+  const now = opts.now ?? Date.now();
+  const all = !!opts.all;
+  const day = now - 86_400_000;
+  const week = now - 7 * 86_400_000;
+  const today = await ttftMedian(db, day, { all });
+  const network = today.n >= DAY_SAMPLE ? { ...today, window: "24h" as const } : await ttftMedian(db, week, { all }).then(async (w) => (w.n >= MIN_SAMPLE ? { ...w, window: "7d" as const } : { ...(await ttftMedian(db, null, { all })), window: "all" as const }));
+  const fastest = async (since: number | null, window: SpeedWindow) => {
+    const r = (await routeMedians(db, since, all, now)).find((x) => x.n >= MIN_SAMPLE);
+    return r ? { ...r, window } : null;
+  };
+  // Routes start from the network's window, and widen when no route has enough requests in it.
+  const route = (network.window === "24h" ? await fastest(day, "24h") : null) ?? (network.window !== "all" ? await fastest(week, "7d") : null) ?? (await fastest(null, "all"));
+  return { network, fastest_route: route };
 }
 
 /** What one logged request adds to the all-time counters (migration 0016). */

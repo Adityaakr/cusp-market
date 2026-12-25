@@ -22,6 +22,8 @@ const URL_ = process.env.CUSP_API_URL;
 const KEY = process.env.CUSP_API_KEY;
 const skip = !URL_ || !KEY ? "set CUSP_API_URL and CUSP_API_KEY (scripts/agents-e2e.sh does)" : false;
 const ask = (q: string) => [{ role: "user" as const, content: q }];
+/** CUSP's own test traffic: left out of the public speed figures. */
+const ours: typeof fetch = (url, init) => fetch(url, { ...init, headers: { ...(init?.headers as Record<string, string> | undefined), "x-cusp-traffic": "internal" } });
 const evidence: Record<string, unknown> = {};
 
 async function liveModel(): Promise<string> {
@@ -33,7 +35,7 @@ async function liveModel(): Promise<string> {
 
 test("live: buyer pays and the receipt checks out", { skip }, async () => {
   const model = await liveModel();
-  const b = new CuspBuyer({ baseUrl: URL_, apiKey: KEY, maxTokensPerRequest: 64 });
+  const b = new CuspBuyer({ baseUrl: URL_, apiKey: KEY, maxTokensPerRequest: 64, fetch: ours });
   const r = await b.chat({ model, messages: ask("Name one prime number.") });
   assert.equal(r.receiptOk, true, r.failedChecks.join(","));
   assert.ok(BigInt(r.costMicro) > 0n, "billed");
@@ -80,7 +82,7 @@ test("live: Agent Kit agent signs in with its own wallet and runs CUSP_CHAT", { 
 
 test("live: house buyer relays a checked answer for pay gate", { skip }, async () => {
   const model = await liveModel();
-  const h = await startHouseBuyer({ api: new CuspApi({ baseUrl: URL_, apiKey: KEY }), port: 0, maxTokens: 64, log: () => {} });
+  const h = await startHouseBuyer({ api: new CuspApi({ baseUrl: URL_, apiKey: KEY, fetch: ours }), port: 0, maxTokens: 64, log: () => {} });
   try {
     const res = await fetch(`${h.url}/v1/chat/completions`, { method: "POST", body: JSON.stringify({ model, messages: ask("One word: sky colour?") }) });
     assert.equal(res.status, 200, await res.clone().text());

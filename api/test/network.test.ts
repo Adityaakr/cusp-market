@@ -50,7 +50,7 @@ test("the margin above the providers' share splits into CUSP's fee and the devel
 /** Just enough of D1 over an in-memory SQLite database for read queries. */
 function sqliteD1(rows: { status: string; ttft_ms: number | null; created_at: number }[]): D1Database {
   const db = new DatabaseSync(":memory:");
-  db.exec("CREATE TABLE requests (status TEXT NOT NULL, ttft_ms INTEGER, created_at INTEGER NOT NULL)");
+  db.exec("CREATE TABLE requests (status TEXT NOT NULL, ttft_ms INTEGER, created_at INTEGER NOT NULL, traffic TEXT)");
   const ins = db.prepare("INSERT INTO requests (status, ttft_ms, created_at) VALUES (?, ?, ?)");
   for (const r of rows) ins.run(r.status, r.ttft_ms, r.created_at);
   const prepare = (sql: string) => {

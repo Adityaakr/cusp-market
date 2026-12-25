@@ -230,6 +230,10 @@ ahead of the traffic.
   holds for 15 minutes. `GET /v1/capacity` publishes the plan; operators' autoscalers may follow it. It is advice for
   the whole network: it reserves nothing and promises no traffic.
 - The gateway sends `warm` to that many Ollama nodes, because Ollama unloads idle models. Other engines keep theirs.
+- A loaded model still answers slowly after a pause, so the same nodes (at least one ready node per model) get a
+  keep-warm request of 8 output tokens once they have been idle for 9 minutes. The node answers and signs it like any
+  other and CUSP pays for it. It is logged as `traffic = 'warm'` under the account `cusp:warm` and counts for nothing
+  else: no public figure, endpoint median, capacity plan, probation, referral or developer share.
 
 A node may also publish an `endpoint` (HTTPS) for direct mode. The gateway then calls
 `POST <endpoint>/v1/chat/completions` with `x-cusp-auth` (`sdk/src/request-auth.ts`), and the node verifies that the
@@ -647,7 +651,16 @@ when the gateway holds `OPERATOR_KEY`; otherwise `api/scripts/referral-payout.ts
   at most 512 KB): the section 4 checks as `{ ok, request_id, receipt_hash, recorded, checks, evidence }`. The gateway
   adds the provider's receipt keys, the anchor proof and the root read from Solana, whether a pasted receipt is the
   one it recorded, and for an id the request and answer it keeps for 7 days (only pass or fail comes back).
-- `GET /v1/network/stats`, `GET /v1/status` (components, incidents, last anchor, settler lag).
+- `GET /v1/network/stats`, `GET /v1/status` (components, incidents, last anchor, settler lag). Both carry the speed
+  figures: the median time to first token over the whole network (`ttft`) and on the provider and model serving now
+  with the lowest one (`fastest_route`), each with its request count `n` and `window`: `24h` with at least 200 timed
+  requests that day, else `7d`, else `all` when 7 days hold fewer than 5. A route needs 5 requests to be named. The time
+  is the one in the provider's signed receipt, from receiving the request to its first token. `/v1/status` has them
+  under `first_token`.
+- Speed is measured over the requests of people using CUSP. CUSP's own (release checks, the verifier, live tests, demo
+  runs) are marked `internal`, by account (`POST /v1/admin/internal-accounts`) or by the request itself
+  (`x-cusp-traffic: internal`), and left out. They were served, so they stay in the request and token counts.
+  `GET /v1/admin/network/speed` shows the figures with and without them.
 - `GET /v1/capacity`, `GET /v1/capacity/{author}/{slug}`: warm nodes wanted, ready and loading per model (section 5).
 
 **Accounts**

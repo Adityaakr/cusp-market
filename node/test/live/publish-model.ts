@@ -142,7 +142,7 @@ async function main(): Promise<void> {
     return r;
   };
   const get = async <T>(path: string) => (await (await fetch(`${GW}${path}`)).json()) as T;
-  const call = (path: string, body: unknown, token?: string) => fetch(`${GW}${path}`, { method: "POST", headers: { "content-type": "application/json", ...(token ? { authorization: `Bearer ${token}` } : {}) }, body: JSON.stringify(body) });
+  const call = (path: string, body: unknown, token?: string) => fetch(`${GW}${path}`, { method: "POST", headers: { "content-type": "application/json", "x-cusp-traffic": "internal", ...(token ? { authorization: `Bearer ${token}` } : {}) }, body: JSON.stringify(body) });
   const post = async <T>(path: string, body: unknown, token?: string) => {
     const r = await call(path, body, token);
     const t = await r.text();

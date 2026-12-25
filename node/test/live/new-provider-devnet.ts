@@ -160,7 +160,7 @@ async function main(): Promise<void> {
     return (await r.json()) as T;
   };
   const post = async <T>(path: string, body: unknown, token?: string) => {
-    const r = await fetch(`${GW}${path}`, { method: "POST", headers: { "content-type": "application/json", ...(token ? { authorization: `Bearer ${token}` } : {}) }, body: JSON.stringify(body) });
+    const r = await fetch(`${GW}${path}`, { method: "POST", headers: { "content-type": "application/json", "x-cusp-traffic": "internal", ...(token ? { authorization: `Bearer ${token}` } : {}) }, body: JSON.stringify(body) });
     const t = await r.text();
     assert.ok(r.ok, `${path}: ${r.status} ${t}`);
     return JSON.parse(t) as T;

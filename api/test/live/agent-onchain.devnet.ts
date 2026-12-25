@@ -111,7 +111,7 @@ async function main(): Promise<void> {
     await s.welcomed;
 
     const post = async (path: string, body: unknown, headers: Record<string, string> = {}, method = "POST"): Promise<{ status: number; json: Json }> => {
-      const r = await fetch(`${BASE}${path}`, { method, headers, ...(body === undefined ? {} : { body: typeof body === "string" ? body : JSON.stringify(body) }) });
+      const r = await fetch(`${BASE}${path}`, { method, headers: { "x-cusp-traffic": "internal", ...headers }, ...(body === undefined ? {} : { body: typeof body === "string" ? body : JSON.stringify(body) }) });
       return { status: r.status, json: (await r.json()) as Json };
     };
     const ch = (await post("/v1/auth/challenge", { wallet: owner.publicKey.toBase58() })).json;

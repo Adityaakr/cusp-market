@@ -1023,6 +1023,74 @@
           },
           "checked_in_ms": {
             "type": "integer"
+          },
+          "first_token": {
+            "type": "object",
+            "properties": {
+              "network": {
+                "type": [
+                  "object",
+                  "null"
+                ],
+                "description": "Median time to first token over the whole network. CUSP's own checks are left out.",
+                "properties": {
+                  "p50_ms": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ]
+                  },
+                  "n": {
+                    "type": "integer",
+                    "description": "Requests the median is over"
+                  },
+                  "window": {
+                    "type": "string",
+                    "enum": [
+                      "24h",
+                      "7d",
+                      "all"
+                    ]
+                  }
+                }
+              },
+              "fastest_route": {
+                "type": [
+                  "object",
+                  "null"
+                ],
+                "description": "The provider and model serving now with the lowest median time to first token",
+                "properties": {
+                  "model": {
+                    "type": "string"
+                  },
+                  "provider": {
+                    "type": "string"
+                  },
+                  "name": {
+                    "type": "string"
+                  },
+                  "p50_ms": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ]
+                  },
+                  "n": {
+                    "type": "integer",
+                    "description": "Requests the median is over"
+                  },
+                  "window": {
+                    "type": "string",
+                    "enum": [
+                      "24h",
+                      "7d",
+                      "all"
+                    ]
+                  }
+                }
+              }
+            }
           }
         }
       },
@@ -2585,6 +2653,69 @@
                     },
                     "house_providers": {
                       "type": "integer"
+                    },
+                    "ttft": {
+                      "type": [
+                        "object",
+                        "null"
+                      ],
+                      "description": "Median time to first token over the whole network. CUSP's own checks are left out.",
+                      "properties": {
+                        "p50_ms": {
+                          "type": [
+                            "integer",
+                            "null"
+                          ]
+                        },
+                        "n": {
+                          "type": "integer",
+                          "description": "Requests the median is over"
+                        },
+                        "window": {
+                          "type": "string",
+                          "enum": [
+                            "24h",
+                            "7d",
+                            "all"
+                          ]
+                        }
+                      }
+                    },
+                    "fastest_route": {
+                      "type": [
+                        "object",
+                        "null"
+                      ],
+                      "description": "The provider and model serving now with the lowest median time to first token",
+                      "properties": {
+                        "model": {
+                          "type": "string"
+                        },
+                        "provider": {
+                          "type": "string"
+                        },
+                        "name": {
+                          "type": "string"
+                        },
+                        "p50_ms": {
+                          "type": [
+                            "integer",
+                            "null"
+                          ]
+                        },
+                        "n": {
+                          "type": "integer",
+                          "description": "Requests the median is over"
+                        },
+                        "window": {
+                          "type": "string",
+                          "enum": [
+                            "24h",
+                            "7d",
+                            "all"
+                          ]
+                        }
+                      }
                     }
                   }
                 }

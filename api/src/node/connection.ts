@@ -25,6 +25,7 @@ import { countRequest } from "../network";
 import { doStorage } from "../payments/ledger";
 import { useNonceIn } from "../payments/storage";
 import { isPubkey } from "../auth/tokens";
+import { TRAFFIC_SQL, type Traffic } from "../traffic";
 import { buyerChunk, buyerUsage, cleanError, cleanLoad, cleanNodeInfo, cleanText, isChunk, payableShare, plausibleUsage, relayLimit } from "./untrusted";
 
 const HELLO_TIMEOUT_MS = 5_000;
@@ -101,6 +102,8 @@ export interface ServeInput {
   ceilingMicro?: string;
   /** The provider is on probation and this request reserved part of its daily cap (verifier/probation-cap.ts). */
   probation?: boolean;
+  /** CUSP's own check, or a keep-warm request: left out of the public speed figures (src/traffic.ts). */
+  traffic?: Traffic;
   created: number;
   deadlineMs: number;
   /** When the Worker accepted the request, ms: queue and TTFT are measured from here. */
@@ -188,6 +191,10 @@ function p95(xs: number[]): number | null {
   return s[Math.min(s.length - 1, Math.floor(s.length * 0.95))]!;
 }
 
+/** The latest requests an endpoint's median starts from when its object restarts, and how old they may be. */
+const SEED_SAMPLES = 50;
+const SEED_WINDOW_MS = 7 * 86_400_000;
+
 const ewma = (prev: number | null, sample: number) => (prev === null ? sample : prev + EWMA * (sample - prev));
 
 /** A chunk that carries output the reader sees (text, reasoning or a tool call), as opposed to role or usage chunks. */
@@ -212,7 +219,7 @@ type Registration = { status: ProviderStatus; name: string; operator: "cusp" | "
 export class ProviderConnection extends DurableObject<Env> {
   private pending = new Map<string, Pending>();
   /** Recent first-token times and speeds per model: a node may serve a fast model and a slow one. */
-  private stats = { by: new Map<string, { ttft: number[]; tps: number[] }>(), lastFlush: 0 };
+  private stats = { by: new Map<string, { ttft: number[]; tps: number[]; seeded?: boolean }>(), lastFlush: 0 };
   /** Router inputs (routing/expected.ts): moving averages of the gateway's own measurements. */
   private perf = { prefillTps: null as number | null, gapMs: null as number | null, stallP95Ms: null as number | null, lastWrite: 0, timer: null as ReturnType<typeof setTimeout> | null };
   /** Fan-out gate: prefix hash to the first-token promise of a request still in prefill on this node. */
@@ -875,8 +882,11 @@ export class ProviderConnection extends DurableObject<Env> {
         providerShare = payableShare(cost.provider, cost.total, billed);
         countersig = countersign(hexSeed(this.env.GATEWAY_KEY), { requestId: input.requestId, receiptHash: receiptV1Hash(r), billedMicro: cap.billedMicro, payer: input.account, channel: cap.channel ?? null, cumulativeMicro: cap.cumulativeMicro });
         status = "ok";
-        this.recordStats(input.model, r.ttftMs, r.completionTokens, r.latencyMs - r.ttftMs);
-        this.learn(p, r);
+        // A keep-warm request is a few tokens long: its times say nothing about a real one's.
+        if (input.traffic !== "warm") {
+          this.recordStats(input.model, r.ttftMs, r.completionTokens, r.latencyMs - r.ttftMs);
+          this.learn(p, r);
+        }
         if (a) this.ctx.waitUntil(this.leg2(a.provider, "credit", input.requestId, providerShare));
       } else {
         await release();
@@ -963,8 +973,8 @@ export class ProviderConnection extends DurableObject<Env> {
     const logged = [
       db.prepare(
         `INSERT OR REPLACE INTO requests (id, account, key_hash, provider, signer, model, status, billed_micro, provider_micro, prompt_tokens, completion_tokens, cached_tokens, ttft_ms, latency_ms, receipt_hash, tier, receipt, countersig, error, created_at,
-           queue_ms, gw_ttft_ms, gw_total_ms, gap_mean_ms, stall_p95_ms, prefix_blocks, hedged, manifest_root, offer, error_status, below_capacity)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+           queue_ms, gw_ttft_ms, gw_total_ms, gap_mean_ms, stall_p95_ms, prefix_blocks, hedged, manifest_root, offer, error_status, below_capacity, traffic)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ${TRAFFIC_SQL})`,
       )
         .bind(
           input.requestId,
@@ -998,9 +1008,13 @@ export class ProviderConnection extends DurableObject<Env> {
           JSON.stringify(offerTerms(this.env, input.offer)),
           error ? error.status : null,
           error ? (p.utilAtStart < 1 ? 1 : 0) : null,
+          input.traffic ?? null,
+          input.account,
         ),
-      db.prepare("INSERT OR REPLACE INTO request_bodies (id, request, response, created_at) VALUES (?, ?, ?, ?)").bind(input.requestId, JSON.stringify(feedRequest), feedResponse ? JSON.stringify(feedResponse) : null, input.created * 1000),
     ];
+    // A keep-warm request is nobody's: no body for the verifier to recount, and not a request served.
+    const warm = input.traffic === "warm";
+    if (!warm) logged.push(db.prepare("INSERT OR REPLACE INTO request_bodies (id, request, response, created_at) VALUES (?, ?, ?, ?)").bind(input.requestId, JSON.stringify(feedRequest), feedResponse ? JSON.stringify(feedResponse) : null, input.created * 1000));
     // The all-time counters go first and skip a request id already logged. Should they fail (a gateway deployed before
     // migration 0016), the request is still logged without them.
     const counted = countRequest(db, { id: input.requestId, ok: status === "ok", promptTokens: r?.promptTokens ?? null, completionTokens: r?.completionTokens ?? null, billedMicro: billed, at: input.created * 1000 });
@@ -1008,7 +1022,7 @@ export class ProviderConnection extends DurableObject<Env> {
     const timed = timingStatement ? () => db.prepare("UPDATE requests SET timing_sig = ? WHERE id = ?").bind(JSON.stringify(timingStatement), input.requestId).run().catch((e) => console.error("timing_sig", String(e))) : () => undefined;
     this.ctx.waitUntil(
       db
-        .batch([counted, ...logged])
+        .batch(warm ? logged : [counted, ...logged])
         .catch(() => db.batch(logged))
         .then(timed)
         .then(() => this.flushStats())
@@ -1128,12 +1142,28 @@ export class ProviderConnection extends DurableObject<Env> {
   }
 
   private recordStats(model: string, ttftMs: number, completionTokens: number, decodeMs: number): void {
-    const s = this.stats.by.get(model) ?? { ttft: [], tps: [] };
+    const s: { ttft: number[]; tps: number[]; seeded?: boolean } = this.stats.by.get(model) ?? { ttft: [], tps: [] };
     this.stats.by.set(model, s);
     s.ttft.push(ttftMs);
     if (decodeMs > 0 && completionTokens > 1) s.tps.push((completionTokens * 1000) / decodeMs);
     if (s.ttft.length > 200) s.ttft.shift();
     if (s.tps.length > 200) s.tps.shift();
+  }
+
+  /**
+   * The samples live in memory, and an idle object loses them: its next request, often a cold one, would then be the
+   * endpoint's whole median, and the router goes by that median. Start from the latest requests in the log instead.
+   */
+  private async seedStats(provider: string, signer: string, model: string, s: { ttft: number[]; seeded?: boolean }): Promise<void> {
+    if (s.seeded) return;
+    const { results } = await this.env.DB.prepare(
+      "SELECT ttft_ms FROM requests WHERE provider = ? AND created_at > ? AND signer = ? AND model = ? AND status = 'ok' AND ttft_ms IS NOT NULL AND traffic IS NOT 'warm' ORDER BY created_at DESC LIMIT ?",
+    )
+      .bind(provider, Date.now() - SEED_WINDOW_MS, signer, model, SEED_SAMPLES)
+      .all<{ ttft_ms: number }>();
+    // The log already holds the samples taken since the restart.
+    if (results.length >= s.ttft.length) s.ttft = results.map((r) => r.ttft_ms).reverse();
+    s.seeded = true;
   }
 
   private async flushStats(): Promise<void> {
@@ -1146,6 +1176,7 @@ export class ProviderConnection extends DurableObject<Env> {
     };
     const a = this.link();
     if (!a) return;
+    for (const [model, s] of this.stats.by) await this.seedStats(a.provider, a.signer, model, s);
     await this.env.DB.batch([...this.stats.by].map(([model, s]) => this.env.DB.prepare("UPDATE endpoints SET ttft_p50_ms = ?, tps_p50 = COALESCE(?, tps_p50), last_seen = ? WHERE signer = ? AND model = ?").bind(median(s.ttft), median(s.tps), now, a.signer, model)));
   }
 }

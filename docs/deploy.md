@@ -138,6 +138,14 @@ After that a release is `npm run deploy` in `api/`, then the smoke script. `npm 
 before the code that reads them; if you call `wrangler deploy` yourself, run `migrations apply` first. `npx wrangler rollback` returns to the
 previous version; `npx wrangler tail cusp-api` streams logs.
 
+The smoke script and the live tests mark their requests `x-cusp-traffic: internal`, so a release never moves the speed
+figures the site shows. A wallet used for checks, demos or recordings is flagged once, with the requests it already made:
+
+```sh
+curl -X POST https://api.cusp.fi/v1/admin/internal-accounts -H "authorization: Bearer $ADMIN_TOKEN" \
+  -H "content-type: application/json" -d '{"accounts":["<wallet>"],"note":"live checks"}'
+```
+
 Supply on the live gateway today is the CUSP-operated Workers AI node `cusp-cloud` (Gemma 4 26B A4B and gpt-oss-20b,
 spec section 12). Its receipts say `servedVia: "upstream"`, `upstream: "cloudflare-workers-ai"`, and its tier is
 `signed`: CUSP claims the model, and Cloudflare does not attest which build of the weights it runs. It is allowed
