@@ -553,8 +553,7 @@
 }
 
 /* Above a second (lib/cusp/speed.ts) the figure takes the signal red. */
-.finish[data-slow],
-.legendFinish[data-slow] {
+.finish[data-slow] {
   background: var(--cusp-signal);
 }
 
@@ -576,30 +575,6 @@
   from {
     transform: scaleY(0);
   }
-}
-
-.legend {
-  display: flex;
-  align-items: center;
-  gap: var(--cusp-space-2);
-  margin-top: var(--cusp-space-6);
-  font-size: var(--cusp-fs-caption);
-  color: var(--cusp-ink-3);
-}
-
-.legendFinish,
-.legendMark {
-  display: inline-block;
-  width: 2px;
-  height: 10px;
-  flex: none;
-  background: var(--cusp-ok);
-}
-
-.legendMark {
-  margin-left: var(--cusp-space-3);
-  height: 7px;
-  background: var(--cusp-ink);
 }
 
 .stats {

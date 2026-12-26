@@ -3,8 +3,8 @@
 /**
  * The live network as a timing sheet. A millisecond scale runs left to right from 0 to 1,000 ms; the finish line is
  * the median time to first token on the fastest route serving now, the same value as its tile: green, and red only
- * above a second. The route, its window and its request count are named, the whole network's median is in the tooltip
- * and on /status, and each live endpoint's own median is marked under the scale. Beside it: requests and
+ * above a second. Its window is named; the route, its request count and the whole network's median are in the tooltip,
+ * and each live endpoint's own median is marked under the scale. Beside it: requests and
  * tokens served all time, and providers registered on chain with how many are online now, all from GET
  * /v1/network/stats. Space is reserved for every value, so nothing moves when data arrives.
  */
@@ -63,10 +63,6 @@ export function HeroLive() {
             </span>
           ) : null}
         </div>
-        <p className={styles.legend}>
-          <span className={styles.legendFinish} data-slow={slow} aria-hidden="true" /> {ft ? (ft.route ?? "whole network") : "fastest route"}, timed at the provider
-          <span className={styles.legendMark} aria-hidden="true" /> one endpoint, recent requests
-        </p>
       </figure>
 
       <dl className={styles.stats}>
