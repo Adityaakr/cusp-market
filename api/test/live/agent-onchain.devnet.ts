@@ -8,10 +8,11 @@
  *
  *   CUSP_IT_OWNER=/path/to/funded-devnet-keypair.json CUSP_IT_AGENTS=/path/to/dir npx tsx test/live/agent-onchain.devnet.ts
  *
- * The owner needs about 0.1 SOL and 1 of the settlement mint. CUSP_IT_AGENTS keeps the agents' keys, outside the
- * repository. Optional: CUSP_IT_RPC (default the public devnet RPC), CUSP_IT_OUT (evidence JSON, public values only),
- * CUSP_E2E_PORT, CUSP_IT_CLOSE=1 (close the budget at the end on devnet too). It refuses any cluster but devnet and a local validator, which scripts/agent-registry.sh --buyers
- * starts with the same programs; there the owner is funded by the run (CUSP_IT_MINT).
+ * The owner needs about 0.05 SOL and 1 of the settlement mint. CUSP_IT_AGENTS keeps the agents' keys, outside the
+ * repository. The public devnet RPC answers 403 to the Workers runtime, so on devnet give the gateway another one with
+ * CUSP_IT_GATEWAY_RPC. Optional: CUSP_IT_RPC (default the public devnet RPC), CUSP_IT_OUT (evidence JSON, public values only),
+ * CUSP_E2E_PORT, CUSP_IT_CLOSE=1 (close the budget at the end on devnet too). It refuses any cluster but devnet and a
+ * local validator, which scripts/agent-registry.sh --buyers starts with the same programs; there the owner is funded by the run (CUSP_IT_MINT).
  */
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
@@ -34,6 +35,7 @@ import { startSimNode } from "../e2e/node-sim";
 import { mintToIx } from "../payments/localnet-kit";
 
 const RPC = process.env.CUSP_IT_RPC ?? "https://api.devnet.solana.com";
+const GATEWAY_RPC = process.env.CUSP_IT_GATEWAY_RPC ?? RPC;
 const API_DIR = join(dirname(fileURLToPath(import.meta.url)), "../..");
 const PORT = Number(process.env.CUSP_E2E_PORT ?? 18798);
 const BASE = `http://127.0.0.1:${PORT}`;
@@ -76,6 +78,7 @@ async function main(): Promise<void> {
   const out: Json = { at: new Date().toISOString(), cluster: local ? "localnet" : "devnet", registry_program: AGENT_REGISTRY_8004_DEVNET, owner: owner.publicKey.toBase58() };
   const step = (name: string, v: unknown = true) => {
     out[name] = v;
+    if (process.env.CUSP_IT_OUT) writeFileSync(process.env.CUSP_IT_OUT, JSON.stringify(out, null, 2));
     console.log(`✓ ${name}${v === true ? "" : ` ${JSON.stringify(v)}`}`);
   };
 
@@ -91,7 +94,7 @@ async function main(): Promise<void> {
     SESSION_SECRET: seed(Keypair.generate()),
     LIFECYCLE_KEY: seed(lifecycle),
     OPERATOR_KEY: seed(operator),
-    SOLANA_RPC_URL: RPC,
+    SOLANA_RPC_URL: GATEWAY_RPC,
     // The local validator runs the mainnet build of the channels program, which has its own treasury compiled in.
     ...(local ? { PC_TREASURY_OWNER: TREASURY_OWNER.mainnet } : {}),
     HOUSE_PROVIDERS: JSON.stringify([{ provider: house.publicKey.toBase58(), name: "cusp-house", operator: "cusp", status: "active", signers: [node.publicKey.toBase58()], offers: { [QWEN]: { priceIn: "50000", priceOut: "150000", priceCached: "25000", version: 1 } } }]),
@@ -252,23 +255,28 @@ async function main(): Promise<void> {
       step("the budget closed and the rest returned to the owner", { returned_micro: back.toString(), status: after?.status });
     }
 
-    // A second agent, revoked: here at once, then on chain for good.
-    const b = await register("revoked-agent", { request_cap_micro: "5000" });
-    const seedB = seedFromSecretKey(b.agent.secretKey);
-    const asB = () => post(path, body, { "x-cusp-auth": signRequest(seedB, { method: "POST", path, owner: b.agent_key, channel: null, body }) });
-    assert.equal((await asB()).status, 200);
-    const revokeTx = await send(await asOwner(`${b.at}/revoke`));
-    assert.equal((await read(b.agent_key))?.revoked, true);
-    assert.equal((await asOwner(`${b.at}/confirm`)).onchain.state, "revoked");
-    // Revoked on chain alone is enough: the key here was never touched.
-    assert.deepEqual([(await asB()).status, (await asB()).json.error.code], [401, "agent_revoked"]);
-    step("an agent revoked on chain is refused", { agent: b.agent_key, tx: explorer("tx", revokeTx), explorer: explorer("address", b.agent_key) });
+    // A second agent takes 0.01 to 0.026 SOL. Devnet SOL is scarce, so a short wallet stops here and says so.
+    const left = await conn.getBalance(owner.publicKey);
+    step("lamports left after the first agent", left);
+    const enough = left >= 30_000_000;
+    if (enough) {
+      // A second agent, revoked: here at once, then on chain for good.
+      const b = await register("revoked-agent", { request_cap_micro: "5000" });
+      const seedB = seedFromSecretKey(b.agent.secretKey);
+      const asB = () => post(path, body, { "x-cusp-auth": signRequest(seedB, { method: "POST", path, owner: b.agent_key, channel: null, body }) });
+      assert.equal((await asB()).status, 200);
+      const revokeTx = await send(await asOwner(`${b.at}/revoke`));
+      assert.equal((await read(b.agent_key))?.revoked, true);
+      assert.equal((await asOwner(`${b.at}/confirm`)).onchain.state, "revoked");
+      // Revoked on chain alone is enough: the key here was never touched.
+      assert.deepEqual([(await asB()).status, (await asB()).json.error.code], [401, "agent_revoked"]);
+      step("an agent revoked on chain is refused", { agent: b.agent_key, tx: explorer("tx", revokeTx), explorer: explorer("address", b.agent_key) });
+    }
 
     step("owner lamports left", await conn.getBalance(owner.publicKey));
-    if (process.env.CUSP_IT_OUT) writeFileSync(process.env.CUSP_IT_OUT, JSON.stringify(out, null, 2));
-    console.log(`agents on chain, ${out.cluster}: all checks passed`);
+    console.log(`agents on chain, ${out.cluster}: ${enough ? "all checks passed" : "the first agent's checks passed; revoking was NOT checked, the owner had too little SOL for a second agent"}`);
   } catch (e) {
-    console.error(log.split("\n").filter((l) => /error/i.test(l)).slice(-10).join("\n"));
+    console.error(log.split("\n").filter((l) => /error|^rpc |✘/i.test(l)).slice(-10).join("\n"));
     throw e;
   } finally {
     sim?.close();
