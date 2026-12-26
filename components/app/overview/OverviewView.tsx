@@ -23,7 +23,7 @@ export function OverviewView() {
         eyebrow="developer"
         title={
           <>
-            {["Every open model.", "One API.", "Proof with every answer."].map((line) => (
+            {["One API for open models.", "Every answer, signed and timed."].map((line) => (
               <span key={line} style={{ display: "block" }}>
                 {line}
               </span>
