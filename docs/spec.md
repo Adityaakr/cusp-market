@@ -669,7 +669,8 @@ when the gateway holds `OPERATOR_KEY`; otherwise `api/scripts/referral-payout.ts
 
 **Accounts**
 - `POST /v1/auth/challenge` and `POST /v1/auth/verify`: sign-in with a Solana wallet, which returns a session token.
-  Each challenge works once. `POST /v1/auth/signout` ends every session of the wallet; API keys keep working.
+  Each challenge works once. `POST /v1/auth/privy` returns the same session for a Privy access token (email sign-in);
+  the account is the user's Privy Solana wallet. `POST /v1/auth/signout` ends every session of the wallet; API keys keep working.
 - `GET|POST /v1/keys`, `PATCH|DELETE /v1/keys/{prefix}`: API keys, shown once and stored hashed. `POST` and `PATCH` take
   a `name` and the key's rules ("Key rules" below). `GET` returns them with `spent_today_micro`, `spent_total_micro`,
   `daily_left_micro` and `total_left_micro` for active keys.

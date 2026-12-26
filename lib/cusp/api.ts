@@ -308,6 +308,11 @@ export class CuspApi {
     return this.request<ApiSignin>("/v1/auth/verify", { method: "POST", body: JSON.stringify(input) });
   }
 
+  /** Email sign-in: a Privy access token in place of a wallet signature. `wallet` is the one the app shows. */
+  verifyEmail(input: { token: string; wallet: string }): Promise<ApiSignin> {
+    return this.request<ApiSignin>("/v1/auth/privy", { method: "POST", body: JSON.stringify(input) });
+  }
+
   async account(token: string | null): Promise<Sourced<ApiAccount>> {
     if (!this.baseUrl) return { data: clone(fx.account), source: "sample" };
     return { data: await this.request<ApiAccount>("/v1/account", { token }), source: "live" };

@@ -307,7 +307,7 @@ for (const m of await cusp.models()) {
     blocks: [
       { p: "Credits are a USDC balance on your account. Each request is charged to them after it ends, for the tokens it used. A request that fails or comes back empty costs nothing." },
       { h: "1. Sign in" },
-      { p: "Open [API keys](/app/keys) and connect a Solana wallet. You sign one short message: no transaction and no fee." },
+      { p: "Open [API keys](/app/keys) and sign in with a passkey, your email or a Solana wallet. There is no transaction and no fee." },
       { h: "2. Get credits" },
       {
         table: {

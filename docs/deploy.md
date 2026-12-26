@@ -115,6 +115,7 @@ committed; keep the key files outside the repo):
 | --- | --- |
 | `GATEWAY_KEY` | 64 hex: ed25519 seed that countersigns receipts |
 | `SESSION_SECRET` | 64 hex: HMAC key for sign-in challenges and session tokens |
+| `PRIVY_APP_SECRET` | Email sign-in: the Privy app's secret, used to read a user's wallet. Email sign-in answers 503 without it. The app ID is the public `PRIVY_APP_ID` var in `api/wrangler.jsonc` and must match `lib/cusp/privy.ts` |
 | `ADMIN_TOKEN` | Bearer token for `/v1/admin/*` (test credit top-ups, house publish) |
 | `HOUSE_PROVIDERS` | JSON array of house providers (name, operator, status, signers, offers); a `builtin: "workers-ai"` entry is the built-in node |
 | `HOUSE_AI_KEY` | 64 hex: seed the Workers AI house node signs receipts with; its public key must be in that entry's `signers` |

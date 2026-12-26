@@ -10,6 +10,7 @@ import { cors } from "hono/cors";
 import { z } from "zod";
 
 import { isPubkey, issueSession, looksLikeApiKey, makeChallenge, newApiKey, readSession, sha256Hex, signinOrigin, SIGNIN_TTL_SECS, verifySignin } from "./auth/tokens";
+import { PrivyVerifier, privyConfig } from "./auth/privy";
 import { RefreshingCache, type Later } from "./cache";
 import { loadingEta, planView, readPlans, recordShed, updateCapacity } from "./capacity/service";
 import { communityModel, communityView, deadlineMs, listCommunity, nameProblem, namedCommunity } from "./catalog/community";
@@ -357,20 +358,40 @@ app.post("/v1/auth/verify", async (c) => {
   const now = Date.now();
   const first = await c.env.DB.prepare("INSERT OR IGNORE INTO signin_nonces (id, at) VALUES (?, ?)").bind(r.id, now).run();
   if (!first.meta.changes) throw new ApiError(401, "authentication_error", "signin_failed", "this challenge was already used; ask for a new one");
+  return c.json(await openSession(c, r.wallet, now));
+});
+
+const privy = new PrivyVerifier();
+const privySchema = z.object({ token: z.string().max(4000), wallet: walletSchema.optional() });
+
+/** Email sign-in: a Privy access token instead of a wallet signature (auth/privy.ts). Same account, same session. */
+app.post("/v1/auth/privy", async (c) => {
+  const cfg = privyConfig(c.env);
+  if (!cfg) throw new ApiError(503, "server_error", "email_signin_off", "This gateway does not take email sign-in. Connect a wallet instead.");
+  const body = await readJson(c.req.raw, privySchema);
+  const r = await privy.signIn(cfg, body.token, body.wallet);
+  // A token from before the account's last sign-out does not open a new session: signing out ends it everywhere.
+  const row = await c.env.DB.prepare("SELECT sessions_from FROM accounts WHERE id = ?").bind(r.wallet).first<{ sessions_from: number | null }>();
+  if (row?.sessions_from && r.issuedAt * 1000 < row.sessions_from) throw new ApiError(401, "authentication_error", "signin_failed", "this email sign-in was ended; sign in with your email again");
+  return c.json(await openSession(c, r.wallet, Date.now()));
+});
+
+/** Opens the account of a wallet that has been proved, creating it with starter credits the first time. */
+async function openSession(c: Context<App>, wallet: string, now: number) {
   const ip = await ipHash(c);
-  const created = await c.env.DB.prepare("INSERT OR IGNORE INTO accounts (id, kind, created_at, ip_hash) VALUES (?, 'wallet', ?, ?)").bind(r.wallet, now, ip).run();
-  const led = ledger(c.env, r.wallet);
+  const created = await c.env.DB.prepare("INSERT OR IGNORE INTO accounts (id, kind, created_at, ip_hash) VALUES (?, 'wallet', ?, ?)").bind(wallet, now, ip).run();
+  const led = ledger(c.env, wallet);
   let starter: "granted" | "existing" | "limited" = "existing";
   if (created.meta.changes) {
     // Starter credits go to the first few new wallets per network per day, so throwaway wallets cannot drain the house node.
     const n = await c.env.DB.prepare("SELECT COUNT(*) AS n FROM accounts WHERE ip_hash = ? AND created_at > ?").bind(ip, now - 86_400_000).first<{ n: number }>();
     starter = (n?.n ?? 0) <= Number(c.env.STARTER_PER_IP_PER_DAY ?? 3) ? "granted" : "limited";
-    if (starter === "granted") await led.grantStarter(r.wallet, c.env.STARTER_CREDIT_MICRO ?? "2000000");
+    if (starter === "granted") await led.grantStarter(wallet, c.env.STARTER_CREDIT_MICRO ?? "2000000");
   }
-  const balance = await led.view(r.wallet);
-  const s = await issueSession(c.env.SESSION_SECRET, r.wallet);
-  return c.json({ account: r.wallet, session: s.token, expiresAt: s.expiresAt, balance, starter });
-});
+  const balance = await led.view(wallet);
+  const s = await issueSession(c.env.SESSION_SECRET, wallet);
+  return { account: wallet, session: s.token, expiresAt: s.expiresAt, balance, starter };
+}
 
 /** Sign out everywhere: every session of this wallet issued before now stops working. API keys are not touched. */
 app.post("/v1/auth/signout", async (c) => {

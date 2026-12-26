@@ -6,7 +6,7 @@ import { newNonce, pageHeaders, siteCsp } from "./csp.ts";
 const directives = (csp: string) => new Map(csp.split("; ").map((d) => [d.split(" ")[0]!, d.split(" ").slice(1)]));
 
 test("scripts run only from the site itself or with this response's nonce", () => {
-  const d = directives(siteCsp("abc"));
+  const d = directives(siteCsp("abc", false));
   assert.deepEqual(d.get("script-src"), ["'self'", "'nonce-abc'"]);
   assert.deepEqual(d.get("script-src-attr"), ["'none'"]);
   for (const k of ["object-src", "base-uri", "frame-ancestors", "frame-src"]) assert.deepEqual(d.get(k), ["'none'"], k);
@@ -29,7 +29,7 @@ test("a page is never cached apart from its policy", () => {
 
 test("with Privy set up, only its own frames and captcha script are added", () => {
   const d = directives(siteCsp("abc", true));
-  assert.deepEqual(d.get("frame-src"), ["https://auth.privy.io", "https://verify.walletconnect.com", "https://verify.walletconnect.org", "https://challenges.cloudflare.com"]);
+  assert.deepEqual(d.get("frame-src"), ["https://auth.privy.io", "https://challenges.cloudflare.com"]);
   assert.deepEqual(d.get("script-src"), ["'self'", "'nonce-abc'", "https://challenges.cloudflare.com"]);
   assert.deepEqual(d.get("frame-ancestors"), ["'none'"]);
   assert.ok(!siteCsp("abc", true).includes("unsafe-eval"));

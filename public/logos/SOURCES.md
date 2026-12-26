@@ -89,3 +89,14 @@ glyph, not a brand mark.
 | agents/claude.svg | Anthropic (Claude) | simple-icons 16.41.0 (CC0-1.0), `icons/claude.svg` |
 | agents/cursor.svg | Anysphere (Cursor) | simple-icons 16.41.0 (CC0-1.0), `icons/cursor.svg` |
 | agents/googlegemini.svg | Google (Gemini) | simple-icons 16.41.0 (CC0-1.0), `icons/googlegemini.svg` |
+
+## Wallets (sign-in dialog, `wallets/`)
+
+Downloaded on 2026-12-27. An installed wallet shows the icon it reports itself; these files are for wallets that are not installed.
+
+| File | Organisation | Source |
+| --- | --- | --- |
+| wallets/phantom.svg | Phantom | docs.phantom.com/resources/assets, integration assets zip, `Phantom-Icon_App.svg` |
+| wallets/solflare.svg | Solflare | solflare.com brand kit zip, `Solflare_INSIGNIA_Obsidian_Noir_BACKGROUND_Yellow.svg` |
+| wallets/backpack.png | Backpack | backpack.app, site icon (128 px) |
+| wallets/nightly.svg | Nightly | nightly.app/branding logo pack, `Nightly Logo Dark Square.svg` |

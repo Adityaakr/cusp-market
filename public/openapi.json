@@ -1709,6 +1709,102 @@
         }
       }
     },
+    "/v1/auth/privy": {
+      "post": {
+        "tags": [
+          "Accounts"
+        ],
+        "summary": "Sign in with an emailed code (Privy)",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "token": {
+                    "type": "string",
+                    "description": "Privy access token"
+                  },
+                  "wallet": {
+                    "type": "string",
+                    "description": "The wallet the page shows. Refused when it is not this user's"
+                  }
+                },
+                "required": [
+                  "token"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "account": {
+                      "type": "string"
+                    },
+                    "session": {
+                      "type": "string"
+                    },
+                    "expiresAt": {
+                      "type": "integer"
+                    },
+                    "balance": {
+                      "type": "object"
+                    },
+                    "starter": {
+                      "type": "string",
+                      "enum": [
+                        "granted",
+                        "existing",
+                        "limited"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The token is not valid, or was issued before this account signed out everywhere",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The user has no Solana wallet yet",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Email sign-in is off on this gateway, or Privy cannot be reached",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "description": "Exchanges a Privy access token for the same session POST /v1/auth/verify returns. The gateway checks the token's signature, issuer, app and expiry, then reads the user's Solana wallet from Privy; that wallet is the account."
+      }
+    },
     "/v1/auth/verify": {
       "post": {
         "tags": [

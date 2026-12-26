@@ -133,7 +133,7 @@ This assessment uses only what solana.ai publishes about the Developer Platform.
 
 CUSP's plan for accounts and money movement has four pieces:
 
-- **Embedded wallets (Privy)**, for email, social and passkey sign-in;
+- **Embedded wallets (Privy)**, for email sign-in (passkey wallets are CUSP's own, made in the browser);
 - **Fee sponsorship (Kora)**, so buyers never hold SOL;
 - **A KMS payee key**, under a policy that signs only the payment-channels program's `settle`, `settleAndSeal` and `distribute` for CUSP's own channels;
 - **A per-account managed voucher signer**, for API-key users who cannot hold a session key, capped at a small balance.

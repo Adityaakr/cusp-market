@@ -2,8 +2,8 @@
 
 /**
  * React bindings for the CUSP gateway client: the provider, a query hook that carries each answer's source (live or
- * sample), the gateway session (sign in with a Solana wallet: challenge, signMessage, verify), and an action runner
- * with toasts.
+ * sample), the gateway session (sign in with a Solana wallet: challenge, signMessage, verify; an email account sends
+ * its Privy access token instead), and an action runner with toasts.
  */
 import { useWallet } from "@solana/wallet-adapter-react";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type DependencyList, type ReactNode } from "react";
@@ -11,6 +11,8 @@ import { ApiError, CuspApi, type Source, type Sourced } from "@/lib/cusp/api";
 import type { ApiSignin } from "@/lib/cusp/api-types";
 import { readApiUrl, saveApiUrl } from "@/lib/cusp/config";
 import { base58Encode } from "@/lib/cusp/crypto";
+import { PRIVY_WALLET_NAME } from "@/lib/cusp/privy";
+import { usePrivyBridge } from "./privy/PrivyHost";
 import { useToast } from "./Toast";
 import { canClaim } from "@/lib/cusp/credits";
 import { microUsdc } from "@/lib/cusp/format";
@@ -66,11 +68,18 @@ export function ApiProvider({ children }: { children: ReactNode }) {
     setVersion((v) => v + 1);
   }, []);
 
-  const { publicKey, signMessage } = useWallet();
+  const { publicKey, signMessage, wallet: selected } = useWallet();
+  const privy = usePrivyBridge();
+  const byEmail = selected?.adapter.name === PRIVY_WALLET_NAME;
   const wallet = publicKey?.toBase58() ?? null;
   const [session, setSession] = useState<GatewaySession | null>(null);
   const [signingIn, setSigningIn] = useState(false);
   const toast = useToast();
+  // One signature on connect: a wallet that just connected to a live gateway signs in right away, once per connection.
+  const tried = useRef<string | null>(null);
+  useEffect(() => {
+    if (!wallet) tried.current = null;
+  }, [wallet]);
 
   useEffect(() => {
     setSession(wallet && ready ? loadSession(api, wallet) : null);
@@ -78,15 +87,22 @@ export function ApiProvider({ children }: { children: ReactNode }) {
 
   const signIn = useCallback(async (): Promise<GatewaySession | null> => {
     if (!wallet || !api.baseUrl) return null;
-    if (!signMessage) {
+    if (!signMessage && !byEmail) {
       toast.push({ tone: "error", title: "This wallet cannot sign messages, so it cannot sign in to the gateway." });
       return null;
     }
     setSigningIn(true);
     try {
-      const ch = await api.challenge(wallet);
-      const sig = await signMessage(new TextEncoder().encode(ch.message));
-      const r: ApiSignin = await api.verify({ message: ch.message, token: ch.token, signature: base58Encode(sig) });
+      let r: ApiSignin;
+      if (byEmail) {
+        const token = await privy?.accessToken();
+        if (!token) throw new Error("Your email sign-in ended. Sign in with your email again.");
+        r = await api.verifyEmail({ token, wallet });
+      } else {
+        const ch = await api.challenge(wallet);
+        const sig = await signMessage!(new TextEncoder().encode(ch.message));
+        r = await api.verify({ message: ch.message, token: ch.token, signature: base58Encode(sig) });
+      }
       const s: GatewaySession = { account: r.account, token: r.session, expiresAt: r.expiresAt };
       window.localStorage.setItem(sessionKey(api, wallet), JSON.stringify(s));
       // A new user should never meet an empty balance: an account that signs in with less than the faucet's floor
@@ -104,16 +120,20 @@ export function ApiProvider({ children }: { children: ReactNode }) {
       return s;
     } catch (e) {
       toast.push({ tone: "error", title: e instanceof Error ? e.message : "Sign-in failed" });
+      // The gateway no longer takes this email sign-in (signed out elsewhere): end it here too, so the next one is new.
+      if (byEmail && e instanceof ApiError && e.status === 401) void privy?.logout();
       return null;
     } finally {
       setSigningIn(false);
     }
-  }, [api, wallet, signMessage, toast]);
+  }, [api, wallet, signMessage, toast, byEmail, privy]);
 
   // Sign out on the gateway too, so the session token stops working everywhere, not only in this browser. The local
   // copy goes first: a gateway that cannot be reached still leaves this browser signed out.
   const signOut = useCallback(() => {
     const token = session?.token;
+    // The wallet may take a moment to disconnect; it must not sign straight back in meanwhile.
+    tried.current = `${api.baseUrl}|${wallet}`;
     if (wallet) window.localStorage.removeItem(sessionKey(api, wallet));
     setSession(null);
     if (token && api.baseUrl) {
@@ -124,8 +144,6 @@ export function ApiProvider({ children }: { children: ReactNode }) {
     }
   }, [api, wallet, session, toast]);
 
-  // One signature on connect: a wallet that just connected to a live gateway signs in right away.
-  const tried = useRef<string | null>(null);
   // Guards: a saved session is checked with the gateway once, and restoring from storage stops after a few tries, so
   // no combination of wallet events and storage can loop.
   const checked = useRef<string | null>(null);

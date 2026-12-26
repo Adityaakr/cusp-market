@@ -1,19 +1,16 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { PRIVY_APP_ID_COMMITTED, PRIVY_CSP, PRIVY_METHODS, onTestCluster, privyLabel } from "./privy.ts";
+import { PRIVY_APP_ID_COMMITTED, PRIVY_CSP, onTestCluster, privyLabel } from "./privy.ts";
 
-test("Privy stays dormant until the owner's app ID is committed", () => {
-  assert.equal(typeof PRIVY_APP_ID_COMMITTED, "string");
+test("the site and the gateway name the same Privy app", () => {
+  const gateway = readFileSync(new URL("../../api/wrangler.jsonc", import.meta.url), "utf8");
+  assert.equal(/"PRIVY_APP_ID": "([^"]*)"/.exec(gateway)?.[1], PRIVY_APP_ID_COMMITTED);
+  assert.ok(!/"PRIVY_APP_SECRET"\s*:/.test(gateway), "the secret is a Worker secret, never a var");
 });
 
-test("the three sign-in methods, in order, with plain labels", () => {
-  assert.deepEqual(PRIVY_METHODS.map((m) => m.id), ["email", "google", "passkey"]);
-  for (const m of PRIVY_METHODS) assert.match(m.label, /^Continue with /);
-});
-
-test("the account label prefers the email, then the Google email, else null", () => {
-  assert.equal(privyLabel({ email: { address: "a@example.com" }, google: { email: "g@example.com" } }), "a@example.com");
-  assert.equal(privyLabel({ google: { email: "g@example.com" } }), "g@example.com");
+test("the account label is the email, else null", () => {
+  assert.equal(privyLabel({ email: { address: "a@example.com" } }), "a@example.com");
   assert.equal(privyLabel({}), null);
   assert.equal(privyLabel(null), null);
 });

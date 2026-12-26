@@ -264,6 +264,10 @@
 
 .modal {
   width: min(440px, 100%);
+  max-height: 100%;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  outline: none;
   padding: 8px;
   border-radius: var(--radius-xl);
   background: var(--color-main-grey);
@@ -277,14 +281,9 @@
   padding: 20px 18px 18px;
 }
 
-.modalSub,
-.modalFoot {
+.modalSub {
   color: var(--color-text-secondary);
   text-wrap: pretty;
-}
-
-.modalFoot {
-  padding: 14px 18px 12px;
 }
 
 .walletList {
@@ -311,8 +310,27 @@
   border-color: var(--color-border-strong);
 }
 
+.installed {
+  margin-bottom: 6px;
+}
+
+/* Wallets this browser does not have, two to a row. */
+.walletGrid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+
+@media (max-width: 480px) {
+  .walletGrid {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* One shape for every wallet's logo: some brand files are full squares, some are already rounded. */
 .walletIcon {
-  border-radius: var(--r-control);
+  flex: none;
+  border-radius: 7px;
 }
 
 .walletName {
@@ -322,6 +340,7 @@
 }
 
 .walletState {
+  white-space: nowrap;
   font-family: var(--font-mono);
   font-size: 11px;
   color: var(--color-text-secondary);
@@ -337,8 +356,9 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 28px;
-  height: 28px;
+  flex: none;
+  width: 32px;
+  height: 32px;
   color: var(--color-black);
 }
 
@@ -347,76 +367,214 @@
   opacity: 0.55;
 }
 
-.noWalletLine {
-  padding: 10px 14px 6px;
+.walletRow:focus-visible,
+.textButton:focus-visible,
+.close:focus-visible {
+  outline: 2px solid var(--color-black);
+  outline-offset: 2px;
+}
+
+/* A listed wallet this browser does not have: a link to get it, quieter than one that is ready. */
+.walletMissing {
+  color: inherit;
+  padding: 9px 12px;
+  gap: 10px;
+  text-decoration: none;
+  background: transparent;
+}
+
+.lead {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.walletPrimary {
+  padding: 16px 14px;
+  background: var(--color-black);
+  border-color: var(--color-black);
+  color: var(--color-white);
+}
+
+.walletPrimary:hover {
+  background: var(--color-black-hover);
+  border-color: var(--color-black-hover);
+}
+
+.walletPrimary .methodIcon {
+  color: var(--color-white);
+}
+
+.option {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.optionNote {
+  font-size: 13px;
+  line-height: 1.35;
   color: var(--color-text-secondary);
 }
 
-.noWalletLine a {
-  color: var(--color-black);
-  text-decoration: underline;
-  text-underline-offset: 2px;
+.walletPrimary .optionNote {
+  color: rgb(200, 200, 200);
 }
 
-.noWallet {
+.email {
+  margin-top: 6px;
+}
+
+.fine {
+  padding: 6px 14px 4px;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--color-text-secondary);
+  text-wrap: pretty;
+}
+
+.quiet {
   display: flex;
-  flex-direction: column;
+  flex-wrap: wrap;
+  gap: 4px 20px;
+  padding: 6px 14px 0;
+}
+
+.textButton {
+  padding: 4px 0;
+  border: 0;
+  background: none;
+  color: var(--color-black);
+  font: inherit;
+  font-size: 13px;
+  text-decoration: underline;
+  text-decoration-color: var(--color-border-strong);
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.textButton:hover {
+  text-decoration-color: currentColor;
+}
+
+.textButton:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.importLink {
+  display: block;
+  margin: 12px auto 8px;
+}
+
+.problem {
+  margin: 8px 6px;
+  padding: 10px 12px;
+  border-radius: var(--radius-md);
+  background: color-mix(in srgb, var(--color-red) 12%, var(--color-white));
+  font-size: 13px;
+  line-height: 1.45;
+  text-wrap: pretty;
+}
+
+.actions {
+  display: grid;
   gap: 8px;
-  padding: 18px;
+  padding: 10px;
+}
+
+.importForm {
+  display: grid;
+  justify-items: stretch;
+  gap: 4px;
+  padding: 0 0 8px;
+}
+
+.importForm .textButton {
+  justify-self: center;
+}
+
+.keyInput {
+  margin: 0 10px;
+  height: 46px;
+  padding: 0 14px;
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--color-white);
+  font-family: var(--font-mono);
+  font-size: 14px;
+}
+
+.keyBox {
+  display: grid;
+  gap: 12px;
+  margin: 0 10px 4px;
+  padding: 14px;
   border: 1px solid var(--color-border);
   border-radius: var(--radius-lg);
   background: var(--color-white);
 }
 
-.noWalletTitle {
-  font-size: 15px;
-  font-weight: 500;
+.keyValue {
+  min-height: 3.2em;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
 }
 
-.noWalletActions {
+.keyActions {
   display: flex;
-  flex-wrap: wrap;
   gap: 8px;
-  margin-top: 6px;
 }
 
-.getWallet,
-.getWalletQuiet {
-  display: inline-flex;
-  align-items: center;
-  height: 40px;
-  padding: 0 16px;
-  border: 1px solid var(--color-black);
-  border-radius: var(--radius-xs);
-  font: inherit;
-  font-size: 14px;
-  text-decoration: none;
-  cursor: pointer;
-  transition: background-color 0.2s ease;
-}
-
-.getWallet {
-  background: var(--color-black);
-  color: var(--color-white);
-}
-
-.getWallet:hover {
-  background: var(--color-black-hover);
-}
-
-.getWalletQuiet {
+.approveLines {
+  display: grid;
+  gap: 0;
+  margin: 0 10px 4px;
+  padding: 2px 14px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
   background: var(--color-white);
-  color: var(--color-black);
-  border-color: var(--color-border-strong);
+  list-style: none;
 }
 
-.getWalletQuiet:hover {
-  background: var(--color-bg-alt);
+.approveLines li {
+  padding: 12px 0;
+  font-size: 15px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
 }
 
-.modalNote {
+.approveLines li + li {
+  border-top: 1px solid var(--color-border);
+}
+
+.titleRow {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.close {
+  width: 32px;
+  height: 32px;
+  margin: -4px -6px 0 0;
+  border: 0;
+  border-radius: var(--r-control);
+  background: none;
   color: var(--color-text-secondary);
-  text-wrap: pretty;
+  font-size: 22px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.close:hover {
+  background: var(--color-bg-alt);
+  color: var(--color-black);
 }
 
 .divider {

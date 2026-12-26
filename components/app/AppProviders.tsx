@@ -1,9 +1,9 @@
 "use client";
 
 /**
- * Providers for the /app product: Solana wallets (wallet adapter; Wallet Standard wallets are detected, plus the
- * embedded wallet of a Privy sign-in when Privy is set up, and the browser-held keys of earlier accounts so they
- * reconnect), toasts, the gateway client and session, and the command bar.
+ * Providers for the /app product: Solana wallets (wallet adapter: the ones built into CUSP, the Wallet Standard ones the
+ * browser has, the embedded wallet of an email sign-in, and the browser-held keys of earlier accounts so they
+ * reconnect), toasts, the gateway client and session, the approval dialog and the command bar.
  */
 import type { WalletError } from "@solana/wallet-adapter-base";
 import { ConnectionProvider, WalletProvider, useWallet } from "@solana/wallet-adapter-react";
@@ -12,10 +12,12 @@ import { useCallback, useEffect, useMemo, type ReactNode } from "react";
 import { SOLANA_RPC_URL } from "@/lib/cusp";
 import { ApiProvider } from "./api";
 import { CommandBar } from "./CommandBar";
-import { PrivyHost, usePrivyBridge } from "./privy/PrivyHost";
+import { PrivyHost, usePrivyBridge, WALLET_NAME_KEY } from "./privy/PrivyHost";
 import { ToastProvider, useToast } from "./Toast";
 import { AccountAdapter } from "./wallet/AccountAdapter";
+import { BrowserWalletAdapter, PasskeyWalletAdapter } from "./wallet/BuiltInWallet";
 import { LocalWalletAdapter } from "./wallet/LocalWalletAdapter";
+import { WalletApproval } from "./wallet/WalletApproval";
 
 export function AppProviders({ children }: { children: ReactNode }) {
   return (
@@ -36,7 +38,7 @@ export function AppProviders({ children }: { children: ReactNode }) {
 
 /** Wallet errors (a rejected or failed request) become a toast instead of a console error. */
 function Wallets({ children }: { children: ReactNode }) {
-  const base = useMemo(() => [new AccountAdapter(), new LocalWalletAdapter()], []);
+  const base = useMemo(() => [new PasskeyWalletAdapter(), new BrowserWalletAdapter(), new AccountAdapter(), new LocalWalletAdapter()], []);
   const privy = usePrivyBridge();
   const embedded = privy?.adapter ?? null;
   const wallets = useMemo(() => (embedded ? [...base, embedded] : base), [base, embedded]);
@@ -50,8 +52,9 @@ function Wallets({ children }: { children: ReactNode }) {
   );
   return (
     <ConnectionProvider endpoint={SOLANA_RPC_URL}>
-      <WalletProvider wallets={wallets} autoConnect localStorageKey="cusp.wallet.name" onError={onError}>
+      <WalletProvider wallets={wallets} autoConnect localStorageKey={WALLET_NAME_KEY} onError={onError}>
         <SelectEmbeddedWallet />
+        <WalletApproval />
         {children}
       </WalletProvider>
     </ConnectionProvider>

@@ -495,7 +495,7 @@ export interface ApiChallenge {
   expiresAt: number;
 }
 
-/** `POST /v1/auth/verify`. */
+/** `POST /v1/auth/verify` and `POST /v1/auth/privy`. */
 export interface ApiSignin {
   account: string;
   session: string;

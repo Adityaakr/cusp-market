@@ -45,7 +45,7 @@ const corePages: Doc[] = [
       { h: "1. Get a key" },
       {
         ol: [
-          "Open [API keys](/app/keys) and connect a Solana wallet. You sign one message: no transaction, no fee.",
+          "Open [API keys](/app/keys) and sign in with a passkey, your email or a Solana wallet. No transaction, no fee.",
           "Claim 5 USDC of free credits on [Credits](/app/credits), or top up in USDC.",
           "Create a key and copy it. It is shown once.",
         ],

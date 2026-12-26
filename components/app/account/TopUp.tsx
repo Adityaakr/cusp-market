@@ -166,7 +166,7 @@ export function TopUp({ onDone }: { onDone?: (d: ApiDeposit) => void }) {
           {d.mints.map((m) => (
             <button key={m.mint} type="button" className={cx(styles.coin, chosen.mint === m.mint && styles.coinOn)} aria-pressed={chosen.mint === m.mint} onClick={() => setMint(m.mint)} disabled={busy}>
               <span className={styles.coinName}>{coinName(m.name)}</span>
-              <span className={styles.coinHeld}>{held ? `In your wallet: ${microUsdc(held.micro[m.mint] ?? 0n)}` : publicKey ? "Checking your wallet…" : "Connect a wallet to see your balance"}</span>
+              <span className={styles.coinHeld}>{held ? `In your wallet: ${microUsdc(held.micro[m.mint] ?? 0n)}` : publicKey ? "Checking your wallet…" : "Sign in to see your balance"}</span>
             </button>
           ))}
         </div>
@@ -194,7 +194,7 @@ export function TopUp({ onDone }: { onDone?: (d: ApiDeposit) => void }) {
 
       <div className={styles.go}>
         {!publicKey ? (
-          <ActionButton onClick={modal.open}>Connect a wallet to top up</ActionButton>
+          <ActionButton onClick={modal.open}>Sign in to top up</ActionButton>
         ) : !session ? (
           <ActionButton busy={signingIn} onClick={() => void signIn()}>
             Sign in to top up

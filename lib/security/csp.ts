@@ -12,15 +12,15 @@ import { PRIVY_APP_ID_COMMITTED, PRIVY_CSP } from "../cusp/privy";
  * localhost for one that runs on their machine.
  */
 export function siteCsp(nonce: string, privy: boolean = PRIVY_APP_ID_COMMITTED !== ""): string {
-  // Privy sign-in (lib/cusp/privy.ts), once its app ID is set: its wallet and captcha frames, its captcha script and
-  // account pictures. Without the ID the policy is unchanged.
+  // Email sign-in with Privy (lib/cusp/privy.ts), once its app ID is set: its wallet and captcha frames and the captcha
+  // script. Without the ID the policy is unchanged.
   const add = (list: readonly string[]) => (privy ? ` ${list.join(" ")}` : "");
   return [
     "default-src 'self'",
     `script-src 'self' 'nonce-${nonce}'${add(PRIVY_CSP.script)}`,
     "script-src-attr 'none'",
     "style-src 'self' 'unsafe-inline'", // style attributes: React and motion set them on nearly every page
-    `img-src 'self' data: blob:${add(PRIVY_CSP.img)}`,
+    "img-src 'self' data: blob:",
     "font-src 'self'",
     "connect-src 'self' https: wss: http://localhost:* http://127.0.0.1:* ws://localhost:* ws://127.0.0.1:*",
     "object-src 'none'",

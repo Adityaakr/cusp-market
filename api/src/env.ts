@@ -41,6 +41,10 @@ export interface Env {
   GATEWAY_KEY: string;
   /** HMAC secret for sign-in challenges and session tokens. Secret. */
   SESSION_SECRET: string;
+  /** Privy app for email sign-in (auth/privy.ts): the public app ID, and the app secret. Email sign-in is off without both. */
+  PRIVY_APP_ID?: string;
+  /** Secret. */
+  PRIVY_APP_SECRET?: string;
   /** Bearer token for admin endpoints (test credit top-ups). Secret. */
   ADMIN_TOKEN?: string;
   /** JSON array of HouseProvider: providers allowed and priced before the program's accounts are synced. */

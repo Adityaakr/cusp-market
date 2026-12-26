@@ -56,7 +56,7 @@ export function Quickstart({ models }: { models: ApiModel[] | null }) {
   return (
     <ol className={styles.stepper}>
       <Step n={1} title="Sign in" done={done[0]!} active={active === 0}>
-        <p>{signedIn ? "This browser holds a session for your wallet." : "Connect a Solana wallet and sign one short message. No transaction, no fee."}</p>
+        <p>{signedIn ? "This browser holds a session for your wallet." : "Use a passkey, your email or a Solana wallet. No transaction, no fee."}</p>
         {!signedIn && live ? (
           <div className={styles.stepActions}>
             {publicKey ? (
@@ -64,7 +64,7 @@ export function Quickstart({ models }: { models: ApiModel[] | null }) {
                 Sign in
               </ActionButton>
             ) : (
-              <ActionButton onClick={modal.open}>Connect wallet</ActionButton>
+              <ActionButton onClick={modal.open}>Sign in</ActionButton>
             )}
           </div>
         ) : null}

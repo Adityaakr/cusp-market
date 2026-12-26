@@ -47,7 +47,7 @@ test("an IPv6 customer counts as one network", () => {
 test("account routes answer only CUSP's pages; inference and public reads answer any", () => {
   const app = "https://app.example";
   assert.equal(allowedOrigin("/v1/chat/completions", "https://evil.example", app), "*");
-  for (const p of ["/v1/auth/verify", "/v1/keys", "/v1/keys/abc", "/v1/account", "/v1/account/usage", "/v1/credits/faucet"]) {
+  for (const p of ["/v1/auth/verify", "/v1/auth/privy", "/v1/keys", "/v1/keys/abc", "/v1/account", "/v1/account/usage", "/v1/credits/faucet"]) {
     assert.equal(allowedOrigin(p, "https://evil.example", app), null, p);
     assert.equal(allowedOrigin(p, app, app), app);
     assert.equal(allowedOrigin(p, "http://localhost:3000", app), "http://localhost:3000");

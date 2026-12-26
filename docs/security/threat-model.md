@@ -38,6 +38,11 @@ buyer ──TLS──> gateway (Cloudflare Worker) <──TLS, dialled out──
   answer.
 - **Gateway to chain.** The program and the channels hold the money. The gateway can only move what a signed voucher
   allows.
+- **App to wallet.** A passkey wallet's key is computed in the page from the passkey for each approval, then dropped; the
+  browser keeps only the address and the passkey's id. Without passkey support the key is stored encrypted under a key
+  scripts cannot read out. Code running in the app's own page could still ask either wallet to sign.
+- **Gateway to Privy.** Email sign-in trusts Privy to check the emailed code and to hold those users' wallets. The gateway
+  verifies Privy's token signature, app and expiry, and takes the wallet from Privy's API, never from the page.
 - **CUSP itself.** Buyers and providers trust the hosted gateway to route honestly, to keep prompts to itself and to
   settle. Receipts, countersignatures and on-chain settlements let them check part of that afterwards.
 

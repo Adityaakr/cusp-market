@@ -204,7 +204,7 @@ export function PlaygroundView() {
   const needsSignIn = live && !session;
   const signInButton = (
     <ActionButton busy={signingIn} onClick={publicKey ? () => void signIn() : modal.open}>
-      {publicKey ? "Sign in to chat" : "Connect a wallet to chat"}
+      Sign in to chat
     </ActionButton>
   );
 

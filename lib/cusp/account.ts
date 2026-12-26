@@ -1,6 +1,6 @@
 /**
- * Sign-in is an external Solana wallet (Phantom, Solflare, Backpack or any Wallet Standard wallet). Earlier builds
- * also offered an email sign-in that kept an embedded key in the browser; new sign-ups are closed, but a browser that
+ * Earlier builds offered an email sign-in that kept an embedded key in the browser (today's email sign-in is Privy's,
+ * lib/cusp/privy.ts, and unrelated). New sign-ups of the old kind are closed, but a browser that
  * still holds one of those keys can open it again, so its credits stay reachable. These helpers find and name them.
  */
 
