@@ -31,6 +31,16 @@ export const providerDocs: Doc[] = [
       {
         p: "This installs into `~/.cusp` with no sudo, then runs `cusp-node quickstart`. Quickstart looks for a model you already have. A build the catalogue lists is served as it is, and any other chat model can be published under your own name. With no model on the machine, it offers to install an engine and download the largest one that fits. Then it connects and waits until CUSP sees the node.",
       },
+      { h: "Which model" },
+      {
+        p: "[Models you can serve](/providers/models) lists every pinned build, from small models for a laptop to data-centre models, with what each needs and whether it fits a machine you describe. On the machine itself, the same table:",
+      },
+      {
+        code: `cusp-node models catalog          # every model, graded yes / tight / no for this machine
+cusp-node models catalog --fits   # only what fits
+cusp-node quickstart --model <id> # serve one`,
+        lang: "sh",
+      },
       {
         table: {
           head: ["Instead of the installer", "Use"],
