@@ -365,7 +365,7 @@ async function main(): Promise<void> {
       defaultMaxTokens: m.supports.reasoning ? 8192 : 4096,
       manifests: [
         ...(vllm && r.vllm ? [{ root: vllm.manifestRoot, repo: vllm.repo, commit: vllm.commit, quantization: quantOf(vllm, r.vllm) }] : []),
-        ...(gguf && r.gguf && ggufFile ? [{ root: gguf.manifestRoot, repo: gguf.repo, commit: gguf.commit, file: ggufFile.split("/").pop(), quantization: quantOf(gguf, r.gguf), ...(base ? { base } : {}) }] : []),
+        ...(gguf && r.gguf && ggufFile ? [{ root: gguf.manifestRoot, repo: gguf.repo, commit: gguf.commit, file: ggufFile, quantization: quantOf(gguf, r.gguf), ...(base ? { base } : {}) }] : []),
         ...(mlx && r.mlx ? [{ root: mlx.manifestRoot, repo: mlx.repo, commit: mlx.commit, quantization: quantOf(mlx, r.mlx), ...(base ? { base } : {}) }] : []),
       ],
     });

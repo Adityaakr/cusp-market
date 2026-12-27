@@ -1471,7 +1471,7 @@ export const IMPORTED: CatalogModel[] = [
         "root": "b22ae9b2a7873262677ad2a63c779eda8f7af6fb2e017961b92c8f35d47e5000",
         "repo": "unsloth/NVIDIA-Nemotron-3.5-Bolt-74B-A9B-GGUF",
         "commit": "34841e360524d421c564cc3ed247aa04a865473b",
-        "file": "NVIDIA-Nemotron-3.5-Bolt-74B-A9B-UD-Q4_K_XL-00001-of-00003.gguf",
+        "file": "UD-Q4_K_XL/NVIDIA-Nemotron-3.5-Bolt-74B-A9B-UD-Q4_K_XL-00001-of-00003.gguf",
         "quantization": "int4",
         "base": "956ff46dee324d0fe0dd2a18836a9ff8f362e0ff71e96b0b32ecc723eb54b2dc"
       }
@@ -1505,7 +1505,7 @@ export const IMPORTED: CatalogModel[] = [
         "root": "ad4da99fb50a7798ae8a6e4a2091a16b9e2c4663878a60196350afb168cbda70",
         "repo": "unsloth/Qwen3.5-122B-A10B-GGUF",
         "commit": "51eab4d59d53f573fb9206cb3ce613f1d0aa392b",
-        "file": "Qwen3.5-122B-A10B-Q4_K_M-00001-of-00003.gguf",
+        "file": "Q4_K_M/Qwen3.5-122B-A10B-Q4_K_M-00001-of-00003.gguf",
         "quantization": "int4",
         "base": "749dbd290241a8c0786fc2802b6cc6840397c257aacc5ac001a33723ce42e2d9"
       },
@@ -1628,7 +1628,7 @@ export const IMPORTED: CatalogModel[] = [
         "root": "4347babb5a4535a09a97e11f53525c8339a23f174a0cdadd3874b76960573386",
         "repo": "unsloth/NVIDIA-Nemotron-3-Super-120B-A12B-GGUF",
         "commit": "036038fb30334a2d56a146c6f0d4871ab5edccbb",
-        "file": "NVIDIA-Nemotron-3-Super-120B-A12B-UD-Q4_K_M-00001-of-00003.gguf",
+        "file": "UD-Q4_K_M/NVIDIA-Nemotron-3-Super-120B-A12B-UD-Q4_K_M-00001-of-00003.gguf",
         "quantization": "int4",
         "base": "8764b4696604de0627522694cbe257c81e200028d28eb2febda587c9202fb3b0"
       }
@@ -1696,7 +1696,7 @@ export const IMPORTED: CatalogModel[] = [
         "root": "55bd4c36b32c224d02af1ee8e64cc865dc90d43aabdef137de3340b6ff96825b",
         "repo": "unsloth/Mistral-Small-4-119B-2603-GGUF",
         "commit": "bd93c721735aa32c035c0f19e738cb3371fd56ff",
-        "file": "Mistral-Small-4-119B-2603-UD-Q4_K_M-00001-of-00003.gguf",
+        "file": "UD-Q4_K_M/Mistral-Small-4-119B-2603-UD-Q4_K_M-00001-of-00003.gguf",
         "quantization": "int4",
         "base": "7825ddc2dcc5931587b87cfa7f415f2a77100fb3fcebc7b0a940cd16bf1b7e45"
       },
@@ -1737,7 +1737,7 @@ export const IMPORTED: CatalogModel[] = [
         "root": "07c5f1a81f4c771d652edb7978206784e0cbd56206965337afdce35b2ff510c8",
         "repo": "unsloth/Mistral-Medium-3.5-128B-GGUF",
         "commit": "c8f5b1477e1b22cd2d819157d450f001f7047298",
-        "file": "Mistral-Medium-3.5-128B-Q4_K_M-00001-of-00003.gguf",
+        "file": "Q4_K_M/Mistral-Medium-3.5-128B-Q4_K_M-00001-of-00003.gguf",
         "quantization": "int4",
         "base": "1040cd8e175bcb3dd549ca40858a7fae4f086b6e23839bee15b30b25282979dd"
       },
@@ -1837,7 +1837,7 @@ export const IMPORTED: CatalogModel[] = [
         "root": "8a2ba22b47721ae2bf24303a4eec4fc4fe00ac4bc33434c70b4427f3af0f921c",
         "repo": "unsloth/Kimi-K3-GGUF",
         "commit": "a0836360ce58dfec088d966a97f2ddc8a606279b",
-        "file": "Kimi-K3-UD-Q4_K_XL-00001-of-00032.gguf",
+        "file": "UD-Q4_K_XL/Kimi-K3-UD-Q4_K_XL-00001-of-00032.gguf",
         "quantization": "int4",
         "base": "9bdaccfcaa2c17b321b67eb2365ae33b073e3784458b83e6a3bc02b8b22e354e"
       }
@@ -1871,7 +1871,7 @@ export const IMPORTED: CatalogModel[] = [
         "root": "e1f9d40ab67e7d0bfc30403a056126f51db471b91e2242f83aa1d1999a29641d",
         "repo": "unsloth/DeepSeek-V4.1-Flash-1214-GGUF",
         "commit": "d84dcdef7b153330554f89c54070152486b12b8f",
-        "file": "DeepSeek-V4.1-Flash-1214-UD-Q4_K_XL-00001-of-00009.gguf",
+        "file": "UD-Q4_K_XL/DeepSeek-V4.1-Flash-1214-UD-Q4_K_XL-00001-of-00009.gguf",
         "quantization": "int4",
         "base": "6a9143675ec240061959539a986e4ea27098c150ef69d770403e293c5bc64368"
       }
@@ -1938,7 +1938,7 @@ export const IMPORTED: CatalogModel[] = [
         "root": "4de56f3b55fd14b6c5564b78f0945a2f9c3382400171382c0e729f5fca12e116",
         "repo": "unsloth/GLM-5.3-GGUF",
         "commit": "346b3591c7f28d1a23716f97a065ecf12ec14771",
-        "file": "GLM-5.3-UD-Q4_K_XL-00001-of-00011.gguf",
+        "file": "UD-Q4_K_XL/GLM-5.3-UD-Q4_K_XL-00001-of-00011.gguf",
         "quantization": "int4",
         "base": "dca5e352db6edd17121127a36812b26a29b4c2f6424fcdde5dacd86c10c989fc"
       },
@@ -1979,7 +1979,7 @@ export const IMPORTED: CatalogModel[] = [
         "root": "1c4227ac2669fe63059a753b4c164788bed99bcf2eaf55f76c7abd04d5ec2c57",
         "repo": "unsloth/GLM-5.3-Flash-GGUF",
         "commit": "a38483c8cd5df544f53d70fb281afe97369d5ab6",
-        "file": "GLM-5.3-Flash-UD-Q4_K_XL-00001-of-00006.gguf",
+        "file": "UD-Q4_K_XL/GLM-5.3-Flash-UD-Q4_K_XL-00001-of-00006.gguf",
         "quantization": "int4",
         "base": "6b87bd55f6a8039926a3a4669f0ca72adf0c1afd652d1e4b9e9f34b5fb7a8d1c"
       },
@@ -2020,7 +2020,7 @@ export const IMPORTED: CatalogModel[] = [
         "root": "032d48209e08e373efb5881a86f6cae1246c31e6f55c57c57946f35ec670bc98",
         "repo": "unsloth/MiniMax-M3-GGUF",
         "commit": "abdce34b5ab2e7dd9260130415c01a1f25561210",
-        "file": "MiniMax-M3-UD-Q4_K_M-00001-of-00007.gguf",
+        "file": "UD-Q4_K_M/MiniMax-M3-UD-Q4_K_M-00001-of-00007.gguf",
         "quantization": "int4",
         "base": "6602e4cf826b24e00690f9835e9cdb9c5397ed58d27b7f465e1dedacd20a4b6c"
       },
@@ -2061,7 +2061,7 @@ export const IMPORTED: CatalogModel[] = [
         "root": "660bbd11eaf716a5ea78ce0f96eb3dbbdcd491f4fe195c38d3a4272ce7c6e107",
         "repo": "unsloth/MiniMax-M3.1-Flash-GGUF",
         "commit": "b17b7f5459c0b8f127ea12ee774409b282521d6a",
-        "file": "MiniMax-M3.1-Flash-UD-Q4_K_XL-00001-of-00007.gguf",
+        "file": "UD-Q4_K_XL/MiniMax-M3.1-Flash-UD-Q4_K_XL-00001-of-00007.gguf",
         "quantization": "int4",
         "base": "4a684177913ab21fb41f7ec1aec587a31131660d95f71eb9b8e4fe1e474db863"
       }
@@ -2095,7 +2095,7 @@ export const IMPORTED: CatalogModel[] = [
         "root": "724819a43766e3bc6422bb89b8fbef5446440b000f20fe4053c2a194c7febae2",
         "repo": "unsloth/Qwen3.8-2.4T-A95B-GGUF",
         "commit": "567d3e6ac26c5474b18311e619c04350fb9a5556",
-        "file": "Qwen3.8-2.4T-A95B-UD-IQ4_XS-00001-of-00029.gguf",
+        "file": "UD-IQ4_XS/Qwen3.8-2.4T-A95B-UD-IQ4_XS-00001-of-00029.gguf",
         "quantization": "int4",
         "base": "25cc94bd434898dd548351415c169d9948b05ec3a71bc36e4955c407e80e05c7"
       }
@@ -2129,7 +2129,7 @@ export const IMPORTED: CatalogModel[] = [
         "root": "c7b3f4c7c7b090082641ed5c737aebc8f06245e8acc51ec0b3b1a8ab8ab58c56",
         "repo": "bartowski/Qwen_Qwen3.5-397B-A17B-GGUF",
         "commit": "69ed2f05fdcea0e9a880dd4c518be64c01663157",
-        "file": "Qwen_Qwen3.5-397B-A17B-Q4_K_M-00001-of-00007.gguf",
+        "file": "Qwen_Qwen3.5-397B-A17B-Q4_K_M/Qwen_Qwen3.5-397B-A17B-Q4_K_M-00001-of-00007.gguf",
         "quantization": "int4",
         "base": "99d62805bb3c356c4048064502e317b140026a443288baa2b5cee15ce8e67cc1"
       },
@@ -2230,7 +2230,7 @@ export const IMPORTED: CatalogModel[] = [
         "root": "c7ee28a7b2d8d405c9ffda64fb45fba01be35ebdba315cd4d1b41826fd2cc58f",
         "repo": "bartowski/Inkling-2-Small-GGUF",
         "commit": "f61326c9d9450371b19c2f12c31de1c39dd4e479",
-        "file": "Inkling-2-Small-Q4_K_M-00001-of-00010.gguf",
+        "file": "Inkling-2-Small-Q4_K_M/Inkling-2-Small-Q4_K_M-00001-of-00010.gguf",
         "quantization": "int4",
         "base": "dd274d07ad395f74f28f32aa151a0d5e52773a0e83f4339e48262ac2580123cd"
       },
@@ -2271,7 +2271,7 @@ export const IMPORTED: CatalogModel[] = [
         "root": "e1777a4129f15ef683bf02f9fa9c6bb68a34fe044c2d0144daad21a5bca17a25",
         "repo": "unsloth/NVIDIA-Nemotron-3-Ultra-550B-A55B-GGUF",
         "commit": "2fb7d5b3f4eae7aedb18b4839b6a6300111e46f6",
-        "file": "NVIDIA-Nemotron-3-Ultra-550B-A55B-UD-Q4_K_M-00001-of-00009.gguf",
+        "file": "UD-Q4_K_M/NVIDIA-Nemotron-3-Ultra-550B-A55B-UD-Q4_K_M-00001-of-00009.gguf",
         "quantization": "int4",
         "base": "fbe7284454babd3727b034891d8b673f9183d2a6985aa1ed44b411cd9b0b14ce"
       }
@@ -2357,7 +2357,7 @@ export const IMPORTED: CatalogModel[] = [
         "root": "5750105a815181c2a7fb26d380f4d8f299e2130b192a058fc806497bc6080ebe",
         "repo": "bartowski/Hy4.1-flash-GGUF",
         "commit": "4f4b40828727616c0a47fd9d5ae2ab2e5484c03b",
-        "file": "Hy4.1-flash-Q4_K_M-00001-of-00005.gguf",
+        "file": "Hy4.1-flash-Q4_K_M/Hy4.1-flash-Q4_K_M-00001-of-00005.gguf",
         "quantization": "int4",
         "base": "8e3b9924f089ce20c94c05d05b4cb57d9c92470db16866652b5c5dadb3a79e54"
       }
@@ -2443,7 +2443,7 @@ export const IMPORTED: CatalogModel[] = [
         "root": "daa8208f63f269aa57276574e70e8e024eb9ffd7288fa2d81e5125d8a6d1c308",
         "repo": "bartowski/INTELLECT-4-GGUF",
         "commit": "d55a07a3a8774bdaff8dd2d4abb2b8876d9e114f",
-        "file": "INTELLECT-4-Q4_K_M-00001-of-00005.gguf",
+        "file": "INTELLECT-4-Q4_K_M/INTELLECT-4-Q4_K_M-00001-of-00005.gguf",
         "quantization": "int4",
         "base": "63c7eca1dc06928be1d0918ff716a3d6e6ddb516e53a3ceeba154854c96473ed"
       }
@@ -2477,7 +2477,7 @@ export const IMPORTED: CatalogModel[] = [
         "root": "71b92ddd5ed968a115cd19fc9b018cc96ad70276af2fc24b80e1ef80d072b550",
         "repo": "unsloth/Kimi-K2.6-GGUF",
         "commit": "47c7cab1e440dd9fcfc57c469e4737983408a6f2",
-        "file": "Kimi-K2.6-UD-Q4_K_XL-00001-of-00014.gguf",
+        "file": "UD-Q4_K_XL/Kimi-K2.6-UD-Q4_K_XL-00001-of-00014.gguf",
         "quantization": "int4",
         "base": "04715f06cae2e51bcf8a500fd0bcc49599028c4ce6191f6dd8b730ebaf5724ac"
       }
@@ -2511,7 +2511,7 @@ export const IMPORTED: CatalogModel[] = [
         "root": "e38a4e55891e37c22b71a9095a049a13f5ef2ba87d39cbc974da77f17f269643",
         "repo": "unsloth/Kimi-K2.7-Code-GGUF",
         "commit": "46352ca8dc32aa60f9754f5bd3fb778deeb9e430",
-        "file": "Kimi-K2.7-Code-UD-Q4_K_XL-00001-of-00014.gguf",
+        "file": "UD-Q4_K_XL/Kimi-K2.7-Code-UD-Q4_K_XL-00001-of-00014.gguf",
         "quantization": "int4",
         "base": "94ae020b84c2716b11b232f0316660e943dc8233c56689be60764a6c87f63dfe"
       },

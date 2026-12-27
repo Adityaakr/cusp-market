@@ -32,3 +32,13 @@ test("every pinned build is found by the node's own matcher, the way each engine
     }
   }
 });
+
+test("a GGUF kept in a folder of its repo is pinned by its full path, so the manifest rebuilds and the node still matches it by file name", () => {
+  const foldered = GATEWAY.flatMap((g) => g.manifests.filter((x) => x.file?.includes("/")).map((x) => ({ id: g.id, file: x.file! })));
+  assert.ok(foldered.some((x) => x.file === "UD-Q4_K_XL/NVIDIA-Nemotron-3.5-Bolt-74B-A9B-UD-Q4_K_XL-00001-of-00003.gguf"));
+  const cat = GATEWAY.map((g) => ({ id: g.id, contextLength: g.contextLength, supports: g.supports, manifests: g.manifests.map((x) => ({ root: x.root, repo: x.repo, commit: x.commit, file: x.file ?? null, quantization: x.quantization, base: x.base ?? null })) }));
+  for (const { id, file } of foldered) {
+    const name = file.split("/").pop()!;
+    assert.equal(autoMatch(cat, { name, path: `/srv/models/${name}` } as Parameters<typeof autoMatch>[1])?.model.id, id, `${id}: ${file}`);
+  }
+});

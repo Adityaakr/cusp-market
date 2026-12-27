@@ -71,7 +71,8 @@ function findByManifest(cat: CatalogueModel[], pred: (m: CatalogueManifest) => b
 export function autoMatch(cat: CatalogueModel[], m: EngineModelInfo): { model: CatalogueModel; manifest: CatalogueManifest; how: string } | null {
   if (m.path) {
     const file = basename(m.path);
-    const hit = findByManifest(cat, (x) => !!x.file && x.file === file);
+    // A catalogue file may sit in a folder of its repo (split GGUFs often do); engines report the file name.
+    const hit = findByManifest(cat, (x) => !!x.file && basename(x.file) === file);
     if (hit) return { ...hit, how: `weights file ${file}` };
   }
   if (m.repo) {
