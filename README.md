@@ -186,12 +186,12 @@ Deployment is described in [`docs/deploy.md`](docs/deploy.md).
 - `cusp-node` with the one-line installer, Docker and the cloud GPU image
 - Provider stake, receipt keys and offers on the v2 program
 - The MCP server and Agent Kit plugin
+- Payment without a key on the public endpoint: x402 `exact`, `upto` and one-deposit sessions with refunds, and MPP sessions
 
 ### Building
 
 - The verifier's `metered`, `audited` and `re-executed` tiers, and hourly receipt roots on chain
 - Admission results on the public API
-- x402 `upto` and x402 sessions with refunds on the public endpoint (built and tested in the repository)
 - Session-mode payments from the buyer's own channel
 
 ### Later
