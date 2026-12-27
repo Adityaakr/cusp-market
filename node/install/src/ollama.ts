@@ -33,6 +33,15 @@ export async function ollamaInstalled(r: Run = run): Promise<boolean> {
 }
 
 export async function installPlan(h: Hardware, r: Run = run): Promise<InstallPlan | null> {
+  // Termux on Android: its own package (no sudo, no systemd); quickstart starts `ollama serve` itself.
+  if (h.phone?.termux) {
+    return {
+      describe: "Termux's package: `pkg install ollama` (no sudo; it runs while Termux is open).",
+      commands: [{ cmd: "pkg", args: ["install", "-y", "ollama"] }],
+      startsService: false,
+    };
+  }
+  if (h.phone) return null;
   if (h.os === "linux") {
     return {
       describe: "Ollama's official Linux installer (https://ollama.com/install.sh). It asks for sudo and sets up an `ollama` systemd service when systemd is present.",

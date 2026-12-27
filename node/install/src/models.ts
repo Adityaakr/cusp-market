@@ -72,14 +72,16 @@ export interface Benchmark {
 
 /**
  * Size classes, by what a provider needs to own:
+ *   phone        made to run on a phone: 1-bit and small quantized models in 1 to 4 GB
  *   small        1-4B: laptops and 8 to 16 GB machines
  *   desktop      7-35B: a Mac with 16 to 64 GB, or one GPU
  *   workstation  70-250B: a 128 GB+ Mac Studio or a multi-GPU box
  *   datacentre   bigger: multi-GPU servers (8x H100 class and up)
  */
-export type Tier = "small" | "desktop" | "workstation" | "datacentre";
-export const TIERS: Tier[] = ["small", "desktop", "workstation", "datacentre"];
+export type Tier = "phone" | "small" | "desktop" | "workstation" | "datacentre";
+export const TIERS: Tier[] = ["phone", "small", "desktop", "workstation", "datacentre"];
 export const TIER_LABEL: Record<Tier, string> = {
+  phone: "Phone: Android phones with 6 to 16 GB, in Termux",
   small: "Small: 1-4B, laptops and 8 to 16 GB machines",
   desktop: "Mac or one GPU: 7-35B",
   workstation: "Workstation: 70-250B, a 128 GB+ Mac or several GPUs",
@@ -192,7 +194,8 @@ function need(m: CatalogModel, engine: EngineChoice): number {
 /** Models with a build for this engine that fits this machine, smallest first. */
 export function fitting(h: Hardware, engine: EngineChoice = "ollama"): CatalogModel[] {
   const mem = gib(h.modelMemoryMiB);
-  return CATALOG.filter((m) => need(m, engine) <= mem).sort((a, b) => need(a, engine) - need(b, engine));
+  // A phone is offered phone models only (fitOf says why the others are not).
+  return CATALOG.filter((m) => (!h.phone || m.tier === "phone") && need(m, engine) <= mem).sort((a, b) => need(a, engine) - need(b, engine));
 }
 
 /** The smallest Ollama build in the catalogue, for "too small" messages. */
@@ -213,8 +216,8 @@ export function recommend(h: Hardware): Recommendation | null {
   const o = fitting(h, "ollama");
   if (!o.length) return null;
   const pick = [...o].reverse().find((m) => m.launch) ?? o.at(-1)!;
-  const where = h.accelerator === "cpu" ? "RAM (CPU only, so expect a low tokens-per-second score)" : h.accelerator === "apple" ? "usable unified memory" : "VRAM";
-  return { model: pick, engine: "ollama", why: `${pick.label} is the largest launch model that fits in ${Math.floor(gib(h.modelMemoryMiB))} GB of ${where}.` };
+  const where = h.phone ? "this phone's memory for a model" : h.accelerator === "cpu" ? "RAM (CPU only, so expect a low tokens-per-second score)" : h.accelerator === "apple" ? "usable unified memory" : "VRAM";
+  return { model: pick, engine: "ollama", why: `${pick.label} is the largest ${pick.launch ? "launch " : h.phone ? "phone " : ""}model that fits in ${Math.floor(gib(h.modelMemoryMiB))} GB of ${where}.` };
 }
 
 /** Accepts a CUSP id, an Ollama pull name, a vLLM repo, or a short tag such as `qwen3-8b` / `qwen3:8b`. */
@@ -242,7 +245,12 @@ export type Fit = "yes" | "tight" | "no";
 export const TIGHT_MARGIN_GIB = 1;
 
 /** The part of `Hardware` the fit needs, so the site's checker can describe a machine it cannot probe. */
-export type MachineShape = Pick<Hardware, "accelerator" | "os" | "modelMemoryMiB">;
+export type MachineShape = Pick<Hardware, "accelerator" | "os" | "modelMemoryMiB"> & {
+  /** A phone: only phone-tier models are offered. */
+  phone?: { ramTierGB: number } | null;
+  /** `apple-m5-24gb`, `rtx-4090-24gb`: sharpens the speed estimate when known. */
+  gpuClass?: string;
+};
 
 export type BuildKind = "ollama" | "vllm" | "mlx";
 
@@ -258,6 +266,8 @@ export interface BuildFit {
 
 export interface ModelFit {
   model: CatalogModel;
+  /** Why the model is not offered on this machine at all (a desktop-size model on a phone), when it is not. */
+  refused?: string;
   /** The best of `builds`. */
   fit: Fit;
   best: BuildFit | null;
@@ -321,7 +331,63 @@ export function fitOf(m: CatalogModel, h: MachineShape): ModelFit {
     .filter((b) => buildRunsOn(b.kind, h))
     .map((b) => ({ build: b.kind, fit: grade(b.needGiB, b.weightsGiB, haveGiB), weightsGiB: b.weightsGiB, needGiB: b.needGiB, quantization: b.quantization, engines: buildEngines(m, b.kind), ...(b.needs ? { needs: b.needs } : {}) }));
   const best = [...graded].sort((a, b) => RANK[a.fit] - RANK[b.fit])[0] ?? null;
+  // A phone runs phone models only: a bigger one would load, if at all, and then overheat and drain it.
+  if (h.phone && m.tier !== "phone") return { model: m, fit: "no", best, builds: graded, haveGiB, refused: "made for computers, not phones" };
   return { model: m, fit: best?.fit ?? "no", best, builds: graded, haveGiB };
+}
+
+/** A phone, described by its nominal RAM: what the installer would detect on it. */
+export function phoneOf(ramGB: number): MachineShape {
+  return { accelerator: "cpu", os: "linux", modelMemoryMiB: Math.floor(ramGB * 1024 * 0.97 * 0.45), phone: { ramTierGB: ramGB } };
+}
+
+// ---------------------------------------------------------------- speed and earnings estimates
+
+/**
+ * Memory bandwidth in GB/s, which bounds how fast a model generates: every token reads the active weights once. A
+ * coarse table by kind and memory, sharpened by the Apple chip when the gpuClass names it. An estimate, said as one.
+ */
+export function bandwidthGBps(h: MachineShape): number {
+  const gbMem = h.modelMemoryMiB / 1024;
+  if (h.phone) return h.phone.ramTierGB <= 6 ? 30 : h.phone.ramTierGB <= 8 ? 45 : h.phone.ramTierGB <= 12 ? 60 : 70;
+  if (h.accelerator === "apple") {
+    const chip = /apple-m(\d+)(?:-(pro|max|ultra))?/.exec(h.gpuClass ?? "");
+    if (chip) {
+      const gen = Number(chip[1]);
+      const base = gen >= 5 ? 153 : gen === 4 ? 120 : gen >= 2 ? 100 : 68;
+      return chip[2] === "ultra" ? base * 5.4 : chip[2] === "max" ? base * 3.6 : chip[2] === "pro" ? base * 1.8 : base;
+    }
+    return gbMem <= 18 ? 120 : gbMem <= 40 ? 273 : gbMem <= 100 ? 546 : 819;
+  }
+  if (h.accelerator === "nvidia" || h.accelerator === "amd") return gbMem <= 8 ? 300 : gbMem <= 12 ? 360 : gbMem <= 16 ? 450 : gbMem <= 24 ? 950 : gbMem <= 48 ? 900 : gbMem <= 80 ? 2000 : 2000 * Math.min(8, gbMem / 80);
+  return 60;
+}
+
+/**
+ * Expected output tokens per second for a build on a machine: half the memory bandwidth over the weights read per
+ * token (the active share of a mixture-of-experts model). Null when the build does not fit.
+ */
+export function estimateTps(m: CatalogModel, f: BuildFit | null, h: MachineShape): number | null {
+  if (!f || f.fit === "no") return null;
+  const active = m.activeParamsB ? m.activeParamsB / m.paramsB : 1;
+  const readGB = Math.max(0.1, f.weightsGiB * 1.0737 * active);
+  const tps = (0.5 * bandwidthGBps(h)) / readGB;
+  return Math.round(tps * (f.fit === "tight" ? 0.8 : 1));
+}
+
+/**
+ * What a node could earn a day from a model, in USDC: tokens per second, times the seconds in a day, times the share
+ * of the day buyers would keep it busy, times the output price per 1M tokens. `busy` comes from the gateway's
+ * last-24-hour output for the model, shared over the nodes serving it plus this one; it is 0 to 1.
+ */
+export function earningsPerDay(tps: number, priceOutPerM: number, busy: number): number {
+  return (tps * 86_400 * Math.min(1, Math.max(0, busy)) * priceOutPerM) / 1e6;
+}
+
+/** The share of a day a new node would be busy, from the model's output tokens in the last 24 hours. */
+export function busyShare(completionTokens24h: number, liveNodes: number, tps: number): number {
+  if (!(tps > 0)) return 0;
+  return Math.min(1, completionTokens24h / (liveNodes + 1) / (tps * 86_400));
 }
 
 export interface CatalogFilter {
@@ -357,6 +423,7 @@ export function contextLabel(tokens: number): string {
 
 /** Default price per 1M tokens for a new offer, by tier, in USDC: a starting point the provider changes. */
 export const DEFAULT_PRICE: Record<Tier, { in: string; out: string }> = {
+  phone: { in: "0.01", out: "0.04" },
   small: { in: "0.02", out: "0.08" },
   desktop: { in: "0.05", out: "0.20" },
   workstation: { in: "0.15", out: "0.60" },

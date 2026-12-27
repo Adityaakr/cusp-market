@@ -341,3 +341,19 @@ test("a dry run of --model resolves the exact pinned pull for every catalogue mo
     assert.equal(r.model?.id, m.id);
   }
 });
+
+test("on a phone: a computer model is refused, Termux's own Ollama package is planned, and the safety settings are said", async () => {
+  const { installPlan } = await import("../src/ollama");
+  const phone: Hardware = { os: "linux", arch: "arm64", wsl: false, cpuModel: "SM8650", cpuCores: 8, ramMiB: 11_550, gpus: [], accelerator: "cpu", modelMemoryMiB: 5_197, gpuClass: "phone-sm8650-12gb", phone: { platform: "android", soc: "SM8650", ramTierGB: 12, termux: true } };
+  const d = deps([], { detect: async () => phone, ollama: { installed: async () => true, install: async () => assert.fail(), start: async () => true, pull: async () => assert.fail("nothing is pulled") } });
+  const r = await quickstart(base({ dryRun: true, model: "qwen/qwen3-8b" }), d);
+  assert.ok(d.ui.lines.some((l) => l.includes("made for computers, not phones")), d.ui.lines.join("\n"));
+  assert.ok(d.ui.lines.some((l) => l.includes("only while charging, on Wi-Fi")));
+  assert.ok(d.ui.lines.some((l) => l.includes("pkg install termux-api")));
+  assert.ok(!r.planned?.some((p) => p.startsWith("ollama pull")), "no pull of a desktop model");
+
+  const plan = await installPlan(phone, async () => null);
+  assert.deepEqual(plan?.commands, [{ cmd: "pkg", args: ["install", "-y", "ollama"] }]);
+  assert.equal(plan?.startsService, false);
+  assert.equal(await installPlan({ ...phone, phone: { ...phone.phone!, termux: false } }, async () => null), null, "Android outside Termux: no installer to offer");
+});

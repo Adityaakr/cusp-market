@@ -21,7 +21,7 @@ import { appliedLine, applyConfig } from "../../src/reload";
 import { findEngines, type Fetch, type FoundEngine } from "./engines";
 import { detectHardware, type Hardware } from "./hardware";
 import { detectLocalModels, shellWord } from "./local-models";
-import { catalogMain } from "./catalog-cmd";
+import { catalogMain, fetchInsights } from "./catalog-cmd";
 import { inspectModelPath, ModelPathError, type PathModel } from "./model-path";
 import { CATALOG } from "./models";
 import { gatewayFromEnv, readIdentity, type NodeCli } from "./nodecli";
@@ -227,7 +227,10 @@ export async function modelsMain(argv: string[], d: ModelsDeps): Promise<number>
   const dry = argv.includes("--dry-run");
   const [sub, ...rest] = argv.filter((a) => a !== "--json" && a !== "--dry-run");
   const hw = await (d.detect ?? (() => detectHardware()))().catch(() => null);
-  if (sub === "catalog" || sub === "catalogue") return catalogMain(rest, hw, out, json);
+  if (sub === "catalog" || sub === "catalogue") {
+    const api = gatewayFromEnv() ?? readConfig(d.home)?.api ?? "https://api.cusp.fi";
+    return catalogMain(rest, hw, out, json, () => fetchInsights(api, d.fetch ?? fetch));
+  }
   if (sub === "publish") return publishMain(rest, d, hw, { json, dry });
   if (sub === "unpublish") return unpublishMain(rest.join(" "), d);
   if (!sub || sub === "help" || sub === "--help") {

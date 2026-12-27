@@ -3,14 +3,19 @@
  * one described with --accelerator and --memory). Read-only: it detects the hardware and prints; nothing is started.
  */
 import {
+  busyShare,
   CATALOG,
   catalogFor,
+  DEFAULT_PRICE,
+  earningsPerDay,
+  estimateTps,
   contextLabel,
   ENGINES,
   enginesOf,
   machineOf,
   minNeedGiB,
   paramsLabel,
+  phoneOf,
   smallestDownloadGiB,
   TIER_LABEL,
   TIERS,
@@ -24,6 +29,41 @@ import {
 } from "./models";
 import type { Accelerator, Hardware } from "./hardware";
 
+/** One model's row of the gateway's `GET /v1/provider-insights`. */
+export interface Insight {
+  model: string;
+  measured: { gpu_class: string; nodes: number; tps_p50: number }[];
+  requests_24h: number;
+  completion_tokens_24h: number;
+  live_nodes: number;
+  price_out_micro: { lowest: string; median: string } | null;
+}
+
+/** Fetch the gateway's insights; null when it is unreachable or does not offer them yet. */
+export async function fetchInsights(api: string, f: (url: string, init?: RequestInit) => Promise<Response> = fetch): Promise<Insight[] | null> {
+  try {
+    const r = await f(`${api.replace(/\/+$/, "")}/v1/provider-insights`, { signal: AbortSignal.timeout(5_000) });
+    if (!r.ok) return null;
+    const j = (await r.json()) as { data?: Insight[] };
+    return Array.isArray(j.data) ? j.data : null;
+  } catch {
+    return null;
+  }
+}
+
+/** `apple-m5-24gb` and `apple-m5-32gb` are devices like each other: the same chip, any memory. */
+export const deviceFamily = (gpuClass: string): string => gpuClass.replace(/-\d+gb$/, "");
+
+/** Measured speed on devices like this one: the exact class first, else the same chip family. */
+export function measuredLike(i: Insight | undefined, gpuClass: string | undefined): { tps: number; nodes: number } | null {
+  if (!i || !gpuClass) return null;
+  const exact = i.measured.filter((x) => x.gpu_class === gpuClass);
+  const pool = exact.length ? exact : i.measured.filter((x) => deviceFamily(x.gpu_class) === deviceFamily(gpuClass));
+  if (!pool.length) return null;
+  const nodes = pool.reduce((n, x) => n + x.nodes, 0);
+  return { tps: Math.round(pool.reduce((t, x) => t + x.tps_p50 * x.nodes, 0) / nodes), nodes };
+}
+
 export const CATALOG_HELP = `cusp-node models catalog: every model providers can serve, graded for this machine
 
   --fits [yes|tight|no]    only models that fit (no value: yes and tight; a comma list works too)
@@ -32,22 +72,27 @@ export const CATALOG_HELP = `cusp-node models catalog: every model providers can
   --search <text>          match the id, name, licence or best-for badge
   --accelerator <a> --memory <GB>
                            grade another machine: apple (unified memory), nvidia or amd (VRAM summed over GPUs),
-                           cpu (RAM)
+                           cpu (RAM), phone (its RAM: 6, 8, 12 or 16)
+  --offline                do not ask the gateway for measured speeds and demand
   --json                   one JSON array
 
 fits: yes = the pinned build and its full context fit; tight = the weights fit, so it serves with a shorter context
-and leaves the machine little room; no = the weights do not fit. Serve one with cusp-node quickstart --model <id>.
+and leaves the machine little room; no = the weights do not fit. On a phone, only phone models are offered.
+tok/s: measured on nodes like this one when the gateway has served from them, else ~ an estimate from memory
+bandwidth. USDC/day: an estimate, tok/s x the providers' median price x how busy the last day's demand would keep
+this node. Serve one with cusp-node quickstart --model <id>.
 `;
 
 export interface CatalogArgs extends CatalogFilter {
-  accelerator?: Accelerator;
+  accelerator?: Accelerator | "phone";
   memoryGB?: number;
+  offline?: boolean;
 }
 
 export class CatalogArgError extends Error {}
 
 const FITS: Fit[] = ["yes", "tight", "no"];
-const ACCELERATORS: Accelerator[] = ["apple", "nvidia", "amd", "cpu"];
+const ACCELERATORS: (Accelerator | "phone")[] = ["apple", "nvidia", "amd", "cpu", "phone"];
 
 export function parseCatalogArgs(argv: string[]): CatalogArgs {
   const o: CatalogArgs = {};
@@ -79,14 +124,15 @@ export function parseCatalogArgs(argv: string[]): CatalogArgs {
     else if (a === "--accelerator" || a === "--gpu") {
       const x = val().toLowerCase();
       if (!ACCELERATORS.includes(x as Accelerator)) throw new CatalogArgError(`--accelerator takes ${ACCELERATORS.join(", ")}; got ${x}`);
-      o.accelerator = x as Accelerator;
+      o.accelerator = x as Accelerator | "phone";
     } else if (a === "--memory") {
       o.memoryGB = Number(val().replace(/gb$/i, ""));
       if (!(o.memoryGB > 0)) throw new CatalogArgError("--memory is the machine's memory in GB, for example 24");
-    } else if (a.startsWith("--")) throw new CatalogArgError(`unknown option ${a} (see cusp-node models catalog --help)`);
+    } else if (a === "--offline") o.offline = true;
+    else if (a.startsWith("--")) throw new CatalogArgError(`unknown option ${a} (see cusp-node models catalog --help)`);
     else o.search = [o.search, a].filter(Boolean).join(" ");
   }
-  if (o.memoryGB !== undefined && !o.accelerator) throw new CatalogArgError("--memory needs --accelerator apple, nvidia, amd or cpu");
+  if (o.memoryGB !== undefined && !o.accelerator) throw new CatalogArgError("--memory needs --accelerator apple, nvidia, amd, cpu or phone");
   if (o.accelerator && o.memoryGB === undefined) throw new CatalogArgError("--accelerator needs --memory <GB>");
   return o;
 }
@@ -100,6 +146,7 @@ function notes(x: ModelFit): string[] {
   const out: string[] = [];
   if (m.bestFor?.length) out.push(`best for ${m.bestFor.join(", ")}`);
   if (m.benchmarks?.length) out.push(m.benchmarks.map((b) => `${b.name} ${b.score}`).join(", "));
+  if (x.refused) out.push(x.refused);
   if (m.hardware) out.push(`needs ${m.hardware}`);
   const needs = [m.ollama?.needs && `GGUF: ${m.ollama.needs}`, m.vllm?.needs && `vLLM: ${m.vllm.needs}`, m.mlx?.needs && `MLX: ${m.mlx.needs}`].filter(Boolean);
   out.push(...(needs as string[]));
@@ -128,12 +175,28 @@ export interface CatalogRow {
   bestFor: string[];
   benchmarks: CatalogModel["benchmarks"];
   hardware: string | null;
+  /** Output tokens per second on this machine: measured on nodes like it, else estimated; null when it does not fit. */
+  tps: number | null;
+  tpsSource: "measured" | "estimate" | null;
+  measuredNodes: number;
+  /** Estimated USDC a day; null without the gateway's demand figures. */
+  earnPerDay: number | null;
+  /** The price the estimate uses, USDC per 1M output tokens, and where it came from. */
+  priceOut: number;
+  priceSource: "providers" | "default";
   notes: string[];
 }
 
-export function catalogRows(h: MachineShape, f: CatalogFilter = {}, catalog: CatalogModel[] = CATALOG): CatalogRow[] {
+export function catalogRows(h: MachineShape, f: CatalogFilter = {}, catalog: CatalogModel[] = CATALOG, insights: Insight[] | null = null): CatalogRow[] {
   return catalogFor(h, f, catalog).map((x) => {
     const m = x.model;
+    const ins = insights?.find((i) => i.model === m.id);
+    const fits = x.fit !== "no" && !x.refused;
+    const seen = fits ? measuredLike(ins, h.gpuClass) : null;
+    const tps = fits ? (seen?.tps ?? estimateTps(m, x.best, h)) : null;
+    const priceOut = ins?.price_out_micro ? Number(ins.price_out_micro.median) / 1e6 : Number(DEFAULT_PRICE[m.tier].out);
+    const notes0 = notes(x);
+    if (seen) notes0.push(`speed measured on ${seen.nodes} ${seen.nodes === 1 ? "device" : "devices"} like this one`);
     return {
       id: m.id,
       label: m.label,
@@ -154,16 +217,28 @@ export function catalogRows(h: MachineShape, f: CatalogFilter = {}, catalog: Cat
       bestFor: m.bestFor ?? [],
       benchmarks: m.benchmarks ?? [],
       hardware: m.hardware ?? null,
-      notes: notes(x),
+      tps,
+      tpsSource: tps === null ? null : seen ? "measured" : "estimate",
+      measuredNodes: seen?.nodes ?? 0,
+      earnPerDay: tps !== null && ins ? Math.round(earningsPerDay(tps, priceOut, busyShare(ins.completion_tokens_24h, ins.live_nodes, tps)) * 100) / 100 : null,
+      priceOut,
+      priceSource: ins?.price_out_micro ? "providers" : "default",
+      notes: notes0,
     };
   });
 }
 
-const COLS = ["MODEL", "PARAMS", "FITS", "NEEDS", "DOWNLOAD", "ENGINES", "TOOLS", "REASONING", "CONTEXT"] as const;
+const BASE_COLS = ["MODEL", "PARAMS", "FITS", "NEEDS", "DOWNLOAD", "TOK/S", "ENGINES", "TOOLS", "REASONING", "CONTEXT"];
 
-/** The table, grouped by tier, as plain text. */
+/** The table, grouped by tier, as plain text. USDC/DAY appears when the gateway's demand figures were read. */
 export function renderCatalog(rows: CatalogRow[], machine: string): string {
-  const cells = (r: CatalogRow) => [r.id, r.params, r.fit, gb(r.needGiB), gb(r.downloadGiB), r.engines.join(" "), yn(r.tools), yn(r.reasoning), contextLabel(r.contextLength)];
+  const earn = rows.some((r) => r.earnPerDay !== null);
+  const COLS = earn ? [...BASE_COLS.slice(0, 6), "USDC/DAY", ...BASE_COLS.slice(6)] : BASE_COLS;
+  const speed = (r: CatalogRow) => (r.tps === null ? "-" : r.tpsSource === "measured" ? String(r.tps) : `~${r.tps}`);
+  const cells = (r: CatalogRow) => {
+    const c = [r.id, r.params, r.fit, gb(r.needGiB), gb(r.downloadGiB), speed(r), r.engines.join(" "), yn(r.tools), yn(r.reasoning), contextLabel(r.contextLength)];
+    return earn ? [...c.slice(0, 6), r.earnPerDay === null ? "-" : `~${r.earnPerDay.toFixed(2)}`, ...c.slice(6)] : c;
+  };
   const width = COLS.map((c, i) => Math.max(c.length, ...rows.map((r) => cells(r)[i]!.length)));
   const line = (xs: string[]) => `  ${xs.map((x, i) => (i === xs.length - 1 ? x : x.padEnd(width[i]!))).join("  ")}`.trimEnd();
   const out = [`${CATALOG.length} models in the catalogue, each a pinned build. ${machine}`, ""];
@@ -171,7 +246,7 @@ export function renderCatalog(rows: CatalogRow[], machine: string): string {
   for (const t of TIERS) {
     const mine = rows.filter((r) => r.tier === t);
     if (!mine.length) continue;
-    out.push(TIER_LABEL[t], line([...COLS]));
+    out.push(TIER_LABEL[t], line(COLS));
     for (const r of mine) {
       out.push(line(cells(r)));
       if (r.notes.length) out.push(`      ${r.notes.join("; ")}`);
@@ -179,17 +254,19 @@ export function renderCatalog(rows: CatalogRow[], machine: string): string {
     out.push("");
   }
   out.push("yes: fits with its full context. tight: the weights fit, so it serves with a shorter context. no: too big here.");
+  out.push(`TOK/S: ~ is an estimate from memory bandwidth; a plain number was measured on nodes like this one.${earn ? " USDC/DAY: an estimate, at the providers' median price and the last day's demand shared over the nodes serving it." : ""}`);
   out.push("Serve one: cusp-node quickstart --model <id>. Any other model on this machine: cusp-node models publish.");
   return out.join("\n");
 }
 
 export function machineLine(h: MachineShape, hw: Hardware | null, described: boolean): string {
   const g = Math.floor(h.modelMemoryMiB / 1024);
+  if (h.phone) return `${described ? "Graded for a phone" : `This phone (${hw?.gpuClass ?? "android"})`} with ${h.phone.ramTierGB} GB of RAM: about ${g} GB for a model, phone models only.`;
   if (described) return `Graded for ${h.accelerator === "apple" ? "a Mac" : h.accelerator === "cpu" ? "a machine without a GPU" : `${h.accelerator === "nvidia" ? "NVIDIA" : "AMD"} GPUs`} with ${g} GB for a model.`;
   return hw ? `This machine (${hw.gpuClass}) has ${g} GB for a model.` : "This machine's hardware was not detected; every model is graded as too big.";
 }
 
-export async function catalogMain(argv: string[], hw: Hardware | null, out: (s: string) => void, json: boolean): Promise<number> {
+export async function catalogMain(argv: string[], hw: Hardware | null, out: (s: string) => void, json: boolean, getInsights: (() => Promise<Insight[] | null>) | null = null): Promise<number> {
   if (argv.includes("--help") || argv.includes("help")) {
     out(CATALOG_HELP);
     return 0;
@@ -203,8 +280,9 @@ export async function catalogMain(argv: string[], hw: Hardware | null, out: (s: 
     return 2;
   }
   const described = a.accelerator !== undefined;
-  const h: MachineShape = described ? machineOf(a.accelerator!, a.memoryGB!) : (hw ?? { accelerator: "cpu", os: "linux", modelMemoryMiB: 0 });
-  const rows = catalogRows(h, a);
+  const h: MachineShape = described ? (a.accelerator === "phone" ? phoneOf(a.memoryGB!) : machineOf(a.accelerator!, a.memoryGB!)) : (hw ?? { accelerator: "cpu", os: "linux", modelMemoryMiB: 0 });
+  const insights = a.offline || !getInsights ? null : await getInsights();
+  const rows = catalogRows(h, a, CATALOG, insights);
   out(json ? JSON.stringify(rows) : renderCatalog(rows, machineLine(h, hw, described)));
   return 0;
 }

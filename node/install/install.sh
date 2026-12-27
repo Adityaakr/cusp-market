@@ -13,7 +13,8 @@
 # then runs `cusp-node quickstart`, which may offer to install Ollama (that step asks before it runs).
 #
 # Environment:
-#   CUSP_INSTALL_METHOD  binary | source | auto (default auto: the signed binary; source is not signed, so it
+#   CUSP_INSTALL_METHOD  binary | source | auto (default auto: the signed binary; on Android in Termux only source
+#                        works, with Termux's own Node.js; source is not signed, so it
 #                        is used only when you ask for it)
 #   CUSP_DOWNLOAD_BASE   where binaries live; files are cusp-node-<os>-<arch> and SHA256SUMS
 #   CUSP_VERSION         release tag under the download base (default: latest)
@@ -62,6 +63,11 @@ detect_platform() {
   os="$(uname -s)"
   arch="$(uname -m)"
   WSL=0
+  TERMUX=0
+  # Termux on an Android phone: a Linux userland with its own libc, so the glibc builds of Node.js and cusp-node do
+  # not run there. It installs from source with Termux's own Node.js.
+  if [ -n "${TERMUX_VERSION:-}" ] || [ "$(uname -o 2>/dev/null || true)" = Android ]; then TERMUX=1; fi
+  case "${PREFIX:-}" in *com.termux*) TERMUX=1 ;; esac
   case "$os" in
     Darwin) OS=darwin ;;
     Linux)
@@ -217,6 +223,9 @@ node_ok() { # node_ok PATH_TO_NODE
 }
 
 ensure_node() {
+  if [ "$TERMUX" = 1 ] && ! { has node && node_ok node; }; then
+    die "Termux needs its own Node.js $NODE_MAJOR or newer: run pkg install nodejs-lts, then this installer again"
+  fi
   if has node && node_ok node; then
     NODE="$(command -v node)"
     NPM="$(command -v npm || true)"
@@ -313,7 +322,15 @@ main() {
   detect_platform
   where="$OS-$ARCH"
   [ "$WSL" = 1 ] && where="$where (WSL)"
+  [ "$TERMUX" = 1 ] && where="android-$ARCH (Termux)"
   ok "platform: $where"
+  if [ "$TERMUX" = 1 ]; then
+    say "  a phone: it serves phone models only, one request at a time, and only while charging, on Wi-Fi and cool"
+    say "  (the node checks through Termux:API: install the Termux:API app and run pkg install termux-api)"
+    if [ "$CUSP_INSTALL_METHOD" != source ]; then
+      die "there is no signed Android build yet. Install from source with Termux's Node.js: pkg install nodejs-lts git, then CUSP_INSTALL_METHOD=source and this installer again"
+    fi
+  fi
   has tar || die "need tar"
   case "$CUSP_DOWNLOAD_BASE" in
     https://* | http://127.0.0.1:* | http://localhost:*) ;;

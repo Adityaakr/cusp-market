@@ -266,6 +266,10 @@ export async function quickstart(opts: QuickstartOptions, realDeps: QuickstartDe
     ui.warn("Native Windows is not supported yet. Install WSL (`wsl --install`), open Ubuntu and run the installer there.");
     return res;
   }
+  if (hw.phone) {
+    ui.ok(`a phone: it is offered phone models only, serves one request at a time with a 4096-token context, and only while charging, on Wi-Fi and with the battery under 40 °C`);
+    if (hw.phone.termux) ui.say("    The node reads the battery and Wi-Fi through Termux:API: install the Termux:API app and run `pkg install termux-api`.");
+  }
 
   /** Install Ollama if the operator agrees, and start it. False (with the reason said) when there is none to use. */
   const ensureOllama = async (): Promise<boolean> => {
@@ -298,6 +302,11 @@ export async function quickstart(opts: QuickstartOptions, realDeps: QuickstartDe
   if (opts.model) {
     cuspModel = findModel(opts.model);
     if (!cuspModel) ui.warn(`${opts.model} is not in the catalogue; init will try to map the engine's models itself`);
+    else if (hw.phone && cuspModel.tier !== "phone") {
+      // A computer-size model on a phone would load slowly if at all, then run hot and drain it.
+      ui.warn(`${cuspModel.label} is made for computers, not phones. A phone serves phone models only: cusp-node models catalog --tier phone lists them.`);
+      return res;
+    }
   }
   let engine: FoundEngine | null = null;
   /** A model already on this machine that the operator chose to serve. */
@@ -452,6 +461,12 @@ export async function quickstart(opts: QuickstartOptions, realDeps: QuickstartDe
       );
     }
     if (!cuspModel) {
+      if (!options.length && hw.phone) {
+        const phoneModels = CATALOG.filter((m) => m.tier === "phone");
+        ui.warn(`This phone has about ${Math.floor(hw.modelMemoryMiB / 1024)} GB for a model, and no phone model in the catalogue fits it with Ollama.`);
+        ui.warn(phoneModels.length ? "cusp-node models catalog --tier phone lists the phone models and the engine each one needs (some need llama.cpp: `pkg install llama-cpp`)." : "The catalogue has no phone models yet.");
+        return res;
+      }
       if (!options.length) {
         ui.warn(`This machine has ${Math.floor(hw.modelMemoryMiB / 1024)} GB for a model; the smallest catalogue build needs ${smallestOllamaNeed()} GB.`);
         ui.warn("Point quickstart at a bigger machine's engine with --engine <url>, or use a larger machine.");
@@ -459,15 +474,15 @@ export async function quickstart(opts: QuickstartOptions, realDeps: QuickstartDe
       }
       const def = [...options].reverse().find((m) => m.launch) ?? options.at(-1)!;
       // Ranked by fit: every build that fits fully, then the ones whose weights fit with a shorter context.
-      const tight = CATALOG.filter((m) => ollamaBuild(m) && !options.includes(m) && fitOf(m, hw).builds.find((b) => b.build === "ollama")?.fit === "tight").sort((a, b) => a.ollama!.needGiB - b.ollama!.needGiB);
+      const tight = CATALOG.filter((m) => ollamaBuild(m) && !options.includes(m) && !fitOf(m, hw).refused && fitOf(m, hw).builds.find((b) => b.build === "ollama")?.fit === "tight").sort((a, b) => a.ollama!.needGiB - b.ollama!.needGiB);
       const ranked = [...options, ...tight];
       const label = (m: CatalogModel) => {
         const b = m.ollama!;
         const badges = m.bestFor?.length ? `  best for ${m.bestFor.join(", ")}` : "";
         return `${m.label}  ${m.id}  ${paramsLabel(m)}, ${b.quantization}, about ${b.downloadGiB} GB${tight.includes(m) ? `  (tight: needs ${b.needGiB} GB for its full context, so it runs with a shorter one)` : ""}${m.launch ? "  (served at launch)" : ""}${badges}`;
       };
-      const bigger = CATALOG.filter((m) => !ranked.includes(m)).length;
-      if (bigger) ui.say(`    ${bigger} more ${bigger === 1 ? "model needs" : "models need"} a bigger machine or another engine: cusp-node models catalog lists them all`);
+      const bigger = CATALOG.filter((m) => !ranked.includes(m) && !(hw.phone && m.tier !== "phone")).length;
+      if (bigger) ui.say(`    ${bigger} more ${bigger === 1 ? "model needs" : "models need"} a bigger ${hw.phone ? "phone" : "machine"} or another engine: cusp-node models catalog lists them all`);
       cuspModel = await ui.choose(`Model to serve (${Math.floor(hw.modelMemoryMiB / 1024)} GB available for a model)`, ranked.map((m) => ({ label: label(m), value: m })), ranked.indexOf(def));
     }
     if (!engine) {

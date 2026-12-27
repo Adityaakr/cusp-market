@@ -226,3 +226,18 @@ test("the perl check agrees with node on valid and altered signatures", () => {
   for (let i = 32; i < 64; i++, s >>= 8n) sig[i] = Number(s & 255n);
   assert.equal(run(publicKey.export({ type: "spki", format: "pem" }).toString(), sig, Buffer.from("m")).status, 1);
 });
+
+test("Termux on Android is recognised: no binary for it, and source needs Termux's own Node.js", async () => {
+  const termux = { TERMUX_VERSION: "0.118.1", PREFIX: "/data/data/com.termux/files/usr" };
+  const auto = await install({ ...termux, CUSP_INSTALL_METHOD: "auto", CUSP_NO_QUICKSTART: "1" });
+  assert.notEqual(auto.status, 0);
+  assert.match(auto.stdout, /platform: android-(arm64|x64) \(Termux\)/);
+  assert.match(auto.stdout, /only while charging, on Wi-Fi and cool/);
+  assert.match(auto.stderr, /no signed Android build yet.*pkg install nodejs-lts git.*CUSP_INSTALL_METHOD=source/);
+  assert.equal(existsSync(join(auto.home, ".cusp", "bin", "cusp-node")), false, "nothing downloaded");
+
+  const source = await install({ ...termux, CUSP_INSTALL_METHOD: "source", CUSP_NO_QUICKSTART: "1", PATH: "/usr/bin:/bin" });
+  assert.notEqual(source.status, 0);
+  assert.match(source.stderr, /Termux needs its own Node\.js \d+ or newer: run pkg install nodejs-lts/, "never the glibc build from nodejs.org");
+  assert.equal(existsSync(join(source.home, ".cusp", "runtime", "node")), false);
+});
