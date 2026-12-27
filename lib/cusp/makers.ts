@@ -7,7 +7,7 @@
 export interface Maker {
   /** The maker's name: the logo's alt text. */
   name: string;
-  /** /logos/makers/<logo>.svg, or null for the monogram. */
+  /** /logos/makers/<logo>.svg (or the .png named), or null for the monogram. */
   logo: string | null;
   /** One or two letters for the monogram. */
   initials: string;
@@ -36,15 +36,17 @@ const MAKERS: Record<string, { name: string; logo?: string; initials?: string }>
   liquidai: { name: "Liquid AI", logo: "liquid" },
   baidu: { name: "Baidu", logo: "baidu" },
   inclusionai: { name: "inclusionAI", logo: "ling" },
-  // No official mark we can host: a monogram.
-  thinkingmachines: { name: "Thinking Machines", initials: "TM" },
-  "prism-ml": { name: "PrismML", initials: "PM" },
-  openbmb: { name: "OpenBMB", initials: "OB" },
-  nanbeige: { name: "Nanbeige", initials: "NB" },
-  "ornith-ai": { name: "Ornith", initials: "OR" },
-  primeintellect: { name: "Prime Intellect", initials: "PI" },
-  ifm: { name: "IFM", initials: "IF" },
+  // No SVG mark published: the organisation's own Hugging Face avatar, self-hosted as a 64 px PNG.
+  thinkingmachines: { name: "Thinking Machines", logo: "thinkingmachines.png" },
+  "prism-ml": { name: "PrismML", logo: "prism-ml.png" },
+  openbmb: { name: "OpenBMB", logo: "openbmb.png" },
+  nanbeige: { name: "Nanbeige", logo: "nanbeige.png" },
+  "ornith-ai": { name: "Ornith", logo: "ornith.png" },
+  primeintellect: { name: "Prime Intellect", logo: "primeintellect.png" },
+  ifm: { name: "IFM", logo: "ifm.png" },
 };
+
+const logoPath = (logo: string) => `/logos/makers/${logo.includes(".") ? logo : `${logo}.svg`}`;
 
 const initialsOf = (s: string) => {
   const words = s.split(/[^A-Za-z0-9]+/).filter(Boolean);
@@ -55,13 +57,13 @@ const initialsOf = (s: string) => {
 export function makerOf(id: string, author?: string | null): Maker {
   const org = (id.includes("/") ? id.split("/")[0]! : (author ?? id)).toLowerCase();
   const m = MAKERS[org];
-  if (m) return { name: m.name, logo: m.logo ? `/logos/makers/${m.logo}.svg` : null, initials: m.initials ?? initialsOf(m.name) };
+  if (m) return { name: m.name, logo: m.logo ? logoPath(m.logo) : null, initials: m.initials ?? initialsOf(m.name) };
   const name = author || org;
   return { name, logo: null, initials: initialsOf(name) };
 }
 
 /** Every logo file the map names (a test checks each exists). */
-export const MAKER_LOGOS: string[] = [...new Set(Object.values(MAKERS).flatMap((m) => (m.logo ? [`/logos/makers/${m.logo}.svg`] : [])))];
+export const MAKER_LOGOS: string[] = [...new Set(Object.values(MAKERS).flatMap((m) => (m.logo ? [logoPath(m.logo)] : [])))];
 
 /** The Hugging Face organisations the map names (a test checks every catalogue model's is one of them). */
 export const MAKER_ORGS: ReadonlySet<string> = new Set(Object.keys(MAKERS));

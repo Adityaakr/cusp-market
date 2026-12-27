@@ -5,6 +5,11 @@
   object-fit: contain;
 }
 
+.raster {
+  /* A Hugging Face avatar is a square picture: rounded like an app icon, not a hard tile. */
+  border-radius: 5px;
+}
+
 .mono {
   display: inline-flex;
   align-items: center;

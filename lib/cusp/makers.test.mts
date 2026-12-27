@@ -8,22 +8,28 @@ import { CATALOG as GATEWAY } from "../../api/src/catalog/models.ts";
 
 const root = new URL("../../", import.meta.url).pathname;
 
-test("every catalogue model has a named maker: an official logo or, where there is none, a monogram", () => {
+test("every catalogue model has its maker's logo, never a monogram", () => {
   for (const id of new Set([...INSTALLER.map((m) => m.id), ...GATEWAY.map((m) => m.id)])) {
     const m = makerOf(id);
     assert.ok(MAKER_ORGS.has(id.split("/")[0]!), `${id}: its organisation is in the maker map`);
-    assert.ok(m.logo || /^[A-Z0-9]{1,2}$/.test(m.initials), `${id}: logo or monogram`);
+    assert.ok(m.logo, `${id}: the maker's logo`);
   }
   assert.equal(makerOf("qwen/qwen3-8b").logo, "/logos/makers/qwen.svg");
   assert.equal(makerOf("qwen/qwen3-8b").name, "Qwen (Alibaba)");
-  assert.deepEqual(makerOf("thinkingmachines/inkling-small"), { name: "Thinking Machines", logo: null, initials: "TM" });
+  assert.equal(makerOf("thinkingmachines/inkling-small").logo, "/logos/makers/thinkingmachines.png");
+  assert.equal(makerOf("prism-ml/bonsai-8b").logo, "/logos/makers/prism-ml.png");
   // A community model under a provider's handle: a monogram of the handle.
   assert.deepEqual(makerOf("alice-lab/my-model"), { name: "alice-lab", logo: null, initials: "AL" });
 });
 
-test("every logo is a self-hosted SVG with no script, event handler or outside reference, at 24 px", () => {
-  assert.ok(MAKER_LOGOS.length >= 15);
-  for (const path of MAKER_LOGOS) {
+test("every logo is self-hosted: an SVG with no script, event handler or outside reference at 24 px, or a 64 px PNG", () => {
+  assert.ok(MAKER_LOGOS.length >= 22);
+  for (const path of MAKER_LOGOS.filter((p) => p.endsWith(".png"))) {
+    const png = readFileSync(`${root}public${path}`);
+    assert.equal(png.subarray(1, 4).toString(), "PNG", path);
+    assert.deepEqual([png.readUInt32BE(16), png.readUInt32BE(20)], [64, 64], `${path}: 64 x 64`);
+  }
+  for (const path of MAKER_LOGOS.filter((p) => p.endsWith(".svg"))) {
     const file = `${root}public${path}`;
     assert.ok(existsSync(file), `${path} exists`);
     const svg = readFileSync(file, "utf8");

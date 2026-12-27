@@ -107,9 +107,14 @@ Copied on 2026-12-27 from the same files Vara Inference serves, which were downl
 package, version 1.107.0 (lobe-icons, https://github.com/lobehub/lobe-icons, MIT licence). They are the makers' own brand
 marks, shown to identify who made a model (nominative use): none of these makers is a CUSP partner or endorser. Changes:
 `width`/`height` set to 24 and the inline `style` removed; one-colour marks drawn in `currentColor` are filled `#121212`
-(an `<img>` has no current colour). Artwork unchanged. Makers with no mark here (Thinking Machines, PrismML, OpenBMB,
-Nanbeige, Ornith, Prime Intellect, IFM) get a neutral monogram drawn by the page (`components/ui/MakerLogo.tsx`).
-`lib/cusp/makers.ts` maps each model's organisation to its maker.
+(an `<img>` has no current colour). Artwork unchanged. `lib/cusp/makers.ts` maps each model's organisation to its
+maker.
+
+Makers with no mark in lobe-icons use their organisation's own Hugging Face avatar, downloaded on 2026-12-28 from
+`https://huggingface.co/api/organizations/<org>/avatar` (which names the image on cdn-avatars.huggingface.co) and
+self-hosted: converted from WebP to PNG and scaled to 64 x 64 px, artwork otherwise unchanged. Shown to identify who
+made a model (nominative use); none of these makers is a CUSP partner or endorser. Only a community model, listed
+under a provider's handle, still gets a monogram.
 
 | File | Maker | lobe-icons file |
 | --- | --- | --- |
@@ -131,3 +136,10 @@ Nanbeige, Ornith, Prime Intellect, IFM) get a neutral monogram drawn by the page
 | makers/liquid.svg | Liquid AI | liquid.svg |
 | makers/ling.svg | inclusionAI (Ling) | ling-color.svg |
 | makers/baidu.svg | Baidu (ERNIE) | baidu-color.svg |
+| makers/thinkingmachines.png | Thinking Machines (Inkling) | Hugging Face avatar of `thinkingmachines` |
+| makers/prism-ml.png | PrismML (Bonsai) | Hugging Face avatar of `prism-ml` |
+| makers/openbmb.png | OpenBMB (MiniCPM) | Hugging Face avatar of `openbmb` |
+| makers/nanbeige.png | Nanbeige | Hugging Face avatar of `Nanbeige` |
+| makers/ornith.png | Ornith | Hugging Face avatar of `ornith-ai` |
+| makers/primeintellect.png | Prime Intellect | Hugging Face avatar of `PrimeIntellect` |
+| makers/ifm.png | IFM | Hugging Face avatar of `IFM` |

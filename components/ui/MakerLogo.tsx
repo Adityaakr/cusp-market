@@ -1,6 +1,6 @@
 /**
- * The maker's logo beside a model name: a self-hosted SVG (public/logos/makers/), or a neutral monogram for a maker
- * without an official mark we can use. The maker's name is the alt text. lib/cusp/makers.ts maps model ids to makers.
+ * The maker's logo beside a model name: a self-hosted SVG or 64 px PNG (public/logos/makers/), or a neutral monogram
+ * for a community model, whose handle has no maker logo. The maker's name is the alt text. lib/cusp/makers.ts maps model ids to makers.
  */
 import type React from "react";
 import { makerOf } from "@/lib/cusp/makers";
@@ -10,8 +10,8 @@ export function MakerLogo({ id, author, size = 20, className }: { id: string; au
   const m = makerOf(id, author);
   const cls = [styles.logo, className].filter(Boolean).join(" ");
   if (m.logo) {
-    // eslint-disable-next-line @next/next/no-img-element -- a tiny static SVG, no optimisation to do
-    return <img src={m.logo} alt={m.name} title={m.name} width={size} height={size} className={cls} loading="lazy" decoding="async" />;
+    // eslint-disable-next-line @next/next/no-img-element -- a tiny static file, no optimisation to do
+    return <img src={m.logo} alt={m.name} title={m.name} width={size} height={size} className={m.logo.endsWith(".png") ? `${cls} ${styles.raster}` : cls} loading="lazy" decoding="async" />;
   }
   return (
     <span role="img" aria-label={m.name} title={m.name} className={`${cls} ${styles.mono}`} style={{ width: size, height: size, fontSize: Math.round(size * 0.42) }}>
