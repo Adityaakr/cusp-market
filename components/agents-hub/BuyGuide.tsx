@@ -83,7 +83,7 @@ export function BuyGuide() {
         <Widget name="receipt" />
       </Part>
 
-      <Part id="pay" title="Three ways to pay">
+      <Part id="pay" title="Four ways to pay">
         <ul className={styles.pay}>
           {payModes.map((m) => (
             <li key={m.mode}>

@@ -132,7 +132,9 @@ CUSP_WALLET=~/agent-wallet.json npx tsx agents/examples/x402-agent.ts --max-usdc
 ```
 
 The same from MCP: the local stdio server with `CUSP_WALLET` set offers `cusp_chat_x402`, capped by
-`CUSP_X402_MAX_MICRO`. Details: https://cusp.fi/agents/developers.md section 4.
+`CUSP_X402_MAX_MICRO`. More than a few calls: an x402 session makes one deposit, charges each answer what it cost and
+refunds the rest (`agents/examples/x402-session.ts`; from MCP, set `CUSP_X402_SESSION_MICRO` too). Details:
+https://cusp.fi/agents/developers.md section 4.
 
 ## In an agent framework
 

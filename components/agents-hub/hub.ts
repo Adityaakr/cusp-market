@@ -189,7 +189,7 @@ export const developerSteps: AgentStep[] = [
   { title: "One checked answer", command: 'cusp_quote { model: "cusp/auto", maxTokens: 64 }\ncusp_chat  { model: "cusp/auto", maxTokens: 64, messages: [...] }', check: "receiptOk is true, tier is signed, costMicro is at most the quote." },
 ];
 
-export type Tool = { name: string; does: string; needs: "nothing" | "key" | "wallet"; example: string };
+export type Tool = { name: string; does: string; needs: "nothing" | "key" | "wallet" | "session"; example: string };
 
 /** The MCP tools, as the gateway's /mcp endpoint and the stdio server offer them (sdk/src/mcp.ts). */
 export const tools: Tool[] = [
@@ -205,14 +205,18 @@ export const tools: Tool[] = [
   { name: "cusp_budget", does: "What the key may still spend, and every refusal code", needs: "key", example: "cusp_budget {}" },
   { name: "cusp_approval", does: "Whether the owner approved a request above the threshold", needs: "key", example: 'cusp_approval { approvalId: "..." }' },
   { name: "cusp_chat_x402", does: "One answer paid from the agent's own wallet, no key", needs: "wallet", example: 'cusp_chat_x402 { model: "cusp/auto", messages: [...] }' },
+  { name: "cusp_session_chat", does: "One answer paid from a deposit made once, for what it cost", needs: "session", example: 'cusp_session_chat { model: "cusp/auto", messages: [...] }' },
+  { name: "cusp_session_status", does: "The session's deposit, spend and what is left", needs: "session", example: "cusp_session_status {}" },
+  { name: "cusp_session_refund", does: "Closes the session; the unused deposit goes back to the wallet", needs: "session", example: "cusp_session_refund {}" },
 ];
 
-export const needsLabel: Record<Tool["needs"], string> = { nothing: "nothing", key: "a key", wallet: "a wallet, run locally" };
+export const needsLabel: Record<Tool["needs"], string> = { nothing: "nothing", key: "a key", wallet: "a wallet, run locally", session: "a wallet and a session cap, run locally" };
 
 /** The ways a developer's agent pays, side by side. */
 export const payModes: { mode: string; best: string; need: string; charged: string; limit: string; href: string; link: string }[] = [
   { mode: "Credits", best: "Most agents", need: "An API key", charged: "After each answer, for the tokens used", limit: "The key's own caps and rules", href: "/docs/credits", link: "Credits and keys" },
-  { mode: "Pay per request", best: "One-off calls, no account", need: "A Solana wallet", charged: "One USDC transfer per request, at the price the 402 names", limit: "The most the agent may pay, checked before it signs", href: "/docs/x402", link: "Pay per request" },
+  { mode: "Pay per request", best: "One-off calls, no account", need: "A Solana wallet", charged: "Per request: the price the 402 names, or only what the answer cost", limit: "The most the agent may pay, checked before it signs", href: "/docs/x402", link: "Pay per request" },
+  { mode: "Deposit once", best: "An agent making many calls, no account", need: "A Solana wallet and one deposit", charged: "After each answer, for the tokens used", limit: "The deposit; the rest comes back", href: "/docs/x402", link: "One deposit, many requests" },
   { mode: "Sessions", best: "Many requests from a wallet", need: "A Solana wallet and one deposit", charged: "A signed total after each answer whose receipt checks out", limit: "The deposit; the rest comes back", href: "/docs/sessions", link: "Payment sessions" },
 ];
 

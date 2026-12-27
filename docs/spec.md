@@ -383,7 +383,7 @@ treasury hold a token account for each mint.
 | `credits` | nobody. Starter test credits granted by CUSP to each new account, spent first | Starter grant (default 2 USDC test value) |
 | `operator` | CUSP operator key, after each request, up to the deposit. The buyer uses an API key | Channel deposit, at most 5 test USDC per key on devnet |
 | `session` | the buyer's session key, cumulative, only after checking the receipt. Request auth is `x-cusp-auth`, `x-cusp-channel`, `x-cusp-voucher` | Whatever the buyer signed |
-| `x402` / `mpp` | x402 `batch-settlement`: the client's own key (client voucher mode, fixed price per request). x402 `exact`: none, one transfer to the vault. MPP `session`: the CUSP operator key, with the payer's bearer proof on each call | Per the scheme; MPP as `operator` |
+| `x402` / `mpp` | x402 `batch-settlement`: the client's own key (client voucher mode, fixed price per request). With `voucherSigner: "server"`: the CUSP operator key, for the actual cost, each request authorized by the payer's signature. x402 `exact`: none, one transfer to the vault. x402 `upto`: the CUSP operator key, once, on a channel that lives for one request. MPP `session`: the CUSP operator key, with the payer's bearer proof on each call | Per the scheme; MPP as `operator` |
 
 **Holds.** Before routing, the payment engine reserves the worst case:
 `(promptTokensEstimate × priceIn + max_tokens × priceOut) × (1 + fees)`. After the receipt it captures the actual

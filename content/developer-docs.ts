@@ -240,6 +240,7 @@ for (const m of await cusp.models()) {
             ["`@cusp/sdk/response`", "`checkCompletion`, `checkChunks`: check any client's answers"],
             ["`@cusp/sdk/receipt-v1`", "Receipt types, hashing and `verifyReceiptV1`"],
             ["`@cusp/sdk/x402`", "`X402Client`: [pay per request](/docs/x402) with a hard cap"],
+            ["`@cusp/sdk/x402-session`", "`X402Session`: [one deposit, many requests](/docs/x402), no key"],
             ["`@cusp/sdk/session`", "`CuspSession`: [payment sessions](/docs/sessions)"],
             ["`@cusp/sdk/buyer`", "`CuspBuyer`: the logic behind the [MCP tools](/docs/mcp), with a budget"],
           ],
@@ -291,6 +292,9 @@ for (const m of await cusp.models()) {
             ["`cusp_budget`", "What the key may still spend, its owner's rules, and every refusal code", "key"],
             ["`cusp_approval`", "Whether the owner has approved a request the key asked about, and why not", "key"],
             ["`cusp_chat_x402`", "One chat paid from the agent's own wallet", "a wallet, local server only"],
+            ["`cusp_session_chat`", "One chat paid from a deposit the agent made once", "a wallet and a session cap, local server only"],
+            ["`cusp_session_status`", "The session's deposit, spend and what is left", "a wallet and a session cap, local server only"],
+            ["`cusp_session_refund`", "Closes the session and returns the unused deposit", "a wallet and a session cap, local server only"],
           ],
         },
       },
@@ -396,18 +400,48 @@ console.log(r.paidMicro, r.payment?.transaction, r.check.ok);`,
       { code: x402Run, lang: "sh", title: "With the reference agent" },
       { h: "3. Check what you paid for" },
       { p: "The `200` carries the answer, the `cusp` receipt, and a `PAYMENT-RESPONSE` header with the transaction signature. The client above checks the receipt against the request it sent; `r.check.ok` is the result." },
+      { h: "Many requests from one deposit" },
+      { p: "An agent that makes more than a few calls should not send a transaction for each. A session deposits once, then every request is paid with a signature and charged what its answer cost. What you do not use goes back to your wallet." },
+      {
+        code: `import { readFileSync } from "node:fs";
+import { Keypair } from "@solana/web3.js";
+import { X402Session } from "@cusp/sdk/x402-session";
+
+const wallet = JSON.parse(readFileSync(process.env.CUSP_WALLET!, "utf8"));
+const session = new X402Session({
+  payer: Keypair.fromSeed(Uint8Array.from(wallet).slice(0, 32)),
+  depositMicro: 50_000n, // 0.05 USDC, the most this session can spend
+});
+
+for (const question of ["Name one prime number.", "Name another."]) {
+  const r = await session.chat({
+    model: "${exampleModel}",
+    messages: [{ role: "user", content: question }],
+    max_tokens: 64,
+  });
+  console.log(r.completion.choices[0]?.message.content, r.chargedMicro, r.check.ok);
+}
+
+console.log((await session.refund()).refundedMicro);`,
+        lang: "ts",
+        title: "One deposit, then a signature per request",
+        live: "manual",
+      },
+      { p: "CUSP signs the running total, so the most you can lose is the deposit: keep it small. The client checks every charge against its receipt and stops for good at the first one that does not match. If you want your own key to sign each total, only after you have seen the receipt, use a [payment session](/docs/sessions)." },
       { h: "Which way to pay" },
       {
         table: {
           head: ["Way", "Best for", "Transactions"],
           rows: [
             ["[API key](/docs/credits)", "Apps and most agents", "None: charged to your credits"],
-            ["Pay per request", "An agent with a wallet and no account", "One transfer per request"],
-            ["[Session](/docs/sessions)", "An agent making many requests", "One to open, one to close"],
+            ["Pay per request (`exact`)", "One call from a wallet, no account", "One transfer per request, at the quoted price"],
+            ["Pay per request (`upto`)", "One call with a long or uncertain answer", "Two per request, sent by CUSP: you pay what the answer cost"],
+            ["Deposit once (`batch-settlement`)", "An agent with a wallet making many calls", "One to open, one to close"],
+            ["[Payment session](/docs/sessions)", "Many calls, where only your key may sign a payment", "One to open, one to close"],
           ],
         },
       },
-      { note: "You pay the most the request can cost at its `max_tokens`, not the tokens used. For long or uncertain answers, a key or a session is cheaper." },
+      { note: "With `exact` you pay the most the request can cost at its `max_tokens`, not the tokens used. For long or uncertain answers, `upto` (`new X402Client({ ..., scheme: \"upto\" })`), a session or a key is cheaper." },
     ],
   },
   {

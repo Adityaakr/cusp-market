@@ -1300,6 +1300,29 @@
                 "schema": {
                   "type": "string"
                 }
+              },
+              "PAYMENT-RESPONSE": {
+                "description": "On a request paid with x402: base64 JSON with `success`, `payer`, `transaction`, `network` and `amount`",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "402": {
+            "description": "No key and no payment, or a payment that was refused: the terms to pay this request with x402 or MPP. With a key: not enough credits, or a cap reached",
+            "headers": {
+              "PAYMENT-REQUIRED": {
+                "description": "Base64 JSON, x402 version 2: `accepts` holds one entry per way to pay (`exact`, `upto`, `batch-settlement`) and mint",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "WWW-Authenticate": {
+                "description": "The MPP `session` challenge",
+                "schema": {
+                  "type": "string"
+                }
               }
             }
           },
@@ -1322,6 +1345,43 @@
                 }
               }
             }
+          }
+        }
+      },
+      "get": {
+        "tags": [
+          "Inference"
+        ],
+        "summary": "x402 terms, or close an x402 channel",
+        "security": [
+          {}
+        ],
+        "description": "Without a payment: 402 with the terms of a small request, as x402 clients probe before a refund. With a `batch-settlement` refund payload in `PAYMENT-SIGNATURE`: closes the channel, settles what was charged and returns the rest of the deposit to the wallet.",
+        "responses": {
+          "200": {
+            "description": "The channel is closed; `PAYMENT-RESPONSE` names the transaction and the amount returned",
+            "headers": {
+              "PAYMENT-RESPONSE": {
+                "description": "Base64 JSON: `success`, `payer`, `transaction`, `network`, `amount`",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "402": {
+            "description": "The terms, or why the refund was refused",
+            "headers": {
+              "PAYMENT-REQUIRED": {
+                "description": "Base64 JSON, x402 version 2",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "405": {
+            "description": "This gateway does not take payments without a key"
           }
         }
       }
@@ -2884,7 +2944,7 @@
           "Agents"
         ],
         "summary": "MCP server (streamable HTTP, stateless JSON-RPC)",
-        "description": "Model Context Protocol over streamable HTTP, protocol versions 2025-06-18, 2025-03-26 and 2024-11-05. Methods: initialize, ping, tools/list, tools/call, resources/list, resources/read. Tools: cusp_models, cusp_endpoints, cusp_quote, cusp_verify_receipt, cusp_receipt, cusp_top_up (no key); cusp_chat, cusp_account (with `Authorization: Bearer cusp_sk_...`). cusp_chat_x402 runs only on the local stdio server. Notifications get 202 with no body.",
+        "description": "Model Context Protocol over streamable HTTP, protocol versions 2025-06-18, 2025-03-26 and 2024-11-05. Methods: initialize, ping, tools/list, tools/call, resources/list, resources/read. Tools: cusp_models, cusp_endpoints, cusp_quote, cusp_verify_receipt, cusp_receipt, cusp_top_up (no key); cusp_chat, cusp_account (with `Authorization: Bearer cusp_sk_...`). cusp_chat_x402, cusp_session_chat, cusp_session_status and cusp_session_refund run only on the local stdio server. Notifications get 202 with no body.",
         "security": [
           {},
           {

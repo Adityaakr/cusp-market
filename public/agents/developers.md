@@ -110,6 +110,9 @@ less than 1) and prints `CUSP_API_KEY=cusp_sk_...` on stdout. Use it only for te
 | `cusp_budget` | What the key may still spend (`leftMicro`), its rules and what is left under each, the server's own limits, and every refusal code with its rule and what would pass | key |
 | `cusp_approval` | The state of an approval the key asked for (`approval_required`): once `approved`, resend the same `cusp_chat` with `approvalId` | key |
 | `cusp_chat_x402` | One chat paid per request from the agent's own wallet (local stdio server only) | wallet |
+| `cusp_session_chat` | One chat paid from the server's x402 session: the first call makes the deposit, later calls are paid with a signature, each for what its answer cost (local stdio server only) | wallet, session cap |
+| `cusp_session_status` | The session's channel, deposit, spend and what is left | wallet, session cap |
+| `cusp_session_refund` | Closes the session; the unused deposit goes back to the wallet | wallet, session cap |
 
 A turn: `cusp_models` → (`cusp_endpoints` when the choice matters) → `cusp_budget` → `cusp_quote` → `cusp_chat` →
 read `receiptOk` → report model, provider, tier and cost. The whole loop, with a key capped by its owner and four agent
@@ -159,6 +162,7 @@ still spend) and `cusp-receipt-url` (where its receipt is kept).
 | Wallet sign-in | `POST /v1/auth/challenge` `{ wallet }`, sign the message (Ed25519), `POST /v1/auth/verify` `{ message, token, signature }` → session token, then `POST /v1/keys` | the agent has its own wallet and no key |
 | Registered agent, no key | the agent's own key, registered on Solana by its owner, signs `x-cusp-auth` (its public key as `owner`, null `channel`); paid from the owner's credits under the rules the owner signed | the agent has its own key |
 | x402, no key | answer the `402` with a `PAYMENT-SIGNATURE` header (section 4) | pay per request from a wallet |
+| x402 session, no key | one deposit, then a signature per request, each charged what it cost; the rest is refunded (section 4, `@cusp/sdk/x402-session`) | many requests from a wallet |
 | MPP session | the `WWW-Authenticate: Payment ... intent="session"` challenge in the same `402` | many requests from one payment channel |
 | Session mode | your own payment channel; your session key signs cumulative vouchers after checking each receipt: headers `x-cusp-auth`, `x-cusp-channel`, `x-cusp-voucher` (`@cusp/sdk/session`, `CuspSession`) | many requests, receipt before each voucher |
 
@@ -169,8 +173,8 @@ signature.
 ## 4. Pay per request with x402 (no key)
 
 1. Send the chat request with no `Authorization`. The answer is `402` with a `PAYMENT-REQUIRED` header (base64 JSON,
-   also in the body): `x402Version: 2` and `accepts`, one entry per scheme and mint.
-2. Pick the `exact` entry for a mint you hold. `amount` is the price in micro-USDC: the most this request can cost at
+   also in the body): `x402Version: 2` and `accepts`, one entry per way to pay and mint (the table below).
+2. The simplest is one transfer. Pick the `exact` entry for a mint you hold. `amount` is the price in micro-USDC: the most this request can cost at
    its `max_tokens` (lower `max_tokens` lowers it). Refuse if it is above what is left of the cap.
 3. Build a version 0 transaction: fee payer `extra.feePayer` (CUSP pays the fee), blockhash `extra.recentBlockhash`,
    exactly `SetComputeUnitLimit` (at most 400000), `SetComputeUnitPrice` (at most 5 lamports per unit) and one SPL
@@ -194,6 +198,41 @@ Exit codes: `0` answered and the receipt checks out, `1` error, `2` refused (pri
 failed. `--json` prints one object: `answer`, `model`, `provider`, `tier`, `paidMicro`, `spentMicro`, `capMicro`,
 `paymentTransaction`, `receiptOk`, `storedReceiptOk`. The local stdio MCP server (`agents/src/mcp/server.ts`,
 `CUSP_WALLET`, `CUSP_X402_MAX_MICRO`) offers the same as `cusp_chat_x402`.
+
+### Every x402 way to pay
+
+| `scheme` in `accepts` | You pay | Transactions | Use it for |
+|---|---|---|---|
+| `exact` | the quoted price, whatever the answer's length | one per request | one call, the simplest client |
+| `upto` | what the answer cost; the rest of the quoted price comes back before the answer reaches you | two per request, both sent by CUSP | one call with a long or uncertain answer |
+| `batch-settlement` with `extra.voucherSigner: "server"` | what each answer cost, from one deposit | one to open, one to close | many calls: an x402 session |
+| `batch-settlement` without it | the quoted price of each request, from one deposit; your key signs every total | one to open, one to close | many calls when only your key may sign |
+
+CUSP pays the network fee and the account rent in all of them, so the wallet needs USDC and no SOL. Every entry follows
+the public x402 scheme for Solana, so any x402 client that supports the scheme can pay. An `upto` client refuses a
+quoted price above its cap, as with `exact`.
+
+### Many requests from one deposit (x402 session)
+
+```sh
+CUSP_WALLET=<keypair file> npx tsx agents/examples/x402-session.ts --deposit-usdc 0.05 "first question" "second question"
+```
+
+1. The first request deposits USDC in a payment channel, from which only CUSP and your wallet can be paid.
+2. Each later request is sent with your wallet's signature over that one request and its highest price. No transaction,
+   no wait for the chain.
+3. The answer comes with its receipt, its charge and CUSP's signed total for the channel. The client stops for good if
+   the charge does not match the receipt.
+4. A request the deposit cannot cover adds to it, never above the cap you set.
+5. `refund()` closes the channel: CUSP keeps what it charged and the rest goes back to the wallet in one transaction.
+
+What you trust: in a session CUSP signs the totals, so the most you can lose is the deposit. Keep it small: the SDK
+never holds more than `depositMicro` in the channel unless you set a higher `maxEscrowMicro`, and `operators` pins the
+key you accept CUSP's totals from. If CUSP disappears, your wallet can
+close the channel alone after the one-hour closing period.
+
+From MCP: start the local server with `CUSP_WALLET` and `CUSP_X402_SESSION_MICRO` (the most a session may deposit) to get
+`cusp_session_chat`, `cusp_session_status` and `cusp_session_refund`. `CUSP_X402_SCHEME=upto` makes `cusp_chat_x402` pay the actual cost.
 
 ## 5. Read and check a receipt
 

@@ -191,7 +191,7 @@ Deployment is described in [`docs/deploy.md`](docs/deploy.md).
 
 - The verifier's `metered`, `audited` and `re-executed` tiers, and hourly receipt roots on chain
 - Admission results on the public API
-- x402 and MPP payments on the public endpoint (built and tested in the repository)
+- x402 `upto` and x402 sessions with refunds on the public endpoint (built and tested in the repository)
 - Session-mode payments from the buyer's own channel
 
 ### Later

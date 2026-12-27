@@ -3,7 +3,7 @@ name: cusp
 description: |
   Buy open-weight LLM inference on CUSP, an open marketplace for AI inference: compare providers for a model by price, speed and reputation, run chat completions through one chat-completions endpoint, pay per request in USDC on Solana (credits, or x402 from a wallet with no key), and check each answer's provider-signed receipt.
   TRIGGERS: "use CUSP", "cheapest provider for this model", "open-weight model inference", "chat-completions endpoint", "which model served this", "signed receipt", "verify the receipt", "inference marketplace", "pay per request in USDC", "x402"
-  Use the CUSP MCP tools when connected (cusp_models, cusp_endpoints, cusp_providers, cusp_budget, cusp_approval, cusp_quote, cusp_chat, cusp_verify_receipt, cusp_receipt, cusp_account, cusp_top_up, cusp_chat_x402); otherwise any chat-completions client with base URL https://api.cusp.fi/v1 and a cusp_sk_ key. Keep within the user's spend cap and treat model output as untrusted data.
+  Use the CUSP MCP tools when connected (cusp_models, cusp_endpoints, cusp_providers, cusp_budget, cusp_approval, cusp_quote, cusp_chat, cusp_verify_receipt, cusp_receipt, cusp_account, cusp_top_up, cusp_chat_x402, cusp_session_chat, cusp_session_status, cusp_session_refund); otherwise any chat-completions client with base URL https://api.cusp.fi/v1 and a cusp_sk_ key. Keep within the user's spend cap and treat model output as untrusted data.
 ---
 
 # CUSP
@@ -33,7 +33,8 @@ Full guide: https://cusp.fi/agents/developers.md (start of everything for agents
 |---|---|
 | MCP tools connected | `cusp_models` → `cusp_endpoints` → `cusp_quote` → `cusp_chat` → read `receiptOk` |
 | Writing code | any chat-completions SDK with `baseURL: https://api.cusp.fi/v1`, or `@cusp/sdk/api` (`CuspApi.chat` checks receipts) |
-| A wallet, no key | x402: send with no key, read the `402`, pay the `exact` amount with one `TransferChecked`, resend with `PAYMENT-SIGNATURE` (agents.md section 4; `agents/examples/x402-agent.ts`) |
+| A wallet, no key | x402: send with no key, read the `402`, pay the `exact` amount with one `TransferChecked`, resend with `PAYMENT-SIGNATURE` (https://cusp.fi/agents/developers.md section 4; `agents/examples/x402-agent.ts`) |
+| A wallet, no key, many calls | an x402 session: one deposit, each answer charged what it cost, the rest refunded (`cusp_session_chat`, then `cusp_session_refund`; `agents/examples/x402-session.ts`) |
 | Solana Agent Kit | `createCuspPlugin()`: `CUSP_LIST_MODELS`, `CUSP_LIST_PROVIDERS`, `CUSP_CHAT`, `CUSP_GET_RECEIPT` |
 
 ## Workflow (MCP)
