@@ -16,6 +16,7 @@ import { Snippets } from "../overview/Snippets";
 import { CodeBlock, Empty, ErrorNote, KV, MiniLink, PageHeader, Panel, RouteReasonRow, RouteTag, Segmented, Skeleton, SourceTag, TierTag, cx, ui } from "../ui";
 import pages from "../pages.module.css";
 import { useRouteId } from "../useRouteId";
+import { ModelLabel } from "@/components/ui/MakerLogo";
 import styles from "./Models.module.css";
 
 function Split({ e }: { e: ApiEndpoint }) {
@@ -62,7 +63,7 @@ export function ModelView() {
     <>
       <PageHeader
         eyebrow="model"
-        title={model?.name ?? <Skeleton w={220} h={28} />}
+        title={model ? (model.cusp.auto ? model.name : <ModelLabel id={model.id} author={model.owned_by} size={24}>{model.name}</ModelLabel>) : <Skeleton w={220} h={28} />}
         tag={<SourceTag source={eps.source ?? models.source} />}
         description={plainDescription(model?.description)}
         actions={

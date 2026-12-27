@@ -6,6 +6,7 @@ import { useMemo, useState } from "react";
 import type { ApiModel, Tier } from "@/lib/cusp/api-types";
 import { addr, contextLen, hexShort, ms, perM, speedWords, tps } from "@/lib/cusp/format";
 import { TIERS, sortTiers } from "@/lib/cusp/tiers";
+import { ModelLabel } from "@/components/ui/MakerLogo";
 import { useCopy, useQuery } from "../api";
 import { CodeBlock, Empty, ErrorNote, Input, PageHeader, Panel, Segmented, Skeleton, SourceTag, TierTag, ui } from "../ui";
 import pages from "../pages.module.css";
@@ -102,10 +103,12 @@ export function ModelsView() {
                     <tr key={m.id}>
                       <td>
                         <Link className={ui.rowLink} href={`/app/models/${m.id}`}>
-                          <span className={ui.cellStack}>
-                            <span>{m.name}</span>
-                            <span className={ui.cellSub}>{m.id}</span>
-                          </span>
+                          <ModelLabel id={m.id} author={m.owned_by}>
+                            <span className={ui.cellStack}>
+                              <span>{m.name}</span>
+                              <span className={ui.cellSub}>{m.id}</span>
+                            </span>
+                          </ModelLabel>
                         </Link>
                       </td>
                       <td className={ui.muted}>{m.cusp.licence}</td>
@@ -167,10 +170,12 @@ function Community({ rows, any }: { rows: ApiModel[]; any: boolean }) {
                   <tr key={m.id}>
                     <td>
                       <Link className={ui.rowLink} href={`/app/models/${m.id}`}>
-                        <span className={ui.cellStack}>
-                          <span>{m.name}</span>
-                          <span className={ui.cellSub}>{m.id}</span>
-                        </span>
+                        <ModelLabel id={m.id} author={m.owned_by}>
+                          <span className={ui.cellStack}>
+                            <span>{m.name}</span>
+                            <span className={ui.cellSub}>{m.id}</span>
+                          </span>
+                        </ModelLabel>
                       </Link>
                     </td>
                     <td>

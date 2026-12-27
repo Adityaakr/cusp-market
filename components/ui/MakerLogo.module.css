@@ -1,0 +1,29 @@
+.logo {
+  display: inline-block;
+  flex: none;
+  vertical-align: middle;
+  object-fit: contain;
+}
+
+.mono {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 6px;
+  border: 1px solid var(--color-border, #e5e5e5);
+  background: var(--color-bg-alt, #f5f5f5);
+  color: var(--color-text-secondary, #555);
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-weight: 600;
+  letter-spacing: 0;
+  line-height: 1;
+  user-select: none;
+}
+
+.label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  vertical-align: middle;
+}

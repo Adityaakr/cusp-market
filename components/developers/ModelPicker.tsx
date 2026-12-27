@@ -5,6 +5,7 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import type { ApiModel } from "@/lib/cusp/api-types";
 import { perM, speedWords } from "@/lib/cusp/format";
+import { ModelLabel } from "@/components/ui/MakerLogo";
 import styles from "./ModelPicker.module.css";
 
 const cx = (...names: (string | false | undefined)[]) => names.filter(Boolean).join(" ");
@@ -54,7 +55,7 @@ export function ModelPicker({ models, value, onChange, field = false }: { models
   return (
     <div className={styles.picker} data-field={field || undefined} ref={wrap}>
       <button type="button" className={styles.pickerButton} disabled={!models} onClick={() => setOpen((v) => !v)} aria-haspopup="listbox" aria-expanded={open} aria-label={`Model: ${current?.name ?? value}`}>
-        <span className={styles.pickerName}>{current?.name ?? (value || (models ? "Choose a model" : "Loading models…"))}</span>
+        <span className={styles.pickerName}>{current && !current.cusp.auto ? <ModelLabel id={current.id} author={current.owned_by}>{current.name}</ModelLabel> : (current?.name ?? (value || (models ? "Choose a model" : "Loading models…")))}</span>
         {current ? <span className={styles.pickerMeta}>{current.cusp.auto ? "Best live model for each request" : current.cusp.endpoints ? `${perM(current.cusp.pricing.prompt)} in, ${perM(current.cusp.pricing.completion)} out per 1M` : "No provider online"}</span> : null}
         <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true">
           <path d="M3 4.5 6 7.5 9 4.5" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" />
@@ -75,7 +76,7 @@ export function ModelPicker({ models, value, onChange, field = false }: { models
                 onClick={() => pick(m.id)}
               >
                 <span className={styles.pickerItemTop}>
-                  <b>{m.name}</b>
+                  {m.cusp.auto ? <b>{m.name}</b> : <ModelLabel id={m.id} author={m.owned_by}><b>{m.name}</b></ModelLabel>}
                   <span className={styles.pickerItemPrice}>{m.cusp.auto ? "price of the model picked" : m.cusp.endpoints ? `${perM(m.cusp.pricing.prompt)} / ${perM(m.cusp.pricing.completion)}` : "offline"}</span>
                 </span>
                 <span className={styles.pickerItemSub}>

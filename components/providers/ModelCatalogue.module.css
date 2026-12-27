@@ -209,7 +209,7 @@
 
 /* The same column widths in every size class, so the tables line up. */
 .cModel {
-  width: 19%;
+  width: 17%;
 }
 .cParams {
   width: 9%;
@@ -221,19 +221,20 @@
   width: 8%;
 }
 .cEngines {
-  width: 11%;
+  width: 10%;
 }
 .cDoes {
-  width: 9%;
+  width: 8%;
 }
 .cCtx {
-  width: 8%;
+  width: 7%;
 }
 .cBest {
   width: 9%;
 }
+/* Room for the speed and its label (measured or estimated) and the earnings line under it. */
 .cSpeed {
-  width: 7%;
+  width: 12%;
 }
 
 .table th,
@@ -277,6 +278,14 @@
   color: var(--color-black);
 }
 
+/* The maker's logo, then the model's name. */
+.nameRow {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  vertical-align: middle;
+}
+
 .id {
   font-family: var(--font-mono);
   font-size: 12.5px;
@@ -316,6 +325,13 @@
   display: block;
   font-size: 12.5px;
   color: var(--color-text-muted);
+}
+
+/* Words under a figure: the body face, wrapped between words, never inside one. */
+.num .via {
+  font-family: var(--font-sans);
+  overflow-wrap: normal;
+  word-break: normal;
 }
 
 td[data-fit="yes"] .fit {

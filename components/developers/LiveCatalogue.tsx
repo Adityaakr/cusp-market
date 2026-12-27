@@ -9,6 +9,7 @@ import Link from "next/link";
 import { retryGateway, useGateway, type Live, type LiveEndpoint, type LiveModel } from "@/components/sections/home/useGateway";
 import { contextLen, perM } from "@/lib/cusp/format";
 import { useState } from "react";
+import { ModelLabel } from "@/components/ui/MakerLogo";
 import styles from "./Developers.module.css";
 
 export type CatalogueRow = LiveModel & { best: LiveEndpoint | null };
@@ -112,7 +113,9 @@ export function LiveCatalogue() {
                 : rows.map((m) => (
                     <tr key={m.id} data-off={!m.best || undefined}>
                       <th scope="row">
-                        <span className={styles.modelName}>{m.name}</span>
+                        <ModelLabel id={m.id}>
+                          <span className={styles.modelName}>{m.name}</span>
+                        </ModelLabel>
                         <CopyId id={m.id} />
                       </th>
                       {m.best ? (

@@ -100,3 +100,34 @@ Downloaded on 2026-12-27. An installed wallet shows the icon it reports itself; 
 | wallets/solflare.svg | Solflare | solflare.com brand kit zip, `Solflare_INSIGNIA_Obsidian_Noir_BACKGROUND_Yellow.svg` |
 | wallets/backpack.png | Backpack | backpack.app, site icon (128 px) |
 | wallets/nightly.svg | Nightly | nightly.app/branding logo pack, `Nightly Logo Dark Square.svg` |
+
+## Model makers (`makers/`, beside model names on /providers/models, the docs model table, the app's model pages and the model pickers)
+
+Copied on 2026-12-27 from the same files Vara Inference serves, which were downloaded from the `@lobehub/icons-static-svg`
+package, version 1.107.0 (lobe-icons, https://github.com/lobehub/lobe-icons, MIT licence). They are the makers' own brand
+marks, shown to identify who made a model (nominative use): none of these makers is a CUSP partner or endorser. Changes:
+`width`/`height` set to 24 and the inline `style` removed; one-colour marks drawn in `currentColor` are filled `#121212`
+(an `<img>` has no current colour). Artwork unchanged. Makers with no mark here (Thinking Machines, PrismML, OpenBMB,
+Nanbeige, Ornith, Prime Intellect, IFM) get a neutral monogram drawn by the page (`components/ui/MakerLogo.tsx`).
+`lib/cusp/makers.ts` maps each model's organisation to its maker.
+
+| File | Maker | lobe-icons file |
+| --- | --- | --- |
+| makers/qwen.svg | Qwen (Alibaba) | qwen-color.svg |
+| makers/gemma.svg | Google (Gemma) | gemma-color.svg |
+| makers/meta.svg | Meta | meta-color.svg |
+| makers/mistral.svg | Mistral AI | mistral-color.svg |
+| makers/deepseek.svg | DeepSeek | deepseek-color.svg |
+| makers/kimi.svg | Moonshot AI (Kimi) | kimi-color.svg |
+| makers/zai.svg | Z.ai (Zhipu, GLM) | zai.svg |
+| makers/minimax.svg | MiniMax | minimax-color.svg |
+| makers/nvidia.svg | NVIDIA | nvidia-color.svg |
+| makers/microsoft.svg | Microsoft | microsoft-color.svg |
+| makers/ibm.svg | IBM (Granite) | ibm.svg |
+| makers/tencent.svg | Tencent | tencent-color.svg |
+| makers/xiaomi-mimo.svg | Xiaomi MiMo | xiaomimimo.svg |
+| makers/openai.svg | the gpt-oss maker | openai.svg |
+| makers/huggingface.svg | Hugging Face (SmolLM) | huggingface-color.svg |
+| makers/liquid.svg | Liquid AI | liquid.svg |
+| makers/ling.svg | inclusionAI (Ling) | ling-color.svg |
+| makers/baidu.svg | Baidu (ERNIE) | baidu-color.svg |

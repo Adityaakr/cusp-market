@@ -11,6 +11,7 @@ import { useEffect, useId, useState } from "react";
 import { DEFAULT_PRICE, earningsPerDay, phoneOf } from "@/node/install/src/models";
 import { speedFor, type Insight } from "@/node/install/src/catalog-cmd";
 import { apiBase } from "@/lib/site";
+import { MakerLogo } from "@/components/ui/MakerLogo";
 import {
   CATALOG,
   catalogFor,
@@ -86,7 +87,10 @@ function Row({ x, speed }: { x: ModelFit; speed: Speed | null }) {
   return (
     <tr>
       <th scope="row" className={styles.model}>
-        <span className={styles.name}>{m.label}</span>
+        <span className={styles.nameRow}>
+          <MakerLogo id={m.id} size={20} />
+          <span className={styles.name}>{m.label}</span>
+        </span>
         <code className={styles.id}>{m.id}</code>
         {m.benchmarks?.length ? (
           <span className={styles.scores}>
@@ -282,7 +286,10 @@ export function ModelCatalogue() {
                 const sp = speedOf(x);
                 return (
                   <li key={x.model.id}>
-                    <span className={styles.name}>{x.model.label}</span>
+                    <span className={styles.nameRow}>
+                      <MakerLogo id={x.model.id} size={20} />
+                      <span className={styles.name}>{x.model.label}</span>
+                    </span>{" "}
                     <span className={styles.via}>
                       {gb(x.best?.weightsGiB ?? smallestDownloadGiB(x.model))} download{sp ? `, ${sp.source === "estimate" ? "about " : ""}${sp.tps} tokens a second${sp.source === "estimate" ? " (estimated)" : ""}` : ""}
                       {x.model.bestFor?.length ? `, best for ${x.model.bestFor.join(", ")}` : ""}
