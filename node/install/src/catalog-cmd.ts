@@ -259,7 +259,7 @@ export function renderCatalog(rows: CatalogRow[], machine: string): string {
   const earn = rows.some((r) => r.paidDemand !== null);
   const COLS = earn ? [...BASE_COLS.slice(0, 6), "USDC/DAY", ...BASE_COLS.slice(6)] : BASE_COLS;
   const speed = (r: CatalogRow) => (r.tps === null ? "-" : r.tpsSource === "measured" ? String(r.tps) : `${r.tps} est`);
-  const usdc = (r: CatalogRow) => (r.tps === null || r.paidDemand === null ? "-" : r.earnPerDay !== null ? `~${r.earnPerDay.toFixed(2)}` : "no paid demand yet");
+  const usdc = (r: CatalogRow) => (r.tps === null || r.paidDemand === null ? "-" : r.earnPerDay !== null ? (r.earnPerDay < 0.005 ? "<0.01" : `~${r.earnPerDay.toFixed(2)}`) : "no paid demand yet");
   const cells = (r: CatalogRow) => {
     const c = [r.id, r.params, r.fit, gb(r.needGiB), gb(r.downloadGiB), speed(r), r.engines.join(" "), yn(r.tools), yn(r.reasoning), contextLabel(r.contextLength)];
     return earn ? [...c.slice(0, 6), usdc(r), ...c.slice(6)] : c;

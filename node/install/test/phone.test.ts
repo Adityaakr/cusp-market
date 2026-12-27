@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { catalogMain, catalogRows, measuredLike, parseCatalogArgs, type Insight } from "../src/catalog-cmd";
+import { catalogMain, catalogRows, measuredLike, parseCatalogArgs, renderCatalog, type Insight } from "../src/catalog-cmd";
 import { describeHardware, detectHardware, parseMeminfo, phoneRamTier, socFromCpuinfo, type Probe } from "../src/hardware";
 import { bandwidthGBps, CATALOG, earningsPerDay, estimateTps, fitOf, fitting, machineOf, phoneOf, recommend, type CatalogModel } from "../src/models";
 
@@ -140,6 +140,11 @@ test("measured speed on devices like this one beats the estimate, and earnings u
   assert.match(text, /USDC\/DAY/);
   assert.match(text, /an estimate from the last 7 days of paid demand/);
   assert.match(text, /no paid demand yet/);
+  // Real but tiny demand (700 paid tokens in a week) is shown as under a cent, never as ~0.00.
+  const tiny = catalogRows(mac, {}, CATALOG, [{ ...ins, paid_completion_tokens_7d: 700 }]).filter((r) => r.id === "qwen/qwen3-8b");
+  assert.equal(tiny[0].earnPerDay, 0);
+  assert.match(renderCatalog(tiny, "this Mac"), /<0\.01/);
+  assert.doesNotMatch(renderCatalog(tiny, "this Mac"), /~0\.00/);
   assert.match(text, /\d+ est /, "an estimated speed says so");
   const off: string[] = [];
   let asked = false;

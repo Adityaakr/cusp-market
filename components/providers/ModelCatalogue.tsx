@@ -143,7 +143,7 @@ function Row({ x, speed }: { x: ModelFit; speed: Speed | null }) {
             <span className={styles.via}>{speed.source === "measured" ? `measured on ${speed.nodes} ${speed.nodes === 1 ? "node" : "nodes"}` : "estimated"}</span>
             {speed.earn === undefined ? null : speed.earn !== null ? (
               <span className={styles.via} title="An estimate from the last 7 days of paid demand for this model, shared with the nodes serving it now, at the providers' median price">
-                ~${speed.earn.toFixed(2)}/day, estimated from the last 7 days
+                {speed.earn < 0.005 ? "under $0.01" : `~$${speed.earn.toFixed(2)}`}/day, estimated from the last 7 days
               </span>
             ) : (
               <span className={styles.via}>no paid demand yet</span>
