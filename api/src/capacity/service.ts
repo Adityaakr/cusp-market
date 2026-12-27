@@ -65,6 +65,10 @@ export async function updateCapacity(env: Env, now = Date.now()): Promise<Stored
     const mine = (nodes!.results as NodeRow[]).filter((n) => n.model === model);
     const ready = mine.filter((n) => n.phase === "ready");
     const was = (prev!.results as { model: string; desired_nodes: number; raised_at: number }[]).find((p) => p.model === model);
+    // A model with no node, no plan yet and no request in the windows read above has nothing to plan: skip it, so a
+    // large catalogue does not write a row per model every 5 minutes. Its first node or request brings it in.
+    const seen = [recent, yesterday, lastWeek, day, shed].some((r) => (r!.results as { model: string }[]).some((x) => x.model === model));
+    if (!mine.length && !was && !seen) continue;
     const plan = planCapacity({
       recent: load(recent, model, RECENT_MS),
       shed: (shed!.results as { model: string; n: number }[]).find((s) => s.model === model)?.n ?? 0,
