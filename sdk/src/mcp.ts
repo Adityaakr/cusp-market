@@ -3,7 +3,8 @@
  *
  *   - the gateway's own endpoint, `https://api.cusp.fi/mcp` (streamable HTTP, stateless JSON responses; the caller's
  *     `Authorization: Bearer cusp_sk_…` is the key), through `handleMcpHttp`;
- *   - the local stdio server, `agents/src/mcp/server.ts`, which adds `cusp_chat_x402` when it holds a wallet.
+ *   - the local stdio server, `agents/src/mcp/server.ts`, which adds `cusp_chat_x402` when it holds a wallet, and the
+ *     `cusp_session_*` tools when it may also put a deposit in a payment channel.
  *
  * It speaks MCP's JSON-RPC directly (initialize, ping, tools/list, tools/call, resources/list, resources/read), with
  * no SDK, so it runs in a Worker within its CPU budget. Tools that spend are listed only when the server can pay.
@@ -14,7 +15,7 @@ import { REFUSALS, type CuspBuyer } from "./buyer";
 import type { CuspMeta } from "./response";
 
 export const MCP_PROTOCOL_VERSIONS = ["2025-06-18", "2025-03-26", "2024-11-05"] as const;
-export const MCP_SERVER_INFO = { name: "cusp", title: "CUSP", version: "0.4.0" } as const;
+export const MCP_SERVER_INFO = { name: "cusp", title: "CUSP", version: "0.5.0" } as const;
 
 /** What the tools need from a buyer; `CuspBuyer` implements it, tests may pass a fake. */
 export type McpBuyer = Pick<CuspBuyer, "models" | "endpoints" | "providers" | "chat" | "generation" | "account" | "budget" | "approval" | "canSpend" | "quote" | "verifyReceipt" | "topUp">;
@@ -24,9 +25,16 @@ export interface McpX402Payer {
   chat(input: { model: string; messages: ChatMessage[]; maxTokens?: number; temperature?: number; provider?: ProviderPreferences }): Promise<unknown>;
 }
 
+/** Pays many chats from one deposit (x402 metered session); `agents/` wires it from `@cusp/sdk/x402-session`. */
+export interface McpX402Session extends McpX402Payer {
+  status(): Promise<unknown>;
+  refund(): Promise<unknown>;
+}
+
 export interface CuspMcpCoreOptions {
   buyer: McpBuyer;
   x402?: McpX402Payer;
+  session?: McpX402Session;
   /** The text served as the `cusp://agents.md` resource. */
   agentsMd?: string;
   /** Shown in `initialize` as the server's instructions. */
@@ -42,7 +50,7 @@ interface ToolSpec {
   description: string;
   inputSchema: Schema;
   annotations: { readOnlyHint: boolean; destructiveHint?: boolean; idempotentHint?: boolean; openWorldHint: boolean };
-  needs: "nothing" | "key" | "wallet";
+  needs: "nothing" | "key" | "wallet" | "session";
   run(o: CuspMcpCoreOptions, input: Record<string, unknown>): Promise<unknown>;
 }
 
@@ -192,17 +200,45 @@ export const CUSP_TOOLS: ToolSpec[] = [
     name: "cusp_chat_x402",
     title: "Chat on CUSP, paid per request",
     description:
-      "Run one chat completion paid per request from this server's wallet with x402 (exact scheme: one USDC transfer of the quoted price, the gateway pays the fee), never above the server's spend cap, and check the receipt. Returns the answer, paidMicro, the payment transaction and receiptOk.",
+      "Run one chat completion paid per request from this server's wallet with x402 (one USDC transfer of the quoted price, or, when the server is set to upto, only what the answer cost; the gateway pays the fee), never above the server's spend cap, and check the receipt. Returns the answer, paidMicro, the payment transaction and receiptOk.",
     inputSchema: chatSchema,
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
     needs: "wallet",
     run: (o, i) => o.x402!.chat(i as unknown as Parameters<McpX402Payer["chat"]>[0]),
   },
+  {
+    name: "cusp_session_chat",
+    title: "Chat on CUSP, paid from a session",
+    description:
+      "Run one chat completion paid from this server's x402 session: the first call puts a USDC deposit from the wallet in a payment channel, and every call after that is paid with a signature and no transaction, for what the answer cost. Best for more than a few calls. Never deposits more than the server's session cap, and stops if a charge does not match its receipt. Returns the answer, chargedMicro, the session's totals and receiptOk. Unused USDC stays in the channel until cusp_session_refund.",
+    inputSchema: chatSchema,
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
+    needs: "session",
+    run: (o, i) => o.session!.chat(i as unknown as Parameters<McpX402Payer["chat"]>[0]),
+  },
+  {
+    name: "cusp_session_status",
+    title: "CUSP session status",
+    description: "This server's x402 session: whether a channel is open, its address, what was deposited, what was charged and what is left, in micro-USDC. Spends nothing.",
+    inputSchema: { type: "object", properties: {} },
+    annotations: read,
+    needs: "session",
+    run: (o) => o.session!.status(),
+  },
+  {
+    name: "cusp_session_refund",
+    title: "Close the CUSP session",
+    description: "Close this server's x402 session: CUSP keeps what it charged and the rest of the deposit goes back to the wallet in the same transaction. Call it when the work is done; a later cusp_session_chat opens a new session.",
+    inputSchema: { type: "object", properties: {} },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
+    needs: "session",
+    run: (o) => o.session!.refund(),
+  },
 ];
 
 /** Tools this server offers: spending ones only when it can pay. */
 export function offeredTools(o: CuspMcpCoreOptions): ToolSpec[] {
-  return CUSP_TOOLS.filter((t) => t.needs === "nothing" || (t.needs === "key" && o.buyer.canSpend) || (t.needs === "wallet" && !!o.x402));
+  return CUSP_TOOLS.filter((t) => t.needs === "nothing" || (t.needs === "key" && o.buyer.canSpend) || (t.needs === "wallet" && !!o.x402) || (t.needs === "session" && !!o.session));
 }
 
 const typeOk = (v: unknown, s: Record<string, unknown>): boolean => {
@@ -295,6 +331,7 @@ export async function handleMcpMessage(o: CuspMcpCoreOptions, msg: unknown): Pro
       if (!tool) {
         const known = CUSP_TOOLS.find((t) => t.name === name);
         if (known?.needs === "key") return ok({ isError: true, content: [{ type: "text", text: `${known.name} needs a CUSP API key: connect with Authorization: Bearer cusp_sk_... (create one at https://cusp.fi/app/keys)` }] });
+        if (known?.needs === "session") return ok({ isError: true, content: [{ type: "text", text: `${known.name} runs on the local stdio server with CUSP_WALLET and CUSP_X402_SESSION_MICRO set (agents/src/mcp/server.ts); see https://cusp.fi/agents/developers.md section 4` }] });
         if (known?.needs === "wallet") return ok({ isError: true, content: [{ type: "text", text: `${known.name} runs on the local stdio server with CUSP_WALLET set (agents/src/mcp/server.ts); see https://cusp.fi/agents/developers.md section 4` }] });
         return err(-32602, `unknown tool ${String(name)}`);
       }

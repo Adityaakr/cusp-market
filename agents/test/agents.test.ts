@@ -8,7 +8,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
 import { CuspApi } from "@cusp/sdk/api";
 import { bearerKey, handleMcpHttp } from "@cusp/sdk/mcp";
@@ -21,8 +24,9 @@ import { createVercelAITools, executeAction, KeypairWallet, SolanaAgentKit } fro
 
 import { createCuspPlugin } from "../src/agent-kit/plugin";
 import { CuspBuyer } from "../src/buyer";
-import { createCuspMcpServer } from "../src/mcp/server";
+import { createCuspMcpServer, x402SessionFromEnv } from "../src/mcp/server";
 import { startHouseBuyer } from "../src/pay/house-buyer";
+import { FileX402SessionStore } from "../src/pay/session-file";
 import { fakeGateway, KEY, MANIFEST, priceFor, PROVIDER } from "./fake-gateway";
 
 const RPC = "http://127.0.0.1:1"; // never reached: nothing here sends a transaction
@@ -103,8 +107,8 @@ test("Agent Kit: the agent's own wallet signs in, and CUSP_CHAT returns a checke
   assert.equal(models[0]!.id, "qwen/qwen3-8b");
 });
 
-async function mcp(buyer: CuspBuyer, x402?: Parameters<typeof createCuspMcpServer>[0]["x402"]) {
-  const server = createCuspMcpServer({ buyer, x402, agentsMd: "# CUSP" });
+async function mcp(buyer: CuspBuyer, x402?: Parameters<typeof createCuspMcpServer>[0]["x402"], session?: Parameters<typeof createCuspMcpServer>[0]["session"]) {
+  const server = createCuspMcpServer({ buyer, x402, session, agentsMd: "# CUSP" });
   const [a, b] = InMemoryTransport.createLinkedPair();
   const client = new Client({ name: "test", version: "0" });
   await Promise.all([server.connect(a), client.connect(b)]);
@@ -206,6 +210,51 @@ test("MCP: cusp_chat_x402 is offered only with a wallet payer", async () => {
   assert.ok((await c.listTools()).tools.some((t) => t.name === "cusp_chat_x402"));
   const r = text(await c.callTool({ name: "cusp_chat_x402", arguments: { model: "qwen/qwen3-8b", messages: ask, maxTokens: 32 } }));
   assert.deepEqual([r.text, r.paidMicro, r.receiptOk], ["Seven.", priceFor(32), true]);
+});
+
+test("MCP: the session tools are offered only with a session, and reach it", async () => {
+  const g = fakeGateway();
+  const buyer = new CuspBuyer({ baseUrl: BASE, fetch: g.fetch });
+  const without = await mcp(buyer);
+  assert.ok(!(await without.listTools()).tools.some((t) => t.name.startsWith("cusp_session")));
+  assert.equal(x402SessionFromEnv({ CUSP_WALLET: "/nonexistent" }), undefined, "a wallet alone does not put money in a channel");
+
+  const dir = mkdtempSync(join(tmpdir(), "cusp-session-"));
+  try {
+    const wallet = join(dir, "id.json");
+    writeFileSync(wallet, JSON.stringify([...Keypair.generate().secretKey]));
+    const c = await mcp(buyer, undefined, x402SessionFromEnv({ CUSP_WALLET: wallet, CUSP_API_URL: BASE, CUSP_X402_SESSION_MICRO: "50000", CUSP_X402_STATE: join(dir, "s") }, { fetch: g.fetch }));
+    assert.deepEqual((await c.listTools()).tools.map((t) => t.name).filter((n) => n.startsWith("cusp_session")), ["cusp_session_chat", "cusp_session_status", "cusp_session_refund"]);
+    assert.deepEqual(text(await c.callTool({ name: "cusp_session_status", arguments: {} })), { status: "none", capMicro: "50000" });
+    // This fake offers no session, so nothing is signed and the tool says what was offered.
+    const r = await c.callTool({ name: "cusp_session_chat", arguments: { model: "qwen/qwen3-8b", messages: ask } });
+    assert.equal(r.isError, true);
+    assert.match(JSON.stringify(r.content), /no metered session is offered/);
+    assert.throws(() => x402SessionFromEnv({ CUSP_WALLET: wallet, CUSP_X402_SESSION_MICRO: "0.5" }), /whole number/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("x402 session file: each process gets its own channel, and a dead one's is taken over", () => {
+  const dir = mkdtempSync(join(tmpdir(), "cusp-session-"));
+  try {
+    const a = new FileX402SessionStore("Payer", dir);
+    const b = new FileX402SessionStore("Payer", dir);
+    assert.notEqual(a.path, b.path);
+    assert.equal(a.load("Payer"), null);
+    a.save({ payer: "Payer", channel: "C" } as never);
+    assert.throws(() => a.load("Other"), /another wallet/);
+    a.release();
+    const again = new FileX402SessionStore("Payer", dir);
+    assert.equal(again.path, a.path);
+    assert.equal(again.load("Payer")!.channel, "C");
+    again.release();
+    writeFileSync(`${a.path}.lock`, "999999999");
+    assert.equal(new FileX402SessionStore("Payer", dir).path, a.path);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 test("MCP over streamable HTTP (the gateway's /mcp handler) with the MCP SDK client: the bearer key unlocks cusp_chat", async () => {

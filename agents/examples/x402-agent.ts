@@ -13,7 +13,11 @@
  *
  *   CUSP_WALLET=~/.config/solana/id.json npx tsx agents/examples/x402-agent.ts --max-usdc 0.01 "Name three uses of a signed receipt."
  *
- * Flags: --model (default cusp/auto), --max-tokens (default 256), --max-usdc (required: the spend cap), --json.
+ * With --scheme upto, step 3 escrows that price instead and the gateway returns what the answer did not cost before it
+ * answers. For several questions from one deposit, see x402-session.ts.
+ *
+ * Flags: --model (default cusp/auto), --max-tokens (default 256), --max-usdc (required: the spend cap), --scheme (exact,
+ * the default, or upto), --json.
  * Environment: CUSP_WALLET (a Solana keypair file, required), CUSP_API_URL (default the public gateway).
  * Exit codes: 0 answered and the receipt checks out, 1 error, 2 refused (price above the cap), 3 receipt check failed.
  */
@@ -21,12 +25,12 @@ import { readFileSync } from "node:fs";
 import { parseArgs } from "node:util";
 
 import { CuspBuyer } from "@cusp/sdk/buyer";
-import { selectExact, X402Client, X402SpendError } from "@cusp/sdk/x402";
+import { selectOffer, X402Client, X402SpendError } from "@cusp/sdk/x402";
 import { Keypair } from "@solana/web3.js";
 
 const { values, positionals } = parseArgs({
   allowPositionals: true,
-  options: { model: { type: "string", default: "cusp/auto" }, "max-tokens": { type: "string", default: "256" }, "max-usdc": { type: "string" }, json: { type: "boolean", default: false } },
+  options: { model: { type: "string", default: "cusp/auto" }, "max-tokens": { type: "string", default: "256" }, "max-usdc": { type: "string" }, scheme: { type: "string", default: "exact" }, json: { type: "boolean", default: false } },
 });
 
 const say = (s: string) => (values.json ? undefined : console.log(s));
@@ -43,13 +47,16 @@ if (!process.env.CUSP_WALLET) fail(1, "set CUSP_WALLET to a Solana keypair file 
 const maxTokens = Number(values["max-tokens"]);
 if (!Number.isInteger(maxTokens) || maxTokens < 1) fail(1, "--max-tokens must be a positive whole number");
 
+const scheme = values.scheme === "upto" ? "upto" : "exact";
+if (values.scheme !== scheme) fail(1, "--scheme must be exact or upto");
+
 const capMicro = BigInt(Math.round(Number(values["max-usdc"]) * 1e6));
 const payer = Keypair.fromSecretKey(Uint8Array.from(JSON.parse(readFileSync(process.env.CUSP_WALLET!.replace(/^~(?=\/)/, process.env.HOME ?? "~"), "utf8")) as number[]));
 const baseUrl = process.env.CUSP_API_URL;
 const usdc = (micro: bigint | string) => (Number(micro) / 1e6).toFixed(6);
 const request = { model: values.model!, messages: [{ role: "user" as const, content: question }], max_tokens: maxTokens };
 
-const client = new X402Client({ payer, baseUrl, maxTotalMicro: capMicro });
+const client = new X402Client({ payer, baseUrl, maxTotalMicro: capMicro, scheme });
 say(`wallet  ${payer.publicKey.toBase58()}`);
 say(`cap     ${usdc(capMicro)} USDC`);
 
@@ -57,11 +64,11 @@ say(`cap     ${usdc(capMicro)} USDC`);
 const pr = await client.quote(request).catch((e: Error) => fail(1, `price discovery failed: ${e.message}`));
 let offer;
 try {
-  offer = selectExact(pr!, { maxMicro: capMicro });
+  offer = selectOffer(pr!, scheme, { maxMicro: capMicro });
 } catch (e) {
   fail(e instanceof X402SpendError ? 2 : 1, (e as Error).message, { offers: pr!.accepts.map((a) => ({ scheme: a.scheme, amount: a.amount, asset: a.asset })) });
 }
-say(`price   ${usdc(offer!.amount)} USDC at most for ${maxTokens} tokens of ${request.model} (exact, ${offer!.asset.slice(0, 4)}…)`);
+say(`price   ${usdc(offer!.amount)} USDC at most for ${maxTokens} tokens of ${request.model} (${scheme}, ${offer!.asset.slice(0, 4)}…)`);
 
 // 3-4. Pay and get the answer.
 const r = await client.chat(request).catch((e: Error) => fail(e instanceof X402SpendError ? 2 : 1, e.message));

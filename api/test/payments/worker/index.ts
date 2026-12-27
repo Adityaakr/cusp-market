@@ -4,14 +4,15 @@
  * completion with a fixed reply and a signed receipt. `wrangler dev` runs it against a local validator, and the
  * reference `pay` CLI pays it.
  *
- * Routes: POST /v1/chat/completions (the 402 front door), POST /ops/run (one settlement pass now), GET /ops/status,
+ * Routes: POST /v1/chat/completions (the 402 front door; GET closes an x402 channel), POST /ops/run (one settlement pass now), GET /ops/status,
  * GET /v1/node/vouchers (the provider's signed voucher pull), GET /balance?channel= or ?account=.
  */
-import { publicKeyOf, signReceiptV1, type ReceiptV1 } from "@cusp/sdk/receipt-v1";
+import { countersign, publicKeyOf, receiptV1Hash, requestHashV1, responseHashV1, signReceiptV1, type ReceiptV1 } from "@cusp/sdk/receipt-v1";
+import { hashedRequestFor, type BuyerRequest } from "@cusp/sdk/response";
 
 import { doBackends } from "../../../src/payments/do-backends";
 import { CuspPaymentEngine } from "../../../src/payments/engine";
-import { FrontDoor } from "../../../src/payments/front-door";
+import { FrontDoor, x402Offers } from "../../../src/payments/front-door";
 import { AccountLedger, ProviderLedger, seedFromHex } from "../../../src/payments/ledger";
 import { handleNodeVouchers, nodeVouchersDeps } from "../../../src/payments/node-vouchers";
 import { PaymentsOps, treasuryOwnerFor } from "../../../src/payments/ops";
@@ -64,9 +65,9 @@ export default {
     if (url.pathname === "/v1/node/vouchers") {
       return handleNodeVouchers(req, nodeVouchersDeps(env.PROVIDER_LEDGER, async (p, s) => p === providerKey && s === providerKey, { mint: env.LEG2_MINT, treasuryOwner: treasuryOwnerFor(env), cluster: env.PAYMENTS_CLUSTER ?? "localnet" }));
     }
-    if (url.pathname !== "/v1/chat/completions" || req.method !== "POST") return new Response("not found", { status: 404 });
+    if (url.pathname !== "/v1/chat/completions" || (req.method !== "POST" && req.method !== "GET")) return new Response("not found", { status: 404 });
 
-    const raw = await req.text();
+    const raw = req.method === "GET" ? '{"messages":[]}' : await req.text();
     let body: { messages?: { role: string; content: string }[]; max_tokens?: number; model?: string };
     try {
       body = JSON.parse(raw);
@@ -97,13 +98,17 @@ export default {
       realm: url.host,
       treasuryOwner: treasuryOwnerFor(env),
       ops,
-      // ?x402=exact or ?x402=batch-settlement narrows the x402 offer (pay prefers batch-settlement when both are offered).
-      ...(url.searchParams.get("x402") ? { x402Schemes: [url.searchParams.get("x402") as "exact" | "batch-settlement"] } : {}),
+      // Every x402 offer, as the gateway makes them; ?x402=exact (or any other) narrows them, since a client picks its own favourite.
+      x402Schemes: x402Offers({ X402_OFFERS: url.searchParams.get("x402") ?? "" }),
     });
+    if (req.method === "GET") return door.handleGet(req);
     return door.handle(new Request(req.url, { method: "POST", headers: req.headers, body: raw }), ceiling, async ({ requestId, ceilingMicro }) => {
       const completionT = Math.min(maxT, tokens(REPLY));
       const actual = BigInt(promptT + completionT) * price;
-      const receipt = signReceiptV1(provider, receiptFor(requestId, providerKey, promptT, completionT));
+      const draft = { ...receiptFor(requestId, providerKey, promptT, completionT), model: body.model ?? "local/stub", responseHash: responseHashV1({ content: REPLY, finish_reason: "stop" }) };
+      const receipt = signReceiptV1(provider, { ...draft, requestHash: requestHashV1(hashedRequestFor(body as BuyerRequest, draft)) });
+      const billedMicro = (actual < ceilingMicro ? actual : ceilingMicro).toString();
+      const countersignature = countersign(provider, { requestId, receiptHash: receiptV1Hash(receipt.receipt), billedMicro, payer: "door", channel: null, cumulativeMicro: null });
       // The provider earns the price minus CUSP's fee; the ledger wakes the settlement loop to open its channel.
       const fee = (actual * BigInt(env.FEE_BPS ?? "200")) / 10_000n;
       await engine.creditProvider(providerKey, actual - fee, requestId);
@@ -117,6 +122,7 @@ export default {
           model: body.model ?? "local/stub",
           choices: [{ index: 0, message: { role: "assistant", content: REPLY }, finish_reason: "stop" }],
           usage: { prompt_tokens: promptT, completion_tokens: completionT, total_tokens: promptT + completionT },
+          cusp: { requestId, provider: providerKey, model: draft.model, manifestRoot: draft.manifestRoot, tier: "signed", costMicro: billedMicro, receipt, countersignature },
         },
       };
     });

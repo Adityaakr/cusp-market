@@ -111,8 +111,8 @@ export function decodePcChannel(data: Uint8Array): PcChannel {
   if (data[0] !== 1) throw new Error(`not a Channel account (discriminator ${data[0]})`);
   return {
     discriminator: data[0],
-    version: data[1],
-    bump: data[2],
+    version: data[1]!,
+    bump: data[2]!,
     status: data[3] as PcChannelStatus,
     salt: v.getBigUint64(4, true),
     deposit: v.getBigUint64(12, true),
@@ -372,7 +372,7 @@ export function pcErrorCode(err: unknown): number | null {
   const text = err instanceof Error ? `${err.message} ${JSON.stringify((err as { logs?: string[] }).logs ?? [])}` : String(err);
   const m = text.match(/custom program error: 0x([0-9a-f]+)/i) ?? text.match(/"Custom":(\d+)/);
   if (!m) return null;
-  return m[0].startsWith("custom") ? parseInt(m[1], 16) : Number(m[1]);
+  return m[0].startsWith("custom") ? parseInt(m[1]!, 16) : Number(m[1]);
 }
 
 // The web3.js pieces a settler needs to build and send these instructions, so callers share one copy of the library.

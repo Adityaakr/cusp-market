@@ -9,6 +9,10 @@
  *   4. resend with PAYMENT-SIGNATURE; the 200 carries the answer, the `cusp` receipt and PAYMENT-RESPONSE;
  *   5. check the receipt against the request sent and the answer received.
  *
+ * With `scheme: "upto"` the same steps escrow the ceiling in a one-request payment channel instead: the gateway charges
+ * what the answer cost and returns the rest before it answers (`buildUptoPayment`). For many requests, open one channel
+ * for all of them: `X402Session` in `@cusp/sdk/x402-session`.
+ *
  * The gateway's checks are in api/src/payments/x402.ts (`verifyExact`); api/test/x402-client.test.ts runs this
  * builder against them.
  */
@@ -17,6 +21,7 @@ import { ComputeBudgetProgram, Keypair, PublicKey, TransactionInstruction, Trans
 import { CUSP_API_URL, type ChatCompletion, type ChatRequest } from "./api";
 import { checkCompletion, type CuspMeta } from "./response";
 import { decodeB64Json, encodeB64Json, type CheckResult } from "./receipt-v1";
+import { buildUptoPayment } from "./x402-session";
 
 export const TOKEN_PROGRAM_ID = new PublicKey("TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA");
 export const ASSOCIATED_TOKEN_PROGRAM_ID = new PublicKey("ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL");
@@ -68,10 +73,15 @@ export function parsePaymentRequired(headerOrBody: string | unknown): PaymentReq
 
 /** The `exact` offer to pay: the first of `assets` (in order) that is offered, refused if above `maxMicro`. */
 export function selectExact(pr: PaymentRequired, opts: { maxMicro: bigint; assets?: string[] }): X402Offer {
+  return selectOffer(pr, "exact", opts);
+}
+
+/** As `selectExact`, for either one-request scheme. */
+export function selectOffer(pr: PaymentRequired, scheme: "exact" | "upto", opts: { maxMicro: bigint; assets?: string[] }): X402Offer {
   const assets = opts.assets ?? DEFAULT_ASSETS;
-  const exact = pr.accepts.filter((a) => a.scheme === "exact");
-  const offer = assets.map((asset) => exact.find((a) => a.asset === asset)).find(Boolean);
-  if (!offer) throw new Error(`no exact offer for ${assets.join(" or ")}; offered: ${pr.accepts.map((a) => `${a.scheme}/${a.asset}`).join(", ")}`);
+  const those = pr.accepts.filter((a) => a.scheme === scheme);
+  const offer = assets.map((asset) => those.find((a) => a.asset === asset)).find(Boolean);
+  if (!offer) throw new Error(`no ${scheme} offer for ${assets.join(" or ")}; offered: ${pr.accepts.map((a) => `${a.scheme}/${a.asset}`).join(", ")}`);
   const amount = BigInt(offer.amount);
   if (amount > opts.maxMicro) throw new X402SpendError(`price ${amount} micro-USDC is above the cap of ${opts.maxMicro}; lower max_tokens or raise the cap`);
   return offer;
@@ -129,6 +139,8 @@ export interface X402ClientOptions {
   maxPerRequestMicro?: bigint;
   /** Mints to pay in, in order of preference (default CUSP USDC, then Circle USDC). */
   assets?: string[];
+  /** `exact` (default) pays the quoted ceiling; `upto` escrows it and pays what the answer cost. */
+  scheme?: "exact" | "upto";
   fetch?: typeof fetch;
 }
 
@@ -179,23 +191,39 @@ export class X402Client {
     const pr = await this.readRequired(first);
     const perRequest = this.opts.maxPerRequestMicro ?? this.opts.maxTotalMicro;
     const cap = perRequest < this.remainingMicro ? perRequest : this.remainingMicro;
-    const offer = selectExact(pr, { maxMicro: cap, assets: this.opts.assets });
-    const header = buildExactPayment(offer, this.opts.payer);
+    const scheme = this.opts.scheme ?? "exact";
+    const offer = selectOffer(pr, scheme, { maxMicro: cap, assets: this.opts.assets });
+    const header = scheme === "upto" ? buildUptoPayment(offer, this.opts.payer) : buildExactPayment(offer, this.opts.payer);
     this.spent += BigInt(offer.amount); // counted once signed: a signed transfer can be settled
     const res = await this.post(body, { "payment-signature": header });
     const text = await res.text();
+    const pay = res.headers.get("payment-response");
+    const payment = pay ? decodeB64Json<PaymentResponse>(pay) : null;
+    // What was paid. `exact`: the transfer, or nothing when an earlier payment's credit covered it; the cap still counts
+    // it, because a signed transfer can be settled. `upto`: the cost; the rest of the ceiling stops counting against the
+    // cap once the gateway names the transaction that returned it.
+    let paid = BigInt(offer.amount);
+    const stated = payment && /^\d+$/.test(payment.amount) ? BigInt(payment.amount) : null;
+    if (stated !== null && payment!.success && stated <= paid && (scheme === "upto" ? payment!.transaction !== "" : stated === 0n)) {
+      if (scheme === "upto") this.spent -= paid - stated;
+      paid = stated;
+    }
     if (!res.ok) throw new Error(`paid request failed ${res.status}: ${text.slice(0, 400)}`);
     const completion = JSON.parse(text) as ChatCompletion;
     const checked = checkCompletion(completion, { request: body });
-    const pay = res.headers.get("payment-response");
+    if (scheme === "upto") {
+      const billed = checked.cusp?.costMicro ?? null;
+      checked.checks.push({ name: "charge matches the receipt", ok: stated !== null && billed === stated.toString(), detail: `${stated} against ${billed} billed` });
+      checked.ok &&= checked.checks.at(-1)!.ok;
+    }
     return {
       completion,
       cusp: checked.cusp,
       check: { ok: checked.ok, checks: checked.checks },
       quotedMicro: offer.amount,
-      paidMicro: offer.amount,
+      paidMicro: paid.toString(),
       asset: offer.asset,
-      payment: pay ? decodeB64Json<PaymentResponse>(pay) : null,
+      payment,
       spentMicro: this.spent.toString(),
     };
   }

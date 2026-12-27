@@ -8,4 +8,5 @@
  */
 export * from "./buyer";
 export { buyerFromEnv, createCuspMcpServer, type BuyerPort, type CuspMcpOptions } from "./mcp/server";
+export { FileX402SessionStore } from "./pay/session-file";
 export { startHouseBuyer, type HouseBuyerOptions } from "./pay/house-buyer";

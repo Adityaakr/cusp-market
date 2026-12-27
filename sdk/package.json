@@ -19,6 +19,7 @@
     "./buyer": "./src/buyer.ts",
     "./mcp": "./src/mcp.ts",
     "./x402": "./src/x402.ts",
+    "./x402-session": "./src/x402-session.ts",
     "./receipt-v1": "./src/receipt-v1.ts",
     "./receipt-verify": "./src/receipt-verify.ts",
     "./receipt-cli": "./src/receipt-cli.ts",

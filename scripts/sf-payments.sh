@@ -18,7 +18,10 @@
 # Environment: CUSP_SF_SO (a binary to use instead of the cache), CUSP_SF_CACHE (~/.cache/cusp),
 # CUSP_MAINNET_RPC (https://api.mainnet-beta.solana.com, read only), CUSP_RUN_DIR, and the validator ports
 # CUSP_RPC_PORT (19999), CUSP_FAUCET_PORT (21000), CUSP_GOSSIP_PORT (21100), CUSP_DYNAMIC_PORTS (21101-21400),
-# CUSP_PAY_BIN (the pay CLI for the front-door step) and CUSP_WORKER_PORT (18797).
+# CUSP_PAY_BIN (the pay CLI for the front-door step), CUSP_WORKER_PORT (18797), CUSP_X402_CLIENTS (a folder with the
+# pinned x402 TypeScript reference client, @x402/fetch, @x402/svm and @x402/core 2.35.0 with @solana/kit 8.6.0: the
+# front-door step then pays with it too), and CUSP_RECLAIM=1 (the front-door step also waits 1500 slots to see closed
+# channels' rent come back; the validator then makes faster slots, and the wait takes about seven minutes).
 set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 RPC_PORT="${CUSP_RPC_PORT:-19999}"
@@ -80,7 +83,9 @@ done
 say "Starting solana-test-validator on $RPC"
 # A local mint at the mainnet USDC address (per-run authority), for clients that only auto-pay known stablecoins.
 (cd "$ROOT/api" && node_modules/.bin/tsx test/payments/local-usdc.ts --dir "$RUN_DIR/usdc") >/dev/null
-solana-test-validator --reset --quiet --ledger "$RUN_DIR/ledger" --bind-address 127.0.0.1 \
+FAST_SLOTS=()
+[ "${CUSP_RECLAIM:-0}" != 1 ] || FAST_SLOTS=(--ticks-per-slot 32)
+solana-test-validator ${FAST_SLOTS[@]+"${FAST_SLOTS[@]}"} --reset --quiet --ledger "$RUN_DIR/ledger" --bind-address 127.0.0.1 \
   --rpc-port "$RPC_PORT" --faucet-port "$FAUCET_PORT" --gossip-port "$GOSSIP_PORT" --dynamic-port-range "$DYN_PORTS" \
   --bpf-program "$PROGRAM_ID" "$SO" --account EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v "$RUN_DIR/usdc/usdc-mint.json" >"$RUN_DIR/logs/validator.log" 2>&1 &
 VALIDATOR_PID=$!
@@ -112,6 +117,9 @@ if has front-door; then
   [ -n "$PAY_BIN" ] && [ -x "$PAY_BIN" ] || { echo "the front-door step needs the pay CLI: set CUSP_PAY_BIN" >&2; exit 1; }
   WORKER_PORT="${CUSP_WORKER_PORT:-18797}"
   if lsof -nP -iTCP:"$WORKER_PORT" -sTCP:LISTEN >/dev/null 2>&1; then echo "port $WORKER_PORT is in use; set CUSP_WORKER_PORT" >&2; exit 1; fi
-  say "Front door: the Worker in wrangler dev, paid by pay curl (MPP session, x402 exact)"
-  (cd "$ROOT/api" && node_modules/.bin/tsx test/payments/front-door-worker.ts --rpc "$RPC" --out "$OUT/front-door" --pay "$PAY_BIN" --usdc-authority "$RUN_DIR/usdc/usdc-authority.hex" --port "$WORKER_PORT") 2>&1 | tee "$RUN_DIR/logs/front-door.log"
+  MORE=()
+  [ -z "${CUSP_X402_CLIENTS:-}" ] || MORE+=(--x402-clients "$CUSP_X402_CLIENTS")
+  [ "${CUSP_RECLAIM:-0}" != 1 ] || MORE+=(--reclaim)
+  say "Front door: the Worker in wrangler dev, paid by pay curl, the SDK and the x402 reference client"
+  (cd "$ROOT/api" && node_modules/.bin/tsx test/payments/front-door-worker.ts --rpc "$RPC" --out "$OUT/front-door" --pay "$PAY_BIN" --usdc-authority "$RUN_DIR/usdc/usdc-authority.hex" --port "$WORKER_PORT" ${MORE[@]+"${MORE[@]}"}) 2>&1 | tee "$RUN_DIR/logs/front-door.log"
 fi
