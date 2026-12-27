@@ -293,3 +293,18 @@ test("plan for four PCIe GPUs: replicas, one engine per GPU", async () => {
   assert.match(r.stdout, /CUDA_VISIBLE_DEVICES=3 vllm serve/);
   assert.match(r.stdout, /then\s+cusp-node init --engine-url http:\/\/127\.0\.0\.1:8000 .*--engine-url http:\/\/127\.0\.0\.1:8003/);
 });
+
+test("version, --version, -v and -V print the version; options alone or an unknown option say so, never undefined", async () => {
+  const { NODE_VERSION } = await import("../src/version");
+  for (const a of ["version", "--version", "-v", "-V"]) {
+    const r = await run([a]);
+    assert.deepEqual([r.status, r.stdout.trim()], [0, NODE_VERSION], a);
+  }
+  const flags = await run(["--json", "--force"]);
+  assert.notEqual(flags.status, 0);
+  assert.match(flags.stderr, /no command given \(only options: --json --force\); see cusp-node help/);
+  const bad = await run(["-x"]);
+  assert.match(bad.stderr, /unknown option -x; see cusp-node help/);
+  assert.doesNotMatch(flags.stderr + bad.stderr, /undefined/);
+});
+

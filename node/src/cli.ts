@@ -691,6 +691,7 @@ function normalize(args: Args): Args {
 }
 
 const CHAIN_COMMANDS = new Set(["register", "offer", "stake", "settle", "withdraw"]);
+const VERSION_ARGS = new Set(["version", "--version", "-v", "-V"]);
 
 async function dispatch(cmd: string | undefined, args: Args, home: NodeHome): Promise<void> {
   if (CHAIN_COMMANDS.has(cmd ?? "") || args.has("chain") || (cmd === "login" && args.has("register"))) (await import("./deps")).assertSolanaDeps();
@@ -728,7 +729,7 @@ async function dispatch(cmd: string | undefined, args: Args, home: NodeHome): Pr
     case "--version":
       return say(NODE_VERSION);
     default:
-      throw new Error(`unknown command ${cmd}; see cusp-node help`);
+      throw new Error(`${cmd?.startsWith("-") ? "unknown option" : "unknown command"} ${cmd}; see cusp-node help`);
   }
 }
 
@@ -737,6 +738,11 @@ async function dispatch(cmd: string | undefined, args: Args, home: NodeHome): Pr
  * and maps a rejection to exit code 1).
  */
 export async function main(argv = process.argv.slice(2)): Promise<number> {
+  // `version`, `--version`, `-v` and `-V` print the version, before the options parser takes --version for an option.
+  if (argv.length && VERSION_ARGS.has(argv[0]!)) {
+    say(NODE_VERSION);
+    return 0;
+  }
   // Before anything else: asking for help must never register, settle, withdraw or start.
   const topic = argv[0] === "help" ? argv[1] : argv[0];
   if (!argv.length || argv[0] === "help" || wantsHelp(argv)) {
@@ -747,6 +753,8 @@ export async function main(argv = process.argv.slice(2)): Promise<number> {
     return 0;
   }
   const args = normalize(parseArgs(argv, ["json", "force", "verify-weights", "help", "yes", "chain", "no-distribute", "bench", "apply", "all", "unified", "nvlink", "register-models", "close", "register"]));
+  // Only options and no command, such as `cusp-node --json`: say so, never "unknown command undefined".
+  if (args._[0] === undefined) throw new Error(`no command given (only options: ${argv.filter((a) => a.startsWith("-")).join(" ")}); see cusp-node help`);
   const home = nodeHome(args.get("home") || process.env.CUSP_NODE_HOME || process.env.CUSP_HOME || undefined);
   await dispatch(args._[0], args, home);
   return 0;
