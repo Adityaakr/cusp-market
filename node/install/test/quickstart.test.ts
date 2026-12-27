@@ -329,3 +329,15 @@ test("the model picker ranks builds that fit first, then tight ones, and default
   assert.equal(ids[pick.def], "qwen/qwen3-8b");
   assert.ok(d.ui.lines.some((l) => l.includes("cusp-node models catalog")), "points to the full catalogue for what does not fit");
 });
+
+test("a dry run of --model resolves the exact pinned pull for every catalogue model Ollama can load", async () => {
+  const { ollamaBuild } = await import("../src/models");
+  const big: Hardware = { ...mac, ramMiB: 2_000_000, modelMemoryMiB: 1_500_000, gpus: [{ vendor: "apple", name: "Apple M5", memoryMiB: 1_500_000 }] };
+  for (const m of CATALOG.filter((x) => ollamaBuild(x))) {
+    const d = deps([], { detect: async () => big, ollama: { installed: async () => true, install: async () => assert.fail(), start: async () => true, pull: async () => {} } });
+    const r = await quickstart(base({ dryRun: true, model: m.id }), d);
+    assert.equal(r.code, 0, `${m.id}: ${d.ui.lines.join("\n")}`);
+    assert.ok(r.planned?.includes(`ollama pull ${m.ollama!.pull}`), `${m.id}: plans ${m.ollama!.pull}`);
+    assert.equal(r.model?.id, m.id);
+  }
+});
