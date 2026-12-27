@@ -134,7 +134,7 @@ test("measured speed on devices like this one beats the estimate, and earnings u
   assert.deepEqual([four.earnPerDay, four.paidDemand], [null, false], "no paid demand for it: no earnings figure");
 
   const out: string[] = [];
-  assert.equal(await catalogMain(["--accelerator", "apple", "--memory", "24"], null, (s) => out.push(s), false, async () => [ins]), 0);
+  assert.equal(await catalogMain(["--accelerator", "apple", "--memory", "24", "--wide"], null, (s) => out.push(s), false, async () => [ins]), 0);
   const text = out.join("\n");
   assert.match(text, /TOK\/S/);
   assert.match(text, /USDC\/DAY/);
@@ -156,7 +156,7 @@ test("measured speed on devices like this one beats the estimate, and earnings u
 test("the catalogue can be graded for a phone from the command line", async () => {
   assert.deepEqual(parseCatalogArgs(["--accelerator", "phone", "--memory", "8"]).accelerator, "phone");
   const out: string[] = [];
-  assert.equal(await catalogMain(["--accelerator", "phone", "--memory", "8"], null, (s) => out.push(s), false), 0);
+  assert.equal(await catalogMain(["--accelerator", "phone", "--memory", "8", "--wide"], null, (s) => out.push(s), false), 0);
   assert.match(out.join("\n"), /Graded for a phone with 8 GB of RAM: about 4 GB for a model, phone models only/);
   assert.match(out.join("\n"), /made for computers, not phones/);
 });

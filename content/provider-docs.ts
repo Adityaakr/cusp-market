@@ -33,12 +33,13 @@ export const providerDocs: Doc[] = [
       },
       { h: "Which model" },
       {
-        p: "[Models you can serve](/providers/models) lists every pinned build, from models made for Android phones to data-centre models, with what each needs, how fast it runs and whether it fits a machine or phone you describe. On the machine itself, the same table:",
+        p: "[Models you can serve](/providers/models) lists every pinned build, from models made for Android phones to data-centre models, with what each needs, how fast it runs and whether it fits a machine or phone you describe. On the machine itself, `models catalog` first names what to serve for each role (general, coding, reasoning, fast, vision, translation) with the command, then lists the models that fit:",
       },
       {
-        code: `cusp-node models catalog          # every model, graded yes / tight / no for this machine
-cusp-node models catalog --fits   # only what fits
-cusp-node quickstart --model <id> # serve one`,
+        code: `cusp-node models catalog              # what to serve here, then the models that fit
+cusp-node models catalog --all        # also the ones too big for this machine
+cusp-node models info qwen/qwen3.5-9b # one model in full: fit, speed, scores, engines, licence
+cusp-node quickstart --model <id>     # serve one`,
         lang: "sh",
       },
       { h: "On an Android phone" },

@@ -67,6 +67,8 @@ legacy, and the catalogue's pick for this machine's memory is listed beside it w
 them. A model named uncensored or abliterated can be published, with a warning: it goes out under your own name.
 
 ```sh
+cusp-node models catalog                   # what to serve on this machine, then every model that fits
+cusp-node models info <model>              # one catalogue model: fit here and why, speed, scores, engines, licence
 cusp-node models list                      # what is on this machine, servable or not
 cusp-node models inspect ~/models/x.gguf   # format, family, size and quantization from the file header
 cusp-node models add ~/models/x.gguf       # serve a catalogue build from this node (imports it into the node's Ollama)

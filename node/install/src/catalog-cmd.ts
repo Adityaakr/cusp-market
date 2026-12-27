@@ -30,6 +30,7 @@ import {
   type Tier,
 } from "./models";
 import type { Accelerator, Hardware } from "./hardware";
+import { findForInfo, recommended, renderDefault, renderInfo } from "./catalog-view";
 
 /**
  * Output tokens per second for a model on a machine, and where the number comes from: measured by CUSP nodes on
@@ -81,22 +82,28 @@ export function measuredLike(i: Insight | undefined, gpuClass: string | undefine
   return { tps: Math.round(pool.reduce((t, x) => t + x.tps_p50 * x.nodes, 0) / nodes), nodes };
 }
 
-export const CATALOG_HELP = `cusp-node models catalog: every model providers can serve, graded for this machine
+export const CATALOG_HELP = `cusp-node models catalog: the models this machine can serve, best first
 
-  --fits [yes|tight|no]    only models that fit (no value: yes and tight; a comma list works too)
-  --tier <t>               small, desktop, workstation or datacentre
+By default: what to serve on this machine (one model per role, with the command), then one table of the models that
+fit, picks first. Details of one model: cusp-node models info <model>.
+
+  --all                    also the models that do not fit here
+  --wide                   every column and note, all models, grouped by size class (the full view)
+  --fits [yes|tight|no]    only these grades (no value: yes and tight; a comma list works too)
+  --tier <t>               phone, small, desktop, workstation or datacentre (phone models show only on a phone
+                           or with --tier phone)
   --engine <e>             ollama, llama.cpp, vllm, sglang or mlx
   --search <text>          match the id, name, licence or best-for badge
   --accelerator <a> --memory <GB>
                            grade another machine: apple (unified memory), nvidia or amd (VRAM summed over GPUs),
                            cpu (RAM), phone (its RAM: 6, 8, 12 or 16)
   --offline                do not ask the gateway for measured speeds and demand
-  --json                   one JSON array
+  --json                   one JSON array: every model the filters match, all grades
 
-fits: yes = the pinned build and its full context fit; tight = the weights fit, so it serves with a shorter context
-and leaves the machine little room; no = the weights do not fit. On a phone, only phone models are offered.
-tok/s: measured on CUSP nodes like this one when the gateway has served from them, else "est", estimated from
-memory bandwidth (or, on a phone, a published run). USDC/day: only for a model buyers paid for in the last 7 days:
+★ recommended for this machine. ~ tight: the weights fit, so it serves with a shorter context and leaves the machine
+little room. ! the model has a note (beta, legacy, a licence condition, an engine or hardware requirement): see
+models info. Tok/s: a plain number was measured on CUSP nodes like this one; ~13 is estimated from memory bandwidth
+(or, on a phone, a published run). USDC/day: only for a model buyers paid for in the last 7 days:
 a day's share of that paid output, split with the nodes serving it now, at the providers' median price; an estimate,
 never more than this machine can generate. "no paid demand yet" otherwise. Serve one with cusp-node quickstart
 --model <id>.
@@ -106,7 +113,19 @@ export interface CatalogArgs extends CatalogFilter {
   accelerator?: Accelerator | "phone";
   memoryGB?: number;
   offline?: boolean;
+  /** Also the models that do not fit. */
+  all?: boolean;
+  /** The full table: every column and note. */
+  wide?: boolean;
 }
+
+/** Where the text goes: its width in columns, and whether to colour it. */
+export interface Term {
+  columns: number;
+  color: boolean;
+}
+
+const PIPED: Term = { columns: 100, color: false };
 
 export class CatalogArgError extends Error {}
 
@@ -148,6 +167,8 @@ export function parseCatalogArgs(argv: string[]): CatalogArgs {
       o.memoryGB = Number(val().replace(/gb$/i, ""));
       if (!(o.memoryGB > 0)) throw new CatalogArgError("--memory is the machine's memory in GB, for example 24");
     } else if (a === "--offline") o.offline = true;
+    else if (a === "--all") o.all = true;
+    else if (a === "--wide") o.wide = true;
     else if (a.startsWith("--")) throw new CatalogArgError(`unknown option ${a} (see cusp-node models catalog --help)`);
     else o.search = [o.search, a].filter(Boolean).join(" ");
   }
@@ -306,7 +327,72 @@ export function machineLine(h: MachineShape, hw: Hardware | null, described: boo
   return hw ? `This machine (${hw.gpuClass}) has ${g} GB for a model.` : "This machine's hardware was not detected; every model is graded as too big.";
 }
 
-export async function catalogMain(argv: string[], hw: Hardware | null, out: (s: string) => void, json: boolean, getInsights: (() => Promise<Insight[] | null>) | null = null): Promise<number> {
+/** The header's first line: the machine and the memory a model gets on it. */
+export function machineHeader(h: MachineShape, hw: Hardware | null, described: boolean, memoryGB?: number): string {
+  const forModel = (mib: number) => {
+    const g = mib / 1024;
+    return `${g >= 10 ? Math.floor(g) : Number(g.toFixed(1))} GB for a model`;
+  };
+  const vram = (x: Hardware) => Math.round(x.gpus.reduce((t, g) => t + (g.memoryMiB ?? 0), 0) / 1024);
+  const gpuName = (x: Hardware) => {
+    const names = [...new Set(x.gpus.map((g) => g.name))];
+    return names.length === 1 && x.gpus.length > 1 ? `${x.gpus.length}× ${names[0]}` : names.join(" + ");
+  };
+  const of = (x: Hardware) =>
+    x.accelerator === "apple" ? `${x.gpus[0]?.name ?? x.cpuModel} · ${Math.round(x.ramMiB / 1024)} GB` : x.accelerator === "nvidia" || x.accelerator === "amd" ? `${gpuName(x)} · ${vram(x)} GB VRAM` : `${x.cpuModel} · ${Math.round(x.ramMiB / 1024)} GB RAM, no GPU`;
+  if (h.phone) return `${described ? "Android phone" : `This phone (${hw?.gpuClass ?? "android"})`} · ${h.phone.ramTierGB} GB RAM (${forModel(h.modelMemoryMiB)}, phone models only)`;
+  if (described && !sameMachine(hw, h.accelerator, memoryGB)) {
+    const kind = h.accelerator === "apple" ? "Mac" : h.accelerator === "nvidia" ? "NVIDIA GPUs" : h.accelerator === "amd" ? "AMD GPUs" : "No GPU";
+    const mem = h.accelerator === "apple" ? "unified memory" : h.accelerator === "cpu" ? "RAM" : "VRAM";
+    return `${kind} · ${memoryGB} GB ${mem} (${forModel(h.modelMemoryMiB)})`;
+  }
+  return hw ? `${of(hw)} (${forModel(h.modelMemoryMiB)})` : "This machine's hardware was not detected: every model is graded as too big.";
+}
+
+/** Whether --accelerator and --memory describe the machine this runs on (then its chip and measured speeds apply). */
+export function sameMachine(hw: Hardware | null, accelerator: string, memoryGB?: number): hw is Hardware {
+  if (!hw || hw.accelerator !== accelerator || memoryGB === undefined) return false;
+  const total = accelerator === "nvidia" || accelerator === "amd" ? hw.gpus.reduce((t, g) => t + (g.memoryMiB ?? 0), 0) / 1024 : hw.ramMiB / 1024;
+  return Math.abs(Math.round(total) - memoryGB) <= 1;
+}
+
+function shape(a: CatalogArgs, hw: Hardware | null): { h: MachineShape; described: boolean } {
+  const described = a.accelerator !== undefined;
+  if (!described) return { h: hw ?? { accelerator: "cpu", os: "linux", modelMemoryMiB: 0 }, described };
+  if (a.accelerator === "phone") return { h: phoneOf(a.memoryGB!), described };
+  const h = machineOf(a.accelerator!, a.memoryGB!);
+  // This machine, described: its chip names the memory bandwidth and the nodes like it.
+  return { h: sameMachine(hw, a.accelerator!, a.memoryGB) && hw.gpuClass ? { ...h, gpuClass: hw.gpuClass } : h, described };
+}
+
+/** The default view, from every model the filters match (all grades). */
+export function defaultView(all: CatalogRow[], h: MachineShape, a: CatalogArgs, machine: string, term: Term): string {
+  const phoneView = !!h.phone || a.tier === "phone";
+  // On a phone a computer model is not offered at all; elsewhere phone models wait for --tier phone.
+  const offered = h.phone ? all.filter((r) => !r.notes.some((n) => /made for computers/.test(n))) : phoneView ? all : all.filter((r) => r.tier !== "phone");
+  const grades = a.fits ?? (a.all ? (["yes", "tight", "no"] as Fit[]) : (["yes", "tight"] as Fit[]));
+  const noEngine = (r: CatalogRow) => r.fit === "no" && r.build === null;
+  const shown = offered.filter((r) => grades.includes(r.fit) && (a.all || a.fits?.includes("no") || !noEngine(r)));
+  const filtered = !!(a.fits || a.tier || a.engine || a.search);
+  const yes = offered.filter((r) => r.fit === "yes").length;
+  const tight = offered.filter((r) => r.fit === "tight").length;
+  return renderDefault(shown, CATALOG, {
+    columns: term.columns,
+    color: term.color,
+    machine,
+    summary: `${CATALOG.length} models in the catalogue: ${yes} fit this ${h.phone ? "phone" : "machine"}${tight ? `, ${tight} more fit tight` : ""}${filtered ? ` (of those matching the filters)` : ""}`,
+    recommended: filtered ? [] : recommended(h, offered, CATALOG),
+    hidden: {
+      bigger: offered.filter((r) => !shown.includes(r) && !noEngine(r)).length,
+      engines: offered.filter((r) => !shown.includes(r) && noEngine(r)).length,
+      phone: phoneView ? 0 : all.filter((r) => r.tier === "phone").length,
+    },
+    all: !!a.all,
+    phone: !!h.phone,
+  });
+}
+
+export async function catalogMain(argv: string[], hw: Hardware | null, out: (s: string) => void, json: boolean, getInsights: (() => Promise<Insight[] | null>) | null = null, term: Term = PIPED): Promise<number> {
   if (argv.includes("--help") || argv.includes("help")) {
     out(CATALOG_HELP);
     return 0;
@@ -319,10 +405,59 @@ export async function catalogMain(argv: string[], hw: Hardware | null, out: (s: 
     out(json ? JSON.stringify({ error: e.message }) : `${e.message}\n\n${CATALOG_HELP}`);
     return 2;
   }
-  const described = a.accelerator !== undefined;
-  const h: MachineShape = described ? (a.accelerator === "phone" ? phoneOf(a.memoryGB!) : machineOf(a.accelerator!, a.memoryGB!)) : (hw ?? { accelerator: "cpu", os: "linux", modelMemoryMiB: 0 });
+  const { h, described } = shape(a, hw);
   const insights = a.offline || !getInsights ? null : await getInsights();
-  const rows = catalogRows(h, a, CATALOG, insights);
-  out(json ? JSON.stringify(rows) : renderCatalog(rows, machineLine(h, hw, described)));
+  if (json || a.wide) {
+    const rows = catalogRows(h, a, CATALOG, insights);
+    out(json ? JSON.stringify(rows) : renderCatalog(rows, machineLine(h, hw, described)));
+    return 0;
+  }
+  const all = catalogRows(h, { tier: a.tier, engine: a.engine, search: a.search }, CATALOG, insights);
+  out(defaultView(all, h, a, machineHeader(h, hw, described, a.memoryGB), term));
+  return 0;
+}
+
+export const INFO_HELP = `cusp-node models info <model>: one catalogue model in full
+
+<model> is its id (qwen/qwen3.5-9b), the part after the slash, its name or its Ollama name.
+  --accelerator <a> --memory <GB>   grade it for another machine
+  --offline                         do not ask the gateway for measured speeds and demand
+  --json                            the model's catalogue row as JSON
+`;
+
+/** `cusp-node models info <model>`: the detail card. */
+export async function infoMain(argv: string[], hw: Hardware | null, out: (s: string) => void, json: boolean, getInsights: (() => Promise<Insight[] | null>) | null = null, term: Term = PIPED): Promise<number> {
+  if (argv.includes("--help") || argv.includes("help")) {
+    out(INFO_HELP);
+    return 0;
+  }
+  let a: CatalogArgs;
+  try {
+    a = parseCatalogArgs(argv);
+  } catch (e) {
+    if (!(e instanceof CatalogArgError)) throw e;
+    out(json ? JSON.stringify({ error: e.message }) : `${e.message}\n\n${INFO_HELP}`);
+    return 2;
+  }
+  if (!a.search) {
+    out(INFO_HELP);
+    return 2;
+  }
+  const found = findForInfo(a.search, CATALOG);
+  if (found.length !== 1) {
+    const msg = found.length ? `${found.length} models match "${a.search}": ${found.map((m) => m.id).join(", ")}. Name one.` : `no catalogue model matches "${a.search}". See cusp-node models catalog --all`;
+    out(json ? JSON.stringify({ error: msg }) : msg);
+    return found.length ? 2 : 1;
+  }
+  const m = found[0]!;
+  const { h, described } = shape(a, hw);
+  const insights = a.offline || !getInsights ? null : await getInsights();
+  const row = catalogRows(h, {}, [m], insights)[0]!;
+  if (json) {
+    out(JSON.stringify(row));
+    return 0;
+  }
+  const where = h.phone ? "This phone" : described && !sameMachine(hw, h.accelerator, a.memoryGB) ? "That machine" : h.accelerator === "apple" ? "This Mac" : "This machine";
+  out(renderInfo(m, row, h, { machineName: where, insightsRead: insights !== null }, term));
   return 0;
 }

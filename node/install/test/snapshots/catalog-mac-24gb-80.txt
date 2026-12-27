@@ -1,0 +1,55 @@
+Mac · 24 GB unified memory (15 GB for a model)
+82 models in the catalogue: 29 fit this machine, 2 more fit tight
+
+╭─ Recommended for this machine ──────────────────────────────────╮
+│ General      Qwen3.5 9B               5.3 GB   ~11 tok/s        │
+│              cusp-node quickstart --model qwen/qwen3.5-9b       │
+│ Coding       Qwen3.5 4B               2.8 GB   ~20 tok/s        │
+│              cusp-node quickstart --model qwen/qwen3.5-4b       │
+│ Reasoning    Qwen3.5 9B               5.3 GB   ~11 tok/s        │
+│              cusp-node quickstart --model qwen/qwen3.5-9b       │
+│ Fast         Gemma 4 E4B              4.8 GB   ~21 tok/s        │
+│              cusp-node quickstart --model google/gemma-4-e4b-it │
+│ Vision       Gemma 4 12B              6.5 GB    ~9 tok/s        │
+│              cusp-node quickstart --model google/gemma-4-12b-it │
+│ Translation  Hy-MT3 7B (translation)  4.8 GB   ~12 tok/s        │
+│              cusp-node quickstart --model tencent/hy-mt3-7b     │
+╰─────────────────────────────────────────────────────────────────╯
+
+   Model                            Size  Download  Tok/s  Good for            !
+ ★ Qwen3.5 9B                       9.7B    5.3 GB    ~11  general reason
+ ★ Qwen3.5 4B                       4.7B    2.8 GB    ~20  general code reas…
+ ★ Gemma 4 E4B               8B·4.5B act    4.8 GB    ~21  vision
+ ★ Gemma 4 12B                       12B    6.5 GB     ~9  general code visi…  !
+ ★ Hy-MT3 7B (translatio…           7.5B    4.8 GB    ~12  translate
+   Bonsai 27B (1-bit)                27B    3.5 GB    ~16  fast                !
+   Ternary Bonsai 2.5 27…            27B    7.1 GB     ~8  fast                !
+   MiniCPM5 15B A2.5B       15B·2.5B act    8.5 GB    ~39  general fast        !
+   Ministral 3 14B                   14B    7.7 GB     ~7  general
+   Ministral 3 14B Reaso…            14B    7.7 GB     ~7  reason
+   Ornith 1.5 9B                    9.7B    5.4 GB    ~10                      !
+   MiMo V2.6 Distill 9B             9.4B    5.4 GB    ~10  code reason
+   K2-Horizon 7B                      9B    5.2 GB    ~11  code                !
+   Granite 4.2 8B                   8.8B      5 GB    ~11  general
+   Nemotron 3.5 Bolt E4B     8B·4.5B act    4.8 GB    ~21  fast
+   Gemma 4 E2B             5.1B·2.3B act    3.1 GB    ~40  fast vision
+   Nanbeige 4.3 3B                  4.2B    2.6 GB    ~21  reason fast         !
+   Nemotron 3 Nano 4B                 4B    2.6 GB    ~21  fast                !
+   Ministral 3 3B                   3.8B      2 GB    ~28  fast
+   Granite 4.2 3B                   3.7B    2.1 GB    ~27  fast
+   SmolLM3 3B                       3.1B    1.8 GB    ~31  fast
+   MiniCPM5 2B                      2.5B    1.5 GB    ~37  general fast
+   Aion 1.0 Instruct 2.3B           2.3B    1.4 GB    ~40  fast                !
+   Qwen3.5 2B                       2.3B    1.2 GB    ~47
+   Hy-MT3 1.8B (translat…           1.8B    1.3 GB    ~43  fast translate
+   LFM3 1.7B                        1.7B      1 GB    ~56  fast                !
+   Qwen3.5 0.8B                     0.9B    0.5 GB   ~112  fast
+   Qwen3 8B                           8B    4.7 GB    ~12                      !
+   Qwen3 4B                           4B    7.5 GB     ~7                      !
+ ~ Devstral Small 2 24B              24B   13.3 GB     ~3  code
+ ~ gpt-oss 20B              21B·3.6B act   11.3 GB    ~23
+
++ 39 more need a bigger machine, 8 need an engine this machine lacks - add --all
++ 4 phone models - add --tier phone
+★ recommended   ~ tight: shorter context   ~13 estimated tok/s   ! see info
+Details: cusp-node models info <model>   All columns: --wide

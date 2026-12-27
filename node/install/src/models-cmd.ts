@@ -2,7 +2,8 @@
  * `cusp-node models`: the models providers can serve, the models on this machine, one model file or folder checked, or
  * one added to a running node.
  *
- *   models catalog [filters] [--json]    every model the catalogue pins, graded for this machine (catalog-cmd.ts)
+ *   models catalog [filters] [--json]    what this machine can serve, best first (catalog-cmd.ts, catalog-view.ts)
+ *   models info <model> [--json]         one catalogue model in full
  *   models list [--json]                 models already on this machine, servable or not (read-only)
  *   models inspect <path> [--json]       what a GGUF file or model folder is, from its header or config.json (read-only)
  *   models add <path> [--dry-run]        serve a GGUF file from this node: import it into the node's Ollama, then
@@ -21,7 +22,7 @@ import { appliedLine, applyConfig } from "../../src/reload";
 import { findEngines, type Fetch, type FoundEngine } from "./engines";
 import { detectHardware, type Hardware } from "./hardware";
 import { detectLocalModels, shellWord } from "./local-models";
-import { catalogMain, fetchInsights } from "./catalog-cmd";
+import { catalogMain, fetchInsights, infoMain, type Term } from "./catalog-cmd";
 import { inspectModelPath, ModelPathError, type PathModel } from "./model-path";
 import { CATALOG } from "./models";
 import { gatewayFromEnv, readIdentity, type NodeCli } from "./nodecli";
@@ -30,10 +31,13 @@ import type { Ui } from "./ui";
 
 export const MODELS_HELP = `cusp-node models: models providers can serve, and models on this machine
 
-  models catalog [--json]           every model the catalogue pins, by size class, with whether it fits this machine
-                                    (yes / tight / no), download size, engines, tool calls and reasoning
+  models catalog [--json]           what to serve on this machine (one model per role, with the command), then the
+                                    models that fit: size, download, tok/s and what each is good for
+    --all  --wide                   also the models that do not fit; every column and note
     --fits [yes|tight|no] --tier <t> --engine <e> --search <text>
                                     filters; --accelerator <apple|nvidia|amd|cpu> --memory <GB> grades another machine
+  models info <model>               one model in full: fit here and why, speed, every score and its source, engines
+                                    and minimum versions, licence, notes and the command to serve it
   models list [--json]              models already on this machine: Ollama, LM Studio, the Hugging Face cache,
                                     ~/models and running engines, each matched to the catalogue or not
   models inspect <path> [--json]    a GGUF file or a model folder: format, family, size, quantization, and whether
@@ -50,7 +54,7 @@ export const MODELS_HELP = `cusp-node models: models providers can serve, and mo
     --yes  --dry-run                take every default; or only show what the model is
   models unpublish <handle>/<model> stop serving it, and close its offer when this node holds the wallet
 
-catalog, list, inspect and --dry-run start and load nothing.
+catalog, info, list, inspect and --dry-run start and load nothing.
 `;
 
 export interface ModelsDeps {
@@ -60,6 +64,8 @@ export interface ModelsDeps {
   /** `ollama create` from a GGUF file. */
   create?: (name: string, path: string) => Promise<boolean>;
   out?: (s: string) => void;
+  /** Width and colour for catalog and info (default: the terminal's, or 100 columns of plain text when piped). */
+  term?: Term;
   ui?: Ui;
   fetch?: Fetch;
   engines?: () => Promise<FoundEngine[]>;
@@ -227,9 +233,13 @@ export async function modelsMain(argv: string[], d: ModelsDeps): Promise<number>
   const dry = argv.includes("--dry-run");
   const [sub, ...rest] = argv.filter((a) => a !== "--json" && a !== "--dry-run");
   const hw = await (d.detect ?? (() => detectHardware()))().catch(() => null);
-  if (sub === "catalog" || sub === "catalogue") {
+  if (sub === "catalog" || sub === "catalogue" || sub === "info") {
     const api = gatewayFromEnv() ?? readConfig(d.home)?.api ?? "https://api.cusp.fi";
-    return catalogMain(rest, hw, out, json, () => fetchInsights(api, d.fetch ?? fetch));
+    // A terminal gets its own width and colour; a pipe gets plain text, COLUMNS wide (default 100).
+    const tty = !d.out && !!process.stdout.isTTY;
+    const term: Term = d.term ?? { columns: (tty ? process.stdout.columns : Number(process.env.COLUMNS)) || 100, color: tty && !process.env.NO_COLOR };
+    const insights = () => fetchInsights(api, d.fetch ?? fetch);
+    return sub === "info" ? infoMain(rest, hw, out, json, insights, term) : catalogMain(rest, hw, out, json, insights, term);
   }
   if (sub === "publish") return publishMain(rest, d, hw, { json, dry });
   if (sub === "unpublish") return unpublishMain(rest.join(" "), d);
