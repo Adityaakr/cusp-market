@@ -51,7 +51,7 @@ export function ProvidersPage() {
         <Hardware />
         <FitMatrix />
         <p className={styles.small}>
-          Each cell names the engine setup picks. A Mac gives about two thirds of its memory to a model; an NVIDIA card gives all of it. AMD and Intel GPUs are not supported yet. <a href="/providers/models">Every model you can serve</a>, from small models for a laptop to data-centre models, has a check for your machine.
+          Each cell names the engine setup picks. A Mac gives about two thirds of its memory to a model; an NVIDIA card gives all of it. AMD and Intel GPUs are not supported yet. <a href="/providers/models">Every model you can serve</a>, from models made for phones to data-centre models, has a check for your machine or phone.
         </p>
       </Section>
 

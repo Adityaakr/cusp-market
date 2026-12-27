@@ -201,7 +201,7 @@
 
 .table {
   width: 100%;
-  min-width: 1060px;
+  min-width: 1140px;
   table-layout: fixed;
   border-collapse: collapse;
   font-size: 14px;
@@ -209,28 +209,31 @@
 
 /* The same column widths in every size class, so the tables line up. */
 .cModel {
-  width: 20%;
+  width: 19%;
 }
 .cParams {
-  width: 10%;
+  width: 9%;
 }
 .cFit {
-  width: 13%;
+  width: 12%;
 }
 .cGb {
   width: 8%;
 }
 .cEngines {
-  width: 13%;
+  width: 11%;
 }
 .cDoes {
-  width: 10%;
+  width: 9%;
 }
 .cCtx {
   width: 8%;
 }
 .cBest {
-  width: 10%;
+  width: 9%;
+}
+.cSpeed {
+  width: 7%;
 }
 
 .table th,
@@ -368,4 +371,27 @@ td[data-fit="no"] .fit {
   .checker {
     padding: 22px 18px;
   }
+}
+
+.phone {
+  display: grid;
+  gap: 10px;
+  padding: 18px 20px;
+  border: 1px solid var(--color-border);
+  border-radius: 12px;
+  background: var(--color-white, #fff);
+}
+
+.small {
+  margin: 0;
+  font-size: 14px;
+  color: var(--color-text-secondary);
+}
+
+.picks {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 8px;
 }

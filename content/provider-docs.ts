@@ -33,13 +33,23 @@ export const providerDocs: Doc[] = [
       },
       { h: "Which model" },
       {
-        p: "[Models you can serve](/providers/models) lists every pinned build, from small models for a laptop to data-centre models, with what each needs and whether it fits a machine you describe. On the machine itself, the same table:",
+        p: "[Models you can serve](/providers/models) lists every pinned build, from models made for Android phones to data-centre models, with what each needs, how fast it runs and whether it fits a machine or phone you describe. On the machine itself, the same table:",
       },
       {
         code: `cusp-node models catalog          # every model, graded yes / tight / no for this machine
 cusp-node models catalog --fits   # only what fits
 cusp-node quickstart --model <id> # serve one`,
         lang: "sh",
+      },
+      { h: "On an Android phone" },
+      {
+        p: "A phone with 6 GB of RAM or more can serve the models made for phones, in [Termux](https://termux.dev). The installer sees the phone and offers phone models only. The node serves one request at a time with a 4096-token context, and only while the phone is charging, on Wi-Fi and below 40 °C. It reads that through Termux:API, so install the Termux:API app as well. There is no signed Android build yet, so it installs from source:",
+      },
+      {
+        code: `pkg install nodejs-lts git termux-api
+curl -fsSL https://cusp.fi/install.sh | CUSP_INSTALL_METHOD=source sh`,
+        lang: "sh",
+        title: "Termux",
       },
       {
         table: {
