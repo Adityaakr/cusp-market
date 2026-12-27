@@ -29,6 +29,7 @@ import { syncGateway, syncLine, type GatewaySync } from "./gateway-sync";
 import { helpFor, helpOverview, wantsHelp } from "./help";
 import { DEFAULT_ENGINE_URLS, ENGINE_KINDS, type EngineKind, type EngineProbe } from "./engines/types";
 import { detectHardware, gpuClassOf, type Hardware } from "./hardware";
+import { DEFAULT_PHONE_POLICY, onAndroid, PHONE_CAPACITY, PHONE_MAX_CONTEXT, PHONE_MAX_OUTPUT } from "./phone";
 import { KNOWN_ARCH, planModel, type Plan } from "./sizing";
 import { nodeHome, type NodeHome } from "./home";
 import { loadOrCreateKey, readKeyFile } from "./keys";
@@ -198,6 +199,19 @@ async function cmdInit(args: Args, home: NodeHome): Promise<void> {
     capacity = 1;
     why = "one request at a time, so this machine stays usable; raise it with --capacity or cusp-node bench --apply";
   }
+  // A phone: one request at a time, a short context, and serving only while charging, on Wi-Fi and cool (phone.ts).
+  const phone = args.has("phone") || onAndroid();
+  if (phone) {
+    if (!args.has("capacity")) {
+      capacity = PHONE_CAPACITY;
+      why = "a phone serves one request at a time, so it stays cool and usable";
+    }
+    for (const m of models) {
+      m.contextLength = Math.min(m.contextLength, args.num("context") ?? PHONE_MAX_CONTEXT);
+      m.maxOutput = Math.max(1, Math.min(m.maxOutput, m.contextLength, PHONE_MAX_OUTPUT));
+    }
+    say(`phone        serves only while charging, on Wi-Fi and with the battery under ${DEFAULT_PHONE_POLICY.maxBatteryTempC} °C; context ${models.map((m) => m.contextLength).join(", ")} tokens`);
+  }
   say(`capacity     ${capacity} at once (${why})`);
 
   const cfg: NodeConfig = {
@@ -213,6 +227,7 @@ async function cmdInit(args: Args, home: NodeHome): Promise<void> {
     statusPort: args.num("status-port") ?? DEFAULT_STATUS_PORT,
     rpc: null,
     createdAt: new Date().toISOString(),
+    ...(phone ? { phone: { ...DEFAULT_PHONE_POLICY } } : {}),
   };
   writeConfig(home.config, cfg);
   say(`\nwrote ${home.config}`);

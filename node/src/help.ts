@@ -24,6 +24,8 @@ const INIT = (d: HelpDefaults) => `  --engine-url URL    Engine base URL (defaul
   --map A=B           Map engine model A to CUSP model B (B = <id>, <id>@<manifestRoot>, or hf:<repo>[:<file>]); repeatable
   --community FILE    Publish the model described in this file (what cusp-node models publish writes)
   --capacity N        Requests served at once (default: the engine's parallel slots, or an estimate)
+  --phone             Phone settings (automatic on Android): one request at a time, 4096-token context, and serve
+                      only while charging, on Wi-Fi and with the battery under 40 °C (needs Termux:API)
   --status-port N     Local status server on 127.0.0.1 (default ${d.statusPort}; 0 disables)
   --expect REPO       Do not wait for the engine: it will serve this Hugging Face repo (with --engine and --engine-url)
   --context N         Context per stream for the memory math (default 8192); with --expect: the context length the

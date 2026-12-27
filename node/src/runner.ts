@@ -14,6 +14,7 @@ import { nextSteps } from "./dashboard";
 import type { KeyFile } from "./keys";
 import { GatewayLink } from "./link";
 import { Metrics, startHealthServer } from "./metrics";
+import { phoneGate, readPhoneConditions, type PhoneConditions } from "./phone";
 import { MetricsWindow } from "./request-metrics";
 import { RequestServer, type ServedEvent } from "./serve";
 import { emptyCounters, previousCounters, recordEvent, writeState, type RuntimeState } from "./state";
@@ -45,6 +46,8 @@ export interface RunOptions {
   coldStartMs?: number | null;
   /** Serve `/metrics`, `/healthz` and `/readyz` at this port. Default $CUSP_HEALTH_PORT, else off. */
   healthPort?: number;
+  /** Battery and Wi-Fi on a phone node (default: Termux:API); only read when the config has a phone policy. */
+  phoneConditions?: () => Promise<PhoneConditions>;
 }
 
 export interface RunningNode {
@@ -271,6 +274,7 @@ export function runNode(o: RunOptions): RunningNode {
   let engineTimer: ReturnType<typeof setTimeout> | null = null;
   const urls = engineUrls(config.engine);
   const replicaUp = new Map(urls.map((u) => [u, true]));
+  let phoneWhy: string | null = null;
   const checkEngine = async (first = false): Promise<void> => {
     engineTimer = null; // null while a check runs, so a burst of failures starts one check, not many
     const probes = await Promise.all(urls.map((u) => probeEngine(u, config.engine.kind as EngineKind, o.fetch).catch(() => null)));
@@ -285,7 +289,18 @@ export function runNode(o: RunOptions): RunningNode {
         if (urls.length > 1 && engineUp) log(ok ? `engine replica ${urls[k]} is back` : `engine replica ${urls[k]} stopped answering; routing around it`);
       }
     });
-    const up = [...replicaUp.values()].some(Boolean);
+    // A phone also needs to be charging, on Wi-Fi and cool enough; while it is not, it serves nothing new.
+    let gate: { ok: boolean; reason: string } | null = null;
+    if (config.phone) {
+      gate = phoneGate(config.phone, await (o.phoneConditions ?? (() => readPhoneConditions()))().catch(() => ({ charging: null, batteryPercent: null, batteryTempC: null, wifi: null })));
+      if (stopped) return;
+      if (gate.reason !== phoneWhy) {
+        if (!gate.ok) log(`phone: not serving: ${gate.reason}; models withdrawn until that changes`);
+        else if (phoneWhy !== null) log(`phone: serving again (${gate.reason})`);
+        phoneWhy = gate.reason;
+      }
+    }
+    const up = [...replicaUp.values()].some(Boolean) && (gate?.ok ?? true);
     const p = probes.find((x) => x?.version) ?? null;
     if (up !== engineUp) {
       engineUp = up;
@@ -295,6 +310,8 @@ export function runNode(o: RunOptions): RunningNode {
       if (up && coldStartMs === null) {
         coldStartMs = engineSince - bootAt;
         log(`engine ready after ${(coldStartMs / 1000).toFixed(1)} s; announcing models`);
+      } else if (gate && !gate.ok && !up) {
+        /* the phone gate shut: said above */
       } else log(up ? "engine ready; announcing models" : `engine at ${urls.join(", ")} stopped answering; withdrawing models`);
       s.load = load();
       s.capacity = server.effectiveCapacity;
@@ -304,8 +321,9 @@ export function runNode(o: RunOptions): RunningNode {
       s.capacity = server.effectiveCapacity;
       dirty = true;
       sendStatus(true);
-    } else if (first) log(`engine at ${config.engine.url} is still loading; the gateway routes nothing here until it answers`);
-    engineTimer = setTimeout(() => void checkEngine(), up ? checkEvery : Math.min(checkEvery, o.loadingCheckMs ?? 2_000));
+    } else if (first && !(gate && !gate.ok)) log(`engine at ${config.engine.url} is still loading; the gateway routes nothing here until it answers`);
+    // A shut phone gate is checked at the normal pace: the engine is fine, and Termux:API is slow to ask.
+    engineTimer = setTimeout(() => void checkEngine(), up || (gate && !gate.ok) ? checkEvery : Math.min(checkEvery, o.loadingCheckMs ?? 2_000));
   };
 
   let statusServer: Server | null = null;

@@ -4,6 +4,8 @@ import { dirname } from "node:path";
 
 import type { NodeModel } from "@cusp/sdk/node-protocol";
 
+import type { PhonePolicy } from "./phone";
+
 export interface ServedModel extends NodeModel {
   /** The engine's own name for this model, sent as `model` to the engine. */
   engineModel: string;
@@ -49,6 +51,8 @@ export interface NodeConfig {
   /** Devnet RPC for `register`, `offer`, `settle`; defaults to the public devnet endpoint. */
   rpc: string | null;
   createdAt: string;
+  /** Set on a phone (Android in Termux): serve only while it is charging, on Wi-Fi and cool enough (phone.ts). */
+  phone?: PhonePolicy;
 }
 
 export function readConfig(path: string): NodeConfig {
