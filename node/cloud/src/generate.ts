@@ -9,7 +9,7 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { CATALOG } from "../../install/src/models";
+import { CLOUD_MODELS } from "./sizing";
 import { GPUS, PROVIDERS, type ProviderId } from "./gpus";
 import { CLOUDS } from "./providers";
 import { sizeFor } from "./sizing";
@@ -38,7 +38,7 @@ export function setupTemplate(): string {
 }
 
 export function catalogue(): unknown {
-  const models = CATALOG.filter((m) => m.vllm);
+  const models = CLOUD_MODELS();
   return {
     builds: Object.fromEntries(models.map((m) => [m.id, { repo: m.vllm!.repo, revision: m.vllm!.revision, tool_parser: m.vllm!.toolParser ?? "" }])),
     machines: Object.fromEntries(GPUS.map((g) => [g.id, { aws: g.names.aws ?? "", gcp: g.names.gcp ?? "" }])),
@@ -59,7 +59,7 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 
 /** The README with its size table filled in. */
 function readme(): string {
-  const models = CATALOG.filter((m) => m.vllm);
+  const models = CLOUD_MODELS();
   const rows = GPUS.map((g) => `| ${g.label} (\`${g.id}\`) | ${models.map((m) => { const s = sizeFor(m.id, g); return s.fits ? `${s.maxModelLen} / ${s.capacity}` : "-"; }).join(" | ")} |`);
   const table = [`| GPU | ${models.map((m) => m.id).join(" | ")} |`, `|---|${models.map(() => "---").join("|")}|`, ...rows].join("\n");
   return readFileSync(join(ROOT, "README.md"), "utf8").replace(/(<!-- generated: sizes -->\n)[\s\S]*?(<!-- \/generated -->)/, (_, a: string, b: string) => `${a}${table}\n${b}`);

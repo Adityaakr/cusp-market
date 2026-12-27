@@ -52,7 +52,7 @@ test("Termux on an Android phone is detected as a phone, with its chip and RAM t
   assert.deepEqual(h.phone, { platform: "android", soc: "SM8650", ramTierGB: 12, termux: true });
   assert.equal(h.accelerator, "cpu");
   assert.equal(h.gpuClass, "phone-sm8650-12gb");
-  assert.ok(h.modelMemoryMiB > 4.5 * 1024 && h.modelMemoryMiB < 5.5 * 1024, `about 45% of RAM: ${h.modelMemoryMiB}`);
+  assert.equal(h.modelMemoryMiB, Math.floor(6.6e9 / 1048576), "about 55% of a 12 GB phone: 6.6 GB");
   assert.match(describeHardware(h), /Android phone \(Termux\), SM8650, 8 cores, 12 GB RAM/);
 
   const mtk = await detectHardware(android({ gb: 8, props: {}, cpuinfo: "Hardware\t: MT6983\n" }));
@@ -77,9 +77,11 @@ test("a phone is offered phone models only; a computer model is refused with a r
   assert.equal(fitOf(PHONE_MODEL, machineOf("apple", 24)).fit, "yes", "a computer may serve a phone model");
 
   const h = await detectHardware(android());
-  assert.deepEqual(fitting(h).filter((m) => m.tier !== "phone"), [], "fitting() never offers a desktop model to a phone");
+  assert.deepEqual(fitting(h).filter((m) => m.tier !== "phone" && !m.phone), [], "fitting() never offers a desktop model to a phone");
+  assert.ok(fitting(h).length > 0, "a 12 GB phone is offered the phone models");
   const rec = recommend(h);
-  assert.ok(rec === null || rec.model.tier === "phone");
+  assert.ok(rec && (rec.model.tier === "phone" || rec.model.phone), "a phone is recommended a model measured on phones");
+  assert.ok(rec!.model.phone?.fitsGB.includes(12), `${rec!.model.id} fits a 12 GB phone`);
 
   const rows = catalogRows(phone, {}, [PHONE_MODEL, BIG_PHONE_UNFRIENDLY]);
   assert.equal(rows.find((r) => r.id === PHONE_MODEL.id)!.fit, "yes");
@@ -87,7 +89,7 @@ test("a phone is offered phone models only; a computer model is refused with a r
   assert.deepEqual(rows.find((r) => r.id === PHONE_MODEL.id)!.engines, ["llama.cpp"]);
 
   const small = fitOf(PHONE_MODEL, phoneOf(4));
-  assert.notEqual(small.fit, "yes", "a 4 GB phone is too tight for a 2.2 GB need at 45%");
+  assert.notEqual(small.fit, "yes", "a 4 GB phone (2.2 GB budget) is too tight for a 2.2 GiB need");
 });
 
 test("speed estimates: bandwidth over the weights read per token, and mixture-of-experts reads only the active part", () => {
@@ -148,6 +150,6 @@ test("the catalogue can be graded for a phone from the command line", async () =
   assert.deepEqual(parseCatalogArgs(["--accelerator", "phone", "--memory", "8"]).accelerator, "phone");
   const out: string[] = [];
   assert.equal(await catalogMain(["--accelerator", "phone", "--memory", "8"], null, (s) => out.push(s), false), 0);
-  assert.match(out.join("\n"), /Graded for a phone with 8 GB of RAM: about 3 GB for a model, phone models only/);
+  assert.match(out.join("\n"), /Graded for a phone with 8 GB of RAM: about 4 GB for a model, phone models only/);
   assert.match(out.join("\n"), /made for computers, not phones/);
 });

@@ -144,6 +144,7 @@ export async function buildManifest(hub: HubClient, repo: string, revision = "ma
     }
   };
 
+  const top = (p: string) => !p.includes("/");
   const ggufs = files.filter((f) => /\.gguf$/i.test(f.path));
   let weightEntries: TreeEntry[];
   let format: ModelManifest["format"];
@@ -161,6 +162,9 @@ export async function buildManifest(hub: HubClient, repo: string, revision = "ma
     weightEntries = files.filter((f) => WEIGHT_RE.test(f.path) && !/^(original|consolidated)\//.test(f.path));
     // Prefer safetensors when a repo also carries .bin copies of the same weights.
     if (weightEntries.some((f) => f.path.endsWith(".safetensors"))) weightEntries = weightEntries.filter((f) => f.path.endsWith(".safetensors"));
+    // Mistral repos hold the weights twice: `consolidated.safetensors` (Mistral's own format) next to the Hugging Face
+    // `model*.safetensors` that vLLM loads by default. Pin one copy.
+    if (weightEntries.some((f) => top(f.path) && /^model[\w.-]*\.safetensors$/.test(f.path))) weightEntries = weightEntries.filter((f) => !(top(f.path) && /^consolidated[\w.-]*\.safetensors$/.test(f.path)));
     format = weightEntries.some((f) => f.path.endsWith(".safetensors")) ? "safetensors" : "other";
     quantization = { class: "unknown", raw: "" }; // read below, from the pinned config.json when there is one
   }
@@ -168,7 +172,6 @@ export async function buildManifest(hub: HubClient, repo: string, revision = "ma
   const unpinnable = weightEntries.filter((e) => !e.lfs);
   if (unpinnable.length) throw new Error(`${repo}@${commit}: weight files not in LFS: ${unpinnable.map((e) => e.path).join(", ")}`);
 
-  const top = (p: string) => !p.includes("/");
   // Tokenizer files live at the top, or in one tokenizer folder (Qwen4 ships `tokenizer-compat/` next to tiktoken).
   const name = (p: string) => p.split("/").pop() ?? p;
   const tokenizerDir = (p: string) => top(p) || /^tokenizer[\w-]*\/[^/]+$/.test(p);

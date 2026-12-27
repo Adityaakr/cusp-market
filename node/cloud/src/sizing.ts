@@ -10,6 +10,7 @@
  * Layers with a sliding window stop growing at the window, so long chats cost less on those models.
  */
 import { estimateCapacity } from "../../src/capacity";
+import { CATALOG } from "../../install/src/models";
 import type { Gpu } from "./gpus";
 
 export const GIB = 1024 ** 3;
@@ -56,6 +57,9 @@ export const SHAPES: ModelShape[] = [
 ];
 
 export const shapeOf = (id: string): ModelShape | undefined => SHAPES.find((s) => s.id === id);
+
+/** Catalogue models a rented GPU can be sized for: a vLLM build and memory figures above. */
+export const CLOUD_MODELS = () => CATALOG.filter((m) => m.vllm && shapeOf(m.id));
 
 /** KV cache bytes one chat of `tokens` tokens holds. 2 bytes per number is bf16, vLLM's default. */
 export function kvBytes(groups: LayerGroup[], tokens: number, bytesPerNumber = 2): number {

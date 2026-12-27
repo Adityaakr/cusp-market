@@ -181,7 +181,7 @@ test("register runs when the build has it and --register is given; --no-service 
 
 test("a machine too small for any pinned build stops with advice instead of pulling", async () => {
   const log: string[][] = [];
-  const tiny: Hardware = { ...mac, os: "linux", accelerator: "cpu", gpus: [], ramMiB: 4096, modelMemoryMiB: 2457, gpuClass: "cpu-4gb" };
+  const tiny: Hardware = { ...mac, os: "linux", accelerator: "cpu", gpus: [], ramMiB: 2048, modelMemoryMiB: 1228, gpuClass: "cpu-2gb" };
   const d = deps(log, { detect: async () => tiny });
   const r = await quickstart(base(), d);
   assert.equal(r.code, 1);
@@ -322,11 +322,14 @@ test("the model picker ranks builds that fit first, then tight ones, and default
   assert.equal(r.code, 0, d.ui.lines.join("\n"));
   const pick = asked.find((a) => a.q.startsWith("Model to serve"))!;
   assert.ok(pick, "the operator is asked which model to serve");
-  const ids = pick.labels.map((l) => l.split(/\s+/)[2]);
-  // 24 GB Mac: Qwen3 4B and 8B fit fully; gpt-oss 20B's weights fit but not its full context.
-  assert.deepEqual(ids, ["qwen/qwen3-8b", "qwen/qwen3-4b", "openai/gpt-oss-20b"], "smallest need first among those that fit, then the tight one");
-  assert.match(pick.labels.at(-1)!, /tight: needs 16 GB/);
-  assert.equal(ids[pick.def], "qwen/qwen3-8b");
+  const ids = pick.labels.map((l) => l.split(/\s{2}/)[1]);
+  // 24 GB Mac: Qwen3 4B and 8B fit fully; gpt-oss 20B's weights fit but not its full context, so it comes after
+  // every model that fits fully, marked tight.
+  for (const id of ["qwen/qwen3-8b", "qwen/qwen3-4b", "openai/gpt-oss-20b"]) assert.ok(ids.includes(id), `${id} is offered`);
+  const firstTight = pick.labels.findIndex((l) => l.includes("(tight:"));
+  assert.ok(firstTight > 0 && pick.labels.slice(firstTight).every((l) => l.includes("(tight:")), "every tight build after every full fit");
+  assert.match(pick.labels[ids.indexOf("openai/gpt-oss-20b")]!, /tight: needs 16 GB/);
+  assert.equal(ids[pick.def], "qwen/qwen3-8b", "the default is the largest launch model that fits");
   assert.ok(d.ui.lines.some((l) => l.includes("cusp-node models catalog")), "points to the full catalogue for what does not fit");
 });
 

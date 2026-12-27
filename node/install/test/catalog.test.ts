@@ -78,11 +78,15 @@ test("a GGUF that needs llama.cpp is not an Ollama build, but still lists llama.
 });
 
 test("filters: fits, tier, engine and search", () => {
-  assert.deepEqual(catalogFor(mac24, { fits: ["yes"] }).map((x) => x.model.id), ["qwen/qwen3-4b", "qwen/qwen3-8b"]);
-  assert.deepEqual(catalogFor(mac24, { tier: "small" }).map((x) => x.model.id), ["qwen/qwen3-4b"]);
+  // The four launch models, so the expectations do not move when researched models are added.
+  const LAUNCH = CATALOG.filter((m) => ["qwen/qwen3-8b", "qwen/qwen3-4b", "openai/gpt-oss-20b", "google/gemma-4-26b-a4b-it"].includes(m.id));
+  assert.deepEqual(catalogFor(mac24, { fits: ["yes"] }, LAUNCH).map((x) => x.model.id), ["qwen/qwen3-4b", "qwen/qwen3-8b"]);
+  assert.deepEqual(catalogFor(mac24, { tier: "small" }, LAUNCH).map((x) => x.model.id), ["qwen/qwen3-4b"]);
   assert.ok(catalogFor(mac24, { engine: "vllm" }).some((x) => x.model.id === "google/gemma-4-26b-a4b-it"));
   assert.deepEqual(catalogFor(mac24, { engine: "mlx" }).filter((x) => !x.model.mlx), []);
-  assert.deepEqual(catalogFor(mac24, { search: "GEMMA" }).map((x) => x.model.id), ["google/gemma-4-26b-a4b-it"]);
+  assert.deepEqual(catalogFor(mac24, { search: "GEMMA" }, LAUNCH).map((x) => x.model.id), ["google/gemma-4-26b-a4b-it"]);
+  assert.ok(catalogFor(mac24, { search: "gemma" }).every((x) => /gemma/i.test(x.model.id + x.model.label)));
+  assert.ok(catalogFor(mac24, { fits: ["yes"] }).every((x) => x.fit === "yes"));
   // Tier order, then smallest first.
   const tiers = catalogFor(h100).map((x) => TIERS.indexOf(x.model.tier));
   assert.deepEqual(tiers, [...tiers].sort((a, b) => a - b));
@@ -102,7 +106,7 @@ test("parseCatalogArgs: bare --fits means yes and tight; bad values are refused"
 
 test("the table groups by tier and shows MoE active parameters", async () => {
   const text = renderCatalog(catalogRows(mac24), "test machine");
-  assert.match(text, /Small: 1-4B/);
+  assert.match(text, /Small: fits in 8 GB/);
   assert.match(text, /21B \(3\.6B active\)/);
   assert.ok(text.indexOf("qwen/qwen3-4b") < text.indexOf("qwen/qwen3-8b"));
   assert.equal(paramsLabel({ paramsB: 975, activeParamsB: 41 }), "975B (41B active)");
@@ -146,4 +150,39 @@ test("installer and gateway catalogues list the same models with the same facts"
     const roots = new Set([m.ollama?.manifestRoot, m.vllm?.manifestRoot, m.mlx?.manifestRoot].filter(Boolean));
     for (const man of g.manifests) assert.ok(roots.has(man.root) || g.manifests.some((x) => x.base === man.root), `${g.id}: manifest ${man.root.slice(0, 8)} is an installer build`);
   }
+});
+
+test("a licence with conditions on paid serving is named on its row, with a link to the licence", () => {
+  const kimi = CATALOG.find((m) => m.id === "moonshotai/kimi-k3.1-pro")!;
+  assert.ok(kimi.licenceNote, "Kimi K3.1 Pro carries a licence note");
+  assert.match(kimi.licenceNote!.text, /US\$20M/);
+  assert.match(kimi.licenceNote!.url, /^https:\/\/huggingface\.co\/moonshotai\/Kimi-K3\.1-Pro\/raw\/[0-9a-f]{40}\/LICENSE$/);
+  const row = catalogRows(machineOf("nvidia", 1128)).find((r) => r.id === kimi.id)!;
+  assert.ok(row.notes.some((n) => n.startsWith("licence: ") && n.includes(kimi.licenceNote!.url)));
+  for (const m of CATALOG.filter((x) => x.licenceNote)) assert.ok(m.licenceNote!.url.startsWith("https://") && m.licenceNote!.text.length > 20, m.id);
+  assert.equal(CATALOG.find((m) => m.id === "qwen/qwen3.5-4b")!.licenceNote, undefined, "plain Apache-2.0 needs no note");
+});
+
+test("the independent re-check's corrections hold: one weight copy, vision files counted, beta and maker's figures named", () => {
+  const get = (id: string) => CATALOG.find((m) => m.id === id)!;
+  // Mistral repos hold the weights twice; one copy is pinned (4,672,099,184 bytes, not twice that).
+  assert.ok(Math.abs(get("mistralai/ministral-3-3b-instruct-2512").vllm!.weightsGiB - 4.4) < 0.1);
+  assert.ok(Math.abs(get("openai/gpt-oss-120b").vllm!.weightsGiB - 60.8) < 0.1);
+  // An image model's GGUF needs its vision file too: Gemma 4 E2B needs about 5.9 GB, over an 8 GB Mac's 5.3.
+  const e2b = get("google/gemma-4-e2b-it");
+  assert.ok(e2b.ollama!.needGiB * 1.073741824 > 5.8, `Gemma 4 E2B needs ${e2b.ollama!.needGiB} GiB`);
+  assert.equal(fitOf(e2b, machineOf("apple", 8)).builds.find((b) => b.build === "ollama")!.fit === "yes", false);
+  // Added by the re-check, each with a pinned GGUF.
+  for (const id of ["openbmb/minicpm5-2b", "ifm/k2-horizon-7b", "nanbeige/nanbeige4.3-33b"]) assert.match(get(id).ollama!.manifestRoot, /^[0-9a-f]{64}$/, id);
+  assert.ok(get("meta-models/muse-glimmer-1.5-30b").mlx, "Muse Glimmer 1.5 has an MLX build");
+  // Beta and untested models say so; scores from a model's maker say so; independent ones do not.
+  assert.match(get("ornith-ai/ornith-1.5-9b").caution!, /^Beta: /);
+  assert.match(get("nanbeige/nanbeige4.3-3b").caution!, /^Untested: /);
+  assert.equal(get("ornith-ai/ornith-1.5-9b").licence, "apache-2.0", "Ornith's MIT licence file does not exist; Qwen's Apache-2.0 applies");
+  const q4 = get("qwen/qwen3.5-4b").benchmarks!;
+  assert.deepEqual(q4.find((b) => b.name === "GPQA Diamond"), { name: "GPQA Diamond", score: 77.1, source: "https://artificialanalysis.ai/models/qwen3-5-4b" });
+  assert.equal(q4.find((b) => b.name === "LiveCodeBench")!.byMaker, true);
+  assert.equal(get("tencent/hy-mt3-7b").contextLength, 8192);
+  // Inkling Small: llama.cpp cannot load it, so no GGUF is offered.
+  assert.equal(get("thinkingmachines/inkling-small").ollama, null);
 });

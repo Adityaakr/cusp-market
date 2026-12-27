@@ -18,7 +18,7 @@ import { join } from "node:path";
 
 import { findEngines, identifyEngine, type Fetch, type FoundEngine } from "./engines";
 import { describeHardware, detectHardware, type Hardware } from "./hardware";
-import { CATALOG, defaultPrice, findModel, fitOf, fitting, ollamaBuild, paramsLabel, recommend, smallestOllamaNeed, type CatalogModel } from "./models";
+import { CATALOG, defaultPick, defaultPrice, findModel, fitOf, fitting, forPhones, ollamaBuild, paramsLabel, recommend, smallestOllamaNeed, type CatalogModel } from "./models";
 import { cuspHome, gatewayFromEnv, nodeCli, readIdentity, type NodeCli, type NodeIdentity } from "./nodecli";
 import { formatProgress, installPlan, ollamaCreate, ollamaInstalled, ollamaUp, OLLAMA_URL, pullModel, runAttached, startOllama } from "./ollama";
 import { detectLocalModels, shellWord, type LocalModel } from "./local-models";
@@ -302,10 +302,13 @@ export async function quickstart(opts: QuickstartOptions, realDeps: QuickstartDe
   if (opts.model) {
     cuspModel = findModel(opts.model);
     if (!cuspModel) ui.warn(`${opts.model} is not in the catalogue; init will try to map the engine's models itself`);
-    else if (hw.phone && cuspModel.tier !== "phone") {
+    else if (hw.phone && !forPhones(cuspModel)) {
       // A computer-size model on a phone would load slowly if at all, then run hot and drain it.
       ui.warn(`${cuspModel.label} is made for computers, not phones. A phone serves phone models only: cusp-node models catalog --tier phone lists them.`);
       return res;
+    } else {
+      if (cuspModel.caution) ui.say(`    ${cuspModel.caution}`);
+      if (cuspModel.licenceNote) ui.say(`    licence: ${cuspModel.licenceNote.text} ${cuspModel.licenceNote.url}`);
     }
   }
   let engine: FoundEngine | null = null;
@@ -472,16 +475,17 @@ export async function quickstart(opts: QuickstartOptions, realDeps: QuickstartDe
         ui.warn("Point quickstart at a bigger machine's engine with --engine <url>, or use a larger machine.");
         return res;
       }
-      const def = [...options].reverse().find((m) => m.launch) ?? options.at(-1)!;
+      const def = defaultPick(options)!;
       // Ranked by fit: every build that fits fully, then the ones whose weights fit with a shorter context.
       const tight = CATALOG.filter((m) => ollamaBuild(m) && !options.includes(m) && !fitOf(m, hw).refused && fitOf(m, hw).builds.find((b) => b.build === "ollama")?.fit === "tight").sort((a, b) => a.ollama!.needGiB - b.ollama!.needGiB);
       const ranked = [...options, ...tight];
       const label = (m: CatalogModel) => {
         const b = m.ollama!;
         const badges = m.bestFor?.length ? `  best for ${m.bestFor.join(", ")}` : "";
-        return `${m.label}  ${m.id}  ${paramsLabel(m)}, ${b.quantization}, about ${b.downloadGiB} GB${tight.includes(m) ? `  (tight: needs ${b.needGiB} GB for its full context, so it runs with a shorter one)` : ""}${m.launch ? "  (served at launch)" : ""}${badges}`;
+        const lic = `${m.caution ? `  ${m.caution}` : ""}${m.licenceNote ? `  licence: ${m.licenceNote.text}` : ""}`;
+        return `${m.label}  ${m.id}  ${paramsLabel(m)}, ${b.quantization}, about ${b.downloadGiB} GB${tight.includes(m) ? `  (tight: needs ${b.needGiB} GB for its full context, so it runs with a shorter one)` : ""}${m.launch ? "  (served at launch)" : ""}${badges}${lic}`;
       };
-      const bigger = CATALOG.filter((m) => !ranked.includes(m) && !(hw.phone && m.tier !== "phone")).length;
+      const bigger = CATALOG.filter((m) => !ranked.includes(m) && !(hw.phone && !forPhones(m))).length;
       if (bigger) ui.say(`    ${bigger} more ${bigger === 1 ? "model needs" : "models need"} a bigger ${hw.phone ? "phone" : "machine"} or another engine: cusp-node models catalog lists them all`);
       cuspModel = await ui.choose(`Model to serve (${Math.floor(hw.modelMemoryMiB / 1024)} GB available for a model)`, ranked.map((m) => ({ label: label(m), value: m })), ranked.indexOf(def));
     }

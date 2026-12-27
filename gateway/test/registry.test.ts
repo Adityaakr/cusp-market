@@ -114,6 +114,19 @@ test("builds a manifest that pins shards by LFS sha256 and small files by their 
   assert.deepEqual(await buildManifest(hub(2), "acme/foo"), m);
 });
 
+test("a Mistral repo's second copy of the weights (consolidated.safetensors) is not pinned", async () => {
+  const files: FakeFile[] = [
+    { path: "config.json", bytes: enc(JSON.stringify({ architectures: ["MistralForCausalLM"] })) },
+    { path: "consolidated.safetensors", lfs: shard(7) },
+    { path: "model.safetensors", lfs: shard(8) },
+  ];
+  const m = await buildManifest(new HubClient(fakeHub({ "acme/mistral": { info: {}, commits: [{ id: C1, date: "2026-01-01T00:00:00Z", files }] } })), "acme/mistral");
+  assert.deepEqual(m.weights.map((w) => w.path), ["model.safetensors"]);
+  // With no Hugging Face copy beside it, the consolidated file is the model.
+  const only = await buildManifest(new HubClient(fakeHub({ "acme/only": { info: {}, commits: [{ id: C1, date: "2026-01-01T00:00:00Z", files: files.filter((f) => f.path !== "model.safetensors") }] } })), "acme/only");
+  assert.deepEqual(only.weights.map((w) => w.path), ["consolidated.safetensors"]);
+});
+
 test("refuses what it cannot pin exactly", async () => {
   const bad = (files: FakeFile[]) =>
     new HubClient(fakeHub({ "acme/bad": { info: {}, commits: [{ id: C1, date: "2026-01-01T00:00:00Z", files }] } }));

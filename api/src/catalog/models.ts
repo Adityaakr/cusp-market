@@ -4,6 +4,8 @@
  * with one of these manifest roots; anything else is unlisted and gets canaries only. The program's ModelEntry
  * accounts replace this list once registered on devnet (docs/spec.md section 8).
  */
+import { IMPORTED } from "./imported";
+
 export interface CatalogManifest {
   root: string;
   repo: string;
@@ -34,7 +36,8 @@ export interface CatalogModel {
   community?: { tps: number | null; ttftMs: number | null };
 }
 
-export const CATALOG: CatalogModel[] = [
+/** Written by hand: the launch models, registered on chain first. */
+const HAND: CatalogModel[] = [
   {
     id: "qwen/qwen3-8b",
     name: "Qwen3 8B",
@@ -105,6 +108,9 @@ export const CATALOG: CatalogModel[] = [
     manifests: [{ root: "49c12d75d429c62b6d4e072d4ad628f4b78444d39b61acb23969a6a8ec0da541", repo: "google/gemma-4-26b-a4b-it", commit: "4d7ae4984b7db7de8f8457170b3f1a419ee76d52", quantization: "bf16" }],
   },
 ];
+
+/** Every listed model: the launch models, then the researched ones (imported.ts, generated). */
+export const CATALOG: CatalogModel[] = [...HAND, ...IMPORTED];
 
 const BY_ID = new Map(CATALOG.map((m) => [m.id, m]));
 

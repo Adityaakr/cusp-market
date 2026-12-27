@@ -78,9 +78,10 @@ export function autoMatch(cat: CatalogueModel[], m: EngineModelInfo): { model: C
     // A quantized local build (Q4_K_M in its name or its engine's label) only matches a GGUF manifest of that quant
     // in that repo: it must never pass as the repo's full-precision build.
     const quant = ggufLabel(m.name) ?? ggufLabel(m.quantization);
-    const hit = quant
-      ? findByManifest(cat, (x) => lc(x.repo) === lc(m.repo) && !!x.file && ggufLabel(x.file) === quant)
-      : findByManifest(cat, (x) => lc(x.repo) === lc(m.repo) && !x.file);
+    let hit = quant ? findByManifest(cat, (x) => lc(x.repo) === lc(m.repo) && !!x.file && ggufLabel(x.file) === quant) : null;
+    // An engine serving the repo itself (vLLM reports the repo as the model name) serves its safetensors, even when
+    // the repo's name carries a label such as `-BF16`; but never when the engine itself reports a quantization.
+    if (!hit && (!quant || (lc(m.name) === lc(m.repo) && !ggufLabel(m.quantization)))) hit = findByManifest(cat, (x) => lc(x.repo) === lc(m.repo) && !x.file);
     if (hit) return { ...hit, how: `hub repo ${m.repo}${quant ? ` ${quant}` : ""}` };
   }
   return null;

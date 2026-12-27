@@ -12,6 +12,7 @@
  * and `cusp-node quickstart --model` overrides it. Download sizes are the GGUF file sizes on Hugging Face.
  */
 import type { Accelerator, Hardware } from "./hardware";
+import { IMPORTED } from "./catalog-imported";
 
 /** Engines that load a pinned build. GGUF runs in Ollama and llama.cpp; safetensors in vLLM and SGLang; MLX on Apple. */
 export type Engine = "ollama" | "llama.cpp" | "vllm" | "sglang" | "mlx";
@@ -58,7 +59,7 @@ export interface MlxBuild {
 }
 
 /** What a model is best at, shown as a badge next to it. */
-export type BestFor = "general" | "coding" | "reasoning" | "agents" | "tiny";
+export type BestFor = "general" | "coding" | "reasoning" | "agents" | "tiny" | "vision" | "translation";
 
 /** One published benchmark score, with where it was published. */
 export interface Benchmark {
@@ -68,23 +69,25 @@ export interface Benchmark {
   score: number;
   /** URL of the model card or report that publishes it. */
   source: string;
+  /** Published by the model's maker, not measured independently. */
+  byMaker?: boolean;
 }
 
 /**
- * Size classes, by what a provider needs to own:
+ * Size classes, by the memory a model needs (weights plus an 8K context), which is what a provider has to own:
  *   phone        made to run on a phone: 1-bit and small quantized models in 1 to 4 GB
- *   small        1-4B: laptops and 8 to 16 GB machines
- *   desktop      7-35B: a Mac with 16 to 64 GB, or one GPU
- *   workstation  70-250B: a 128 GB+ Mac Studio or a multi-GPU box
- *   datacentre   bigger: multi-GPU servers (8x H100 class and up)
+ *   small        fits in 8 GB: a base laptop or a small GPU
+ *   desktop      16 to 32 GB: a Mac or one GPU
+ *   workstation  64 to 128 GB: a big Mac Studio or a multi-GPU box
+ *   datacentre   more: multi-GPU servers (8x H100 class and up)
  */
 export type Tier = "phone" | "small" | "desktop" | "workstation" | "datacentre";
 export const TIERS: Tier[] = ["phone", "small", "desktop", "workstation", "datacentre"];
 export const TIER_LABEL: Record<Tier, string> = {
   phone: "Phone: Android phones with 6 to 16 GB, in Termux",
-  small: "Small: 1-4B, laptops and 8 to 16 GB machines",
-  desktop: "Mac or one GPU: 7-35B",
-  workstation: "Workstation: 70-250B, a 128 GB+ Mac or several GPUs",
+  small: "Small: fits in 8 GB, a base laptop or a small GPU",
+  desktop: "Mac or one GPU: 16 to 32 GB",
+  workstation: "Workstation: 64 to 128 GB, a big Mac or several GPUs",
   datacentre: "Data centre: multi-GPU servers",
 };
 
@@ -108,12 +111,29 @@ export interface CatalogModel {
   hardware?: string;
   bestFor?: BestFor[];
   benchmarks?: Benchmark[];
+  /** A warning that goes with the model, in a sentence that says what kind: "Beta: ...", "Untested: ...". */
+  caution?: string;
+  /** What the licence asks of someone serving the model for pay (a revenue cap, attribution), with a link to it. */
+  licenceNote?: { text: string; url: string };
+  /** Set when the model also runs on a phone (any phone-tier model, and small ones measured on phones). */
+  phone?: PhoneFacts;
   ollama: OllamaBuild | null;
   vllm: VllmBuild | null;
   mlx?: MlxBuild | null;
 }
 
-export const CATALOG: CatalogModel[] = [
+/** How a model does on a phone, from measured runs. */
+export interface PhoneFacts {
+  /** RAM it needs at a 4096-token context, the phone node's context. */
+  needGiB: number;
+  /** Phone RAM sizes (6, 8, 12, 16 GB) the research found it fits; the grade itself compares `needGiB` to the phone. */
+  fitsGB: number[];
+  /** Output tokens per second measured on phones, with where it was published; `vendor` when the maker measured it. */
+  speeds: { device: string; runtime: string; tps: number; vendor: boolean; source: string }[];
+}
+
+/** Written by hand: the launch models, registered on chain first. */
+const HAND: CatalogModel[] = [
   {
     id: "qwen/qwen3-8b",
     label: "Qwen3 8B",
@@ -170,6 +190,9 @@ export const CATALOG: CatalogModel[] = [
   },
 ];
 
+/** Every model providers can serve: the launch models, then the researched ones (catalog-imported, generated). */
+export const CATALOG: CatalogModel[] = [...HAND, ...IMPORTED];
+
 export type EngineChoice = "ollama" | "vllm";
 
 export interface Recommendation {
@@ -194,8 +217,13 @@ function need(m: CatalogModel, engine: EngineChoice): number {
 /** Models with a build for this engine that fits this machine, smallest first. */
 export function fitting(h: Hardware, engine: EngineChoice = "ollama"): CatalogModel[] {
   const mem = gib(h.modelMemoryMiB);
-  // A phone is offered phone models only (fitOf says why the others are not).
-  return CATALOG.filter((m) => (!h.phone || m.tier === "phone") && need(m, engine) <= mem).sort((a, b) => need(a, engine) - need(b, engine));
+  if (h.phone) {
+    // A phone is offered phone models only (fitOf says why the others are not), with a build its engine loads,
+    // smallest phone need first.
+    const phoneNeed = (m: CatalogModel) => m.phone?.needGiB ?? need(m, engine);
+    return CATALOG.filter((m) => need(m, engine) < Infinity && fitOf(m, h).fit === "yes").sort((a, b) => phoneNeed(a) - phoneNeed(b));
+  }
+  return CATALOG.filter((m) => need(m, engine) <= mem).sort((a, b) => need(a, engine) - need(b, engine));
 }
 
 /** The smallest Ollama build in the catalogue, for "too small" messages. */
@@ -215,9 +243,18 @@ export function recommend(h: Hardware): Recommendation | null {
   }
   const o = fitting(h, "ollama");
   if (!o.length) return null;
-  const pick = [...o].reverse().find((m) => m.launch) ?? o.at(-1)!;
+  const pick = defaultPick(o)!;
   const where = h.phone ? "this phone's memory for a model" : h.accelerator === "cpu" ? "RAM (CPU only, so expect a low tokens-per-second score)" : h.accelerator === "apple" ? "usable unified memory" : "VRAM";
-  return { model: pick, engine: "ollama", why: `${pick.label} is the largest ${pick.launch ? "launch " : h.phone ? "phone " : ""}model that fits in ${Math.floor(gib(h.modelMemoryMiB))} GB of ${where}.` };
+  const kind = pick.launch ? "launch model" : pick.bestFor?.includes("general") ? "all-round model" : "model";
+  return { model: pick, engine: "ollama", why: `${pick.label} is the largest ${kind} that fits in ${Math.floor(gib(h.modelMemoryMiB))} GB of ${where}.` };
+}
+
+/**
+ * The model to offer first from those that fit (smallest need first): the largest launch model, which buyers already
+ * ask for; else the largest one the research marks best for general use; else the largest.
+ */
+export function defaultPick(fits: CatalogModel[]): CatalogModel | undefined {
+  return [...fits].reverse().find((m) => m.launch) ?? [...fits].reverse().find((m) => m.bestFor?.includes("general")) ?? fits.at(-1);
 }
 
 /** Accepts a CUSP id, an Ollama pull name, a vLLM repo, or a short tag such as `qwen3-8b` / `qwen3:8b`. */
@@ -325,6 +362,9 @@ export function smallestDownloadGiB(m: CatalogModel): number {
  * How well a model fits a machine: each build the machine can run, graded, and the best one. On a tie the order is
  * vLLM (it reaches the re-executed tier), then GGUF, then MLX.
  */
+/** A model a phone may serve: one made for phones, or a small one measured on phones. */
+export const forPhones = (m: CatalogModel): boolean => m.tier === "phone" || !!m.phone;
+
 export function fitOf(m: CatalogModel, h: MachineShape): ModelFit {
   const haveGiB = h.modelMemoryMiB / 1024;
   const graded: BuildFit[] = builds(m)
@@ -332,13 +372,41 @@ export function fitOf(m: CatalogModel, h: MachineShape): ModelFit {
     .map((b) => ({ build: b.kind, fit: grade(b.needGiB, b.weightsGiB, haveGiB), weightsGiB: b.weightsGiB, needGiB: b.needGiB, quantization: b.quantization, engines: buildEngines(m, b.kind), ...(b.needs ? { needs: b.needs } : {}) }));
   const best = [...graded].sort((a, b) => RANK[a.fit] - RANK[b.fit])[0] ?? null;
   // A phone runs phone models only: a bigger one would load, if at all, and then overheat and drain it.
-  if (h.phone && m.tier !== "phone") return { model: m, fit: "no", best, builds: graded, haveGiB, refused: "made for computers, not phones" };
+  if (h.phone && !forPhones(m)) return { model: m, fit: "no", best, builds: graded, haveGiB, refused: "made for computers, not phones" };
+  if (h.phone && m.phone) {
+    // Measured facts beat the formula: the RAM sizes it was found to fit, at the phone node's 4096-token context.
+    const g = graded.find((b) => b.build === "ollama") ?? null;
+    const fit: Fit = m.phone.needGiB <= haveGiB ? "yes" : m.phone.needGiB <= haveGiB + TIGHT_MARGIN_GIB ? "tight" : "no";
+    const phoneBuild = g ? { ...g, fit, needGiB: m.phone.needGiB } : null;
+    return { model: m, fit: phoneBuild ? fit : "no", best: phoneBuild, builds: phoneBuild ? [phoneBuild] : graded, haveGiB, ...(phoneBuild ? {} : { refused: "no GGUF build for a phone" }) };
+  }
   return { model: m, fit: best?.fit ?? "no", best, builds: graded, haveGiB };
+}
+
+/**
+ * Memory a phone can give a model: about 55% of its nominal RAM (6 GB gives 3.3, 8 gives 4.4, 12 gives 6.6, 16 gives
+ * 8.8 GB). Android keeps the system and recent apps resident and kills a process that takes more.
+ */
+export function phoneBudgetMiB(ramTierGB: number): number {
+  return Math.floor((ramTierGB * 0.55 * 1e9) / 1048576);
+}
+
+/**
+ * The phone speed that best predicts a phone node: an Android run (the node runs in Termux), with llama.cpp, measured
+ * independently before the maker's own figure; an iPhone run only when no Android one was published.
+ */
+export function phoneSpeed(m: CatalogModel): PhoneFacts["speeds"][number] | null {
+  const s = m.phone?.speeds ?? [];
+  const android = s.filter((x) => !/iphone|ipad/i.test(x.device));
+  const pool = android.length ? android : s;
+  // llama.cpp is what a phone node runs; a run on another runtime (LiteRT, MLX) only when there is none.
+  const llama = (x: { runtime: string }) => Number(!/llama\.cpp/i.test(x.runtime));
+  return [...pool].sort((a, b) => llama(a) - llama(b) || Number(a.vendor) - Number(b.vendor) || b.tps - a.tps)[0] ?? null;
 }
 
 /** A phone, described by its nominal RAM: what the installer would detect on it. */
 export function phoneOf(ramGB: number): MachineShape {
-  return { accelerator: "cpu", os: "linux", modelMemoryMiB: Math.floor(ramGB * 1024 * 0.97 * 0.45), phone: { ramTierGB: ramGB } };
+  return { accelerator: "cpu", os: "linux", modelMemoryMiB: phoneBudgetMiB(ramGB), phone: { ramTierGB: ramGB } };
 }
 
 // ---------------------------------------------------------------- speed and earnings estimates

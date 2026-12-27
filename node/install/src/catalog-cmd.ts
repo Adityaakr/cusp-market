@@ -16,6 +16,7 @@ import {
   minNeedGiB,
   paramsLabel,
   phoneOf,
+  phoneSpeed,
   smallestDownloadGiB,
   TIER_LABEL,
   TIERS,
@@ -28,6 +29,21 @@ import {
   type Tier,
 } from "./models";
 import type { Accelerator, Hardware } from "./hardware";
+
+/**
+ * Output tokens per second for a model on a machine, and where the number comes from: measured by the network on
+ * devices like it, else measured on phones (for a phone), else an estimate from memory bandwidth. Null when it does
+ * not fit.
+ */
+export function speedFor(x: ModelFit, h: MachineShape, ins?: Insight): { tps: number; source: "measured" | "estimate"; nodes: number; why: string | null } | null {
+  if (x.fit === "no" || x.refused) return null;
+  const seen = measuredLike(ins, h.gpuClass);
+  if (seen) return { tps: seen.tps, source: "measured", nodes: seen.nodes, why: `speed measured on ${seen.nodes} ${seen.nodes === 1 ? "device" : "devices"} like this one` };
+  const ph = h.phone ? phoneSpeed(x.model) : null;
+  if (ph) return { tps: Math.round(ph.tps), source: "measured", nodes: 0, why: `speed measured on ${ph.device} with ${ph.runtime}${ph.vendor ? ", the maker's figure" : ""}` };
+  const est = estimateTps(x.model, x.best, h);
+  return est === null ? null : { tps: est, source: "estimate", nodes: 0, why: null };
+}
 
 /** One model's row of the gateway's `GET /v1/provider-insights`. */
 export interface Insight {
@@ -145,8 +161,10 @@ function notes(x: ModelFit): string[] {
   const m = x.model;
   const out: string[] = [];
   if (m.bestFor?.length) out.push(`best for ${m.bestFor.join(", ")}`);
-  if (m.benchmarks?.length) out.push(m.benchmarks.map((b) => `${b.name} ${b.score}`).join(", "));
+  if (m.caution) out.push(m.caution);
+  if (m.benchmarks?.length) out.push(m.benchmarks.map((b) => `${b.name} ${b.score}${b.byMaker ? " (maker's figure)" : ""}`).join(", "));
   if (x.refused) out.push(x.refused);
+  if (m.licenceNote) out.push(`licence: ${m.licenceNote.text} ${m.licenceNote.url}`);
   if (m.hardware) out.push(`needs ${m.hardware}`);
   const needs = [m.ollama?.needs && `GGUF: ${m.ollama.needs}`, m.vllm?.needs && `vLLM: ${m.vllm.needs}`, m.mlx?.needs && `MLX: ${m.mlx.needs}`].filter(Boolean);
   out.push(...(needs as string[]));
@@ -191,12 +209,11 @@ export function catalogRows(h: MachineShape, f: CatalogFilter = {}, catalog: Cat
   return catalogFor(h, f, catalog).map((x) => {
     const m = x.model;
     const ins = insights?.find((i) => i.model === m.id);
-    const fits = x.fit !== "no" && !x.refused;
-    const seen = fits ? measuredLike(ins, h.gpuClass) : null;
-    const tps = fits ? (seen?.tps ?? estimateTps(m, x.best, h)) : null;
+    const sp = speedFor(x, h, ins);
+    const tps = sp?.tps ?? null;
     const priceOut = ins?.price_out_micro ? Number(ins.price_out_micro.median) / 1e6 : Number(DEFAULT_PRICE[m.tier].out);
     const notes0 = notes(x);
-    if (seen) notes0.push(`speed measured on ${seen.nodes} ${seen.nodes === 1 ? "device" : "devices"} like this one`);
+    if (sp?.why) notes0.push(sp.why);
     return {
       id: m.id,
       label: m.label,
@@ -218,8 +235,8 @@ export function catalogRows(h: MachineShape, f: CatalogFilter = {}, catalog: Cat
       benchmarks: m.benchmarks ?? [],
       hardware: m.hardware ?? null,
       tps,
-      tpsSource: tps === null ? null : seen ? "measured" : "estimate",
-      measuredNodes: seen?.nodes ?? 0,
+      tpsSource: sp?.source ?? null,
+      measuredNodes: sp?.nodes ?? 0,
       earnPerDay: tps !== null && ins ? Math.round(earningsPerDay(tps, priceOut, busyShare(ins.completion_tokens_24h, ins.live_nodes, tps)) * 100) / 100 : null,
       priceOut,
       priceSource: ins?.price_out_micro ? "providers" : "default",

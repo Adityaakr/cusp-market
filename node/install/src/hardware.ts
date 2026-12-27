@@ -7,6 +7,8 @@ import { execFile } from "node:child_process";
 import { readFile } from "node:fs/promises";
 import { arch as osArch, cpus, platform as osPlatform, release, totalmem } from "node:os";
 
+import { phoneBudgetMiB } from "./models";
+
 export type Os = "macos" | "linux" | "windows";
 export type Accelerator = "apple" | "nvidia" | "amd" | "cpu";
 
@@ -52,13 +54,6 @@ export function phoneRamTier(ramMiB: number): number {
   return PHONE_RAM_TIERS.find((t) => gb <= t * 1.02) ?? Math.ceil(gb);
 }
 
-/**
- * Memory a phone can give a model. Android keeps the system, the launcher and recent apps resident and kills a
- * process that takes too much, so a model gets a bit under half of the RAM.
- */
-export function phoneModelShare(ramMiB: number): number {
-  return Math.floor(ramMiB * 0.45);
-}
 
 /** Run a command and return stdout, or null on any failure or timeout. */
 export type Run = (cmd: string, args: string[]) => Promise<string | null>;
@@ -184,7 +179,7 @@ export async function detectHardware(p: Probe = localProbe()): Promise<Hardware>
     // Android: a Linux userland (Termux) on a phone chip. Models run on the CPU (llama.cpp, Ollama) in a share of RAM.
     const ramMiB = parseMeminfo(await p.readText("/proc/meminfo")) ?? Math.round(p.ramBytes / 1048576);
     const soc = phone.soc ? gpuSlug(phone.soc) : "android";
-    return { os: "linux", arch: p.arch === "arm64" ? "arm64" : "x64", wsl: false, cpuModel: phone.soc ?? p.cpuModel, cpuCores: p.cpuCores, ramMiB, gpus: [], accelerator: "cpu", modelMemoryMiB: phoneModelShare(ramMiB), gpuClass: `phone-${soc}-${phone.ramTierGB}gb`, phone };
+    return { os: "linux", arch: p.arch === "arm64" ? "arm64" : "x64", wsl: false, cpuModel: phone.soc ?? p.cpuModel, cpuCores: p.cpuCores, ramMiB, gpus: [], accelerator: "cpu", modelMemoryMiB: phoneBudgetMiB(phone.ramTierGB), gpuClass: `phone-${soc}-${phone.ramTierGB}gb`, phone };
   }
   const os: Os = p.platform === "darwin" ? "macos" : p.platform === "win32" ? "windows" : "linux";
   const arch = p.arch === "arm64" ? "arm64" : "x64";

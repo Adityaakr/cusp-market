@@ -79,9 +79,10 @@ test("recommendations: largest launch model that fits, vLLM on NVIDIA Linux", as
   const mac48 = await detectHardware(probe({ platform: "darwin", arch: "arm64", ramBytes: 48 * GiB, cmds: { sysctl: "Apple M4 Pro" } }));
   assert.equal(recommend(mac48)?.model.id, "openai/gpt-oss-20b");
 
-  // 8 GB Mac: about 5 GB usable, below the smallest pinned build.
+  // 8 GB Mac: about 5 GB usable, too small for a launch model: the largest all-round model that fits.
   const mac8 = await detectHardware(probe({ platform: "darwin", arch: "arm64", ramBytes: 8 * GiB, cmds: { sysctl: "Apple M2" } }));
-  assert.equal(recommend(mac8), null);
+  assert.equal(recommend(mac8)?.model.id, "qwen/qwen3.5-4b");
+  assert.match(recommend(mac8)!.why, /largest all-round model/);
 
   const rtx3090 = await detectHardware(probe({ cmds: { "nvidia-smi": "NVIDIA GeForce RTX 3090, 24576" } }));
   assert.deepEqual([recommend(rtx3090)?.model.id, recommend(rtx3090)?.engine], ["qwen/qwen3-8b", "vllm"]);
@@ -93,7 +94,10 @@ test("recommendations: largest launch model that fits, vLLM on NVIDIA Linux", as
   const t4 = await detectHardware(probe({ cmds: { "nvidia-smi": "Tesla T4, 15360" } }));
   assert.deepEqual([recommend(t4)?.model.id, recommend(t4)?.engine], ["qwen/qwen3-8b", "ollama"]);
 
-  const tiny = await detectHardware(probe({ ramBytes: 4 * GiB }));
+  // 4 GB, CPU only: 2.4 GB for a model, room for the smallest model only.
+  const small = await detectHardware(probe({ ramBytes: 4 * GiB }));
+  assert.equal(recommend(small)?.model.id, "qwen/qwen3.5-0.8b");
+  const tiny = await detectHardware(probe({ ramBytes: 2 * GiB }));
   assert.equal(recommend(tiny), null);
   assert.deepEqual(fitting(tiny), []);
 });

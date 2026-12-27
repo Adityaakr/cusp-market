@@ -27,8 +27,10 @@ test("sliding-window layers stop growing at the window", () => {
   assert.equal(kvBytes(oss, 8_192), 12 * perLayerToken * 8_192 + 12 * perLayerToken * 128);
 });
 
-test("every catalogue model with a vLLM build has memory figures", () => {
-  assert.deepEqual(SHAPES.map((s) => s.id).sort(), CATALOG.filter((m) => m.vllm).map((m) => m.id).sort());
+test("every launch model has memory figures, and every model with figures has a vLLM build", () => {
+  const ids = SHAPES.map((s) => s.id);
+  for (const m of CATALOG.filter((x) => x.launch && x.vllm)) assert.ok(ids.includes(m.id), `${m.id} has memory figures`);
+  for (const id of ids) assert.ok(CATALOG.find((m) => m.id === id)?.vllm, `${id} is a catalogue model with a vLLM build`);
 });
 
 test("a full-length chat always fits the KV cache, so vLLM can start with the context we give it", () => {

@@ -13,6 +13,7 @@ import { parseArgs, type Args } from "../../src/args";
 import { secureApi } from "../../src/config";
 import { generateKey, loadOrCreateKey, writeKeyFile } from "../../src/keys";
 import { CATALOG, findModel } from "../../install/src/models";
+import { CLOUD_MODELS } from "./sizing";
 import { cuspHome, gatewayFromEnv, readIdentity } from "../../install/src/nodecli";
 import { terminalUi, type Ui } from "../../install/src/ui";
 import { findGpu, GPUS, listPrice, LIST_PRICES, PRICES_AS_OF, PROVIDERS, type Gpu, type ProviderId } from "./gpus";
@@ -139,9 +140,10 @@ function pickModel(gpu: Gpu, gpus: number, wanted: string | undefined): string {
   if (wanted) {
     const m = findModel(wanted);
     if (!m) throw new Error(`${wanted} is not in the catalogue: ${CATALOG.map((x) => x.id).join(", ")}`);
+    if (!CLOUD_MODELS().includes(m)) throw new Error(`${m.id} cannot be sized for a rented GPU yet; these can: ${CLOUD_MODELS().map((x) => x.id).join(", ")}`);
     return m.id;
   }
-  const fits = CATALOG.filter((m) => m.vllm && sizeFor(m.id, gpu, gpus).fits).sort((a, b) => sizeFor(b.id, gpu, gpus).weightsGiB - sizeFor(a.id, gpu, gpus).weightsGiB);
+  const fits = CLOUD_MODELS().filter((m) => sizeFor(m.id, gpu, gpus).fits).sort((a, b) => sizeFor(b.id, gpu, gpus).weightsGiB - sizeFor(a.id, gpu, gpus).weightsGiB);
   const pick = fits.find((m) => m.launch) ?? fits[0];
   if (!pick) throw new Error(`no catalogue model fits ${gpu.label}`);
   return pick.id;
@@ -304,7 +306,7 @@ async function down(d: Deps, name: string | undefined): Promise<number> {
 
 function gpus(d: Deps, args: Args): number {
   const only = args.get("model");
-  const models = CATALOG.filter((m) => m.vllm && (!only || findModel(only)?.id === m.id));
+  const models = CLOUD_MODELS().filter((m) => !only || findModel(only)?.id === m.id);
   if (!models.length) throw new Error(`${only} is not in the catalogue`);
   const p = args.get("provider") ? providerArg(args).id : null;
   const rows = models.flatMap((m) =>
