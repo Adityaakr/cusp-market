@@ -108,6 +108,11 @@ interface StoredHold {
   key?: string;
   /** The allowance it draws on, by id: one that replaced it is not charged for it. */
   allowance?: string;
+  /**
+   * The voucher that came with the request, when a higher one is already held (its request was not billed). Billing this
+   * request makes it claimable; the higher one would not be, and CUSP could not collect what it served.
+   */
+  voucher?: ChannelVoucher;
 }
 
 /** Part of an allowance taken by a request that is held on another ledger. */
@@ -343,6 +348,7 @@ export class ChannelSessionCore {
       const extra = { ...(opts.flat ? { flat: true } : {}), ...(opts.caps?.key ? { key: opts.caps.key } : {}), ...(allowance ? { allowance: allowance.id } : {}) };
       let rec: StoredHold;
       let left: bigint;
+      let own: ChannelVoucher | null = null;
       if (credits >= amount && credits > 0n) {
         rec = { amount: amountMicro, source: "credits", mode: "credits", channel: null, createdAt: this.now(), ...extra };
         left = credits - amount;
@@ -355,6 +361,8 @@ export class ChannelSessionCore {
             ch.best = v.best;
             this.updateClaimable(ch);
             await this.storage.put(STATE, s);
+          } else if (opts.flat && ch.best && big(voucher.cumulative) < big(ch.best.cumulative)) {
+            own = { channel: voucher.channel, cumulative: big(voucher.cumulative).toString(), expiresAt: "0", signer: voucher.signer, signature: voucher.signature };
           }
         }
         if (ch.status !== "open") return refuse("channel_closing", "the channel is closing and takes no new requests; open a new one", 0n);
@@ -363,7 +371,7 @@ export class ChannelSessionCore {
           const most = credits > avail ? credits : avail;
           return refuse("payment_required", noFundsReason(most, amount, ch.kind === "session"), most);
         }
-        rec = { amount: amountMicro, source: "channel", mode: ch.kind, channel: ch.address, createdAt: this.now(), ...extra };
+        rec = { amount: amountMicro, source: "channel", mode: ch.kind, channel: ch.address, createdAt: this.now(), ...extra, ...(own ? { voucher: own } : {}) };
         left = avail - amount;
       } else {
         return refuse("payment_required", noFundsReason(credits, amount), credits);
@@ -401,6 +409,7 @@ export class ChannelSessionCore {
           voucher = signChannelVoucher(this.operatorKey(), ch.address, spent);
           ch.best = voucher;
         }
+        if (h.voucher && big(h.voucher.cumulative) <= spent && (!ch.claimable || big(h.voucher.cumulative) > big(ch.claimable.cumulative))) ch.claimable = h.voucher;
         this.updateClaimable(ch);
       }
       const rec: StoredCapture = { mode: h.mode, billed: billed.toString(), channel: h.channel, cumulative: cumulative?.toString() ?? null, capped: actual > limit, voucher };

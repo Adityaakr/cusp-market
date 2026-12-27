@@ -119,7 +119,7 @@ app.use("*", async (c, next) => {
     origin: () => origin,
     allowMethods: ["GET", "HEAD", "POST", "PATCH", "DELETE"],
     allowHeaders: ["authorization", "content-type", "x-cusp-approval", "x-cusp-auth", "x-cusp-channel", "x-cusp-session", "x-cusp-voucher", "x-payment", "payment-signature", "mcp-protocol-version"],
-    exposeHeaders: ["mcp-protocol-version", "payment-required", "payment-response", "cusp-request-id", "cusp-provider", "cusp-model", "cusp-requested-model", "cusp-fallback-reason", "cusp-manifest-root", "cusp-tier", "cusp-cost-micro", ...KEY_HEADERS, ...AGENT_HEADERS],
+    exposeHeaders: ["mcp-protocol-version", "payment-required", "payment-response", "www-authenticate", "x-cusp-charged", "x-cusp-channel", "x-cusp-credit-micro", "cusp-request-id", "cusp-provider", "cusp-model", "cusp-requested-model", "cusp-fallback-reason", "cusp-manifest-root", "cusp-tier", "cusp-cost-micro", ...KEY_HEADERS, ...AGENT_HEADERS],
     maxAge: 600,
   })(c, next);
 });
@@ -1150,12 +1150,19 @@ async function prefixRecord(env: Env, model: string, keys: PrefixKey[], signer: 
   ).catch((e) => console.error("prefix record", String(e)));
 }
 
+app.get("/v1/chat/completions", async (c) => {
+  // x402 clients close a payment channel with a GET: once for the terms, once with the `refund` payload.
+  const door = frontDoor(c.env, new URL(c.req.url), paymentEngine(c.env));
+  if (!door) throw new ApiError(405, "invalid_request_error", "method_not_allowed", "send chat completions with POST");
+  return door.handleGet(c.req.raw);
+});
+
 /**
  * Chat completions. Four ways to pay (docs/spec.md section 7):
  *   - an API key or app session: the account's credits or operator channel, billed by the node's object;
  *   - session mode (`x-cusp-channel`, `x-cusp-voucher`, `x-cusp-auth`): the buyer's own channel, receipt before voucher;
  *   - an agent's own signature (`x-cusp-auth` with no key): its owner's credits, as with its API key;
- *   - no key at all: the 402 front door (x402 `exact` / `batch-settlement`, MPP `session`), pay per request.
+ *   - no key at all: the 402 front door (x402 `exact`, `upto` and `batch-settlement`, MPP `session`), pay per request.
  *
  * Two levels of failover before the first token: another provider of the same model, then another model.
  */

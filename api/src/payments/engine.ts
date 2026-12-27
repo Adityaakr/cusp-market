@@ -27,7 +27,7 @@ export interface ChannelSessionApi {
   inFlight(): Promise<number>;
   beginClose(): Promise<{ ok: boolean; inFlight: number }>;
   view(): Promise<BalanceView>;
-  useNonce(signer: string, nonce: string): Promise<boolean>;
+  useNonce(signer: string, nonce: string, ttlSecs?: number): Promise<boolean>;
 }
 
 /** The calls the engine makes on a `ProviderLedger`. `ProviderLedgerCore` and its DO stub both fit. */
@@ -108,6 +108,13 @@ export class CuspPaymentEngine implements PaymentEngine {
     return s.view();
   }
 
+  /** The ledger's own record of a channel, without admitting an unknown one from chain. */
+  async known(account: AccountRef): Promise<BalanceView["channel"]> {
+    const s = this.backends.session(sessionKeyOf(account));
+    await s.ensure(account.id, sessionKeyOf(account));
+    return (await s.view()).channel;
+  }
+
   async grantStarter(account: AccountRef, amountMicro: bigint): Promise<BalanceView> {
     const s = this.backends.session(sessionKeyOf(account));
     await s.ensure(account.id, sessionKeyOf(account));
@@ -134,11 +141,11 @@ export class CuspPaymentEngine implements PaymentEngine {
   }
 
   /** Records a session-mode request nonce on the payer's session; false when replayed. */
-  async useNonce(account: AccountRef, signer: string, nonce: string): Promise<boolean> {
+  async useNonce(account: AccountRef, signer: string, nonce: string, ttlSecs?: number): Promise<boolean> {
     const key = sessionKeyOf(account);
     const s = this.backends.session(key);
     await s.ensure(account.id, key);
-    return s.useNonce(signer, nonce);
+    return s.useNonce(signer, nonce, ttlSecs);
   }
 
   /** Stop a payer's channel taking requests, before closing it; refused while some are in flight. */

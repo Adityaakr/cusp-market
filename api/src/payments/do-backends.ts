@@ -31,7 +31,7 @@ export interface AccountLedgerStub {
   view(account: string, session?: string): Promise<BalanceView>;
   attachChannel(account: string, info: ChannelInfo, session?: string): Promise<AttachResult>;
   bestVoucher(account: string, session?: string): Promise<ChannelVoucher | null>;
-  useNonce(account: string, signer: string, nonce: string, session?: string): Promise<boolean>;
+  useNonce(account: string, signer: string, nonce: string, session?: string, ttlSecs?: number): Promise<boolean>;
   syncChannel(account: string, address: string, info: SyncInfo, session?: string): Promise<boolean>;
   inFlight(account: string, session?: string): Promise<number>;
   beginClose(account: string, session?: string): Promise<{ ok: boolean; inFlight: number }>;
@@ -77,7 +77,7 @@ export function doBackends(env: { LEDGER: unknown; PROVIDER_LEDGER: unknown }): 
         inFlight: () => stub.inFlight(a, s),
         beginClose: () => stub.beginClose(a, s),
         view: () => stub.view(a, s),
-        useNonce: (signer, nonce) => stub.useNonce(a, signer, nonce, s),
+        useNonce: (signer, nonce, ttlSecs) => stub.useNonce(a, signer, nonce, s, ttlSecs),
       };
     },
     ledger(provider: string): ProviderLedgerApi {

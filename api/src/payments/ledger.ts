@@ -161,8 +161,8 @@ export class AccountLedger extends DurableObject<PaymentsEnv> {
     return (await this.ready(account, session)).bestVoucher();
   }
 
-  async useNonce(account: string, signer: string, nonce: string, session?: string): Promise<boolean> {
-    return (await this.ready(account, session)).useNonce(signer, nonce);
+  async useNonce(account: string, signer: string, nonce: string, session?: string, ttlSecs?: number): Promise<boolean> {
+    return (await this.ready(account, session)).useNonce(signer, nonce, ttlSecs);
   }
 
   async inFlight(account: string, session?: string): Promise<number> {

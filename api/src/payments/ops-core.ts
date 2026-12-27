@@ -51,9 +51,9 @@ export class OpsCore {
   }
 
   /** A leg-1 channel attached to a session: claim its vouchers and answer its close. */
-  async trackChannel(channel: string, session: string, splits: SplitEntry[]): Promise<void> {
+  async trackChannel(channel: string, session: string, splits: SplitEntry[], opts?: { oneRequest?: boolean }): Promise<void> {
     if (!this.parts.leg1) return;
-    await this.parts.leg1.settler.track(channel, session, splits);
+    await this.parts.leg1.settler.track(channel, session, splits, opts);
   }
 
   /**

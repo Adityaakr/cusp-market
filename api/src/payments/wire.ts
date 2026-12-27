@@ -118,14 +118,14 @@ export class OpenTxError extends Error {
 
 const dv = (b: Uint8Array) => new DataView(b.buffer, b.byteOffset, b.byteLength);
 
+type Ix = { program: string; accounts: number[]; data: Uint8Array };
+
 /**
- * Decode and statically check a client-built `open` transaction before CUSP signs it as fee payer. Enforces the
- * x402 SVM acceptance policy (which the MPP session draft's open checks are a subset of): only a compute-budget
- * prefix, exactly one canonical `open` with its 14 accounts in order and no trailing data, an optional Memo or
- * Lighthouse suffix, no address lookup tables, the expected fee payer, exactly {payer, fee payer} as signers, a valid
- * payer signature, and the fee payer never used outside its `open` seats.
+ * The rules every client-built channel transaction shares (x402 SVM acceptance policy): it decodes, fits, uses no
+ * address lookup tables, has CUSP as fee payer, and is a compute-budget prefix within the caps, exactly one
+ * payment-channels instruction, then at most four Memo or Lighthouse instructions.
  */
-export function decodeOpenTx(base64: string, expect: { feePayer: string; programId?: string }): DecodedOpen {
+function readChannelTx(base64: string, expect: { feePayer: string; programId?: string }, disc: number, name: string): { tx: DecodedTransaction; keys: string[]; ixs: Ix[]; index: number; memos: string[] } {
   const programId = expect.programId ?? PAYMENT_CHANNELS_PROGRAM;
   let wire: Uint8Array;
   let tx: DecodedTransaction;
@@ -156,11 +156,11 @@ export function decodeOpenTx(base64: string, expect: { feePayer: string; program
     } else throw new OpenTxError("compute_budget", "only one SetComputeUnitLimit and one SetComputeUnitPrice are accepted");
     i++;
   }
-  const open = ixs[i];
-  if (!open || open.program !== programId || open.data[0] !== PC_IX.open) throw new OpenTxError("missing_open", "expected exactly one payment-channels open after the compute-budget prefix");
-  const openIndex = i++;
+  const main = ixs[i];
+  if (!main || main.program !== programId || main.data[0] !== disc) throw new OpenTxError(`missing_${name}`, `expected exactly one payment-channels ${name} after the compute-budget prefix`);
+  const index = i++;
   const suffix = ixs.slice(i);
-  if (suffix.length > 4) throw new OpenTxError("unexpected_instruction", "more than four instructions after open");
+  if (suffix.length > 4) throw new OpenTxError("unexpected_instruction", `more than four instructions after ${name}`);
   const memos: string[] = [];
   let lighthouse = 0;
   for (const s of suffix) {
@@ -169,6 +169,21 @@ export function decodeOpenTx(base64: string, expect: { feePayer: string; program
     else throw new OpenTxError("unexpected_instruction", `instruction to ${s.program} is not allowed`);
   }
   if (lighthouse > 3) throw new OpenTxError("unexpected_instruction", "more than three Lighthouse instructions");
+  return { tx, keys, ixs, index, memos };
+}
+
+/**
+ * Decode and statically check a client-built `open` transaction before CUSP signs it as fee payer. Enforces the
+ * x402 SVM acceptance policy (which the MPP session draft's open checks are a subset of): only a compute-budget
+ * prefix, exactly one canonical `open` with its 14 accounts in order and no trailing data, an optional Memo or
+ * Lighthouse suffix, no address lookup tables, the expected fee payer, exactly {payer, fee payer} as signers, a valid
+ * payer signature, and the fee payer never used outside its `open` seats.
+ */
+export function decodeOpenTx(base64: string, expect: { feePayer: string; programId?: string }): DecodedOpen {
+  const programId = expect.programId ?? PAYMENT_CHANNELS_PROGRAM;
+  const { tx, keys, ixs, index: openIndex, memos } = readChannelTx(base64, expect, PC_IX.open, "open");
+  const feePayer = keys[0]!;
+  const open = ixs[openIndex]!;
 
   // open data: disc u8, salt u64, deposit u64, grace u32, open_slot u64, count u32, count × (pubkey, u16)
   const d = open.data;
@@ -219,3 +234,36 @@ export function decodeOpenTx(base64: string, expect: { feePayer: string; program
   return { tx, version: tx.version, feePayer, recentBlockhash: tx.recentBlockhash, payer, rentPayer, payee, mint, authorizedSigner, channel, tokenProgram, salt, deposit, gracePeriod, openSlot, splits, memos };
 }
 
+export interface DecodedTopUp {
+  tx: DecodedTransaction;
+  payer: string;
+  channel: string;
+  mint: string;
+  amount: bigint;
+  memos: string[];
+}
+
+/**
+ * Decode and statically check a client-built `top_up` before CUSP signs it as fee payer: the same envelope as an
+ * `open`, the canonical six accounts, and CUSP's key in no instruction at all.
+ */
+export function decodeTopUpTx(base64: string, expect: { feePayer: string; programId?: string }): DecodedTopUp {
+  const { tx, keys, ixs, index, memos } = readChannelTx(base64, expect, PC_IX.topUp, "top_up");
+  const feePayer = keys[0]!;
+  const ix = ixs[index]!;
+  if (ix.data.length !== 9) throw new OpenTxError("malformed_top_up", "top_up data has trailing or missing bytes");
+  if (ix.accounts.length !== 6) throw new OpenTxError("malformed_top_up", `top_up has ${ix.accounts.length} accounts, expected 6`);
+  const [payer, channel, payerAta, channelAta, mint, tokenProgram] = ix.accounts.map((k) => keys[k]!) as [string, string, string, string, string, string];
+  if (tokenProgram !== TOKEN_PROGRAM) throw new OpenTxError("token_program", "only the SPL Token program is accepted");
+  if (payerAta !== associatedTokenAddress(mint, payer, tokenProgram)) throw new OpenTxError("malformed_top_up", "payer_token_account is not the payer's");
+  if (channelAta !== associatedTokenAddress(mint, channel, tokenProgram)) throw new OpenTxError("malformed_top_up", "channel_token_account is not the channel's");
+  for (const x of ixs) if (x.program === feePayer || x.accounts.some((k) => keys[k] === feePayer)) throw new OpenTxError("fee_payer_misuse", "the fee payer appears in an instruction");
+  const writableOk = new Set([payer, feePayer, channel, payerAta, channelAta]);
+  keys.forEach((k, idx) => {
+    if (isWritableIndex(tx, idx) && !writableOk.has(k)) throw new OpenTxError("unexpected_writable", `${k} is writable`);
+  });
+  const signers = keys.slice(0, tx.numRequiredSignatures);
+  if (signers.length !== 2 || !signers.includes(payer)) throw new OpenTxError("unexpected_signers", `required signers are ${signers.join(",")}`);
+  if (!verifySignatureAt(tx, signers.indexOf(payer))) throw new OpenTxError("bad_payer_signature", "the payer's signature is missing or invalid");
+  return { tx, payer, channel, mint, amount: dv(ix.data).getBigUint64(1, true), memos };
+}

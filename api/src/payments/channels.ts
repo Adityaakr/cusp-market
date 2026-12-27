@@ -259,3 +259,7 @@ export function withdrawPayerIx(channel: string, payer: string, mint: string, to
   };
 }
 
+/** Permissionless, once `open_slot` is out of the window: frees a DISTRIBUTED channel and returns its rent. */
+export function reclaimIx(channel: string, rentPayer: string, programId = PAYMENT_CHANNELS_PROGRAM): Instruction {
+  return { programId, data: u8(PC_IX.reclaim), keys: [w(channel), w(rentPayer)] };
+}

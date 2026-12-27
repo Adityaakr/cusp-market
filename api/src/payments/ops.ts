@@ -140,8 +140,8 @@ export class PaymentsOps extends DurableObject<OpsEnv> {
     await this.wake(2_000);
   }
 
-  async trackChannel(channel: string, session: string, splits: SplitEntry[]): Promise<void> {
-    await this.core.trackChannel(channel, session, splits);
+  async trackChannel(channel: string, session: string, splits: SplitEntry[], opts?: { oneRequest?: boolean }): Promise<void> {
+    await this.core.trackChannel(channel, session, splits, opts);
     await this.wake(this.intervalMs());
   }
 
