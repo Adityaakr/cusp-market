@@ -4,7 +4,7 @@ import { test } from "node:test";
 
 import { catalogMain, catalogRows, measuredLike, parseCatalogArgs, type Insight } from "../src/catalog-cmd";
 import { describeHardware, detectHardware, parseMeminfo, phoneRamTier, socFromCpuinfo, type Probe } from "../src/hardware";
-import { bandwidthGBps, busyShare, CATALOG, earningsPerDay, estimateTps, fitOf, fitting, machineOf, phoneOf, recommend, type CatalogModel } from "../src/models";
+import { bandwidthGBps, CATALOG, earningsPerDay, estimateTps, fitOf, fitting, machineOf, phoneOf, recommend, type CatalogModel } from "../src/models";
 
 const GiB = 1024 ** 3;
 const meminfo = (gb: number) => `MemTotal:       ${Math.round(gb * 0.94 * 1024 * 1024)} kB\nMemFree:          812344 kB\n`;
@@ -109,16 +109,15 @@ test("speed estimates: bandwidth over the weights read per token, and mixture-of
   assert.equal(estimateTps(BIG_PHONE_UNFRIENDLY, null, phone), null);
 });
 
-test("earnings: tok/s x price x the share of the day demand would keep this node busy", () => {
-  assert.equal(earningsPerDay(30, 0.2, 1), (30 * 86_400 * 0.2) / 1e6);
-  assert.equal(earningsPerDay(30, 0.2, 0), 0);
-  assert.equal(busyShare(0, 0, 30), 0);
-  assert.equal(busyShare(30 * 86_400 * 10, 1, 30), 1, "capped at a full day");
-  assert.ok(Math.abs(busyShare(30 * 86_400, 3, 30) - 0.25) < 1e-9, "a day of output over 3 nodes plus this one");
+test("earnings come only from real paid demand: a day of the last 7 days' paid output, shared, at the price", () => {
+  // 7M paid tokens in 7 days, 3 nodes serving now plus this one: 250k tokens a day at US$0.20 per 1M.
+  assert.equal(earningsPerDay(7_000_000, 3, 30, 0.2), (250_000 * 0.2) / 1e6);
+  assert.equal(earningsPerDay(0, 3, 30, 0.2), null, "no paid demand: no figure at all, not zero and not a guess");
+  assert.equal(earningsPerDay(7e12, 0, 30, 0.2), (30 * 86_400 * 0.2) / 1e6, "never more than this node can generate");
 });
 
 test("measured speed on devices like this one beats the estimate, and earnings use the providers' price", async () => {
-  const ins: Insight = { model: "qwen/qwen3-8b", measured: [{ gpu_class: "apple-m5-24gb", nodes: 3, tps_p50: 28 }, { gpu_class: "apple-m5-32gb", nodes: 1, tps_p50: 32 }, { gpu_class: "rtx-4090-24gb", nodes: 2, tps_p50: 95 }], requests_24h: 500, completion_tokens_24h: 2_000_000, live_nodes: 3, price_out_micro: { lowest: "150000", median: "180000" } };
+  const ins: Insight = { model: "qwen/qwen3-8b", measured: [{ gpu_class: "apple-m5-24gb", nodes: 3, tps_p50: 28 }, { gpu_class: "apple-m5-32gb", nodes: 1, tps_p50: 32 }, { gpu_class: "rtx-4090-24gb", nodes: 2, tps_p50: 95 }], paid_requests_7d: 500, paid_completion_tokens_7d: 2_000_000, live_nodes: 3, price_out_micro: { lowest: "150000", median: "180000" } };
   assert.deepEqual(measuredLike(ins, "apple-m5-24gb"), { tps: 28, nodes: 3 }, "the exact class first");
   assert.deepEqual(measuredLike(ins, "apple-m5-16gb"), { tps: 29, nodes: 4 }, "else the same chip with any memory");
   assert.equal(measuredLike(ins, "apple-m3-24gb"), null);
@@ -128,17 +127,20 @@ test("measured speed on devices like this one beats the estimate, and earnings u
   const q = rows.find((r) => r.id === "qwen/qwen3-8b")!;
   assert.deepEqual([q.tps, q.tpsSource, q.measuredNodes, q.priceOut, q.priceSource], [28, "measured", 3, 0.18, "providers"]);
   assert.ok(q.notes.includes("speed measured on 3 devices like this one"));
-  assert.equal(q.earnPerDay, Math.round(earningsPerDay(28, 0.18, busyShare(2_000_000, 3, 28)) * 100) / 100);
+  assert.equal(q.earnPerDay, Math.round(((2_000_000 / 7 / 4) * 0.18) / 1e6 * 100) / 100);
+  assert.equal(q.paidDemand, true);
   const four = rows.find((r) => r.id === "qwen/qwen3-4b")!;
   assert.equal(four.tpsSource, "estimate");
-  assert.equal(four.earnPerDay, null, "no gateway figures for it: no earnings guess");
+  assert.deepEqual([four.earnPerDay, four.paidDemand], [null, false], "no paid demand for it: no earnings figure");
 
   const out: string[] = [];
   assert.equal(await catalogMain(["--accelerator", "apple", "--memory", "24"], null, (s) => out.push(s), false, async () => [ins]), 0);
   const text = out.join("\n");
   assert.match(text, /TOK\/S/);
   assert.match(text, /USDC\/DAY/);
-  assert.match(text, /an estimate/);
+  assert.match(text, /an estimate from the last 7 days of paid demand/);
+  assert.match(text, /no paid demand yet/);
+  assert.match(text, /\d+ est /, "an estimated speed says so");
   const off: string[] = [];
   let asked = false;
   await catalogMain(["--offline"], null, (s) => off.push(s), false, async () => ((asked = true), [ins]));

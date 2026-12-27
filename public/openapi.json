@@ -3233,7 +3233,7 @@
                         "measured_days": {
                           "type": "integer"
                         },
-                        "demand_hours": {
+                        "demand_days": {
                           "type": "integer"
                         }
                       }
@@ -3264,11 +3264,13 @@
                               }
                             }
                           },
-                          "requests_24h": {
-                            "type": "integer"
+                          "paid_requests_7d": {
+                            "type": "integer",
+                            "description": "Requests buyers paid for in the last 7 days; CUSP's own and keep-warm traffic are left out."
                           },
-                          "completion_tokens_24h": {
-                            "type": "integer"
+                          "paid_completion_tokens_7d": {
+                            "type": "integer",
+                            "description": "Output tokens of those paid requests."
                           },
                           "live_nodes": {
                             "type": "integer"

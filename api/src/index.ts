@@ -14,7 +14,7 @@ import { PrivyVerifier, privyConfig } from "./auth/privy";
 import { RefreshingCache, type Later } from "./cache";
 import { loadingEta, planView, readPlans, recordShed, updateCapacity } from "./capacity/service";
 import { communityModel, communityView, deadlineMs, listCommunity, nameProblem, namedCommunity } from "./catalog/community";
-import { MEASURED_WINDOW_MS, providerInsights, type DemandRow } from "./catalog/insights";
+import { DEMAND_WINDOW_MS, MEASURED_WINDOW_MS, providerInsights, type DemandRow } from "./catalog/insights";
 import { CATALOG, findModel, type CatalogModel } from "./catalog/models";
 import { prepareChat, MAX_BODY_BYTES } from "./chat/prepare";
 import { allEndpoints, liveEndpoints, toEndpoint, withoutImpostors, STALE_MS, type EndpointRow } from "./directory/endpoints";
@@ -1009,12 +1009,13 @@ app.get("/v1/provider-insights", async (c) => {
   const now = Date.now();
   const [rows, demand] = await Promise.all([
     allEndpoints(c.env.DB, { includeOffline: true }),
-    c.env.DB.prepare("SELECT model, COUNT(*) AS requests, SUM(completion_tokens) AS completion_tokens FROM requests WHERE created_at > ? AND status = 'ok' AND traffic IS NOT 'warm' GROUP BY model")
-      .bind(now - 86_400_000)
+    // Paid demand only: buyers' requests (traffic NULL; not CUSP's own, not keep-warm) that paid the provider.
+    c.env.DB.prepare("SELECT model, COUNT(*) AS requests, SUM(completion_tokens) AS completion_tokens FROM requests WHERE created_at > ? AND status = 'ok' AND traffic IS NULL AND CAST(provider_micro AS INTEGER) > 0 GROUP BY model")
+      .bind(now - DEMAND_WINDOW_MS)
       .all<DemandRow>(),
   ]);
   const data = providerInsights(CATALOG.map((m) => m.id), rows, demand.results, now, STALE_MS);
-  return c.json({ object: "list", window: { measured_days: MEASURED_WINDOW_MS / 86_400_000, demand_hours: 24 }, data }, 200, { "cache-control": "public, max-age=300" });
+  return c.json({ object: "list", window: { measured_days: MEASURED_WINDOW_MS / 86_400_000, demand_days: DEMAND_WINDOW_MS / 86_400_000 }, data }, 200, { "cache-control": "public, max-age=300" });
 });
 
 app.get("/v1/models/:author/:slug/endpoints", async (c) => {

@@ -8,7 +8,7 @@
  * from the gateway's measurements when it has them (GET /v1/provider-insights), else they are estimates, said so.
  */
 import { useEffect, useId, useState } from "react";
-import { busyShare, DEFAULT_PRICE, earningsPerDay, phoneOf } from "@/node/install/src/models";
+import { DEFAULT_PRICE, earningsPerDay, phoneOf } from "@/node/install/src/models";
 import { speedFor, type Insight } from "@/node/install/src/catalog-cmd";
 import { apiBase } from "@/lib/site";
 import {
@@ -73,8 +73,10 @@ const gb = (x: number) => `${x >= 100 ? Math.round(x) : Number(x.toFixed(1))}\u0
 interface Speed {
   tps: number;
   source: "measured" | "estimate";
+  nodes: number;
   why: string | null;
-  earn: number | null;
+  /** USDC a day from the last 7 days' paid demand; null with none. Undefined until the gateway has answered. */
+  earn?: number | null;
 }
 
 function Row({ x, speed }: { x: ModelFit; speed: Speed | null }) {
@@ -134,11 +136,18 @@ function Row({ x, speed }: { x: ModelFit; speed: Speed | null }) {
           <span className={styles.via}>{m.vllm && !m.ollama && !m.mlx ? "vLLM and SGLang need a Linux GPU" : m.mlx && !m.ollama && !m.vllm ? "MLX needs a Mac" : "no build for it"}</span>
         </td>
       )}
-      <td className={styles.num} title={speed?.why ?? (speed ? "An estimate from this machine's memory bandwidth and the weights read per token" : undefined)}>
+      <td className={styles.num} title={speed?.why ?? (speed ? "Estimated from this machine's memory bandwidth and the weights read per token" : undefined)}>
         {speed ? (
           <>
-            <span>{speed.source === "estimate" ? "~" : ""}{speed.tps}</span>
-            {speed.earn !== null ? <span className={styles.via}>~${speed.earn.toFixed(2)}/day</span> : null}
+            <span>{speed.tps}</span>
+            <span className={styles.via}>{speed.source === "measured" ? `measured on ${speed.nodes} ${speed.nodes === 1 ? "node" : "nodes"}` : "estimated"}</span>
+            {speed.earn === undefined ? null : speed.earn !== null ? (
+              <span className={styles.via} title="An estimate from the last 7 days of paid demand for this model, shared with the nodes serving it now, at the providers' median price">
+                ~${speed.earn.toFixed(2)}/day, estimated from the last 7 days
+              </span>
+            ) : (
+              <span className={styles.via}>no paid demand yet</span>
+            )}
           </>
         ) : (
           <span className={styles.muted}>–</span>
@@ -199,7 +208,7 @@ export function ModelCatalogue() {
     const sp = speedFor(x, machine, ins);
     if (!sp) return null;
     const price = ins?.price_out_micro ? Number(ins.price_out_micro.median) / 1e6 : Number(DEFAULT_PRICE[x.model.tier].out);
-    return { tps: sp.tps, source: sp.source, why: sp.why, earn: ins ? earningsPerDay(sp.tps, price, busyShare(ins.completion_tokens_24h, ins.live_nodes, sp.tps)) : null };
+    return { tps: sp.tps, source: sp.source, nodes: sp.nodes, why: sp.why, ...(insights ? { earn: ins ? earningsPerDay(ins.paid_completion_tokens_7d, ins.live_nodes, sp.tps, price) : null } : {}) };
   };
   const graded = catalogFor(machine, { tier: tier === "all" ? undefined : tier, engine: engine === "all" ? undefined : engine, search });
   const shown = onlyFits ? graded.filter((x) => x.fit !== "no") : graded;
@@ -275,7 +284,7 @@ export function ModelCatalogue() {
                   <li key={x.model.id}>
                     <span className={styles.name}>{x.model.label}</span>
                     <span className={styles.via}>
-                      {gb(x.best?.weightsGiB ?? smallestDownloadGiB(x.model))} download{sp ? `, ${sp.source === "estimate" ? "about " : ""}${sp.tps} tokens a second` : ""}
+                      {gb(x.best?.weightsGiB ?? smallestDownloadGiB(x.model))} download{sp ? `, ${sp.source === "estimate" ? "about " : ""}${sp.tps} tokens a second${sp.source === "estimate" ? " (estimated)" : ""}` : ""}
                       {x.model.bestFor?.length ? `, best for ${x.model.bestFor.join(", ")}` : ""}
                       {x.best && !x.best.engines.includes("ollama") ? `; needs llama.cpp (pkg install llama-cpp)` : ""}
                     </span>
@@ -352,7 +361,7 @@ export function ModelCatalogue() {
                     <th scope="col">Model</th>
                     <th scope="col">Parameters</th>
                     <th scope="col">This machine</th>
-                    <th scope="col" title="Output tokens per second; ~ is an estimate">Tok/s</th>
+                    <th scope="col" title="Output tokens per second, measured or estimated">Tok/s</th>
                     <th scope="col">Needs</th>
                     <th scope="col">Download</th>
                     <th scope="col">Engines</th>
@@ -374,7 +383,7 @@ export function ModelCatalogue() {
       {!shown.length ? <p className={styles.empty}>No model matches. Clear the search or pick another size.</p> : null}
 
       <p className={styles.foot}>
-        Every row is a pinned build: the exact Hugging Face commit, file and hash the gateway accepts, so receipts name the weights that really ran. {CATALOG.length} models today. Needs is the weights plus room for the full context; Tight means the weights fit with a shorter context. Tok/s marked ~ is an estimate from memory bandwidth; a plain number was measured, on nodes like this machine or, for phones, in published phone runs. A daily figure, when shown, is an estimate too: that speed, the providers' median price, and how busy the last day's demand would keep one more node. Serve one with <code>cusp-node quickstart --model &lt;id&gt;</code>; on your own machine, <code>cusp-node models catalog --fits</code> prints this table for it. Any other model runs too, under your own name: <code>cusp-node models publish</code>.
+        Every row is a pinned build: the exact Hugging Face commit, file and hash the gateway accepts, so receipts name the weights that really ran. {CATALOG.length} models today. Needs is the weights plus room for the full context; Tight means the weights fit with a shorter context. Tok/s says whether it was measured on CUSP nodes like this machine or estimated (from memory bandwidth, or for phones from published phone runs). A daily figure appears only for a model buyers paid for in the last 7 days: a day's share of that paid output, split with the nodes serving it now, at the providers' median price. It is an estimate, never more than the machine can generate; a model with no paid demand says so. Serve one with <code>cusp-node quickstart --model &lt;id&gt;</code>; on your own machine, <code>cusp-node models catalog --fits</code> prints this table for it. Any other model runs too, under your own name: <code>cusp-node models publish</code>.
       </p>
     </div>
   );

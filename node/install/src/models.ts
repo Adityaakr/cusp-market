@@ -444,18 +444,15 @@ export function estimateTps(m: CatalogModel, f: BuildFit | null, h: MachineShape
 }
 
 /**
- * What a node could earn a day from a model, in USDC: tokens per second, times the seconds in a day, times the share
- * of the day buyers would keep it busy, times the output price per 1M tokens. `busy` comes from the gateway's
- * last-24-hour output for the model, shared over the nodes serving it plus this one; it is 0 to 1.
+ * What one more node could earn a day from a model, in USDC, from real demand only: the output tokens buyers paid for
+ * in the last 7 days, a day's worth of them shared equally with the nodes serving the model now, at the output price
+ * per 1M tokens; never more than the node can generate at `tps`. Null when the model had no paid demand: nothing is
+ * guessed.
  */
-export function earningsPerDay(tps: number, priceOutPerM: number, busy: number): number {
-  return (tps * 86_400 * Math.min(1, Math.max(0, busy)) * priceOutPerM) / 1e6;
-}
-
-/** The share of a day a new node would be busy, from the model's output tokens in the last 24 hours. */
-export function busyShare(completionTokens24h: number, liveNodes: number, tps: number): number {
-  if (!(tps > 0)) return 0;
-  return Math.min(1, completionTokens24h / (liveNodes + 1) / (tps * 86_400));
+export function earningsPerDay(paidTokens7d: number, liveNodes: number, tps: number, priceOutPerM: number): number | null {
+  if (!(paidTokens7d > 0) || !(tps > 0)) return null;
+  const share = paidTokens7d / 7 / (Math.max(0, liveNodes) + 1);
+  return (Math.min(share, tps * 86_400) * priceOutPerM) / 1e6;
 }
 
 export interface CatalogFilter {

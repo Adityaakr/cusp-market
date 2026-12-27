@@ -2,13 +2,15 @@
  * `GET /v1/provider-insights`: what a provider deciding which model to serve wants to know, per catalogue model:
  * - measured speed by device class: the median of each node's output tokens per second (from the answers it served
  *   and its canary checks), grouped by the gpuClass the node reported, over nodes seen in the last 7 days;
- * - demand: requests and output tokens in the last 24 hours, the live nodes serving it, and the providers' lowest
- *   and median output prices (micro-USDC per 1M tokens, the provider's own price, before CUSP's fees).
+ * - paid demand: the requests and output tokens buyers paid for in the last 7 days (CUSP's own and keep-warm traffic
+ *   left out), the live nodes serving it, and the providers' lowest and median output prices (micro-USDC per 1M
+ *   tokens, the provider's own price, before CUSP's fees).
  * Public and cached; it names no provider and no node.
  */
 import type { EndpointRow } from "../directory/endpoints";
 
 export const MEASURED_WINDOW_MS = 7 * 86_400_000;
+export const DEMAND_WINDOW_MS = 7 * 86_400_000;
 
 export interface DemandRow {
   model: string;
@@ -19,8 +21,8 @@ export interface DemandRow {
 export interface ModelInsight {
   model: string;
   measured: { gpu_class: string; nodes: number; tps_p50: number }[];
-  requests_24h: number;
-  completion_tokens_24h: number;
+  paid_requests_7d: number;
+  paid_completion_tokens_7d: number;
   live_nodes: number;
   price_out_micro: { lowest: string; median: string } | null;
 }
@@ -47,8 +49,8 @@ export function providerInsights(models: string[], rows: EndpointRow[], demand: 
     return {
       model,
       measured: [...byClass.entries()].map(([gpu_class, nodes]) => ({ gpu_class, nodes: nodes.size, tps_p50: Math.round(median([...nodes.values()]) * 10) / 10 })).sort((a, b) => b.nodes - a.nodes || a.gpu_class.localeCompare(b.gpu_class)),
-      requests_24h: d?.requests ?? 0,
-      completion_tokens_24h: d?.completion_tokens ?? 0,
+      paid_requests_7d: d?.requests ?? 0,
+      paid_completion_tokens_7d: d?.completion_tokens ?? 0,
       live_nodes: new Set(live.map((r) => r.signer)).size,
       price_out_micro: prices.length ? { lowest: String(Math.min(...prices)), median: String(Math.round(median(prices))) } : null,
     };

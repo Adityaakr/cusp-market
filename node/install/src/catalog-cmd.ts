@@ -3,7 +3,6 @@
  * one described with --accelerator and --memory). Read-only: it detects the hardware and prints; nothing is started.
  */
 import {
-  busyShare,
   CATALOG,
   catalogFor,
   DEFAULT_PRICE,
@@ -31,16 +30,16 @@ import {
 import type { Accelerator, Hardware } from "./hardware";
 
 /**
- * Output tokens per second for a model on a machine, and where the number comes from: measured by the network on
- * devices like it, else measured on phones (for a phone), else an estimate from memory bandwidth. Null when it does
- * not fit.
+ * Output tokens per second for a model on a machine, and where the number comes from: measured by CUSP nodes on
+ * devices like it, else estimated (from a published run on a phone, for a phone, or from memory bandwidth). Null when
+ * it does not fit.
  */
 export function speedFor(x: ModelFit, h: MachineShape, ins?: Insight): { tps: number; source: "measured" | "estimate"; nodes: number; why: string | null } | null {
   if (x.fit === "no" || x.refused) return null;
   const seen = measuredLike(ins, h.gpuClass);
   if (seen) return { tps: seen.tps, source: "measured", nodes: seen.nodes, why: `speed measured on ${seen.nodes} ${seen.nodes === 1 ? "device" : "devices"} like this one` };
   const ph = h.phone ? phoneSpeed(x.model) : null;
-  if (ph) return { tps: Math.round(ph.tps), source: "measured", nodes: 0, why: `speed measured on ${ph.device} with ${ph.runtime}${ph.vendor ? ", the maker's figure" : ""}` };
+  if (ph) return { tps: Math.round(ph.tps), source: "estimate", nodes: 0, why: `speed estimated from a published run on ${ph.device} with ${ph.runtime}${ph.vendor ? ", the maker's figure" : ""}` };
   const est = estimateTps(x.model, x.best, h);
   return est === null ? null : { tps: est, source: "estimate", nodes: 0, why: null };
 }
@@ -49,8 +48,8 @@ export function speedFor(x: ModelFit, h: MachineShape, ins?: Insight): { tps: nu
 export interface Insight {
   model: string;
   measured: { gpu_class: string; nodes: number; tps_p50: number }[];
-  requests_24h: number;
-  completion_tokens_24h: number;
+  paid_requests_7d: number;
+  paid_completion_tokens_7d: number;
   live_nodes: number;
   price_out_micro: { lowest: string; median: string } | null;
 }
@@ -94,9 +93,11 @@ export const CATALOG_HELP = `cusp-node models catalog: every model providers can
 
 fits: yes = the pinned build and its full context fit; tight = the weights fit, so it serves with a shorter context
 and leaves the machine little room; no = the weights do not fit. On a phone, only phone models are offered.
-tok/s: measured on nodes like this one when the gateway has served from them, else ~ an estimate from memory
-bandwidth. USDC/day: an estimate, tok/s x the providers' median price x how busy the last day's demand would keep
-this node. Serve one with cusp-node quickstart --model <id>.
+tok/s: measured on CUSP nodes like this one when the gateway has served from them, else "est", estimated from
+memory bandwidth (or, on a phone, a published run). USDC/day: only for a model buyers paid for in the last 7 days:
+a day's share of that paid output, split with the nodes serving it now, at the providers' median price; an estimate,
+never more than this machine can generate. "no paid demand yet" otherwise. Serve one with cusp-node quickstart
+--model <id>.
 `;
 
 export interface CatalogArgs extends CatalogFilter {
@@ -197,13 +198,17 @@ export interface CatalogRow {
   tps: number | null;
   tpsSource: "measured" | "estimate" | null;
   measuredNodes: number;
-  /** Estimated USDC a day; null without the gateway's demand figures. */
+  /** Estimated USDC a day from the last 7 days' paid demand; null without it (see `paidDemand`). */
   earnPerDay: number | null;
+  /** Whether the model had paid demand in the last 7 days; null when the gateway was not asked. */
+  paidDemand: boolean | null;
   /** The price the estimate uses, USDC per 1M output tokens, and where it came from. */
   priceOut: number;
   priceSource: "providers" | "default";
   notes: string[];
 }
+
+const round2 = (x: number | null) => (x === null ? null : Math.round(x * 100) / 100);
 
 export function catalogRows(h: MachineShape, f: CatalogFilter = {}, catalog: CatalogModel[] = CATALOG, insights: Insight[] | null = null): CatalogRow[] {
   return catalogFor(h, f, catalog).map((x) => {
@@ -237,7 +242,9 @@ export function catalogRows(h: MachineShape, f: CatalogFilter = {}, catalog: Cat
       tps,
       tpsSource: sp?.source ?? null,
       measuredNodes: sp?.nodes ?? 0,
-      earnPerDay: tps !== null && ins ? Math.round(earningsPerDay(tps, priceOut, busyShare(ins.completion_tokens_24h, ins.live_nodes, tps)) * 100) / 100 : null,
+      earnPerDay: tps !== null && ins ? round2(earningsPerDay(ins.paid_completion_tokens_7d, ins.live_nodes, tps, priceOut)) : null,
+      // A model the gateway has no row for (it lists only what it serves) had no paid demand there either.
+      paidDemand: insights ? (ins?.paid_completion_tokens_7d ?? 0) > 0 : null,
       priceOut,
       priceSource: ins?.price_out_micro ? "providers" : "default",
       notes: notes0,
@@ -249,12 +256,13 @@ const BASE_COLS = ["MODEL", "PARAMS", "FITS", "NEEDS", "DOWNLOAD", "TOK/S", "ENG
 
 /** The table, grouped by tier, as plain text. USDC/DAY appears when the gateway's demand figures were read. */
 export function renderCatalog(rows: CatalogRow[], machine: string): string {
-  const earn = rows.some((r) => r.earnPerDay !== null);
+  const earn = rows.some((r) => r.paidDemand !== null);
   const COLS = earn ? [...BASE_COLS.slice(0, 6), "USDC/DAY", ...BASE_COLS.slice(6)] : BASE_COLS;
-  const speed = (r: CatalogRow) => (r.tps === null ? "-" : r.tpsSource === "measured" ? String(r.tps) : `~${r.tps}`);
+  const speed = (r: CatalogRow) => (r.tps === null ? "-" : r.tpsSource === "measured" ? String(r.tps) : `${r.tps} est`);
+  const usdc = (r: CatalogRow) => (r.tps === null || r.paidDemand === null ? "-" : r.earnPerDay !== null ? `~${r.earnPerDay.toFixed(2)}` : "no paid demand yet");
   const cells = (r: CatalogRow) => {
     const c = [r.id, r.params, r.fit, gb(r.needGiB), gb(r.downloadGiB), speed(r), r.engines.join(" "), yn(r.tools), yn(r.reasoning), contextLabel(r.contextLength)];
-    return earn ? [...c.slice(0, 6), r.earnPerDay === null ? "-" : `~${r.earnPerDay.toFixed(2)}`, ...c.slice(6)] : c;
+    return earn ? [...c.slice(0, 6), usdc(r), ...c.slice(6)] : c;
   };
   const width = COLS.map((c, i) => Math.max(c.length, ...rows.map((r) => cells(r)[i]!.length)));
   const line = (xs: string[]) => `  ${xs.map((x, i) => (i === xs.length - 1 ? x : x.padEnd(width[i]!))).join("  ")}`.trimEnd();
@@ -271,7 +279,8 @@ export function renderCatalog(rows: CatalogRow[], machine: string): string {
     out.push("");
   }
   out.push("yes: fits with its full context. tight: the weights fit, so it serves with a shorter context. no: too big here.");
-  out.push(`TOK/S: ~ is an estimate from memory bandwidth; a plain number was measured on nodes like this one.${earn ? " USDC/DAY: an estimate, at the providers' median price and the last day's demand shared over the nodes serving it." : ""}`);
+  out.push(`TOK/S: a plain number was measured on CUSP nodes like this one; "est" is estimated from memory bandwidth (on a phone, from a published run).`);
+  if (earn) out.push("USDC/DAY: an estimate from the last 7 days of paid demand, split with the nodes serving the model now, at the providers' median price; never more than this machine can generate.");
   out.push("Serve one: cusp-node quickstart --model <id>. Any other model on this machine: cusp-node models publish.");
   return out.join("\n");
 }

@@ -27,11 +27,11 @@ test("speed is the median per device class over nodes seen in the last 7 days; d
   ]);
   assert.equal(q8!.live_nodes, 4, "connected, routable and fresh; the community row is not the catalogue model");
   assert.deepEqual(q8!.price_out_micro, { lowest: "150000", median: "200000" });
-  assert.deepEqual([q8!.requests_24h, q8!.completion_tokens_24h], [120, 54_000]);
-  assert.deepEqual([q4!.requests_24h, q4!.completion_tokens_24h, q4!.measured.length], [0, 0, 1]);
+  assert.deepEqual([q8!.paid_requests_7d, q8!.paid_completion_tokens_7d], [120, 54_000]);
+  assert.deepEqual([q4!.paid_requests_7d, q4!.paid_completion_tokens_7d, q4!.measured.length], [0, 0, 1]);
 });
 
 test("a model nobody serves has no measurements, no price and no demand", () => {
   const [g] = providerInsights(["google/gemma-4-26b-a4b-it"], [], [], NOW, STALE);
-  assert.deepEqual(g, { model: "google/gemma-4-26b-a4b-it", measured: [], requests_24h: 0, completion_tokens_24h: 0, live_nodes: 0, price_out_micro: null });
+  assert.deepEqual(g, { model: "google/gemma-4-26b-a4b-it", measured: [], paid_requests_7d: 0, paid_completion_tokens_7d: 0, live_nodes: 0, price_out_micro: null });
 });
