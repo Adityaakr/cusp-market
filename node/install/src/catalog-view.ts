@@ -3,7 +3,7 @@
  * then one compact table of the models that fit), and one model's detail card. Plain text with optional colour; no
  * node: imports, since the site imports catalog-cmd.ts, which imports this.
  */
-import { makerOf } from "../../../lib/cusp/makers";
+import { makerName } from "./makers";
 import type { CatalogRow } from "./catalog-cmd";
 import { contextLabel, fitOf, machineTier, paramsLabel, type CatalogModel, type MachineShape, type ModelFit } from "./models";
 
@@ -273,7 +273,7 @@ export function renderInfo(m: CatalogModel, row: CatalogRow, h: MachineShape, ct
     vs.forEach((s, i) => out.push(`${i === 0 ? p.dim(pad(k, L)) : " ".repeat(L)}${s}`));
   };
   out.push(`${p.bold(m.label)}  ${p.dim(m.id)}`, "");
-  field("Maker", makerOf(m.id).name);
+  field("Maker", makerName(m.id));
   field("Size", `${paramsLabel(m)} parameters, ${contextLabel(m.contextLength)} context${m.tools ? ", tool calls" : ""}${m.reasoning ? ", reasoning" : ""}`);
   const fitText = why(x, x.haveGiB);
   field(ctx.machineName, x.fit === "yes" ? p.green(fitText) : x.fit === "tight" ? p.yellow(fitText) : fitText);

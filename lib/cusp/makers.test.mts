@@ -5,6 +5,7 @@ import { test } from "node:test";
 import { MAKER_LOGOS, MAKER_ORGS, makerOf } from "./makers.ts";
 import { CATALOG as INSTALLER } from "../../node/install/src/models.ts";
 import { CATALOG as GATEWAY } from "../../api/src/catalog/models.ts";
+import { makerName } from "../../node/install/src/makers.ts";
 
 const root = new URL("../../", import.meta.url).pathname;
 
@@ -20,6 +21,10 @@ test("every catalogue model has its maker's logo, never a monogram", () => {
   assert.equal(makerOf("prism-ml/bonsai-8b").logo, "/logos/makers/prism-ml.png");
   // A community model under a provider's handle: a monogram of the handle.
   assert.deepEqual(makerOf("alice-lab/my-model"), { name: "alice-lab", logo: null, initials: "AL" });
+});
+
+test("the node names every catalogue model's maker as the site does (it keeps its own copy for its image build)", () => {
+  for (const id of new Set([...INSTALLER.map((m) => m.id), ...GATEWAY.map((m) => m.id)])) assert.equal(makerName(id), makerOf(id).name, id);
 });
 
 test("every logo is self-hosted: an SVG with no script, event handler or outside reference at 24 px, or a 64 px PNG", () => {
