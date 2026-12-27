@@ -3212,6 +3212,92 @@
           }
         }
       }
+    },
+    "/v1/provider-insights": {
+      "get": {
+        "tags": [
+          "Network"
+        ],
+        "summary": "For providers choosing a model: measured speed by device class and the last day's demand, per catalogue model",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "window": {
+                      "type": "object",
+                      "properties": {
+                        "measured_days": {
+                          "type": "integer"
+                        },
+                        "demand_hours": {
+                          "type": "integer"
+                        }
+                      }
+                    },
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "model": {
+                            "type": "string"
+                          },
+                          "measured": {
+                            "type": "array",
+                            "description": "Median output tokens per second of the nodes of each device class (gpuClass) seen in the last 7 days.",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "gpu_class": {
+                                  "type": "string"
+                                },
+                                "nodes": {
+                                  "type": "integer"
+                                },
+                                "tps_p50": {
+                                  "type": "number"
+                                }
+                              }
+                            }
+                          },
+                          "requests_24h": {
+                            "type": "integer"
+                          },
+                          "completion_tokens_24h": {
+                            "type": "integer"
+                          },
+                          "live_nodes": {
+                            "type": "integer"
+                          },
+                          "price_out_micro": {
+                            "type": [
+                              "object",
+                              "null"
+                            ],
+                            "description": "Lowest and median provider output price, micro-USDC per 1M tokens, before CUSP's fees.",
+                            "properties": {
+                              "lowest": {
+                                "type": "string"
+                              },
+                              "median": {
+                                "type": "string"
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
     }
   }
 }

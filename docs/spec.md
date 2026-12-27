@@ -651,6 +651,11 @@ when the gateway holds `OPERATOR_KEY`; otherwise `api/scripts/referral-payout.ts
   at most 512 KB): the section 4 checks as `{ ok, request_id, receipt_hash, recorded, checks, evidence }`. The gateway
   adds the provider's receipt keys, the anchor proof and the root read from Solana, whether a pasted receipt is the
   one it recorded, and for an id the request and answer it keeps for 7 days (only pass or fail comes back).
+- `GET /v1/provider-insights`: per catalogue model, for a provider choosing one: `measured`, the median output tokens
+  per second by device class (the gpuClass a node reports) over nodes seen in the last 7 days; `requests_24h`,
+  `completion_tokens_24h` and `live_nodes`; and `price_out_micro`, the lowest and median provider output price. It names
+  no provider and no node. `cusp-node models catalog` shows a measured speed from it on devices like the operator's,
+  and an earnings estimate from the price and demand.
 - `GET /v1/network/stats`, `GET /v1/status` (components, incidents, last anchor, settler lag). Both carry the speed
   figures: the median time to first token over the whole network (`ttft`) and on the provider and model serving now
   with the lowest one (`fastest_route`), each with its request count `n` and `window`: `24h` with at least 200 timed

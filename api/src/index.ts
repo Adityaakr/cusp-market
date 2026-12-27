@@ -14,6 +14,7 @@ import { PrivyVerifier, privyConfig } from "./auth/privy";
 import { RefreshingCache, type Later } from "./cache";
 import { loadingEta, planView, readPlans, recordShed, updateCapacity } from "./capacity/service";
 import { communityModel, communityView, deadlineMs, listCommunity, nameProblem, namedCommunity } from "./catalog/community";
+import { MEASURED_WINDOW_MS, providerInsights, type DemandRow } from "./catalog/insights";
 import { CATALOG, findModel, type CatalogModel } from "./catalog/models";
 import { prepareChat, MAX_BODY_BYTES } from "./chat/prepare";
 import { allEndpoints, liveEndpoints, toEndpoint, withoutImpostors, STALE_MS, type EndpointRow } from "./directory/endpoints";
@@ -1001,6 +1002,19 @@ app.get("/v1/community/:handle/:slug/available", async (c) => {
   const id = `${c.req.param("handle")}/${c.req.param("slug")}`;
   const reason = await nameProblem(c.env.DB, id, provider ?? null);
   return c.json({ id, available: reason === null, reason }, 200, { "cache-control": "no-store" });
+});
+
+/** Per catalogue model: measured speed by device class and the last day's demand, for providers choosing a model. */
+app.get("/v1/provider-insights", async (c) => {
+  const now = Date.now();
+  const [rows, demand] = await Promise.all([
+    allEndpoints(c.env.DB, { includeOffline: true }),
+    c.env.DB.prepare("SELECT model, COUNT(*) AS requests, SUM(completion_tokens) AS completion_tokens FROM requests WHERE created_at > ? AND status = 'ok' AND traffic IS NOT 'warm' GROUP BY model")
+      .bind(now - 86_400_000)
+      .all<DemandRow>(),
+  ]);
+  const data = providerInsights(CATALOG.map((m) => m.id), rows, demand.results, now, STALE_MS);
+  return c.json({ object: "list", window: { measured_days: MEASURED_WINDOW_MS / 86_400_000, demand_hours: 24 }, data }, 200, { "cache-control": "public, max-age=300" });
 });
 
 app.get("/v1/models/:author/:slug/endpoints", async (c) => {
