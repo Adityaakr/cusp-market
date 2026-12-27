@@ -1,5 +1,5 @@
 {
-  "image": "ghcr.io/adityaakr/cusp-node:0.1.8-cuda",
+  "image": "ghcr.io/adityaakr/cusp-node:0.1.9-cuda",
   "label": "cusp-node",
   "disk": 51,
   "runtype": "args",

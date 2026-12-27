@@ -32,8 +32,8 @@ const INSTALL_URL = "https://cusp.fi/install.sh";
 const INSTALL_SOURCE = "https://github.com/Adityaakr/cusp-market/blob/main/node/install/install.sh";
 const HASH = "#node-setup";
 /** The published images of this node release (a test in node/cloud keeps the version current). */
-const NODE_IMAGE = "ghcr.io/adityaakr/cusp-node:0.1.8";
-const GPU_IMAGE = "ghcr.io/adityaakr/cusp-node:0.1.8-cuda";
+const NODE_IMAGE = "ghcr.io/adityaakr/cusp-node:0.1.9";
+const GPU_IMAGE = "ghcr.io/adityaakr/cusp-node:0.1.9-cuda";
 const REGISTER =
   "cusp-node register --name <your name> --price-in 0.05 --price-out 0.20";
 
