@@ -59,6 +59,13 @@ to the catalogue by family and size and keeps the quantization it really has. A 
 the catalogue's builds is offered first, with no download. Any other chat model can be published under your own
 name. A catalogue model served this way still passes admission before buyers' traffic reaches it.
 
+When the model already here is an older one the models research no longer picks (Qwen3 8B, for example), it is marked
+legacy, and the catalogue's pick for this machine's memory is listed beside it with its download size and index score
+(on a 16 GB Mac: Qwen3.5 9B). Serving what is already here stays the default, with no download; an unattended run
+(`--yes`) serves it and prints the better pick with the command to switch. Ollama's cloud models (`glm-5.2:cloud`,
+`gpt-oss:120b-cloud`) run on someone else's servers, so they are never listed or offered, and `models publish` refuses
+them. A model named uncensored or abliterated can be published, with a warning: it goes out under your own name.
+
 ```sh
 cusp-node models list                      # what is on this machine, servable or not
 cusp-node models inspect ~/models/x.gguf   # format, family, size and quantization from the file header

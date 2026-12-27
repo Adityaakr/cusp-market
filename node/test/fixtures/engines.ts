@@ -66,6 +66,9 @@ export const FIXTURES: Record<string, EngineFixture> = {
         models: [
           { name: "qwen3:8b", model: "qwen3:8b", size: 5225388164, digest: "500a1f067a9f782620b40bee6f7b0c89e17ae61f686b92c24933e4ca4b2b8b41", details: { format: "gguf", family: "qwen3", parameter_size: "8.2B", quantization_level: "Q4_K_M" } },
           { name: "hf.co/Qwen/Qwen3-8B-GGUF:Q4_K_M", model: "hf.co/Qwen/Qwen3-8B-GGUF:Q4_K_M", size: 5027783488, digest: "d98cdcbd03e17ce47681435b5150e34c1417f50b5c0019dd560e4882c5745785", details: { format: "gguf", family: "qwen3", parameter_size: "8.19B", quantization_level: "unknown" } },
+          // Ollama cloud models: listed by Ollama, never by the node (they run on someone else's servers).
+          { name: "glm-5.2:cloud", model: "glm-5.2:cloud", size: 380, remote_model: "glm-5.2", remote_host: "https://ollama.com:443", details: { format: "", family: "" } },
+          { name: "gpt-oss:120b-cloud", model: "gpt-oss:120b-cloud", size: 384, details: { format: "", family: "" } },
         ],
       },
       "POST /api/show": { model_info: { "general.architecture": "qwen3", "qwen3.context_length": 40960 }, capabilities: ["completion", "tools", "thinking"] },

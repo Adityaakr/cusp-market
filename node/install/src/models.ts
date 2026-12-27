@@ -117,6 +117,10 @@ export interface CatalogModel {
   licenceNote?: { text: string; url: string };
   /** Set when the model also runs on a phone (any phone-tier model, and small ones measured on phones). */
   phone?: PhoneFacts;
+  /** The models research's picks: its memory tier (8gb, 16gb, 32gb, 64gb, 128gb, datacentre) and the role. */
+  picks?: { tier: string; role: string }[];
+  /** An older model the research keeps listed but no longer picks: a newer one serves the same machines better. */
+  legacy?: boolean;
   ollama: OllamaBuild | null;
   vllm: VllmBuild | null;
   mlx?: MlxBuild | null;
@@ -138,6 +142,8 @@ const HAND: CatalogModel[] = [
     id: "qwen/qwen3-8b",
     label: "Qwen3 8B",
     launch: true,
+    // The research keeps it listed but picks newer models (Qwen3.5 9B on a 16 GB machine); buyers still ask for it.
+    legacy: true,
     tier: "desktop",
     paramsB: 8,
     contextLength: 32768,
@@ -151,6 +157,7 @@ const HAND: CatalogModel[] = [
     id: "qwen/qwen3-4b",
     label: "Qwen3 4B",
     launch: false,
+    legacy: true,
     tier: "small",
     paramsB: 4,
     contextLength: 32768,
@@ -256,6 +263,40 @@ export function recommend(h: Hardware): Recommendation | null {
 export function defaultPick(fits: CatalogModel[]): CatalogModel | undefined {
   return [...fits].reverse().find((m) => m.launch) ?? [...fits].reverse().find((m) => m.bestFor?.includes("general")) ?? fits.at(-1);
 }
+
+/** The models research's memory tier for this machine, by the memory a model gets here. */
+export function machineTier(h: MachineShape): string {
+  if (h.phone) return "phone";
+  const g = gib(h.modelMemoryMiB);
+  return g < 10 ? "8gb" : g < 21 ? "16gb" : g < 42 ? "32gb" : g < 85 ? "64gb" : g < 500 ? "128gb" : "datacentre";
+}
+
+export interface CatalogPick {
+  model: CatalogModel;
+  /** The research's roles for it on this machine's tier, best general first: "Best general", "Best reasoning", ... */
+  roles: string[];
+}
+
+const ROLE_ORDER = ["best general", "best reasoning", "best coding"];
+
+/**
+ * The catalogue's picks for this machine: the research's best general, reasoning and coding models for its memory tier
+ * whose Ollama build fits here, best general first. Empty on a phone (recommend() picks there) and where none fits.
+ */
+export function catalogPicks(h: MachineShape): CatalogPick[] {
+  if (h.phone) return [];
+  const tier = machineTier(h);
+  const out: CatalogPick[] = [];
+  for (const m of CATALOG) {
+    if (m.legacy || !ollamaBuild(m) || fitOf(m, h).builds.find((b) => b.build === "ollama")?.fit !== "yes") continue;
+    const roles = (m.picks ?? []).filter((p) => p.tier === tier && ROLE_ORDER.includes(p.role.toLowerCase())).map((p) => p.role);
+    if (roles.length) out.push({ model: m, roles: [...new Set(roles)].sort((x, y) => ROLE_ORDER.indexOf(x.toLowerCase()) - ROLE_ORDER.indexOf(y.toLowerCase())) });
+  }
+  return out.sort((a, b) => ROLE_ORDER.indexOf(a.roles[0]!.toLowerCase()) - ROLE_ORDER.indexOf(b.roles[0]!.toLowerCase()));
+}
+
+/** The Artificial Analysis Intelligence Index score, when the catalogue has one. */
+export const aaScore = (m: CatalogModel): number | null => m.benchmarks?.find((b) => /^Artificial Analysis Intelligence Index/i.test(b.name))?.score ?? null;
 
 /** Accepts a CUSP id, an Ollama pull name, a vLLM repo, or a short tag such as `qwen3-8b` / `qwen3:8b`. */
 export function findModel(idOrTag: string): CatalogModel | undefined {

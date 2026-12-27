@@ -360,3 +360,43 @@ test("on a phone: a computer model is refused, Termux's own Ollama package is pl
   assert.equal(plan?.startsService, false);
   assert.equal(await installPlan({ ...phone, phone: { ...phone.phone!, termux: false } }, async () => null), null, "Android outside Termux: no installer to offer");
 });
+
+test("Ollama cloud models are never offered; a legacy model already here is marked legacy, beside the catalogue's better pick, which can be chosen", async () => {
+  const log: string[][] = [];
+  const pulls: string[] = [];
+  const offered: string[][] = [];
+  const tags = { models: [{ name: "qwen3:8b", size: 5_200_000_000, details: { quantization_level: "Q4_K_M" } }, { name: "glm-5.2:cloud", size: 380, remote_model: "glm-5.2", remote_host: "https://ollama.com:443" }, { name: "gpt-oss:120b-cloud", size: 384 }] };
+  const d = deps(log, {
+    engines: async () => [{ engine: "ollama", url: "http://127.0.0.1:11434", version: "0.40.25", models: ["qwen3:8b"] }],
+    local: async (hw, e) => detectLocalModels({ hardware: hw, engines: e, home: "/nonexistent-cusp-test-home", env: {}, fetch: async (url) => (url.endsWith("/api/tags") ? new Response(JSON.stringify(tags)) : Promise.reject(new Error(url))) }),
+    ollama: { installed: async () => true, install: async () => assert.fail("no install"), start: async () => true, pull: async (n) => void pulls.push(n) },
+  });
+  // Answer the first question (models already here) with its second option: the better pick.
+  const ui = scriptedUi(["2"]);
+  const choose = ui.choose;
+  ui.choose = async (q, options, def) => (offered.push(options.map((o) => o.label)), choose(q, options, def));
+  d.ui = ui as typeof d.ui;
+  const r = await quickstart(base(), d);
+  assert.equal(r.code, 0, ui.lines.join("\n"));
+  assert.ok(!ui.lines.concat(...offered).some((l) => /cloud/.test(l)), "no cloud model is listed or offered");
+  assert.ok(ui.lines.some((l) => /ready\s+qwen3:8b.*\(legacy: a newer catalogue model serves this machine better\)/.test(l)), ui.lines.join("\n"));
+  const first = offered[0]!;
+  assert.match(first[0]!, /^Qwen3 8B .*\(qwen3:8b\).*no download \(legacy\)$/);
+  assert.match(first[1]!, /^Better for this machine: Qwen3\.5 9B \(5\.3 GB download\), the catalogue's best general - AA index 32 vs Qwen3 8B \(legacy\)/);
+  assert.ok(first.includes("No, download a catalogue build instead"), "the download choice stays");
+  assert.deepEqual(pulls, [CATALOG.find((m) => m.id === "qwen/qwen3.5-9b")!.ollama!.pull]);
+  assert.equal(r.model?.id, "qwen/qwen3.5-9b");
+});
+
+test("with nobody to ask (--yes), the model already here is still served with no download, and the better pick is said aloud", async () => {
+  const log: string[][] = [];
+  const d = deps(log, {
+    engines: async () => [{ engine: "ollama", url: "http://127.0.0.1:11434", version: "0.40.25", models: ["qwen3:8b"] }],
+    local: async (hw, e) => detectLocalModels({ hardware: hw, engines: e, home: "/nonexistent-cusp-test-home", env: {}, fetch: async (url) => (url.endsWith("/api/tags") ? new Response(JSON.stringify({ models: [{ name: "qwen3:8b", size: 5_200_000_000, details: { quantization_level: "Q4_K_M" } }] })) : Promise.reject(new Error(url))) }),
+    ollama: { installed: async () => true, install: async () => assert.fail(), start: async () => true, pull: async () => assert.fail("no download") },
+  });
+  const r = await quickstart(base(), d);
+  assert.equal(r.code, 0, d.ui.lines.join("\n"));
+  assert.deepEqual([r.model?.id, r.model?.fromMachine], ["qwen/qwen3-8b", true]);
+  assert.ok(d.ui.lines.some((l) => /^ {4}Better for this machine: Qwen3\.5 9B \(5\.3 GB download\).*AA index 32 vs Qwen3 8B \(legacy\).*Serve it instead: cusp-node quickstart --model qwen\/qwen3\.5-9b$/.test(l)), d.ui.lines.join("\n"));
+});

@@ -19,6 +19,7 @@ import { basename, join } from "node:path";
 import type { Fetch, FoundEngine } from "./engines";
 import type { Hardware } from "./hardware";
 import { CATALOG, type CatalogModel } from "./models";
+import { isRemoteModel } from "./remote";
 
 export type LocalSource = "ollama" | "lmstudio" | "vllm" | "sglang" | "llama.cpp" | "openai" | "gguf" | "mlx" | "hf";
 
@@ -166,10 +167,11 @@ interface Raw {
 /** Ollama's own list (running), else its manifests on disk: `<root>/manifests/<host>/<ns>/<repo>/<tag>`. */
 async function ollamaModels(o: Required<Pick<DetectOptions, "fetch" | "home" | "env" | "timeoutMs">>, running: FoundEngine | undefined): Promise<Raw[]> {
   if (running) {
-    const tags = (await getJson(o.fetch, `${running.url}/api/tags`, o.timeoutMs)) as { models?: { name?: string; size?: number; details?: { quantization_level?: string } }[] } | null;
+    const tags = (await getJson(o.fetch, `${running.url}/api/tags`, o.timeoutMs)) as { models?: { name?: string; size?: number; details?: { quantization_level?: string }; remote_host?: string; remote_model?: string }[] } | null;
     const list = tags?.models ?? running.models.map((name) => ({ name }));
     return list
-      .filter((m) => m.name)
+      // A model that runs in Ollama's cloud is not on this machine (isRemoteModel).
+      .filter((m) => m.name && !isRemoteModel(String(m.name), m as { remote_host?: unknown; remote_model?: unknown }))
       .map((m) => {
         const name = String(m.name);
         const q = ("details" in m ? m.details?.quantization_level : undefined) ?? quantOf(name);
@@ -184,6 +186,7 @@ async function ollamaModels(o: Required<Pick<DetectOptions, "fetch" | "home" | "
       for (const repo of await dir(join(manifests, host, ns)))
         for (const tag of await dir(join(manifests, host, ns, repo))) {
           const name = host === "registry.ollama.ai" ? `${ns === "library" ? "" : `${ns}/`}${repo}:${tag}` : `${host}/${ns}/${repo}:${tag}`;
+          if (isRemoteModel(name)) continue;
           let quant: string | null = quantOf(tag);
           let bytes: number | null = null;
           try {

@@ -123,6 +123,7 @@ test("catalogue mapping per engine never passes a quantized build as full precis
   const ol = await probe("ollama");
   assert.equal(autoMatch(CATALOGUE, ol.models[0]!), null, "Ollama library tags need --map");
   assert.equal(autoMatch(CATALOGUE, ol.models[1]!)?.manifest.root, QWEN8B_Q4, "Ollama hf.co name");
+  assert.deepEqual(ol.models.map((m) => m.name), ["qwen3:8b", "hf.co/Qwen/Qwen3-8B-GGUF:Q4_K_M"], "Ollama cloud models (glm-5.2:cloud, gpt-oss:120b-cloud) are never served");
   assert.equal(ol.models[0]!.contextLength, 40960);
   assert.equal(ol.models[0]!.supportsTools, true);
   const vl = await probe("vllm");

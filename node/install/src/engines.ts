@@ -3,6 +3,8 @@
  * what the operator already has before offering to install Ollama. `cusp-node init` does the full detection and
  * model mapping; this only answers "is there something to point it at".
  */
+import { isRemoteModel } from "./remote";
+
 export interface FoundEngine {
   engine: "ollama" | "llama.cpp" | "lmstudio" | "vllm" | "sglang" | "openai";
   /** Base URL of the engine's chat-completions API, without `/v1`. */
@@ -43,8 +45,9 @@ export async function probeEngine(fetchFn: Fetch, engine: FoundEngine["engine"],
   if (engine === "ollama") {
     const v = (await getJson(fetchFn, `${base}/api/version`)) as { version?: string } | null;
     if (!v) return null;
-    const tags = (await getJson(fetchFn, `${base}/api/tags`)) as { models?: { name?: string }[] } | null;
-    return { engine, url: base, version: v.version ?? null, models: (tags?.models ?? []).map((m) => String(m.name ?? "")).filter(Boolean) };
+    const tags = (await getJson(fetchFn, `${base}/api/tags`)) as { models?: { name?: string; remote_host?: string; remote_model?: string }[] } | null;
+    // Models that run in Ollama's cloud are not on this machine: never listed (isRemoteModel).
+    return { engine, url: base, version: v.version ?? null, models: (tags?.models ?? []).filter((m) => !isRemoteModel(String(m.name ?? ""), m)).map((m) => String(m.name ?? "")).filter(Boolean) };
   }
   const models = await openaiModels(fetchFn, base);
   if (!models) return null;

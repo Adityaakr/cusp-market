@@ -5,6 +5,7 @@
 import {
   CATALOG,
   catalogFor,
+  catalogPicks,
   DEFAULT_PRICE,
   earningsPerDay,
   estimateTps,
@@ -20,6 +21,7 @@ import {
   TIER_LABEL,
   TIERS,
   type CatalogFilter,
+  type CatalogPick,
   type CatalogModel,
   type Engine,
   type Fit,
@@ -158,9 +160,12 @@ const gb = (x: number) => (x >= 100 ? `${Math.round(x)} GB` : `${Number(x.toFixe
 const yn = (b: boolean) => (b ? "yes" : "no");
 
 /** The second line under a model: hardware, engine requirements, badges and published scores, when there are any. */
-function notes(x: ModelFit): string[] {
+function notes(x: ModelFit, picks: CatalogPick[] = []): string[] {
   const m = x.model;
   const out: string[] = [];
+  const pick = picks.find((p) => p.model.id === m.id);
+  if (pick) out.push(`catalogue pick for this machine: ${pick.roles.join(", ").toLowerCase()}`);
+  if (m.legacy) out.push(`legacy: still fine, but newer models serve the same machines better${m.launch ? " (listed because buyers ask for it by name)" : ""}`);
   if (m.bestFor?.length) out.push(`best for ${m.bestFor.join(", ")}`);
   if (m.caution) out.push(m.caution);
   if (m.benchmarks?.length) out.push(m.benchmarks.map((b) => `${b.name} ${b.score}${b.byMaker ? " (maker's figure)" : ""}`).join(", "));
@@ -175,6 +180,10 @@ function notes(x: ModelFit): string[] {
 
 export interface CatalogRow {
   id: string;
+  /** The research's roles for it on this machine's memory tier ("Best general", ...), when it is a pick here. */
+  pick: string[] | null;
+  /** An older model the research no longer picks. */
+  legacy: boolean;
   label: string;
   tier: Tier;
   params: string;
@@ -211,16 +220,19 @@ export interface CatalogRow {
 const round2 = (x: number | null) => (x === null ? null : Math.round(x * 100) / 100);
 
 export function catalogRows(h: MachineShape, f: CatalogFilter = {}, catalog: CatalogModel[] = CATALOG, insights: Insight[] | null = null): CatalogRow[] {
+  const picks = catalogPicks(h);
   return catalogFor(h, f, catalog).map((x) => {
     const m = x.model;
     const ins = insights?.find((i) => i.model === m.id);
     const sp = speedFor(x, h, ins);
     const tps = sp?.tps ?? null;
     const priceOut = ins?.price_out_micro ? Number(ins.price_out_micro.median) / 1e6 : Number(DEFAULT_PRICE[m.tier].out);
-    const notes0 = notes(x);
+    const notes0 = notes(x, picks);
     if (sp?.why) notes0.push(sp.why);
     return {
       id: m.id,
+      pick: picks.find((p) => p.model.id === m.id)?.roles ?? null,
+      legacy: !!m.legacy,
       label: m.label,
       tier: m.tier,
       params: paramsLabel(m),
@@ -281,7 +293,9 @@ export function renderCatalog(rows: CatalogRow[], machine: string): string {
   out.push("yes: fits with its full context. tight: the weights fit, so it serves with a shorter context. no: too big here.");
   out.push(`TOK/S: a plain number was measured on CUSP nodes like this one; "est" is estimated from memory bandwidth (on a phone, from a published run).`);
   if (earn) out.push("USDC/DAY: an estimate from the last 7 days of paid demand, split with the nodes serving the model now, at the providers' median price; never more than this machine can generate.");
-  out.push("Serve one: cusp-node quickstart --model <id>. Any other model on this machine: cusp-node models publish.");
+  // The catalogue's best general pick for this machine, when it is listed and fits; else the generic hint.
+  const best = rows.find((r) => r.fit === "yes" && r.pick?.some((x) => /^best general$/i.test(x)));
+  out.push(`Serve one: cusp-node quickstart --model ${best ? `${best.id} (the catalogue's best general pick for this machine)` : "<id>"}. Any other model on this machine: cusp-node models publish.`);
   return out.join("\n");
 }
 

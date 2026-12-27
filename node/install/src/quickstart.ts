@@ -18,7 +18,7 @@ import { join } from "node:path";
 
 import { findEngines, identifyEngine, type Fetch, type FoundEngine } from "./engines";
 import { describeHardware, detectHardware, type Hardware } from "./hardware";
-import { CATALOG, defaultPick, defaultPrice, findModel, fitOf, fitting, forPhones, ollamaBuild, paramsLabel, recommend, smallestOllamaNeed, type CatalogModel } from "./models";
+import { aaScore, CATALOG, catalogPicks, defaultPick, defaultPrice, findModel, fitOf, fitting, forPhones, ollamaBuild, paramsLabel, recommend, smallestOllamaNeed, type CatalogModel, type CatalogPick } from "./models";
 import { cuspHome, gatewayFromEnv, nodeCli, readIdentity, type NodeCli, type NodeIdentity } from "./nodecli";
 import { formatProgress, installPlan, ollamaCreate, ollamaInstalled, ollamaUp, OLLAMA_URL, pullModel, runAttached, startOllama } from "./ollama";
 import { detectLocalModels, shellWord, type LocalModel } from "./local-models";
@@ -244,6 +244,26 @@ function dryRunDeps(deps: QuickstartDeps, ollama: NonNullable<QuickstartDeps["ol
   };
 }
 
+/**
+ * "Better for this machine": a catalogue pick for this machine's memory that is not already here, offered beside a
+ * model already on this machine (no download) when that one is legacy or not a pick itself.
+ */
+export function betterChoices(hw: Hardware, here: CatalogModel[]): CatalogPick[] {
+  const picks = catalogPicks(hw);
+  if (!here.length || here.every((m) => !m.legacy && picks.some((p) => p.model.id === m.id))) return [];
+  return picks.filter((p) => !here.some((m) => m.id === p.model.id)).slice(0, 2);
+}
+
+/** One "better for this machine" line: the pick, its download, its roles, and its index score beside the model here. */
+export function betterLabel(p: CatalogPick, against: CatalogModel | null): string {
+  const m = p.model;
+  const best = m.bestFor?.length ? `  best for ${m.bestFor.join(", ")}` : "";
+  const aa = aaScore(m);
+  const theirs = against ? aaScore(against) : null;
+  const vs = against ? (theirs !== null && aa !== null ? ` vs ${theirs} for ${against.label}` : ` vs ${against.label}`) + (against.legacy ? " (legacy)" : "") : "";
+  return `Better for this machine: ${m.label} (${m.ollama!.downloadGiB} GB download), the catalogue's ${p.roles.join(" and ").toLowerCase()}${aa !== null ? ` - AA index ${aa}${vs}` : vs ? ` -${vs}` : ""}${best}`;
+}
+
 export async function quickstart(opts: QuickstartOptions, realDeps: QuickstartDeps): Promise<QuickstartResult> {
   const res: QuickstartResult = { code: 1, connected: false };
   let ollama = realDeps.ollama ?? defaultOllama(realDeps.ui, realDeps.fetch, realDeps.home);
@@ -328,20 +348,37 @@ export async function quickstart(opts: QuickstartOptions, realDeps: QuickstartDe
     const ready = local.filter((m) => m.servable && (!cuspModel || m.model?.id === cuspModel.id));
     if (local.length) {
       ui.ok(`models already on this machine: ${local.length}`);
-      for (const m of local) ui.say(`    ${m.servable ? "ready  " : m.publishable ? "publish" : "no     "} ${m.name}${m.sizeGiB ? ` (${m.sizeGiB} GB)` : ""}: ${m.note}${m.fits === false ? "; more than this machine's memory for a model" : ""}`);
+      for (const m of local) ui.say(`    ${m.servable ? "ready  " : m.publishable ? "publish" : "no     "} ${m.name}${m.sizeGiB ? ` (${m.sizeGiB} GB)` : ""}: ${m.note}${m.servable && m.model && findModel(m.model.id)?.legacy ? " (legacy: a newer catalogue model serves this machine better)" : ""}${m.fits === false ? "; more than this machine's memory for a model" : ""}`);
     }
     // Any other chat model here can be served too, under the provider's own name.
     const others = cuspModel ? [] : local.filter((m) => m.publishable);
     const POINT = { label: "Use a model file or folder I point to, or a running server's URL", value: "point" as const };
     let declined = false;
-    let pick: LocalModel | null | "point" = null;
+    let pick: LocalModel | null | "point" | CatalogPick = null;
+    // A newer, better catalogue pick for this machine, offered beside a legacy (or non-pick) model already here.
+    const readyModels = ready.map((m) => findModel(m.model!.id)).filter((m): m is CatalogModel => !!m);
+    const better = cuspModel ? [] : betterChoices(hw, readyModels);
     if (ready.length || (others.length && ui.interactive)) {
       const def = Math.max(0, ready.findIndex((m) => m.fits !== false));
-      pick = await ui.choose<LocalModel | null | "point">(
+      pick = await ui.choose<LocalModel | null | "point" | CatalogPick>(
         "Already on this machine (no download). Serve one of these?",
-        [...ready.map((m) => ({ label: `${m.model!.label} ${m.quantization ?? ""} from ${m.source === "openai" ? "the engine" : m.source} (${m.name})${m.exact ? ", the pinned build" : ""}`, value: m })), ...others.map((m) => ({ label: `${m.name}${m.sizeGiB ? ` (${m.sizeGiB} GB${m.fits === false ? ", tight on this machine" : ""})` : ""}: publish it under your own name`, value: m })), { label: "No, download a catalogue build instead", value: null }, POINT],
-        !ready.length || (ready[def]!.fits === false && fitting(hw, "ollama").length) ? ready.length + others.length : def,
+        [
+          ...ready.map((m) => ({ label: `${m.model!.label} ${m.quantization ?? ""} from ${m.source === "openai" ? "the engine" : m.source} (${m.name})${m.exact ? ", the pinned build" : ""}, no download${findModel(m.model!.id)?.legacy ? " (legacy)" : ""}`, value: m })),
+          ...better.map((p) => ({ label: betterLabel(p, ready[def] ? (findModel(ready[def]!.model!.id) ?? null) : null), value: p })),
+          ...others.map((m) => ({ label: `${m.name}${m.sizeGiB ? ` (${m.sizeGiB} GB${m.fits === false ? ", tight on this machine" : ""})` : ""}: publish it under your own name`, value: m })),
+          { label: "No, download a catalogue build instead", value: null },
+          POINT,
+        ],
+        !ready.length || (ready[def]!.fits === false && fitting(hw, "ollama").length) ? ready.length + better.length + others.length : def,
       );
+      if (pick && typeof pick === "object" && "roles" in pick) {
+        cuspModel = pick.model;
+        pick = null;
+      } else if (!ui.interactive && better.length && pick && pick !== "point" && pick.servable) {
+        // Nobody was asked (--yes, no terminal): the model already here is served, and the better pick is said aloud.
+        const here = findModel(pick.model!.id) ?? null;
+        for (const p of better) ui.say(`    ${betterLabel(p, here)}. Serve it instead: cusp-node quickstart --model ${p.model.id}`);
+      }
       declined = pick === null;
     } else if (ui.interactive) {
       pick = await ui.choose<null | "point">("Model to serve", [{ label: "Download a catalogue build sized to this machine", value: null }, POINT], 0);
@@ -479,11 +516,14 @@ export async function quickstart(opts: QuickstartOptions, realDeps: QuickstartDe
       // Ranked by fit: every build that fits fully, then the ones whose weights fit with a shorter context.
       const tight = CATALOG.filter((m) => ollamaBuild(m) && !options.includes(m) && !fitOf(m, hw).refused && fitOf(m, hw).builds.find((b) => b.build === "ollama")?.fit === "tight").sort((a, b) => a.ollama!.needGiB - b.ollama!.needGiB);
       const ranked = [...options, ...tight];
+      const picks = catalogPicks(hw);
       const label = (m: CatalogModel) => {
         const b = m.ollama!;
         const badges = m.bestFor?.length ? `  best for ${m.bestFor.join(", ")}` : "";
         const lic = `${m.caution ? `  ${m.caution}` : ""}${m.licenceNote ? `  licence: ${m.licenceNote.text}` : ""}`;
-        return `${m.label}  ${m.id}  ${paramsLabel(m)}, ${b.quantization}, about ${b.downloadGiB} GB${tight.includes(m) ? `  (tight: needs ${b.needGiB} GB for its full context, so it runs with a shorter one)` : ""}${m.launch ? "  (served at launch)" : ""}${badges}${lic}`;
+        const pk = picks.find((p) => p.model.id === m.id);
+        const mark = pk ? `  (catalogue pick: ${pk.roles.join(", ").toLowerCase()})` : m.legacy ? (m.launch ? "  (served at launch, so buyers ask for it; legacy: the catalogue picks are newer)" : "  (legacy: a newer model serves this machine better)") : m.launch ? "  (served at launch)" : "";
+        return `${m.label}  ${m.id}  ${paramsLabel(m)}, ${b.quantization}, about ${b.downloadGiB} GB${tight.includes(m) ? `  (tight: needs ${b.needGiB} GB for its full context, so it runs with a shorter one)` : ""}${mark}${badges}${lic}`;
       };
       const bigger = CATALOG.filter((m) => !ranked.includes(m) && !(hw.phone && !forPhones(m))).length;
       if (bigger) ui.say(`    ${bigger} more ${bigger === 1 ? "model needs" : "models need"} a bigger ${hw.phone ? "phone" : "machine"} or another engine: cusp-node models catalog lists them all`);

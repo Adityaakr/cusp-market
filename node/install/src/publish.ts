@@ -26,6 +26,7 @@ import type { EngineKind } from "../../src/engines/types";
 import type { Fetch, FoundEngine } from "./engines";
 import type { Hardware } from "./hardware";
 import { quantOf, shellWord, type LocalModel } from "./local-models";
+import { isRemoteModel } from "./remote";
 import { baseOf, contextFacts, expandPath, inspectModelPath, ModelPathError, type PathModel } from "./model-path";
 import type { NodeCli } from "./nodecli";
 import { OLLAMA_URL, ollamaCreate, ollamaInstalled, ollamaLoadedMiB, ollamaRemove, ollamaShow, startOllama } from "./ollama";
@@ -96,6 +97,16 @@ export function pickContext(max: number | null, kvBytesPerToken: number | null, 
   const top = max ?? 4096;
   if (!kvBytesPerToken || headroomBytes === null) return Math.min(top, 4096);
   return [16_384, 8192, 4096].find((c) => c <= top && c * kvBytesPerToken <= headroomBytes) ?? Math.min(top, 2048);
+}
+
+/**
+ * A model whose name says its safety training was removed (uncensored, abliterated): a warning, never a refusal.
+ * null for any other name.
+ */
+export function uncensoredWarning(names: string): string | null {
+  const m = /\b(uncensored|abliterated|abliteration)\b/i.exec(names);
+  if (!m) return null;
+  return `this model's name says "${m[1]!.toLowerCase()}": its refusals were trained or edited out. It is published under your own name and you answer for what it writes; buyers see it is a community model, not a catalogue one. Publishing anyway.`;
 }
 
 /** The name on this machine that `target` means: exact first, then the only one that contains it. */
@@ -199,6 +210,8 @@ async function locate(o: PublishOptions, d: PublishDeps): Promise<Source> {
   const path = expandPath(o.target);
   if (existsSync(path)) return fromPath(path);
 
+  // A model that runs in Ollama's cloud is not on this machine: publishing it would resell someone else's API.
+  if (isRemoteModel(o.target)) throw new PublishError(`${o.target} runs in Ollama's cloud, not on this machine, so it cannot be published: a node serves only models it runs itself. Pull a local build instead (for example the same model without :cloud), or pick a catalogue model: cusp-node models catalog --fits`);
   const local = await d.local(engines);
   const m = findLocal(o.target, local);
   if (!m.publishable && !m.servable && !m.model) throw new PublishError(`${m.name}: ${m.note}`);
@@ -266,6 +279,10 @@ export async function prepare(o: PublishOptions, d: PublishDeps): Promise<Prepar
   const memory = hw ? hw.modelMemoryMiB * 1024 ** 2 : null;
   if (hw && s.bytes && s.bytes > Math.max(hw.ramMiB, hw.modelMemoryMiB) * 1024 ** 2) throw new PublishError(`it cannot run here: the weights are ${gb(s.bytes)} and this machine has ${gb(hw.ramMiB * 1024 ** 2)} of memory. ${smaller(s.quantization, s.bytes, hw)}`);
   if (memory && s.bytes && s.bytes * 1.05 > memory) ui.warn(`tight: ${gb(s.bytes)} of weights in the ${gb(memory)} a model can use here. Trying it anyway; close other apps if it fails.`);
+
+  // Not refused: a provider may serve a modified model. But it goes out under their own name, so they should know.
+  const unfiltered = uncensoredWarning([o.target, s.label, s.title].filter(Boolean).join(" "));
+  if (unfiltered) ui.warn(unfiltered);
 
   const id = await chooseId(o, d, s.label);
 

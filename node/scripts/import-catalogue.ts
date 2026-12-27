@@ -66,6 +66,7 @@ interface RModel {
   datacentre_fit?: Record<string, unknown> | null;
   phone?: { fits?: Record<string, unknown> } | null;
   rank?: number;
+  picks?: { tier: string; role: string }[];
 }
 
 interface RPhone {
@@ -182,6 +183,13 @@ function toolParser(m: RModel): string | null {
 }
 
 const BEST: Record<string, string> = { general: "general", coding: "coding", reasoning: "reasoning", agents: "agents", tiny: "tiny", multimodal: "vision", translation: "translation" };
+
+/** Research picks whose role ("Best general", "Best coding", ...) the model's corrected roles still include. */
+const picksOf = (m: RModel): { tier: string; role: string }[] =>
+  (m.picks ?? []).filter((p) => {
+    const kind = /^best (general|reasoning|coding)$/i.exec(p.role)?.[1]?.toLowerCase();
+    return !kind || (m.roles ?? []).includes(kind);
+  }).map((p) => ({ tier: p.tier, role: p.role }));
 
 const BENCH: [key: string, name: string][] = [
   ["swe_bench_verified", "SWE-bench Verified"],
@@ -343,6 +351,10 @@ async function main(): Promise<void> {
       ...(licenceNote(m, x) ? { licenceNote: licenceNote(m, x) } : {}),
       ...(x?.caution ? { caution: x.caution } : {}),
       ...(phone ? { phone } : {}),
+      // The research's picks for "better for this machine", kept only where the corrected roles still back them (the
+      // independent re-check took some roles away, and a pick must not say more than the roles do).
+      ...(picksOf(m).length ? { picks: picksOf(m) } : {}),
+      ...(m.status === "legacy" ? { legacy: true } : {}),
       ollama: gguf && r.gguf && ggufFile ? { pull: pullName(r.gguf.repo, ggufFile, r.gguf.quant), manifestRoot: gguf.manifestRoot, quantization: quantOf(gguf, r.gguf), downloadGiB: gib(gguf.totals.weightBytes / 1e9), needGiB: ceilGib(needGB(gguf)), ...ge } : null,
       vllm: vllm && r.vllm ? { repo: r.vllm.repo, revision: vllm.commit, manifestRoot: vllm.manifestRoot, quantization: quantOf(vllm, r.vllm), weightsGiB: gib(vllm.totals.weightBytes / 1e9), needGiB: ceilGib(needGB(vllm)), toolParser: toolParser(m) } : null,
       ...(mlx && r.mlx ? { mlx: { repo: r.mlx.repo, revision: mlx.commit, manifestRoot: mlx.manifestRoot, quantization: quantOf(mlx, r.mlx), downloadGiB: gib(mlx.totals.weightBytes / 1e9), needGiB: ceilGib(needGB(mlx)), ...(x?.mlxNeeds ? { needs: x.mlxNeeds } : {}) } } : {}),

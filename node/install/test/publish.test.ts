@@ -191,3 +191,7 @@ test("quickstart --model-path with a model outside the catalogue publishes it; -
   assert.notEqual((await quickstart(opts, d)).code, 0);
   assert.deepEqual(made, [["cusp-quick:latest", file, 16384, url]]);
 });
+
+test("a model that runs in Ollama's cloud is refused: it is not on this machine", async () => {
+  await assert.rejects(prepare({ target: "glm-5.2:cloud", as: "ada/glm" }, pdeps()), (e: Error) => e instanceof PublishError && /runs in Ollama's cloud, not on this machine/.test(e.message));
+});

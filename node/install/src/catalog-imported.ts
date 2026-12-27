@@ -92,6 +92,12 @@ export const IMPORTED: CatalogModel[] = [
         }
       ]
     },
+    "picks": [
+      {
+        "tier": "phone",
+        "role": "6 GB: tiny / fast"
+      }
+    ],
     "ollama": {
       "pull": "hf.co/unsloth/Qwen3.5-0.8B-GGUF:Q4_K_M",
       "manifestRoot": "ffdfec35d2c6d5b1591158dec31be328b309ff5a4d8e1a95e5ee6e119fb35d81",
@@ -180,6 +186,12 @@ export const IMPORTED: CatalogModel[] = [
         }
       ]
     },
+    "picks": [
+      {
+        "tier": "8gb",
+        "role": "Tiny / fast"
+      }
+    ],
     "ollama": {
       "pull": "hf.co/unsloth/Qwen3.5-2B-GGUF:Q4_K_M",
       "manifestRoot": "d9f706253f1d2422d697b215489ad339058d89459792e209091f9225f1d09969",
@@ -286,6 +298,24 @@ export const IMPORTED: CatalogModel[] = [
         }
       ]
     },
+    "picks": [
+      {
+        "tier": "phone",
+        "role": "8 GB: best general"
+      },
+      {
+        "tier": "8gb",
+        "role": "Best general"
+      },
+      {
+        "tier": "8gb",
+        "role": "Best coding"
+      },
+      {
+        "tier": "8gb",
+        "role": "Best reasoning"
+      }
+    ],
     "ollama": {
       "pull": "hf.co/ggml-org/Qwen3.5-4B-GGUF:Q4_K_M",
       "manifestRoot": "15a1af9ef4ca6a453c895b29efc794bc5e8ae5726932bca21aef1fcbdcee0d2d",
@@ -341,6 +371,12 @@ export const IMPORTED: CatalogModel[] = [
         "name": "Artificial Analysis Intelligence Index (Mar-26 index)",
         "score": 32,
         "source": "https://artificialanalysis.ai/articles/qwen3-5-small-models"
+      }
+    ],
+    "picks": [
+      {
+        "tier": "16gb",
+        "role": "Best general"
       }
     ],
     "ollama": {
@@ -523,6 +559,16 @@ export const IMPORTED: CatalogModel[] = [
         }
       ]
     },
+    "picks": [
+      {
+        "tier": "phone",
+        "role": "6 GB: best general"
+      },
+      {
+        "tier": "8gb",
+        "role": "Multimodal"
+      }
+    ],
     "ollama": {
       "pull": "hf.co/google/gemma-4-E2B-it-qat-q4_0-gguf:Q4_0",
       "manifestRoot": "7af9f12194e15d9d6725dc4a7979b13926a3663262488e0098362ae4cd89f729",
@@ -666,6 +712,16 @@ export const IMPORTED: CatalogModel[] = [
         }
       ]
     },
+    "picks": [
+      {
+        "tier": "phone",
+        "role": "12 GB: best general"
+      },
+      {
+        "tier": "16gb",
+        "role": "Tiny / fast"
+      }
+    ],
     "ollama": {
       "pull": "hf.co/google/gemma-4-E4B-it-qat-q4_0-gguf:Q4_0",
       "manifestRoot": "522223ccdc05fdf406ec2965fadff8653a7041259ed933b74c242bb061060805",
@@ -1135,6 +1191,16 @@ export const IMPORTED: CatalogModel[] = [
         }
       ]
     },
+    "picks": [
+      {
+        "tier": "phone",
+        "role": "Translation (all sizes)"
+      },
+      {
+        "tier": "8gb",
+        "role": "Translation"
+      }
+    ],
     "ollama": {
       "pull": "hf.co/tencent/Hy-MT3-1.8B-GGUF:Q4_K_M",
       "manifestRoot": "dabbe7e0f3070904bd5cb9c75a2046937a8d58abda355dc293df855e98bbd148",
@@ -1310,6 +1376,12 @@ export const IMPORTED: CatalogModel[] = [
         "byMaker": true
       }
     ],
+    "picks": [
+      {
+        "tier": "16gb",
+        "role": "Multimodal"
+      }
+    ],
     "ollama": {
       "pull": "hf.co/google/gemma-4-12B-it-qat-q4_0-gguf:q4_0",
       "manifestRoot": "4373489edc887acf194f27abe55992688c0dd471273821e9f9831030f525f176",
@@ -1476,6 +1548,12 @@ export const IMPORTED: CatalogModel[] = [
         }
       ]
     },
+    "picks": [
+      {
+        "tier": "phone",
+        "role": "16 GB: best general (Android)"
+      }
+    ],
     "ollama": {
       "pull": "hf.co/openbmb/MiniCPM5-15B-A2.5B-GGUF:Q4_K_M",
       "manifestRoot": "5a7e1914999547bef01c9404cc73d8f2d365b4c9c150a7ab02623ba97575dd27",
@@ -1505,6 +1583,12 @@ export const IMPORTED: CatalogModel[] = [
     "reasoning": false,
     "bestFor": [
       "translation"
+    ],
+    "picks": [
+      {
+        "tier": "16gb",
+        "role": "Translation"
+      }
     ],
     "ollama": {
       "pull": "hf.co/tencent/Hy-MT3-7B-GGUF:Q4_K_M",
@@ -1581,6 +1665,16 @@ export const IMPORTED: CatalogModel[] = [
         "source": "https://artificialanalysis.ai/models/qwen4-35b-a3b"
       }
     ],
+    "picks": [
+      {
+        "tier": "32gb",
+        "role": "Long-context MoE (engram)"
+      },
+      {
+        "tier": "64gb",
+        "role": "Tiny / fast"
+      }
+    ],
     "ollama": {
       "pull": "hf.co/ggml-org/Qwen4-35B-A3B-GGUF:Q4_K_M",
       "manifestRoot": "0d491ccd94d3100bd82a534624d250c28006deab7224cd86a5518e4454fec136",
@@ -1642,6 +1736,16 @@ export const IMPORTED: CatalogModel[] = [
         "name": "Artificial Analysis Intelligence Index (v5.0.2)",
         "score": 20,
         "source": "https://akitaonrails.com/en/2026/12/04/llm-open-source-benchmark-qwen-4-35b-the-new-champion/"
+      }
+    ],
+    "picks": [
+      {
+        "tier": "32gb",
+        "role": "Best reasoning"
+      },
+      {
+        "tier": "64gb",
+        "role": "Best reasoning"
       }
     ],
     "ollama": {
@@ -1829,6 +1933,16 @@ export const IMPORTED: CatalogModel[] = [
       "text": "Apache-2.0, plus a model use policy that binds whoever serves it: no weapons, cyberweapons or automated decisions about people's rights, and tell users its known limits.",
       "url": "https://huggingface.co/thinkingmachines/Inkling-2-Mini/raw/5703cc202c340ac1bfcaa761345d5fd4cfc1d21c/README.md"
     },
+    "picks": [
+      {
+        "tier": "32gb",
+        "role": "Best coding"
+      },
+      {
+        "tier": "64gb",
+        "role": "Best coding"
+      }
+    ],
     "ollama": {
       "pull": "hf.co/unsloth/Inkling-2-Mini-GGUF:UD-Q4_K_M",
       "manifestRoot": "ad9d3463f3eb9f9222b4b2b0e3999e1440fad4b66c13249e6e3584d17d912147",
@@ -1876,6 +1990,16 @@ export const IMPORTED: CatalogModel[] = [
         "name": "Artificial Analysis Intelligence Index (v5.1.1)",
         "score": 31,
         "source": "https://artificialanalysis.ai/models/muse-glimmer-1-5"
+      }
+    ],
+    "picks": [
+      {
+        "tier": "32gb",
+        "role": "Best general"
+      },
+      {
+        "tier": "64gb",
+        "role": "Best general"
       }
     ],
     "ollama": {
@@ -1939,6 +2063,16 @@ export const IMPORTED: CatalogModel[] = [
         "name": "Artificial Analysis Intelligence Index (Apr-26 index)",
         "score": 39,
         "source": "https://artificialanalysis.ai/articles/sub-32b-open-weights"
+      }
+    ],
+    "picks": [
+      {
+        "tier": "32gb",
+        "role": "Multimodal"
+      },
+      {
+        "tier": "64gb",
+        "role": "Multimodal"
       }
     ],
     "ollama": {
@@ -2257,6 +2391,16 @@ export const IMPORTED: CatalogModel[] = [
     "bestFor": [
       "translation"
     ],
+    "picks": [
+      {
+        "tier": "32gb",
+        "role": "Translation"
+      },
+      {
+        "tier": "64gb",
+        "role": "Translation"
+      }
+    ],
     "ollama": {
       "pull": "hf.co/tencent/Hy-MT3-30B-A3B-GGUF:Q4_K_M",
       "manifestRoot": "fba4c921cc22c1a7ca14c89a8454e03c57075b54234a19d28735a65ee6a783b7",
@@ -2288,6 +2432,7 @@ export const IMPORTED: CatalogModel[] = [
     "bestFor": [
       "coding"
     ],
+    "legacy": true,
     "ollama": {
       "pull": "hf.co/ggml-org/Qwen3-Coder-30B-A3B-Instruct-GGUF:Q4_K_M",
       "manifestRoot": "f3ae93b641ec7c79ccd258dae1bdc60caa49e248083faf601931e305e6260634",
@@ -2379,6 +2524,12 @@ export const IMPORTED: CatalogModel[] = [
         "name": "GPQA Diamond",
         "score": 85.7,
         "source": "https://artificialanalysis.ai/models/qwen3-5-122b-a10b"
+      }
+    ],
+    "picks": [
+      {
+        "tier": "128gb",
+        "role": "Multimodal"
       }
     ],
     "ollama": {
@@ -2481,6 +2632,16 @@ export const IMPORTED: CatalogModel[] = [
         "name": "GPQA Diamond",
         "score": 78.2,
         "source": "https://artificialanalysis.ai/models/gpt-oss-120b"
+      }
+    ],
+    "picks": [
+      {
+        "tier": "128gb",
+        "role": "Best reasoning (maths)"
+      },
+      {
+        "tier": "128gb",
+        "role": "Tiny / fast"
       }
     ],
     "ollama": {
@@ -2742,6 +2903,12 @@ export const IMPORTED: CatalogModel[] = [
       "text": "Apache-2.0, plus a model use policy that binds whoever serves it: no weapons, cyberweapons or automated decisions about people's rights, and tell users its known limits.",
       "url": "https://www.apache.org/licenses/LICENSE-2.0"
     },
+    "picks": [
+      {
+        "tier": "128gb",
+        "role": "Stretch: frontier-class on one Mac"
+      }
+    ],
     "ollama": null,
     "vllm": {
       "repo": "thinkingmachines/Inkling-Small",
@@ -2801,6 +2968,16 @@ export const IMPORTED: CatalogModel[] = [
       "text": "Serving it as a paid API is free under US$20M revenue in 12 months, counting affiliates; above that, the licence needs a separate agreement with Moonshot AI. Above 100M monthly users or US$20M monthly revenue, the product must prominently show \"Kimi K3.1-Pro\".",
       "url": "https://huggingface.co/moonshotai/Kimi-K3.1-Pro/raw/c51ef0766d2cef8b78c972f97710245f9866c939/LICENSE"
     },
+    "picks": [
+      {
+        "tier": "datacentre",
+        "role": "Best general"
+      },
+      {
+        "tier": "datacentre",
+        "role": "Best reasoning"
+      }
+    ],
     "ollama": null,
     "vllm": {
       "repo": "moonshotai/Kimi-K3.1-Pro",
@@ -2887,6 +3064,12 @@ export const IMPORTED: CatalogModel[] = [
         "name": "Artificial Analysis Intelligence Index (v5.1.1)",
         "score": 40,
         "source": "https://artificialanalysis.ai/models/deepseek-v4-1-flash"
+      }
+    ],
+    "picks": [
+      {
+        "tier": "datacentre",
+        "role": "Best coding"
       }
     ],
     "ollama": {
@@ -2985,6 +3168,7 @@ export const IMPORTED: CatalogModel[] = [
       "text": "Operators with more than US$10B revenue in 12 months must pass a Z.AI security review before serving it.",
       "url": "https://huggingface.co/zai-org/GLM-5.3/raw/ba32f8c19c8738e2c57c71798c601d477a7bf844/LICENSE"
     },
+    "legacy": true,
     "ollama": {
       "pull": "hf.co/unsloth/GLM-5.3-GGUF:UD-Q4_K_XL",
       "manifestRoot": "4de56f3b55fd14b6c5564b78f0945a2f9c3382400171382c0e729f5fca12e116",
@@ -3044,6 +3228,12 @@ export const IMPORTED: CatalogModel[] = [
         "name": "Artificial Analysis Intelligence Index (v5.1.1)",
         "score": 26,
         "source": "https://artificialanalysis.ai/models/glm-5-3-flash"
+      }
+    ],
+    "picks": [
+      {
+        "tier": "datacentre",
+        "role": "Tiny / fast"
       }
     ],
     "ollama": {
@@ -3512,6 +3702,12 @@ export const IMPORTED: CatalogModel[] = [
       "text": "MIT. The card adds use restrictions, including no military use, that are not part of the licence but are Xiaomi's stated terms.",
       "url": "https://huggingface.co/XiaomiMiMo/MiMo-V2.6-Pro-RL/raw/c8cea722e6b03e0358b9e0ae3684b6d9c6fa01e8/README.md"
     },
+    "picks": [
+      {
+        "tier": "datacentre",
+        "role": "Multimodal"
+      }
+    ],
     "ollama": null,
     "vllm": {
       "repo": "XiaomiMiMo/MiMo-V2.6-Pro-RL",
@@ -3631,6 +3827,12 @@ export const IMPORTED: CatalogModel[] = [
         "source": "https://artificialanalysis.ai/models/ling-3-3-flash"
       }
     ],
+    "picks": [
+      {
+        "tier": "datacentre",
+        "role": "Best general (fits one 8x H200 node)"
+      }
+    ],
     "ollama": null,
     "vllm": {
       "repo": "inclusionAI/Ling-3.3-flash",
@@ -3709,6 +3911,7 @@ export const IMPORTED: CatalogModel[] = [
       "text": "Above 100M monthly users or US$20M monthly revenue, the product serving it must show the name \"Kimi K2.6\".",
       "url": "https://huggingface.co/moonshotai/Kimi-K2.6/raw/7eb5002f6aadc958aed6a9177b7ed26bb94011bb/LICENSE"
     },
+    "legacy": true,
     "ollama": {
       "pull": "hf.co/unsloth/Kimi-K2.6-GGUF:UD-Q4_K_XL",
       "manifestRoot": "71b92ddd5ed968a115cd19fc9b018cc96ad70276af2fc24b80e1ef80d072b550",
@@ -3756,6 +3959,7 @@ export const IMPORTED: CatalogModel[] = [
       "text": "Above 100M monthly users or US$20M monthly revenue, the product serving it must show the name \"Kimi K2.7 Code\".",
       "url": "https://huggingface.co/moonshotai/Kimi-K2.7-Code/raw/74797c9c62378b951a1f6fcf5c4631024e9b8bef/LICENSE"
     },
+    "legacy": true,
     "ollama": {
       "pull": "hf.co/unsloth/Kimi-K2.7-Code-GGUF:UD-Q4_K_XL",
       "manifestRoot": "e38a4e55891e37c22b71a9095a049a13f5ef2ba87d39cbc974da77f17f269643",
@@ -3976,6 +4180,12 @@ export const IMPORTED: CatalogModel[] = [
         }
       ]
     },
+    "picks": [
+      {
+        "tier": "phone",
+        "role": "8 GB: 1-bit option"
+      }
+    ],
     "ollama": {
       "pull": "hf.co/prism-ml/Ternary-Bonsai-8B-gguf:Q2_0_g64",
       "manifestRoot": "fdb47cbad43649b12c676014eb556ec4fb6426c3511209a575f1082be7ed5da5",

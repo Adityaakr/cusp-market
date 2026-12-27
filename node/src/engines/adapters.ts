@@ -55,6 +55,8 @@ export async function probeOllama(f: Fetch, url: string): Promise<EngineProbe | 
   for (const m of list) {
     const name = str(m.name) ?? str(m.model);
     if (!name) continue;
+    // A model that runs in Ollama's cloud (glm-5.2:cloud, gpt-oss:120b-cloud) is not on this machine: never served.
+    if (m.remote_host || m.remote_model || /:(?:[^:/]*-)?cloud$/i.test(name)) continue;
     const show = obj(await postJson(f, `${trim(url)}/api/show`, { model: name }));
     const info = obj(show?.model_info);
     const ctxKey = info ? Object.keys(info).find((k) => k.endsWith(".context_length")) : undefined;
