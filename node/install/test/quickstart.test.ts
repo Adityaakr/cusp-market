@@ -306,3 +306,26 @@ test("interactive: 'Use a model file or folder I point to' takes a path or a ser
   assert.equal((parseQuickstartArgs([], { CUSP_MODEL_PATH: "~/m.gguf" }) as QuickstartOptions).modelPath, "~/m.gguf");
   assert.equal((parseQuickstartArgs([], { CUSP_ENGINE_URL: "http://h:8000" }) as QuickstartOptions).engine, "http://h:8000");
 });
+
+test("the model picker ranks builds that fit first, then tight ones, and defaults to the recommended model", async () => {
+  const log: string[][] = [];
+  let pulled: string[] = [];
+  const asked: { q: string; labels: string[]; def: number }[] = [];
+  const ui = scriptedUi();
+  ui.choose = async (q, options, def) => (asked.push({ q, labels: options.map((o) => o.label), def }), options[def]!.value);
+  const d = deps(log, {
+    ui,
+    engines: async () => [{ engine: "ollama", url: "http://127.0.0.1:11434", version: "0.40.25", models: pulled }],
+    ollama: { installed: async () => true, install: async () => true, start: async () => true, pull: async (name) => void (pulled = [name]) },
+  });
+  const r = await quickstart(base(), d);
+  assert.equal(r.code, 0, d.ui.lines.join("\n"));
+  const pick = asked.find((a) => a.q.startsWith("Model to serve"))!;
+  assert.ok(pick, "the operator is asked which model to serve");
+  const ids = pick.labels.map((l) => l.split(/\s+/)[2]);
+  // 24 GB Mac: Qwen3 4B and 8B fit fully; gpt-oss 20B's weights fit but not its full context.
+  assert.deepEqual(ids, ["qwen/qwen3-8b", "qwen/qwen3-4b", "openai/gpt-oss-20b"], "smallest need first among those that fit, then the tight one");
+  assert.match(pick.labels.at(-1)!, /tight: needs 16 GB/);
+  assert.equal(ids[pick.def], "qwen/qwen3-8b");
+  assert.ok(d.ui.lines.some((l) => l.includes("cusp-node models catalog")), "points to the full catalogue for what does not fit");
+});

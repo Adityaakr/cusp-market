@@ -18,7 +18,7 @@ import { join } from "node:path";
 
 import { findEngines, identifyEngine, type Fetch, type FoundEngine } from "./engines";
 import { describeHardware, detectHardware, type Hardware } from "./hardware";
-import { CATALOG, findModel, fitting, recommend, smallestOllamaNeed, type CatalogModel } from "./models";
+import { CATALOG, defaultPrice, findModel, fitOf, fitting, ollamaBuild, paramsLabel, recommend, smallestOllamaNeed, type CatalogModel } from "./models";
 import { cuspHome, gatewayFromEnv, nodeCli, readIdentity, type NodeCli, type NodeIdentity } from "./nodecli";
 import { formatProgress, installPlan, ollamaCreate, ollamaInstalled, ollamaUp, OLLAMA_URL, pullModel, runAttached, startOllama } from "./ollama";
 import { detectLocalModels, shellWord, type LocalModel } from "./local-models";
@@ -434,8 +434,9 @@ export async function quickstart(opts: QuickstartOptions, realDeps: QuickstartDe
       ui.say("    vLLM runs best from the Docker setup: docs/node/docker.md (compose.nvidia.yml). Quickstart continues with Ollama, which also uses this GPU.");
     }
     const options = fitting(hw, "ollama");
-    if (cuspModel && !cuspModel.ollama) {
-      ui.warn(`${cuspModel.label} has no Ollama build in the catalogue (vLLM only); see docs/node/docker.md`);
+    if (cuspModel && !ollamaBuild(cuspModel)) {
+      if (cuspModel.ollama) ui.warn(`${cuspModel.label}: Ollama cannot load its pinned GGUF${cuspModel.ollama.needs ? ` (it needs ${cuspModel.ollama.needs})` : ""}. Serve it with \`llama-server -hf ${cuspModel.ollama.pull.replace(/^hf\.co\//, "")} --jinja\` and run quickstart again with --engine-url http://127.0.0.1:8080`);
+      else ui.warn(`${cuspModel.label} has no Ollama build in the catalogue (${cuspModel.vllm ? "vLLM only; see docs/node/docker.md" : "MLX only: serve it with mlx_lm.server and pass --engine-url"})`);
       return res;
     }
     // A pinned build the engine already serves is used as is: the engine may run on another machine (--engine), and
@@ -457,11 +458,17 @@ export async function quickstart(opts: QuickstartOptions, realDeps: QuickstartDe
         return res;
       }
       const def = [...options].reverse().find((m) => m.launch) ?? options.at(-1)!;
-      cuspModel = await ui.choose(
-        `Model to serve (${Math.floor(hw.modelMemoryMiB / 1024)} GB available for a model)`,
-        options.map((m) => ({ label: `${m.label}  ${m.id}  ${m.ollama!.quantization}, about ${m.ollama!.downloadGiB} GB${m.launch ? "  (served at launch)" : ""}`, value: m })),
-        options.indexOf(def),
-      );
+      // Ranked by fit: every build that fits fully, then the ones whose weights fit with a shorter context.
+      const tight = CATALOG.filter((m) => ollamaBuild(m) && !options.includes(m) && fitOf(m, hw).builds.find((b) => b.build === "ollama")?.fit === "tight").sort((a, b) => a.ollama!.needGiB - b.ollama!.needGiB);
+      const ranked = [...options, ...tight];
+      const label = (m: CatalogModel) => {
+        const b = m.ollama!;
+        const badges = m.bestFor?.length ? `  best for ${m.bestFor.join(", ")}` : "";
+        return `${m.label}  ${m.id}  ${paramsLabel(m)}, ${b.quantization}, about ${b.downloadGiB} GB${tight.includes(m) ? `  (tight: needs ${b.needGiB} GB for its full context, so it runs with a shorter one)` : ""}${m.launch ? "  (served at launch)" : ""}${badges}`;
+      };
+      const bigger = CATALOG.filter((m) => !ranked.includes(m)).length;
+      if (bigger) ui.say(`    ${bigger} more ${bigger === 1 ? "model needs" : "models need"} a bigger machine or another engine: cusp-node models catalog lists them all`);
+      cuspModel = await ui.choose(`Model to serve (${Math.floor(hw.modelMemoryMiB / 1024)} GB available for a model)`, ranked.map((m) => ({ label: label(m), value: m })), ranked.indexOf(def));
     }
     if (!engine) {
       if (!(await ensureOllama())) return res;
@@ -602,7 +609,7 @@ export async function quickstart(opts: QuickstartOptions, realDeps: QuickstartDe
     if (view!.status === "unregistered" && res.provider) {
       const url = dashboardUrl({ api: res.gateway, provider: res.provider }, res.signer);
       ui.say("  Not earning yet: this provider is not registered, so buyers' requests are not routed to it.");
-      ui.say(`  Next steps (fund the wallet, stake, set prices): ${url ?? "cusp-node register --stake 10 --price-in 0.05 --price-out 0.20"}`);
+      ui.say(`  Next steps (fund the wallet, stake, set prices): ${url ?? `cusp-node register --stake 10 --price-in ${defaultPrice(res.model?.id).in} --price-out ${defaultPrice(res.model?.id).out}`}`);
     }
     ui.say("  Next: `cusp-node status` shows requests and earnings; docs/node/README.md explains admission, scoring and payouts.");
     res.code = 0;

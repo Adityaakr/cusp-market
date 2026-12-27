@@ -27,8 +27,9 @@ export const INSTALL_HELP = `  quickstart           set up an engine, init, opti
   update [--check] [--auto on|off]   install the latest release (checksum verified, service restarted with a drain)
   engines [--json]     running engines, models already on this machine (ready, or to publish), and the catalogue
                        models that fit; read-only: nothing is started or loaded
-  models <list|inspect|add|publish|unpublish>   models already on this machine, one checked, a catalogue build added
-                       to this node, or any other model that runs here served under your own name
+  models <catalog|list|inspect|add|publish|unpublish>   every model providers can serve and whether it fits here,
+                       models already on this machine, one checked, a catalogue build added to this node, or any
+                       other model that runs here served under your own name
   cloud <up|list|down|gpus>   rent a GPU at Runpod, Vast.ai, Lambda, Modal, AWS, Google Cloud, Akash or io.net and run a node on it
 `;
 
