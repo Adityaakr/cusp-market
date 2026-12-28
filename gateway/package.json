@@ -13,14 +13,14 @@
   "dependencies": {
     "@cusp/sdk": "file:../sdk",
     "@huggingface/jinja": "0.5.13",
-    "@huggingface/tokenizers": "0.2.0",
+    "@huggingface/tokenizers": "0.3.0",
     "@solana/web3.js": "1.99.0",
     "8004-solana": "0.8.5"
   },
   "devDependencies": {
     "@types/node": "^22.20.8",
     "openai": "4.104.0",
-    "tsx": "^4.23.15",
+    "tsx": "^4.23.16",
     "typescript": "~5.9.3"
   },
   "overrides": {
