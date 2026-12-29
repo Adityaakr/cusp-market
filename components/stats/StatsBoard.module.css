@@ -1,0 +1,576 @@
+/* The figures page: a results sheet. Users are the brand's green, CUSP's own traffic a neutral grey, everywhere. */
+.board {
+  --users: var(--cusp-green-600);
+  --cusp: var(--cusp-n-400);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--cusp-space-16);
+}
+
+.bar {
+  position: sticky;
+  z-index: 2;
+  top: var(--cusp-nav-h);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--cusp-space-3) var(--cusp-space-6);
+  padding-block: var(--cusp-space-3);
+  margin-bottom: calc(-1 * var(--cusp-space-10));
+  background: var(--cusp-bg);
+}
+
+.ranges {
+  display: flex;
+  border: 1px solid var(--cusp-ink);
+}
+
+.ranges button {
+  min-height: 40px;
+  padding: 0 var(--cusp-space-4);
+  font-family: var(--cusp-font-mono);
+  font-size: 13px;
+  color: var(--cusp-ink);
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+
+.ranges button + button {
+  border-left: 1px solid var(--cusp-ink);
+}
+
+.ranges button:hover {
+  background: var(--cusp-bg-hover);
+}
+
+.ranges button[aria-pressed="true"] {
+  color: var(--cusp-ink-inverse);
+  background: var(--cusp-bg-inverse);
+}
+
+.fresh {
+  font-family: var(--cusp-font-mono);
+  font-size: 12px;
+  color: var(--cusp-ink-3);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------- headline ---------- */
+
+.cards {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 1px;
+  border-top: 2px solid var(--cusp-ink);
+  border-bottom: 1px solid var(--cusp-line);
+  background: var(--cusp-line);
+}
+
+.card {
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+  gap: var(--cusp-space-3);
+  min-width: 0;
+  padding: var(--cusp-space-5);
+  background: var(--cusp-bg-raised);
+}
+
+.waiting .card {
+  height: 158px;
+}
+
+.card dt {
+  font-size: var(--cusp-fs-body-sm);
+  color: var(--cusp-ink-2);
+}
+
+.card dd {
+  margin: 0;
+}
+
+.value {
+  font-family: var(--cusp-font-mono);
+  font-size: 34px;
+  line-height: 1.15;
+  letter-spacing: -0.04em;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.value small {
+  font-size: 0.42em;
+  letter-spacing: 0;
+  color: var(--cusp-ink-3);
+}
+
+.sub {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: var(--cusp-space-1) var(--cusp-space-3);
+  font-family: var(--cusp-font-mono);
+  font-size: 12px;
+  color: var(--cusp-ink-3);
+  font-variant-numeric: tabular-nums;
+}
+
+.splitBar {
+  display: flex;
+  flex-basis: 100%;
+  gap: 2px;
+  height: 4px;
+  background: var(--cusp-bg-raised);
+}
+
+.splitBar:empty {
+  background: var(--cusp-n-150);
+}
+
+.splitBar i {
+  min-width: 3px;
+  flex-basis: 0;
+}
+
+/* ---------- sections ---------- */
+
+.section {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--cusp-space-6);
+  scroll-margin-top: 140px;
+}
+
+.sectionHead {
+  display: grid;
+  gap: var(--cusp-space-2);
+}
+
+.sectionHead h2 {
+  font-family: var(--cusp-font-display);
+  font-weight: var(--cusp-display-weight);
+  font-size: var(--cusp-fs-display-sm);
+  line-height: 1.15;
+  letter-spacing: -0.03em;
+}
+
+.sectionHead p {
+  max-width: 72ch;
+  font-size: var(--cusp-fs-body-sm);
+  line-height: var(--cusp-lh-body);
+  color: var(--cusp-ink-3);
+}
+
+.h3 {
+  padding-bottom: var(--cusp-space-3);
+  font-size: var(--cusp-fs-body-sm);
+  font-weight: 500;
+  color: var(--cusp-ink-2);
+}
+
+.pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--cusp-space-8) var(--cusp-space-10);
+  align-items: start;
+}
+
+/* ---------- charts ---------- */
+
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--cusp-space-2) var(--cusp-space-6);
+  font-size: var(--cusp-fs-body-sm);
+  color: var(--cusp-ink-2);
+}
+
+.legend i,
+.tip i {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  margin-right: 4px;
+}
+
+.keyUsers {
+  background: var(--users);
+}
+
+.keyCusp {
+  background: var(--cusp);
+}
+
+.charts {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1px;
+  background: var(--cusp-line);
+  border: 1px solid var(--cusp-line);
+}
+
+.chart {
+  min-width: 0;
+  margin: 0;
+  padding: var(--cusp-space-5);
+  background: var(--cusp-bg-raised);
+}
+
+.chartHead {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--cusp-space-4);
+  padding-bottom: var(--cusp-space-5);
+  font-size: var(--cusp-fs-body-sm);
+  color: var(--cusp-ink-2);
+}
+
+.chartTotal {
+  font-family: var(--cusp-font-mono);
+  color: var(--cusp-ink);
+  font-variant-numeric: tabular-nums;
+}
+
+.plotRow {
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr);
+  gap: var(--cusp-space-2);
+}
+
+.yAxis {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  margin-block: -8px;
+  font-family: var(--cusp-font-mono);
+  font-size: 11px;
+  line-height: 16px;
+  text-align: right;
+  color: var(--cusp-ink-3);
+  font-variant-numeric: tabular-nums;
+}
+
+.plot {
+  position: relative;
+  display: grid;
+  height: 168px;
+  background: linear-gradient(var(--cusp-line), var(--cusp-line)) 0 0 / 100% 1px no-repeat, linear-gradient(var(--cusp-line), var(--cusp-line)) 0 50% / 100% 1px no-repeat;
+  border-bottom: 1px solid var(--cusp-ink);
+  touch-action: pan-y;
+}
+
+.slot {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  min-width: 0;
+}
+
+.slot[data-on] {
+  background: color-mix(in srgb, var(--cusp-ink) 6%, transparent);
+}
+
+.barUsers,
+.barCusp {
+  width: min(24px, calc(100% - 2px));
+  min-height: 2px;
+  flex-shrink: 0;
+}
+
+.barUsers {
+  background: var(--users);
+}
+
+.barCusp {
+  background: var(--cusp);
+}
+
+/* The gap between the two parts of a day. */
+.barUsers[data-under] {
+  box-shadow: 0 -2px 0 var(--cusp-bg-raised);
+}
+
+.tip {
+  position: absolute;
+  z-index: 1;
+  top: 0;
+  display: grid;
+  gap: 2px;
+  margin-inline: 6px;
+  padding: var(--cusp-space-2) var(--cusp-space-3);
+  font-family: var(--cusp-font-mono);
+  font-size: 12px;
+  line-height: 1.5;
+  white-space: nowrap;
+  color: var(--cusp-ink-2);
+  background: var(--cusp-bg-raised);
+  border: 1px solid var(--cusp-ink);
+  pointer-events: none;
+}
+
+.tip b {
+  font-weight: 500;
+  color: var(--cusp-ink);
+}
+
+.xAxis {
+  display: grid;
+  margin-left: 52px;
+  padding-top: var(--cusp-space-2);
+  font-family: var(--cusp-font-mono);
+  font-size: 11px;
+  white-space: nowrap;
+  color: var(--cusp-ink-3);
+}
+
+.xAxis span {
+  grid-row: 1;
+}
+
+.xLast {
+  text-align: right;
+}
+
+.details summary {
+  width: fit-content;
+  padding-block: var(--cusp-space-2);
+  font-size: var(--cusp-fs-body-sm);
+  color: var(--cusp-ink-2);
+  text-decoration: underline;
+  text-decoration-color: var(--cusp-n-300);
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+/* ---------- tables and lists ---------- */
+
+.scroll {
+  overflow-x: auto;
+  border-top: 2px solid var(--cusp-ink);
+}
+
+.table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--cusp-fs-body-sm);
+}
+
+.table th,
+.table td {
+  padding: 11px var(--cusp-space-4) 11px 0;
+  text-align: right;
+  white-space: nowrap;
+  border-bottom: 1px solid var(--cusp-line);
+}
+
+.table th:first-child {
+  text-align: left;
+}
+
+.table th:last-child,
+.table td:last-child {
+  padding-right: 0;
+}
+
+.table thead th {
+  vertical-align: bottom;
+  font-weight: 400;
+  font-size: 12px;
+  color: var(--cusp-ink-3);
+}
+
+.table tbody th {
+  font-weight: 400;
+}
+
+.table td {
+  font-family: var(--cusp-font-mono);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
+.table code {
+  font-family: var(--cusp-font-mono);
+  font-size: 13px;
+}
+
+.table strong {
+  font-weight: 600;
+}
+
+.table tbody tr:hover {
+  background: var(--cusp-bg-hover);
+}
+
+.stack {
+  display: grid;
+  gap: 2px;
+}
+
+.stack small {
+  font-size: 12px;
+  color: var(--cusp-ink-3);
+}
+
+.on {
+  color: var(--cusp-ok);
+}
+
+.off {
+  color: var(--cusp-ink-3);
+}
+
+.facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr));
+  column-gap: var(--cusp-space-10);
+  border-top: 1px solid var(--cusp-line);
+}
+
+.facts > div {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--cusp-space-4);
+  padding-block: 11px;
+  font-size: var(--cusp-fs-body-sm);
+  border-bottom: 1px solid var(--cusp-line);
+}
+
+.facts dt {
+  color: var(--cusp-ink-2);
+}
+
+.facts dd {
+  margin: 0;
+  font-family: var(--cusp-font-mono);
+  font-size: 13px;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.bars {
+  display: grid;
+  gap: var(--cusp-space-3);
+  font-size: var(--cusp-fs-body-sm);
+}
+
+.bars li {
+  display: grid;
+  grid-template-columns: minmax(0, 170px) minmax(0, 1fr);
+  align-items: center;
+  gap: var(--cusp-space-4);
+}
+
+.track {
+  display: flex;
+  align-items: center;
+  gap: var(--cusp-space-2);
+  padding-right: 40px;
+}
+
+.track i {
+  height: 12px;
+  background: var(--users);
+}
+
+.track b {
+  font-family: var(--cusp-font-mono);
+  font-weight: 400;
+}
+
+.empty {
+  padding-block: var(--cusp-space-4);
+  font-size: var(--cusp-fs-body-sm);
+  color: var(--cusp-ink-3);
+}
+
+.more {
+  width: fit-content;
+  min-height: 40px;
+  padding: 0 var(--cusp-space-4);
+  font-size: var(--cusp-fs-body-sm);
+  color: var(--cusp-ink);
+  background: none;
+  border: 1px solid var(--cusp-ink);
+  cursor: pointer;
+}
+
+.more:hover {
+  background: var(--cusp-bg-hover);
+}
+
+.link {
+  color: inherit;
+  text-decoration: underline;
+  text-decoration-color: var(--cusp-n-300);
+  text-underline-offset: 3px;
+}
+
+.link:hover {
+  text-decoration-color: var(--cusp-signal);
+}
+
+.notes {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr));
+  gap: var(--cusp-space-6) var(--cusp-space-10);
+  font-size: var(--cusp-fs-body-sm);
+  line-height: var(--cusp-lh-body);
+}
+
+.notes dt {
+  font-weight: 500;
+}
+
+.notes dd {
+  margin: 0;
+  color: var(--cusp-ink-2);
+}
+
+.board :focus-visible {
+  outline: 2px solid var(--cusp-focus);
+  outline-offset: 2px;
+}
+
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+@media (max-width: 960px) {
+  .cards {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .pair,
+  .charts {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 520px) {
+  .card {
+    padding: var(--cusp-space-4) var(--cusp-space-3);
+  }
+  .value {
+    font-size: 26px;
+  }
+  /* One line each, so every card has the same two. */
+  .sub span:not(.splitBar) {
+    flex-basis: 100%;
+  }
+  .ranges {
+    flex: 1;
+  }
+  .ranges button {
+    flex: 1;
+    min-height: 44px;
+    padding: 0 var(--cusp-space-2);
+  }
+}
