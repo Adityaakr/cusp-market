@@ -15,6 +15,7 @@ import { PRIVY_WALLET_NAME } from "@/lib/cusp/privy";
 import { usePrivyBridge } from "./privy/PrivyHost";
 import { useToast } from "./Toast";
 import { canClaim } from "@/lib/cusp/credits";
+import { walletTypeOf } from "@/lib/cusp/stats";
 import { microUsdc } from "@/lib/cusp/format";
 import { poll, updatedText, type PollWindow } from "@/lib/cusp/poll";
 
@@ -101,7 +102,7 @@ export function ApiProvider({ children }: { children: ReactNode }) {
       } else {
         const ch = await api.challenge(wallet);
         const sig = await signMessage!(new TextEncoder().encode(ch.message));
-        r = await api.verify({ message: ch.message, token: ch.token, signature: base58Encode(sig) });
+        r = await api.verify({ message: ch.message, token: ch.token, signature: base58Encode(sig), wallet: walletTypeOf(selected?.adapter.name) });
       }
       const s: GatewaySession = { account: r.account, token: r.session, expiresAt: r.expiresAt };
       window.localStorage.setItem(sessionKey(api, wallet), JSON.stringify(s));
@@ -126,7 +127,7 @@ export function ApiProvider({ children }: { children: ReactNode }) {
     } finally {
       setSigningIn(false);
     }
-  }, [api, wallet, signMessage, toast, byEmail, privy]);
+  }, [api, wallet, signMessage, toast, byEmail, privy, selected]);
 
   // Sign out on the gateway too, so the session token stops working everywhere, not only in this browser. The local
   // copy goes first: a gateway that cannot be reached still leaves this browser signed out.

@@ -9,6 +9,7 @@
  * Account routes never fall back: with a live gateway they fail loudly, and with no gateway they return the
  * sample account read-only.
  */
+import type { WalletType } from "./stats-types";
 import type {
   ApiAccount,
   ApiAdmission,
@@ -304,7 +305,7 @@ export class CuspApi {
     return this.request<ApiChallenge>("/v1/auth/challenge", { method: "POST", body: JSON.stringify({ wallet }) });
   }
 
-  verify(input: { message: string; token: string; signature: string }): Promise<ApiSignin> {
+  verify(input: { message: string; token: string; signature: string; wallet?: WalletType }): Promise<ApiSignin> {
     return this.request<ApiSignin>("/v1/auth/verify", { method: "POST", body: JSON.stringify(input) });
   }
 
