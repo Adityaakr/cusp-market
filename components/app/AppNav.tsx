@@ -43,6 +43,7 @@ const NETWORK: NavLink[] = [
   { label: "Models", href: "/app/models", match: (p) => p === "/app/models" || (p.startsWith("/app/models/") && !p.startsWith("/app/models/fund")) },
   { label: "Leaderboard", href: "/app/leaderboard", match: (p) => p.startsWith("/app/leaderboard") || p.startsWith("/app/providers") },
   { label: "Network", href: "/app/network" },
+  { label: "Stats", href: "/stats" },
   { label: "Status", href: "/app/status" },
   { label: "Model fund", href: "/app/models/fund" },
   { label: "What is new", href: "/app/whats-new" },
@@ -54,7 +55,7 @@ const ACCOUNT: NavLink[] = [
 ];
 
 /** Pages that exist in this build; links to the rest are left out until they land. */
-const BUILT = new Set(["/app", "/app/playground", "/app/models", "/app/settings", "/app/provider", "/app/provider/nodes", "/app/provider/earnings", "/app/provider/referrals", "/app/keys", "/app/credits", "/app/activity", "/app/leaderboard", "/app/network", "/app/status", "/app/agents"]);
+const BUILT = new Set(["/app", "/stats", "/app/playground", "/app/models", "/app/settings", "/app/provider", "/app/provider/nodes", "/app/provider/earnings", "/app/provider/referrals", "/app/keys", "/app/credits", "/app/activity", "/app/leaderboard", "/app/network", "/app/status", "/app/agents"]);
 
 const groupsFor = (mode: Mode) =>
   [

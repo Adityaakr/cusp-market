@@ -35,6 +35,7 @@ export function NetworkView() {
         actions={
           <>
             <MiniLink href="/app/leaderboard">Leaderboard</MiniLink>
+            <MiniLink href="/stats">Stats</MiniLink>
             <MiniLink href="/app/status">Status</MiniLink>
           </>
         }
