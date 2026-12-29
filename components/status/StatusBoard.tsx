@@ -163,6 +163,9 @@ export function StatusBoard() {
       </section>
 
       <p className={styles.foot}>
+        All figures since launch: <a href="/stats" className={styles.link}>Stats</a>.
+      </p>
+      <p className={styles.foot}>
         Source: <a href={`${apiBase}/v1/status`} className={styles.link}>{`${apiBase}/v1/status`}</a>, refreshed every 30
         seconds.
       </p>
