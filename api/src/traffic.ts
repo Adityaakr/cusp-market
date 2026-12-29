@@ -29,6 +29,8 @@ export async function setInternal(db: D1Database, accounts: string[], internal: 
     internal
       ? db.prepare("UPDATE requests SET traffic = 'internal' WHERE traffic IS NULL AND account IN (SELECT value FROM json_each(?))").bind(list)
       : db.prepare("UPDATE requests SET traffic = NULL WHERE traffic = 'internal' AND account IN (SELECT value FROM json_each(?))").bind(list),
+    // The days /v1/stats keeps were added up with the old flags.
+    db.prepare("DELETE FROM stats_days"),
   ]);
 }
 
