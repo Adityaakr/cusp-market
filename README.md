@@ -20,6 +20,7 @@
   <a href="https://cusp.fi/app">App</a> ·
   <a href="https://cusp.fi/docs">Docs</a> ·
   <a href="https://cusp.fi/verification">How verification works</a> ·
+  <a href="https://cusp.fi/stats">Stats</a> ·
   <a href="https://cusp.fi/status">Status</a> ·
   <a href="https://api.cusp.fi/v1/models">API</a> ·
   <a href="docs/spec.md">Spec</a>

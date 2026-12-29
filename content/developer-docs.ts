@@ -121,6 +121,7 @@ export const developerDocs: Doc[] = [
             ["`GET /v1/account/deposits`", "Past top-ups, newest first", "key or session"],
             ["`GET /v1/status`", "Components, live endpoints per model, the last hour", "nothing"],
             ["`GET /v1/network/stats`", "Requests, tokens, supply, and time to first token (network and fastest route)", "nothing"],
+            ["`GET /v1/stats`", "Every figure of the [stats page](/stats): all time, 30 and 7 days, per day, users apart from CUSP", "nothing"],
           ],
         },
       },

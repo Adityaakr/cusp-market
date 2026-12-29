@@ -2776,6 +2776,57 @@
         }
       }
     },
+    "/v1/stats": {
+      "get": {
+        "tags": [
+          "Network"
+        ],
+        "summary": "Every public figure: all time, 30 and 7 days, per day, with CUSP's own traffic apart from users'",
+        "description": "Counts are `{ users, cusp, total }`; amounts are micro-USDC as strings, split the same way. Recomputed every few minutes; `generated_at` says when.",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "generated_at": {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "now": {
+                      "type": "object"
+                    },
+                    "ranges": {
+                      "type": "object",
+                      "description": "`all`, `30d` and `7d`"
+                    },
+                    "daily": {
+                      "type": "array",
+                      "items": {
+                        "type": "object"
+                      }
+                    },
+                    "feed": {
+                      "type": "array",
+                      "description": "The latest transactions on Solana",
+                      "items": {
+                        "type": "object"
+                      }
+                    },
+                    "notes": {
+                      "type": "object",
+                      "description": "How each figure is counted"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/network/stats": {
       "get": {
         "tags": [

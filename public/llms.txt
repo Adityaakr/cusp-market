@@ -60,7 +60,7 @@ Every live endpoint is at `signed` today; read `tier` on the endpoint or the ans
 
 - `GET /v1/providers`, `GET /v1/providers/{authority}`
 - `GET /v1/generation?id=<requestId>`: receipt, countersignature, anchor proof, audit
-- `GET /v1/status`, `GET /v1/network/stats`
+- `GET /v1/status`, `GET /v1/network/stats`, `GET /v1/stats` (every public figure; `users` and `cusp`, CUSP's own checks, are always apart; the page is https://cusp.fi/stats)
 - `POST /v1/auth/challenge`, `POST /v1/auth/verify` (Solana wallet sign-in), `GET|POST /v1/keys`, `PATCH|DELETE /v1/keys/{prefix}`, `GET /v1/account`
 - Errors use the standard chat-completions shape `{ error: { message, type, code } }`: 401 bad key, 402 balance, 403 a rule of the key, 404 model, 429 rate limit, 503 no live model can take the request.
 
