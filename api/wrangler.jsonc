@@ -16,13 +16,15 @@
       { "name": "PROVIDERS", "class_name": "ProviderConnection" },
       { "name": "LEDGER", "class_name": "AccountLedger" },
       { "name": "PROVIDER_LEDGER", "class_name": "ProviderLedger" },
-      { "name": "PAYMENTS_OPS", "class_name": "PaymentsOps" }
+      { "name": "PAYMENTS_OPS", "class_name": "PaymentsOps" },
+      { "name": "STATS", "class_name": "StatsKeeper" }
     ]
   },
   "migrations": [
     { "tag": "v1", "new_sqlite_classes": ["ProviderConnection", "AccountLedger"] },
     { "tag": "v2", "new_sqlite_classes": ["ProviderLedger"] },
-    { "tag": "v3", "new_sqlite_classes": ["PaymentsOps"] }
+    { "tag": "v3", "new_sqlite_classes": ["PaymentsOps"] },
+    { "tag": "v4", "new_sqlite_classes": ["StatsKeeper"] }
   ],
   "d1_databases": [{ "binding": "DB", "database_name": "cusp-api", "database_id": "2ef68e81-db1b-4052-9629-b7d18bea951c", "migrations_dir": "migrations" }],
   "ai": { "binding": "AI" },

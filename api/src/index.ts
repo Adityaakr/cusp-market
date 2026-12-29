@@ -97,10 +97,13 @@ import { FANOUT_MIN_BLOCKS, PREFIX_TTL_MS, prefixKeys, promptText, RecentPrefixe
 import { askedModels, AUTO_MODEL, fallbackReason, firstChoices, maxOutputOf, planModels, type ModelChoice } from "./routing/models";
 import { effectiveMaxTokens, routeEndpoints, type Endpoint } from "./routing/route";
 import { Spans } from "./spans";
+import { registerStatsRoutes, statsCron } from "./stats/keeper";
+import { recordSignin, walletTypeSchema, type WalletType } from "./stats/wallets";
 
 export { ProviderConnection } from "./node/connection";
 export { AccountLedger, ProviderLedger } from "./payments/ledger";
 export { PaymentsOps } from "./payments/ops";
+export { StatsKeeper } from "./stats/keeper";
 
 /** `agent`: the API key a chat request is paid with, so a refusal of one of its rules goes in its spend log (onError). */
 type App = { Bindings: Env; Variables: { account: string; keyHash: string | null; agent?: AgentRef } };
@@ -344,7 +347,7 @@ function ledger(env: Env, account: string) {
 }
 
 const walletSchema = z.string("wallet must be a Solana public key").refine(isPubkey, "wallet must be a Solana public key");
-const verifySchema = z.object({ message: z.string().max(2000), token: z.string().max(200), signature: z.string().max(200) });
+const verifySchema = z.object({ message: z.string().max(2000), token: z.string().max(200), signature: z.string().max(200), wallet: walletTypeSchema });
 
 app.post("/v1/auth/challenge", async (c) => {
   const body = await readJson(c.req.raw, z.object({ wallet: walletSchema }), "invalid_wallet");
@@ -359,7 +362,7 @@ app.post("/v1/auth/verify", async (c) => {
   const now = Date.now();
   const first = await c.env.DB.prepare("INSERT OR IGNORE INTO signin_nonces (id, at) VALUES (?, ?)").bind(r.id, now).run();
   if (!first.meta.changes) throw new ApiError(401, "authentication_error", "signin_failed", "this challenge was already used; ask for a new one");
-  return c.json(await openSession(c, r.wallet, now));
+  return c.json(await openSession(c, r.wallet, now, body.wallet));
 });
 
 const privy = new PrivyVerifier();
@@ -374,13 +377,14 @@ app.post("/v1/auth/privy", async (c) => {
   // A token from before the account's last sign-out does not open a new session: signing out ends it everywhere.
   const row = await c.env.DB.prepare("SELECT sessions_from FROM accounts WHERE id = ?").bind(r.wallet).first<{ sessions_from: number | null }>();
   if (row?.sessions_from && r.issuedAt * 1000 < row.sessions_from) throw new ApiError(401, "authentication_error", "signin_failed", "this email sign-in was ended; sign in with your email again");
-  return c.json(await openSession(c, r.wallet, Date.now()));
+  return c.json(await openSession(c, r.wallet, Date.now(), "email"));
 });
 
 /** Opens the account of a wallet that has been proved, creating it with starter credits the first time. */
-async function openSession(c: Context<App>, wallet: string, now: number) {
+async function openSession(c: Context<App>, wallet: string, now: number, type: WalletType) {
   const ip = await ipHash(c);
   const created = await c.env.DB.prepare("INSERT OR IGNORE INTO accounts (id, kind, created_at, ip_hash) VALUES (?, 'wallet', ?, ?)").bind(wallet, now, ip).run();
+  await recordSignin(c.env.DB, wallet, type, now).catch((e: unknown) => console.log(`wallet type: ${String(e)}`));
   const led = ledger(c.env, wallet);
   let starter: "granted" | "existing" | "limited" = "existing";
   if (created.meta.changes) {
@@ -1723,6 +1727,7 @@ app.get("/v1/anchors/receipts/:file", async (c) => {
 });
 registerRoyaltyRoutes(app, requireAdmin);
 registerTrafficRoutes(app, requireAdmin);
+registerStatsRoutes(app);
 app.post("/v1/admin/anchors/run", async (c) => {
   await requireAdmin(c);
   const body = await readJson(c.req.raw, z.object({ now: z.unknown() }).partial());
@@ -1797,5 +1802,7 @@ export default {
     for (const p of rewards?.paid ?? []) if (p.state === "failed") console.log(`referral payout: ${JSON.stringify(p)}`);
     // The verifier's feed bodies live 7 days; its nonces only need to outlast the 120 s clock skew.
     await env.DB.batch([env.DB.prepare("DELETE FROM request_bodies WHERE created_at < ?").bind(Date.now() - 7 * 86_400_000), env.DB.prepare("DELETE FROM verifier_nonces WHERE at < ?").bind(Date.now() - 600_000), env.DB.prepare("DELETE FROM signin_nonces WHERE at < ?").bind(Date.now() - 2 * SIGNIN_TTL_SECS * 1000)]);
+    // The public figures (GET /v1/stats), last: nothing else waits for them.
+    await statsCron(env).catch((e: unknown) => console.log(`stats: ${String(e)}`));
   },
 } satisfies ExportedHandler<Env>;
