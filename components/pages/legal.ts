@@ -33,6 +33,7 @@ export const privacyPolicy: LegalDoc = {
       ul: [
         "Personal Information: Name, email address, phone number, billing information, and any other details you provide when contacting us or using our services.",
         "Non-Personal Information: Browser type, device information, IP address, pages visited, and other analytics data collected automatically.",
+        "Wallet app: which wallet app you sign in with. We publish only how many wallets use each one.",
       ],
     },
     { h: "3. How We Use Your Information" },
