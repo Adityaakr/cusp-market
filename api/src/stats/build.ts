@@ -11,7 +11,7 @@ import { fees, houseProviders, type Env } from "../env";
 import { splitMargin } from "../network";
 import { OPERATOR_KINDS } from "./chain";
 
-export type StatsEnv = Pick<Env, "DB" | "HOUSE_PROVIDERS" | "FEE_BPS" | "DEV_SHARE_BPS" | "VERIFIER_ACCOUNTS" | "CLUSTER"> & { CUSP_PROGRAM_ID?: string };
+export type StatsEnv = Pick<Env, "DB" | "HOUSE_PROVIDERS" | "FEE_BPS" | "DEV_SHARE_BPS" | "VERIFIER_ACCOUNTS"> & { CUSP_PROGRAM_ID?: string };
 
 const DAY = 86_400_000;
 /** A day is kept once it has been over this long: an answer that ran past midnight is recorded by then. */
@@ -142,6 +142,9 @@ export function latencyOf(xs: number[]): Latency {
   if (!n) return { p50_ms: null, p95_ms: null, n };
   return { p50_ms: Math.round((s[Math.floor((n - 1) / 2)]! + s[Math.floor(n / 2)]!) / 2), p95_ms: n >= MIN_P95 ? s[Math.ceil(0.95 * n) - 1]! : null, n };
 }
+
+/** Our own test nodes were named after the network stage, which public pages and answers do not mention. Others' names stay as they are. */
+const publicName = (name: string, own: boolean) => (own ? name.replace(/\s*\b(?:devnet|testnet)\b/gi, "").trim() : name);
 
 /* ---------- everything else ---------- */
 
@@ -373,7 +376,7 @@ export async function buildStats(env: StatsEnv, now: number): Promise<StatsBody>
           const u = up.get(provider);
           return {
             provider,
-            name: names.get(provider) ?? provider.slice(0, 8),
+            name: publicName(names.get(provider) ?? provider.slice(0, 8), ours(provider)),
             cusp: ours(provider),
             status: p?.status ?? (house.some((h) => h.provider === provider) || live.some((e) => e.provider === provider && e.operator === "cusp") ? "house" : "unregistered"),
             online: online.has(provider),
@@ -408,7 +411,6 @@ export async function buildStats(env: StatsEnv, now: number): Promise<StatsBody>
 
   return {
     generated_at: new Date(now).toISOString(),
-    cluster: env.CLUSTER ?? "devnet",
     program_id: env.CUSP_PROGRAM_ID ?? CUSP_V2_PROGRAM,
     launch: launch ? { at: new Date(launch.at).toISOString(), slot: launch.slot, signature: launch.signature } : null,
     chain: { read_at: state ? new Date(state.at).toISOString() : null, unread: chain.filter((t) => t.kind === null).length },

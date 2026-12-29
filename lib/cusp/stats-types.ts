@@ -107,7 +107,6 @@ export interface FeedItem {
 
 export interface StatsBody {
   generated_at: string;
-  cluster: string;
   program_id: string;
   launch: { at: string; slot: number; signature: string } | null;
   /** When the program was last read, and how many of its transactions still have to be opened to know their kind. */

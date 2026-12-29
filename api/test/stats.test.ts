@@ -16,7 +16,7 @@ const DAY = 86_400_000;
 const NOW = Date.parse("2026-12-29T12:00:00Z");
 const key = (n: number) => encodeBase58(new Uint8Array(32).fill(n));
 const [ANA, BO, NODE, CHECK, OPERATOR, IDLE] = [key(1), key(2), key(3), key(4), key(5), key(6)];
-const env = (DB: D1Database) => ({ DB, CLUSTER: "devnet", FEE_BPS: "200", DEV_SHARE_BPS: "100" });
+const env = (DB: D1Database) => ({ DB, FEE_BPS: "200", DEV_SHARE_BPS: "100" });
 
 let id = 0;
 interface Req { account: string; at: number; ok?: boolean; traffic?: string | null; ttft?: number; billed?: number; earned?: number }
@@ -94,7 +94,7 @@ test("users and CUSP are never mixed, and every total is their sum", async () =>
   await request(db, { account: `x402:${BO}`, at: NOW, ttft: 500 });
   await request(db, { account: CHECK, at: NOW, traffic: "warm" });
   await db.prepare("INSERT INTO ops_wallets (account, note) VALUES (?, 'node')").bind(NODE).run();
-  await db.prepare("INSERT INTO chain_providers (provider, name, status, stake_micro, signers, offers, synced_at) VALUES (?, 'ours', 'active', '5', '[]', '{}', 1)").bind(NODE).run();
+  await db.prepare("INSERT INTO chain_providers (provider, name, status, stake_micro, signers, offers, synced_at) VALUES (?, 'our devnet node', 'active', '5', '[]', '{}', 1)").bind(NODE).run();
   await db.prepare("INSERT INTO chain_txs (signature, slot, at, ok, kind, signer, amount_micro) VALUES ('a', 1, ?1, 1, 'init_config', ?2, NULL), ('b', 2, ?1, 1, 'register_provider', ?3, '5'), ('c', 3, ?1, 1, 'add_stake', ?4, '7'), ('d', 4, ?1, 0, 'add_stake', ?4, '9'), ('e', 5, ?1, 1, NULL, NULL, NULL)").bind(NOW, OPERATOR, NODE, ANA).run();
   await db.prepare("INSERT INTO deposits (signature, account, mint, amount_micro, slot, block_time, created_at, credited_at) VALUES ('dep', ?, 'm', '1000000', 6, ?, 1, 1)").bind(ANA, NOW / 1000).run();
   await recordSignin(db, ANA, "phantom", NOW);
@@ -121,6 +121,8 @@ test("users and CUSP are never mixed, and every total is their sum", async () =>
   assert.equal(all.wallets.deposited, 1);
   assert.deepEqual(all.wallets.signed_in_with, [{ type: "phantom", wallets: 1 }]);
   assert.equal(all.providers[0]!.cusp, true);
+  assert.equal(all.providers[0]!.name, "our node");
+  assert.ok(!/devnet|testnet/i.test(JSON.stringify(s)));
   assert.deepEqual(s.now.providers.registered, { users: 0, cusp: 1 });
   assert.equal(s.chain.unread, 1);
   // The days add up to the range, and no wallet address of a buyer is in the answer beyond the public chain feed.
