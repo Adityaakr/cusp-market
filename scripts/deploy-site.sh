@@ -49,7 +49,7 @@ fi
 
 npx opennextjs-cloudflare deploy
 
-for path in / /app /docs /status /install.sh; do
+for path in / /app /docs /stats /status /install.sh; do
   code="$(curl -s -o /dev/null -w '%{http_code}' "$SITE_URL$path")"
   echo "$code $SITE_URL$path"
 done
